@@ -1,0 +1,11 @@
+[workspace]
+members = ["core", "cli", "shell"]
+resolver = "3"
+
+[profile.release]
+opt-level = "z"
+lto = true
+codegen-units = 1
+# an engine crash must reach the window, which then names the backup
+panic = "unwind"
+strip = true

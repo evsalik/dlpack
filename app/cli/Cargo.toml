@@ -1,0 +1,16 @@
+[package]
+name = "dlp-plan"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[features]
+# Failure injection and PowerShell 7 style JSON, for the comparison with Install.ps1. Opt-in: a build of the whole
+# workspace would otherwise put the hooks into the app too (features are shared by what is built together).
+#   cargo build --release -p dlp-plan --features test-hooks
+test-hooks = ["dlpack-core/test-hooks"]
+
+[dependencies]
+dlpack-core = { path = "../core", features = ["http"] }
+serde_json = { version = "1", features = ["preserve_order"] }
+sha2 = "0.11"

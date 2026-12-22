@@ -1,0 +1,520 @@
+//! The C# VPK helper (L686-1031): reading a file list, building a copy with entries dropped and added (`filter`
+//! returns the bytes), and copying and patching Project Sol's maps on disk.
+use crate::ps::{CiMap, CiSet, trim};
+use md5::{Digest, Md5};
+use std::collections::HashMap;
+use std::io::{Read, Seek, SeekFrom, Write};
+use std::path::Path;
+
+const MAGIC: u32 = 0x55AA_1234;
+
+fn u16_at(b: &[u8], p: usize) -> u16 {
+    u16::from_le_bytes([b[p], b[p + 1]])
+}
+
+fn u32_at(b: &[u8], p: usize) -> u32 {
+    u32::from_le_bytes([b[p], b[p + 1], b[p + 2], b[p + 3]])
+}
+
+fn label(path: &Path) -> String {
+    path.file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_default()
+}
+
+fn cut_off(label: &str) -> String {
+    format!("{label}: the file list is cut off")
+}
+
+/// A zero-terminated UTF-8 string at `pos`.
+fn string<'a>(b: &'a [u8], pos: &mut usize) -> Result<std::borrow::Cow<'a, str>, String> {
+    let rest = b.get(*pos..).ok_or("VPK file list is cut off")?;
+    let n = rest
+        .iter()
+        .position(|&c| c == 0)
+        .ok_or("VPK file list is cut off")?;
+    *pos += n + 1;
+    Ok(String::from_utf8_lossy(&rest[..n]))
+}
+
+/// The path an entry stands for: dir/file.ext, where dir " " is the root.
+fn entry_name(ext: &str, dir: &str, file: &str) -> String {
+    let (d, e) = (trim(dir), trim(ext));
+    let slash = if d.is_empty() { "" } else { "/" };
+    let dot = if e.is_empty() { "" } else { "." };
+    format!("{d}{slash}{file}{dot}{e}")
+}
+
+/// Every entry of the tree between `pos` and `end`: (ext, dir, file, position of the 18-byte record).
+fn walk(
+    b: &[u8],
+    mut pos: usize,
+    end: usize,
+    label: &str,
+    mut entry: impl FnMut(&str, &str, &str, usize) -> Result<(), String>,
+) -> Result<(), String> {
+    while pos < end {
+        let ext = string(b, &mut pos)?;
+        if ext.is_empty() {
+            break;
+        }
+        loop {
+            let dir = string(b, &mut pos)?;
+            if dir.is_empty() {
+                break;
+            }
+            loop {
+                let file = string(b, &mut pos)?;
+                if file.is_empty() {
+                    break;
+                }
+                if pos + 18 > end {
+                    return Err(cut_off(label));
+                }
+                entry(&ext, &dir, &file, pos)?;
+                pos += 18 + u16_at(b, pos + 4) as usize;
+            }
+        }
+    }
+    Ok(())
+}
+
+/// `Vpk.Read` (L698): path -> CRC32 of a VPK directory file, or of the `wanted` paths only. Case does not count,
+/// the order is the file list's and the last of two equal paths wins. Only the header and the list are read.
+/// The tree of a VPK as it is written: extension, then folder, then the files.
+type ByExtension<'a, 'b> = Vec<(&'a str, Vec<(&'a str, Vec<&'a Item<'b>>)>)>;
+
+pub fn read(path: &Path, wanted: Option<&[&str]>) -> Result<CiMap<u32>, String> {
+    let name = label(path);
+    let fail = |e: std::io::Error| format!("{name}: {e}");
+    let mut f = std::fs::File::open(path).map_err(fail)?;
+    let len = f.metadata().map_err(fail)?.len();
+    let mut b = vec![0u8; 12];
+    if f.read_exact(&mut b).is_err() || u32_at(&b, 0) != MAGIC {
+        return Err(format!("{name} is not a VPK file"));
+    }
+    let head: u64 = if u32_at(&b, 4) == 2 { 28 } else { 12 };
+    let total = head + u32_at(&b, 8) as u64;
+    if total > len {
+        return Err(cut_off(&name));
+    }
+    b.resize(total as usize, 0);
+    f.read_exact(&mut b[12..]).map_err(|_| cut_off(&name))?;
+    let want: Option<CiSet> = wanted.map(|w| w.iter().map(|s| (*s, ())).collect());
+    let mut out = CiMap::new();
+    walk(&b, head as usize, b.len(), &name, |ext, dir, file, pos| {
+        let n = entry_name(ext, dir, file);
+        if want.as_ref().is_none_or(|w| w.contains(&n)) {
+            out.insert(n, u32_at(&b, pos));
+        }
+        Ok(())
+    })?;
+    Ok(out)
+}
+
+struct Item<'a> {
+    name: String,
+    ext: String,
+    dir: String,
+    file: String,
+    /// The 18-byte record and its preload.
+    rec: &'a [u8],
+    /// The data, when it is in this file (archive 0x7FFF).
+    body: Option<&'a [u8]>,
+}
+
+struct Parsed<'a> {
+    version: u32,
+    md5_size: u32,
+    items: Vec<Item<'a>>,
+}
+
+/// `Vpk.Entries` (L813): a whole VPK with embedded data.
+fn entries<'a>(f: &'a [u8], label: &str) -> Result<Parsed<'a>, String> {
+    if f.len() < 12 || u32_at(f, 0) != MAGIC {
+        return Err(format!("{label} is not a VPK file"));
+    }
+    let version = u32_at(f, 4);
+    let head = if version == 2 { 28 } else { 12 };
+    let data_start = head + u32_at(f, 8) as usize;
+    if data_start > f.len() {
+        return Err(cut_off(label));
+    }
+    let md5_size = if version == 2 { u32_at(f, 20) } else { 0 };
+    let mut items = Vec::new();
+    walk(f, head, data_start, label, |ext, dir, file, pos| {
+        let preload = u16_at(f, pos + 4) as usize;
+        let rec = f.get(pos..pos + 18 + preload).ok_or_else(|| cut_off(label))?;
+        let body = if u16_at(f, pos + 6) == 0x7FFF {
+            let start = data_start as u64 + u32_at(f, pos + 8) as u64;
+            let end = start + u32_at(f, pos + 12) as u64;
+            if end > f.len() as u64 {
+                return Err(format!("{label}: file data is cut off"));
+            }
+            Some(&f[start as usize..end as usize])
+        } else {
+            None
+        };
+        items.push(Item {
+            name: entry_name(ext, dir, file),
+            ext: ext.into(),
+            dir: dir.into(),
+            file: file.into(),
+            rec,
+            body,
+        });
+        Ok(())
+    })?;
+    Ok(Parsed {
+        version,
+        md5_size,
+        items,
+    })
+}
+
+/// What `filter` would write.
+pub struct Filtered {
+    pub data: Vec<u8>,
+    /// How many entries of the source were left out or replaced.
+    pub dropped: usize,
+}
+
+/// `Vpk.Filter` (L738) on bytes: `src` without the `drop` paths and with the entries of `add` (bytes, name) put in
+/// or over the same names.
+pub fn filter_bytes(
+    src: &[u8],
+    src_label: &str,
+    drop: &[String],
+    add: Option<(&[u8], &str)>,
+) -> Result<Filtered, String> {
+    let mut skip: CiSet = drop.iter().map(|s| (s.as_str(), ())).collect();
+    let adds = match add {
+        Some((bytes, name)) => entries(bytes, name)?.items,
+        None => Vec::new(),
+    };
+    for a in &adds {
+        skip.insert(a.name.clone(), ());
+    }
+    let all = entries(src, src_label)?;
+    let total = all.items.len();
+    let mut keep: Vec<Item> = all
+        .items
+        .into_iter()
+        .filter(|e| !skip.contains(&e.name))
+        .collect();
+    let dropped = total - keep.len();
+    keep.extend(adds);
+
+    // Grouped by extension, then folder, both in first-seen order and with case counting.
+    let mut exts: ByExtension<'_, '_> = Vec::new();
+    let mut ext_at: HashMap<&str, usize> = HashMap::new();
+    let mut dir_at: HashMap<(&str, &str), usize> = HashMap::new();
+    for e in &keep {
+        let x = *ext_at.entry(&e.ext).or_insert_with(|| {
+            exts.push((&e.ext, Vec::new()));
+            exts.len() - 1
+        });
+        let d = *dir_at.entry((&e.ext, &e.dir)).or_insert_with(|| {
+            exts[x].1.push((&e.dir, Vec::new()));
+            exts[x].1.len() - 1
+        });
+        exts[x].1[d].1.push(e);
+    }
+
+    fn put(out: &mut Vec<u8>, s: &str) {
+        out.extend_from_slice(s.as_bytes());
+        out.push(0);
+    }
+    let mut tree = Vec::new();
+    let mut data = Vec::new();
+    for (ext, dirs) in &exts {
+        put(&mut tree, ext);
+        for (dir, files) in dirs {
+            put(&mut tree, dir);
+            for e in files {
+                let mut rec = e.rec.to_vec();
+                if let Some(body) = e.body {
+                    rec[8..12].copy_from_slice(&(data.len() as u32).to_le_bytes());
+                    data.extend_from_slice(body);
+                }
+                put(&mut tree, &e.file);
+                tree.extend_from_slice(&rec);
+            }
+            tree.push(0);
+        }
+        tree.push(0);
+    }
+    tree.push(0);
+
+    let v2 = all.version == 2;
+    let sums = v2 && all.md5_size == 48;
+    let mut out = Vec::with_capacity(76 + tree.len() + data.len());
+    for v in [MAGIC, if v2 { 2 } else { 1 }, tree.len() as u32] {
+        out.extend_from_slice(&v.to_le_bytes());
+    }
+    if v2 {
+        for v in [data.len() as u32, 0, if sums { 48 } else { 0 }, 0] {
+            out.extend_from_slice(&v.to_le_bytes());
+        }
+    }
+    out.extend_from_slice(&tree);
+    out.extend_from_slice(&data);
+    if sums {
+        out.extend_from_slice(&Md5::digest(&tree));
+        out.extend_from_slice(&Md5::digest([]));
+        let whole = Md5::digest(&out);
+        out.extend_from_slice(&whole);
+    }
+    Ok(Filtered { data: out, dropped })
+}
+
+/// `filter_bytes` on files.
+pub fn filter(src: &Path, drop: &[String], add: Option<&Path>) -> Result<Filtered, String> {
+    let load = |p: &Path| std::fs::read(p).map_err(|e| format!("{}: {e}", label(p)));
+    let added = match add {
+        Some(p) => Some((load(p)?, label(p))),
+        None => None,
+    };
+    filter_bytes(
+        &load(src)?,
+        &label(src),
+        drop,
+        added.as_ref().map(|(b, n)| (b.as_slice(), n.as_str())),
+    )
+}
+
+/// What stopped `copy_original`.
+pub enum CopyError {
+    /// The source ends early or cannot be unpacked: for a download, the file is damaged.
+    Damaged(String),
+    Other(String),
+}
+
+/// `Vpk.CopyOriginal` (L883): writes the first `count` bytes of `src` to `dst`, with the bytes of each `restore` put
+/// back at its position, and gives the upper-case MD5 of what it wrote. `progress` gets the bytes done, at most every
+/// 100 ms and once at the end.
+pub fn copy_original(
+    src: &mut dyn Read,
+    dst: &Path,
+    count: u64,
+    restore: &[(u64, Vec<u8>)],
+    progress: &mut dyn FnMut(u64),
+) -> Result<String, CopyError> {
+    let name = label(dst);
+    let fail = |e: std::io::Error| CopyError::Other(format!("{name}: {e}"));
+    let mut out = std::fs::File::create(dst).map_err(fail)?;
+    let mut md5 = Md5::new();
+    let mut buf = vec![0u8; 4 << 20];
+    let mut done = 0u64;
+    let mut last = std::time::Instant::now();
+    while done < count {
+        let want = (count - done).min(buf.len() as u64) as usize;
+        let n = match src.read(&mut buf[..want]) {
+            Ok(0) => return Err(CopyError::Damaged(format!("{name}: the source ends early."))),
+            Ok(n) => n,
+            Err(e) if e.kind() == std::io::ErrorKind::Interrupted => continue,
+            // an error of the disk carries the system's number; one of the unpacker does not
+            Err(e) if e.raw_os_error().is_none() => return Err(CopyError::Damaged(e.to_string())),
+            Err(e) => return Err(fail(e)),
+        };
+        for (pos, bytes) in restore {
+            for (j, b) in bytes.iter().enumerate() {
+                if let Some(q) = (pos + j as u64).checked_sub(done).filter(|&q| q < n as u64) {
+                    buf[q as usize] = *b;
+                }
+            }
+        }
+        md5.update(&buf[..n]);
+        out.write_all(&buf[..n]).map_err(fail)?;
+        done += n as u64;
+        if last.elapsed().as_millis() >= 100 {
+            last = std::time::Instant::now();
+            progress(done);
+        }
+    }
+    progress(done);
+    Ok(md5.finalize().iter().map(|b| format!("{b:02X}")).collect())
+}
+
+/// `Vpk.Patch` (L922) on a version 1 VPK file: the entries `add` also has get its data, appended at the end of the
+/// file, and their records point at it. Returns the position and old value of every 18-byte record that changed.
+pub fn patch(path: &Path, add: &[u8], add_label: &str) -> Result<Vec<(u64, Vec<u8>)>, String> {
+    let name = label(path);
+    let fail = |e: std::io::Error| format!("{name}: {e}");
+    let adds: CiMap<&[u8]> = {
+        let mut m = CiMap::new();
+        for item in entries(add, add_label)?.items {
+            if let Some(body) = item.body {
+                m.insert(item.name, body);
+            }
+        }
+        m
+    };
+    let mut f = std::fs::OpenOptions::new()
+        .read(true)
+        .write(true)
+        .open(path)
+        .map_err(fail)?;
+    let mut head = [0u8; 12];
+    if f.read_exact(&mut head).is_err() || u32_at(&head, 0) != MAGIC {
+        return Err(format!("{name} is not a VPK file"));
+    }
+    if u32_at(&head, 4) != 1 {
+        return Err(format!("{name} is not a version 1 VPK"));
+    }
+    let length = f.metadata().map_err(fail)?.len();
+    let size = u32_at(&head, 8) as u64;
+    if 12 + size > length {
+        return Err("VPK file list is cut off".into());
+    }
+    let mut tree = vec![0u8; size as usize];
+    f.read_exact(&mut tree).map_err(fail)?;
+    let mut pending: Vec<(usize, &[u8])> = Vec::new();
+    walk(&tree, 0, tree.len(), &name, |ext, dir, file, pos| {
+        let entry = entry_name(ext, dir, file);
+        if let Some(body) = adds.get(&entry) {
+            if u16_at(&tree, pos + 4) != 0 || u16_at(&tree, pos + 6) != 0x7FFF {
+                return Err(format!("{entry} in {name} is not stored in the map file itself"));
+            }
+            pending.push((pos, body));
+        }
+        Ok(())
+    })?;
+    let data_start = 12 + size;
+    let mut end = length;
+    let mut changes = Vec::new();
+    f.seek(SeekFrom::Start(end)).map_err(fail)?;
+    for (pos, body) in pending {
+        let off = u32::try_from(end - data_start)
+            .ok()
+            .filter(|o| o.checked_add(body.len() as u32).is_some());
+        let off = off.ok_or_else(|| format!("{name} would be too big"))?;
+        f.write_all(body).map_err(fail)?;
+        end += body.len() as u64;
+        let mut rec = Vec::with_capacity(18);
+        rec.extend_from_slice(&crc32fast::hash(body).to_le_bytes());
+        rec.extend_from_slice(&0u16.to_le_bytes());
+        rec.extend_from_slice(&0x7FFFu16.to_le_bytes());
+        rec.extend_from_slice(&off.to_le_bytes());
+        rec.extend_from_slice(&(body.len() as u32).to_le_bytes());
+        rec.extend_from_slice(&0xFFFFu16.to_le_bytes());
+        changes.push((12 + pos as u64, rec, tree[pos..pos + 18].to_vec()));
+    }
+    // the new data is written first, then the records that point at it
+    f.flush().map_err(fail)?;
+    let mut records = Vec::new();
+    for (at, rec, old) in changes {
+        f.seek(SeekFrom::Start(at)).map_err(fail)?;
+        f.write_all(&rec).map_err(fail)?;
+        records.push((at, old));
+    }
+    f.flush().map_err(fail)?;
+    Ok(records)
+}
+
+#[cfg(test)]
+pub(crate) mod tests {
+    use super::*;
+
+    /// A small VPK with embedded data: entries are (ext, dir, file, preload, data).
+    /// Extension, folder, name, the data and the preload bytes.
+    type Entry<'a> = (&'a str, &'a str, &'a str, &'a [u8], &'a [u8]);
+
+    pub(crate) fn make(version: u32, sums: bool, entries: &[Entry]) -> Vec<u8> {
+        let mut tree = Vec::new();
+        let mut data = Vec::new();
+        for (ext, dir, file, preload, body) in entries {
+            for s in [ext, dir, file] {
+                tree.extend_from_slice(s.as_bytes());
+                tree.push(0);
+            }
+            tree.extend_from_slice(&crc32fast::hash(body).to_le_bytes());
+            tree.extend_from_slice(&(preload.len() as u16).to_le_bytes());
+            tree.extend_from_slice(&0x7FFFu16.to_le_bytes());
+            tree.extend_from_slice(&(data.len() as u32).to_le_bytes());
+            tree.extend_from_slice(&(body.len() as u32).to_le_bytes());
+            tree.extend_from_slice(&0xFFFFu16.to_le_bytes());
+            tree.extend_from_slice(preload);
+            tree.extend_from_slice(&[0, 0]); // end of files, end of folders
+            data.extend_from_slice(body);
+        }
+        tree.push(0);
+        let mut out = Vec::new();
+        for v in [MAGIC, version, tree.len() as u32] {
+            out.extend_from_slice(&v.to_le_bytes());
+        }
+        if version == 2 {
+            for v in [data.len() as u32, 0, if sums { 48 } else { 0 }, 0] {
+                out.extend_from_slice(&v.to_le_bytes());
+            }
+        }
+        out.extend(tree);
+        out.extend(data);
+        if sums {
+            out.extend_from_slice(&[0; 48]);
+        }
+        out
+    }
+
+    fn temp(name: &str, bytes: &[u8]) -> std::path::PathBuf {
+        let p = std::env::temp_dir().join(format!("dlpack-vpk-{}-{name}", std::process::id()));
+        std::fs::write(&p, bytes).unwrap();
+        p
+    }
+
+    #[test]
+    fn reads_paths_without_regard_to_case_and_the_last_wins() {
+        let p = temp(
+            "read",
+            &make(
+                2,
+                false,
+                &[
+                    ("txt", " ", "a", b"", b"1"),
+                    ("txt", "d", "B", b"xy", b"2"),
+                    ("txt", "D", "b", b"", b"3"),
+                ],
+            ),
+        );
+        let r = read(&p, None).unwrap();
+        assert_eq!(r.keys().collect::<Vec<_>>(), ["a.txt", "d/B.txt"]);
+        assert_eq!(r.get("D/B.TXT"), Some(&crc32fast::hash(b"3")));
+        assert_eq!(read(&p, Some(&["A.txt"])).unwrap().len(), 1);
+        std::fs::write(&p, b"nonsense here").unwrap();
+        assert!(read(&p, None).unwrap_err().ends_with("is not a VPK file"));
+        std::fs::remove_file(p).unwrap();
+    }
+
+    #[test]
+    fn filter_drops_adds_and_regroups() {
+        let src = make(
+            2,
+            true,
+            &[
+                ("txt", "d", "keep", b"pre", b"aaaa"),
+                ("vmat", "d", "gone", b"", b"bb"),
+                ("txt", "d", "over", b"", b"cc"),
+                ("txt", "d", "last", b"", b"dd"),
+            ],
+        );
+        let add = make(1, false, &[("txt", "d", "OVER", b"", b"new")]);
+        let f = filter_bytes(&src, "s", &["D/GONE.vmat".into()], Some((&add, "a"))).unwrap();
+        assert_eq!(f.dropped, 2);
+        let p = entries(&f.data, "out").unwrap();
+        assert_eq!((p.version, p.md5_size), (2, 48));
+        assert_eq!(
+            p.items.iter().map(|e| e.name.as_str()).collect::<Vec<_>>(),
+            ["d/keep.txt", "d/last.txt", "d/OVER.txt"]
+        );
+        assert_eq!(
+            p.items.iter().map(|e| e.body.unwrap()).collect::<Vec<_>>(),
+            [&b"aaaa"[..], b"dd", b"new"]
+        );
+        assert_eq!(&p.items[0].rec[18..], b"pre");
+        let n = f.data.len();
+        assert_eq!(&f.data[n - 16..], &Md5::digest(&f.data[..n - 16])[..]);
+        // no MD5 block unless the source had one
+        let plain = filter_bytes(&add, "a", &[], None).unwrap();
+        assert_eq!(plain.data, add.to_vec());
+    }
+}

@@ -1,0 +1,6 @@
+{
+  "identifier": "default",
+  "description": "The one window may be dragged by its title bar. The app's own commands need no entry.",
+  "windows": ["main"],
+  "permissions": ["core:window:allow-start-dragging"]
+}

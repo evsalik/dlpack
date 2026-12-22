@@ -1,0 +1,11 @@
+/release/
+/packs/
+/archive/
+/other/
+/notes/
+/mods+stuff/
+/userdata/
+/rush/
+/else/
+target/
+node_modules/

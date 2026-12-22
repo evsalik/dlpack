@@ -1,0 +1,6 @@
+7.0.0-beta.3 (22 Dec)
+- First release of the app
+- Installs pack 6.5.0-beta.7, which is inside the app
+- Starts from what is in your game
+- Backs up your files before an install and puts them back if it fails, as the script installer did
+- Checks GitHub for new versions of the app and of the pack

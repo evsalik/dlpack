@@ -1,0 +1,39 @@
+# Runs on every push and pull request.
+name: checks
+
+on: [push, pull_request]
+
+permissions:
+  contents: read
+
+jobs:
+  secrets:
+    name: keys and passwords, in every commit
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.13'
+      - run: python -m pip install --disable-pip-version-check detect-secrets==1.5.0
+      - run: python .github/secrets_check.py
+
+  lint:
+    name: app lint and tests
+    # Windows: the app is built for it, and it needs no extra packages there
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: cargo fmt --all --check
+      # test-server: the update tests play GitHub on this PC. Nothing built here is handed out.
+      - run: cargo clippy --workspace --all-targets --features dlpack-shell/test-server -- -D warnings
+      - run: cargo test --release --workspace --features dlpack-shell/test-server
+      - run: npx --yes eslint@9 shell/ui
