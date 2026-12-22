@@ -1129,14 +1129,14 @@ pak05_dir.vpk	postprocessing/basepostprocess_deadlock.vpost_c	e878576a
 pak07_dir.vpk	panorama/styles/citadel_db_page_profile.vcss_c	0a0ccc3b
 pak07_dir.vpk	panorama/styles/citadel_db_page_watch.vcss_c	954bd6c5
 pak07_dir.vpk	panorama/styles/citadel_hud_hero_builds.vcss_c	7f74087c
-pak07_dir.vpk	panorama/styles/citadel_item_draft_panel.vcss_c	bfa4ad38
+pak07_dir.vpk	panorama/styles/citadel_item_draft_panel.vcss_c	dc98c33c
 pak07_dir.vpk	panorama/styles/citadel_ui_ability_order.vcss_c	4e73f231
 pak07_dir.vpk	panorama/styles/post_game/citadel_db_post_game_scoreboard_new.vcss_c	2bd6633d
-pak08_dir.vpk	scripts/generic_data.vdata_c	aa8f1a9b
+pak08_dir.vpk	scripts/generic_data.vdata_c	cf0adccf
 pak09_dir.vpk	particles/generic/spirit_orb_ambient_model.vpcf_c	9d8d1ccc
 pak10_dir.vpk	panorama/styles/unit_status_v2.vcss_c	d5da8867
 pak11_dir.vpk	panorama/styles/ability_hud_elements/element_charges.vcss_c	332da3a6
-pak12_dir.vpk	panorama/layout/citadel_hud_game_announcements.vxml_c	c654cc18
+pak12_dir.vpk	panorama/layout/citadel_hud_game_announcements.vxml_c	c1a28a37
 pak13_dir.vpk	models/heroes_wip/mcginnis/mcginnis_smoke.vpcf_c	b77bb0d8
 pak13_dir.vpk	particles/abilities/abrams/abrams_ambient_book.vpcf_c	6f843e45
 pak13_dir.vpk	particles/abilities/abrams/abrams_ambient_book_cover_trace.vpcf_c	954b929c
@@ -7516,7 +7516,7 @@ pak25_dir.vpk	panorama/styles/ability_hud_elements/element_circular_progress.vcs
 pak26_dir.vpk	models/props_gameplay/sinners_sacrifice_vault/materials/lights_multimode_sequencer_emmisive_mask_psd_721acad7.vtex_c	0f5b1e20
 pak26_dir.vpk	models/props_gameplay/sinners_sacrifice_vault/sinners_sacrifice.vmdl_c	50db7975
 pak27_dir.vpk	models/props_structures/teleporter_box.vmdl_c	9951d1df
-pak96_dir.vpk	soundevents/base/citadel_base_events.vsndevts_c	1e6b8567
+pak96_dir.vpk	soundevents/base/citadel_base_events.vsndevts_c	8e616355
 pak96_dir.vpk	soundevents/ui.vsndevts_c	44a3374a
 pak97_dir.vpk	panorama/styles/citadel_base_styles.vcss_c	60a0db47
 pak99_dir.vpk	sounds/music/music_stinger_first_blood.vsnd_c	d6944d25

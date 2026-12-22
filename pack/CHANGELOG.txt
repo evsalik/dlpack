@@ -1,3 +1,15 @@
+6.5.0-beta.10 (22 Dec, beta)
+- Four mods rebuilt for the new Deadlock build: headshot flash, 4:3 menu fixes, alive counter, No music.
+- The Christmas Broker's shop and messages now show correctly with them on.
+  Exact changes (from the files):
+    ~ manifest: pak08_dir.vpk "flashClassicOld" changed (checksums)
+    ~ pack\addons\pak07_dir.vpk updated: 1 file(s) inside changed, 0 added, 0 removed
+    ~ pack\addons\pak08_dir.vpk updated: 1 file(s) inside changed, 0 added, 0 removed
+    ~ pack\addons\pak12_dir.vpk updated: 1 file(s) inside changed, 0 added, 0 removed
+    ~ pack\addons\pak96_dir.vpk updated: 1 file(s) inside changed, 0 added, 0 removed
+    ~ pack\basecrc.txt (the game files the mods are checked against)
+    ~ pack\flash\pak08_classic.vpk updated: 1 file(s) inside changed, 0 added, 0 removed
+
 6.5.0-beta.9 (22 Dec, beta)
 - HUD++ updated to CompLock's official version for the new Deadlock build.
   Exact changes (from the files):

@@ -1,6 +1,6 @@
 {
   "title": "Deadlock Pack",
-  "version": "6.5.0-beta.9 (2026-12-22)",
+  "version": "6.5.0-beta.10 (2026-12-22)",
   "categories": [
     {
       "id": "qol",
@@ -75,6 +75,7 @@
         "classic": "flash/pak08_classic.vpk"
       },
       "flashClassicOld": [
+        "B05B5BB3E91BD48D01572110FF2CCF3FE434393167EDA512A76B23FAE1832870",
         "8ED569B2E4FBE3582BAFBFF63F2547867099B4B557A7210CF6D8D6175BAFDED1",
         "FB9951C7861B298A365AD3E2C07512B6729C80BDFF4D50CA91840804BD7DB080"
       ],
