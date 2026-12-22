@@ -11,7 +11,7 @@ pak02_dir.vpk	panorama/layout/citadel_hud_data_feed_info.vxml_c	eda9e41c
 pak02_dir.vpk	panorama/layout/citadel_hud_hero_shop.vxml_c	c791e1fe
 pak02_dir.vpk	panorama/layout/citadel_hud_top_bar_player.vxml_c	9ffedd6c
 pak02_dir.vpk	panorama/layout/citadel_shop_mod_view.vxml_c	799d0c7e
-pak02_dir.vpk	panorama/layout/hud.vxml_c	1e9bf51b
+pak02_dir.vpk	panorama/layout/hud.vxml_c	7b16eeed
 pak02_dir.vpk	panorama/layout/hud_abilities.vxml_c	55798f6f
 pak02_dir.vpk	panorama/layout/hud_data_feed.vxml_c	807b1356
 pak02_dir.vpk	panorama/layout/hud_escape_menu.vxml_c	97d0d35f

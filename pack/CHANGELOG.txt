@@ -1,0 +1,1016 @@
+6.5.0-beta.8 (22 Dec, beta)
+- Hotfix: with HUD++ on, the game no longer stops at start on the new Deadlock build (6938).
+- HUD++ takes over the new parts of the game's HUD, including the fifth active item slot.
+  Exact changes (from the files):
+    ~ pack\addons\pak02_dir.vpk updated: 1 file(s) inside changed, 0 added, 0 removed
+    ~ pack\autoexec.cfg: only comments or layout changed, no setting
+    ~ pack\basecrc.txt (the game files the mods are checked against)
+    ~ pack\gameinfo.gi: only comments or layout changed, no setting
+
+6.5.0-beta.7 (22 Dec, beta)
+- New choice "Outline width" for Thicker outlines: 1x, 1.5x or 2x. 1.5x stays the default. 1x is CompLock's
+  original, which is already twice the game's own width; 2x is twice 1x. Wider outlines have softer edges
+- The "Enemy outline" colour choice is gone: the game's own "Custom UI colors" setting does it. An update over an
+  install with a picked colour puts the normal file back
+- A default install writes the same files as 6.5.0-beta.6
+- Not tested in game: how 1x and 2x look
+  Exact changes:
+    + pack\width\: pak03_1x.vpk (the pak03 of packs 3.3.0 to 5.5.0, width constant 0.5), pak03_2x.vpk (0.25);
+        today's pak03 is 0.357421875, the game's own 1
+    + manifest: "widthVariants" on the Thicker outlines entry (pak03), "flashClassicOld" on the Headshot-only hit
+        flash entry (beta.6's two coloured classic files, so an update still reads the flash as classic)
+    - manifest: "outlineColors" on pak08
+    - pack\outline\: pak08_full_yellow.vpk, pak08_full_magenta.vpk, pak08_classic_yellow.vpk, pak08_classic_magenta.vpk
+    ~ manifest: pak03 name "Thicker outlines (1.5x)" -> "Thicker outlines", description "Hero outlines 1.5x
+        thicker (DX11 only)." -> "Thicker outlines, 1x, 1.5x or 2x, picked with the Outline width buttons (DX11 only)."
+    ~ installer: the row "Enemy outline" (Stock / Yellow / Magenta) -> "Outline width" (1x / 1.5x / 2x); a width
+        other than 1.5x is recorded as "outlineWidth" in deadlockpack_install.json
+    ~ installer: Project Sol's text no longer says "MIT" (that licence covers only Sol's installer)
+    ~ manifest: version 6.5.0-beta.6 -> 6.5.0-beta.7
+
+6.5.0-beta.6 (22 Dec, beta)
+- New choice "Enemy outline": the outline around enemy heroes in yellow or magenta. Stock (the game's red) stays
+  the default. Troopers and everything else keep their colour
+- It comes with the Headshot-only hit flash mod and works with both flash kinds, so it is greyed out when that mod
+  is not ticked. Your pick is remembered on updates
+- A default install writes the same files as 6.5.0-beta.4
+- Not tested in game: how the new colours look, and whether the game's own "Custom UI colors" setting changes them
+  Exact changes:
+    + pack\outline\: pak08_full_yellow.vpk, pak08_full_magenta.vpk, pak08_classic_yellow.vpk,
+        pak08_classic_magenta.vpk (the pack's pak08 with only m_OutlineColorEnemyHero changed,
+        162 34 34 -> 255 255 0 or 255 0 255)
+    + manifest: "outlineColors" on the Headshot-only hit flash entry (pak08)
+    + installer: the "Enemy outline" row, Stock / Yellow / Magenta, default Stock; a colour other than Stock is
+        recorded as "outline" in deadlockpack_install.json; Get-InstalledFlashMode also knows the coloured files
+    ~ installer: card title "Voice and hit flash" -> "Voice, hit flash and outline"
+    ~ tests: Run-InstallTests checks the outline choice (37 checks)
+    ~ manifest: version 6.5.0-beta.5 -> 6.5.0-beta.6
+
+6.5.0-beta.5 (22 Dec, beta)
+- Bug fixes only. A default install writes the same files as 6.5.0-beta.4 (compared on fake game folders)
+- Running the installer again after a Deadlock update no longer resets the graphics you changed in the game's menu
+- Updates keep your Render scale, upscaler, DLSS mode and model, sharpness and Light sensitivity mode
+- A mod of your own with the same file names as one of the pack's (own kill sounds, own damage numbers) is no
+  longer deleted. It shows under your other mods
+- If the check after installing hits an error, your files are put back. Before, the window said nothing was
+  installed while everything was
+- Every backup holds HOW TO RESTORE.txt, for an install that was cut off (window or PC closed)
+- A Steam library on a drive that is not there no longer stops the game from being found
+- A damaged Project Sol download is deleted, so the next try downloads it again. Free space on the game drive is
+  checked before the download
+- An install cut off between Project Sol's two maps can be undone by the next run
+- Fewer false "restore incomplete" messages, and a failed restore never deletes a mod of your own
+- An autoexec.cfg saved as ANSI keeps its non-English letters. Your own wheel-down bind comes back when the
+  pack's bind is off
+- Not tested in game, and not with a real Deadlock update or a real Project Sol download
+  Exact changes:
+    ~ installer: a stock gameinfo.gi is a first install only with no install record and no pack block in
+        autoexec.cfg (Get-InstallContext "FirstInstall", used by Get-PersonalRows for video.txt)
+    + manifest "videoMenuKept": setting.mat_viewportscale, setting.r_citadel_upscaling,
+        setting.r_citadel_dlss_settings_mode, setting.r_dlss_preset, setting.r_citadel_fsr_rcas_sharpness,
+        setting.r_citadel_fsr2_sharpness, setting.r_light_sensitivity_mode
+    ~ installer: a Textures or Shader detail value changed in the game's menu wins over the recorded Graphics card
+        pick (Get-QualityPick)
+    ~ installer: Get-AddonsScan counts a mod on a number other than the matching pack mod's as the pack's only if at
+        least 40% of its files have the same contents, or it is one of 7 listed old pack files (damage numbers as
+        pak11 up to 3.2.0, headshot flash as pak03 or pak04 up to 3.2.0)
+    ~ installer: verify runs inside try, so an error there restores; restore skips files that did not change and
+        keeps the player's moved mod in addons when its old number is still taken; New-Backup writes
+        HOW TO RESTORE.txt, and the "restore incomplete" message points to it
+    ~ installer: Get-SteamLibraries skips folders that do not exist
+    ~ installer: Sol: deadlockpack_maps.json is written after each map; a download that cannot be unpacked is
+        deleted; Get-SolSpaceProblem checks free space before the download
+    ~ installer: a config file that is not UTF-8 is read and written byte for byte; a pack block with no end line
+        is not treated as a block; a "replaced by the pack bind" line is restored when the bind is off
+    ~ tests: Run-InstallTests checks own mods with the pack's file names (5 checks)
+    ~ manifest: version 6.5.0-beta.4 -> 6.5.0-beta.5
+
+6.5.0-beta.4 (21 Dec, beta)
+- New layout: the mods, your other mods and your settings on the left, two columns of options on the right. Each
+  option has its name and a few words on top and its buttons joined under it. The preset sits in its own box with the
+  three settings it sets under it. On a window narrower than 1220 the second column moves under the first
+- A mod's row shows an FPS note only when it gains or costs something, so more of its description fits
+- The window opens taller (up to 900, was 780) where the screen has room
+- Bloom, Lightmaps and HDR are no longer choices. Every install writes 6.4.0's values for them, also on an update
+  from a beta where you had picked something else
+- Hideout fix is on by default: normal lights, shadows, sky and fog in the first Hideout after launch. No FPS
+  difference seen on one PC. Turn it off if you lose FPS
+- Sol colour: Today (default) or Vibrant. Vibrant strong and the black and white test are gone; a PC that has one
+  of them gets Sol's own colours back on the next run, without a download
+- The first window ("Deadlock Pack") draws its text smoothly
+- Against 6.4.0, a default install differs only by the Hideout fix's lines, one extra video.txt line and one
+  reworded comment in gameinfo.gi. With the Hideout fix off, gameinfo.gi and autoexec.cfg are otherwise 6.4.0's byte
+  for byte
+  Exact changes:
+    ~ pack\gameinfo.gi: the comment after thread_pool_option "4" no longer ends with a processor name (no setting
+        changes)
+    ~ installer: new window XAML (one stack on the left, OptColA / OptColB on the right, Set-OptionColumns at 1220),
+        New-ItemRow (FPS note at the end of the description line), Get-ModRowText (a "0" or "~0" note only in the
+        tooltip), Build-GraphicsCard (bias shown on the Textures buttons), shorter lines for your other mods,
+        "Refresh rate N / 1" -> "now <resolution> at N Hz", "Sol ?" -> "Sol not measured", window height cap
+        780 -> 900, FOV button "Keep (game default)" -> "Keep default" (it did not fit)
+    ~ tests: Run-Tests checks the second column's place and which FPS notes show on a row
+    - manifest "quality": control "bloom" and its preset picks removed. Always as in 6.4.0: r_effects_bloom "0",
+        r_post_bloom "0" (gameinfo.gi, autoexec.cfg), mat_tonemap_bloom_scale "0" (gameinfo.gi),
+        setting.r_effects_bloom and setting.r_post_bloom "false" (video.txt)
+    - installer: Map card rows "Lightmaps" and "HDR" removed. Always: r_directional_lightmaps "false",
+        sc_disable_baked_lighting "false", sc_hdr_enabled_override and SceneSystem HDRFrameBuffer lines active
+    ~ Hideout fix default: off -> on (same lines as beta.3; manifest "hideoutFix" has a new "text" shown under the
+        switch; "On (test)" -> "On"). The install record saves "hideoutFixOff" in place of "hideoutFix", so the "off"
+        that beta.3 saved without being asked does not count
+    - manifest sol.colors: "strong" and "grey" removed, with pack\maps\sol_vibrant_strong.vpk and
+        sol_grade_test_grey.vpk; "Vibrant" tip no longer says it was not seen in game
+    ~ installer: Show-StartShell's title and status are drawn with GDI+ anti-aliasing (New-StartText) instead of
+        two labels
+    ~ tests: Run-BaselineTests allows exactly the Hideout fix's lines and the shader line, and checks an update from
+        6.5.0-beta.3 with every removed choice on
+    ~ manifest: version 6.5.0-beta.3 -> 6.5.0-beta.4
+
+6.5.0-beta.3 (21 Dec, beta)
+- If you change nothing new, you get the same config as 6.4.0: gameinfo.gi and autoexec.cfg byte for byte,
+  video.txt with one extra line. Every new control below starts off or on the pack's value. A test compares this
+  build's install with 6.4.0's installer
+- New card "Graphics": presets Competitive (the pack as it was), Balanced and Quality, and four rows you can set
+  on their own: Textures, Filtering, Shader detail, Bloom. No anti-aliasing option
+- Map card, with Project Sol: Sol version 1.2 or 1.1, Colour (Today, Vibrant, Vibrant strong, and a black and white
+  test), HDR (off as in the pack, or the game's own). Lightmaps gets "Off (test)". New switch "Hideout fix", off by
+  default, for the Hideout being lit wrongly on the first load
+- Fog, shadow, ambient occlusion, depth of field and motion blur settings you changed in the game's menu are kept
+  when you update (each has a switch under your settings). Bloom is kept by the Graphics card
+- The installer opens sooner: a dark window with a progress bar appears first, and the real window takes its place
+  and reads your PC with the same bar (Deadlock folder, config files, graphics card, outdated mods, maps, your mods)
+- No terminal or PowerShell window stays open while the installer runs (with Windows Terminal, the Windows 11
+  default, one did). The installer has its own "DL" icon on the taskbar, so it no longer looks like PowerShell
+- Not checked in game: any of the new controls, their FPS cost (the numbers in the window are estimates), and
+  whether the Hideout fix works. The two Vibrant files and the test file are changed copies of one file from
+  Project Sol's maps, which Sol's author gives no licence for: ask them before passing the pack on
+  Exact changes:
+    + video.txt: setting.r_citadel_shader_quality "0" (new line)
+    pack gameinfo.gi, autoexec.cfg, basecrc.txt, mods, sol_lowdetail.vpk: unchanged from 6.4.0
+    + manifest "quality" (the Graphics card). Defaults write nothing new. Other picks write:
+        Textures (video mip bias; gameinfo mip bias / max resolution / pool size):
+          Minimum 4; 1 / 128 / 256 (pack)    Very low 3; 3 / 128 / 256    Low 2; 2 / line off / 1024
+          Medium 1; 1 / line off / 1600      High 0; 0 / line off / 1600
+        Filtering r_texturefilteringquality: 0 (pack) -> 3 (4x) or 5 (16x)
+        Shader detail r_citadel_shader_quality (video.txt and gameinfo): 0 (pack) -> 1 or 2
+        Bloom On: r_effects_bloom, r_post_bloom "0" -> "1" (gameinfo, autoexec) and false -> true (video.txt);
+          gameinfo mat_tonemap_bloom_scale line switched off
+        Balanced = Low textures, 4x. Quality = High textures, 16x, High shader detail. Bloom stays off in all three
+    + manifest "videoMenuKept": setting.r_citadel_fog_quality, r_citadel_shadow_quality, r_citadel_ssao_quality,
+        r_depth_of_field, r_citadel_motion_blur (kept on an update; a first install gets the pack's values)
+    + Hideout fix, only when switched on: 33 gameinfo.gi lines and autoexec.cfg's r_directlighting and r_shadows
+        switched off (names in manifest "hideoutFix"); video.txt setting.r_shadows 0 -> 1,
+        setting.lb_enable_stationary_lights and lb_enable_dynamic_lights false -> true
+    + HDR "Game's own", only with Sol: sc_hdr_enabled_override and SceneSystem HDRFrameBuffer lines switched off
+    + Lightmaps "Off (test)": sc_disable_baked_lighting "false" -> "true"
+    + Sol version 1.1 (manifest sol.otherVersions): v1.1 release, 1,077,948,066 bytes, Midtown C95FB9A0..., Hideout
+        667D25C7...; each version keeps its own download
+    + pack\maps\sol_vibrant.vpk, sol_vibrant_strong.vpk, sol_grade_test_grey.vpk (manifest sol.colors): each holds
+        only postprocessing/basepostprocess_deadlock.vpost_c, written into both of Sol's maps when picked
+    + installer: game\citadel\deadlockpack_install.json remembers the Graphics and switch picks
+    ~ Install.bat: start "" powershell.exe -> start "" /min conhost.exe powershell.exe; the block between
+        #BEGIN-SHELL and #END-SHELL of Install.ps1 runs first; a script that cannot be started shows a message box
+    + installer: Show-StartShell / Set-StartShell / Close-StartShell (the first window, taskbar icon and ID)
+    + installer: window: LoadOverlay with progress bar until this PC has been read; Step-Load calls in Get-Context
+        and Set-GamePath; log lines "Window up after N ms" and "Ready after N ms"
+    ~ manifest: version 6.5.0-beta.2 -> 6.5.0-beta.3
+
+6.5.0-beta.2 (21 Dec, beta)
+- Fix: 6.5.0-beta.1 did not start ("The installer could not start"). A missing space in the window's layout stopped
+  it before the window opened, so it changed nothing on the PC. Everything listed for 6.5.0-beta.1 is in this one
+  Exact changes:
+    ~ installer: XAML, Map card heading: x:Name="TxtMapFps"DockPanel.Dock -> x:Name="TxtMapFps" DockPanel.Dock
+    ~ manifest: version 6.5.0-beta.1 -> 6.5.0-beta.2
+    mods, gameinfo.gi, video.txt, autoexec.cfg, basecrc.txt, sol_lowdetail.vpk: unchanged from 6.5.0-beta.1
+
+6.5.0-beta.1 (21 Dec, beta)
+- New on the Map card: Lightmaps, Flat or Directional. It sets r_directional_lightmaps in gameinfo.gi, to compare
+  how the map's baked light looks, mainly with Project Sol. Flat (false) is what the pack has had all along and is
+  still the default. Directional (true) is the game's own default. If Directional is already installed, the next run
+  starts on it
+- Not checked in game: whether the game takes this value from gameinfo.gi, how it looks, what it costs in FPS
+  Exact changes:
+    + installer: Map card row "Lightmaps" (Flat, default / Directional); Test-DirLightmapsOn; Preview and result
+        list name the choice
+    ~ gameinfo.gi with Directional: r_directional_lightmaps "false" -> "true" (with Flat the line stays "false")
+    ~ manifest: version 6.5.0-beta.1
+    mods, pack gameinfo.gi, video.txt, autoexec.cfg, basecrc.txt, sol_lowdetail.vpk: unchanged from 6.4.0
+
+6.4.0 (20 Dec, was 28)
+- New version numbers for the whole history, counted from 1.0.0. The first number goes up for a big change, the
+  second for added or removed mods and options, the third for fixes and updates. 28 is now 6.4.0, and every entry
+  below shows its old number. Nothing else changed: this is the same pack as 28
+- Release: 6.4.0-beta.10 with the two fixes below. Everything in 6.4.0-beta.9 and 6.4.0-beta.10 is in it (Map card with Low
+  detail, Snow and Lighting, Project Sol as an optional download, mod groups, Valve's stock gameinfo items)
+- The progress bar is one bar for the whole install: it fills once from 0 to 100% (Project Sol download, backup
+  and mods, Project Sol's maps, checks) and no longer starts over or disappears between steps. It moves every
+  100 ms while Sol's maps are written
+- Project Sol's download is checked before it is used: a saved one (or a new one) must hold both maps at the
+  sizes this pack expects, and Sol's own build info inside it must name build "Update 1.2 RC 2" and the map MD5s
+  the pack pins. A saved download that fails is deleted and downloaded again; a new download that fails stops
+  the install with a clear message. An older Sol version's download is never used. Each map is still checked
+  against Sol's MD5 while it is written
+  Exact changes:
+    ~ installer: Start-InstallProgress / Set-InstallPhase: phases download / prep / maps / finish with shares
+        80/4/14/2 (download + maps), 0/8/88/4 (saved download), 0/70/0/30 (no Project Sol); the bar only moves
+        forward; map writes counted over both maps by bytes; map copy reports every 100 ms (was every 16 MB)
+    ~ installer: Test-SolZip (zip file list + build_info.json / hideout_build_info.json, no hashing), run in
+        Invoke-SolDownload on a saved and on a fresh download, and in Find-SolZip (result kept per file)
+    ~ manifest: sol.maps[].buildInfo (path of Sol's build info file in the release zip); version 6.4.0
+    mods, gameinfo.gi, video.txt, autoexec.cfg, basecrc.txt, sol_lowdetail.vpk: unchanged from 6.4.0-beta.10
+
+6.4.0-beta.10 (20 Dec, beta, was 28-beta2)
+- Project Sol download: a progress bar under the status line, with MB, speed and time left. Writing Sol's maps
+  shows on the bar too
+- The Project Sol download is kept for next time, in %LOCALAPPDATA%\DeadlockPack\cache (shared by every pack
+  version). Picking Sol again, or installing a newer pack, needs no download while Sol's version stays 1.2; a new
+  Sol version replaces the old download. A saved download that turns out damaged is deleted, and the next Install
+  downloads it again
+- Dark spots with Project Sol: Sol bakes only the lights Valve bakes and leaves the game's live lights to the game
+  (its lighting notes say so), and the pack's video.txt turns those live lights off. With Project Sol the
+  installer now turns them on. Midtown has 32 of them (both bases, the patron area, the pit, the east and west
+  sides) and the Hideout 17. FPS cost not measured; with Brighter or Game default they stay off as before
+- Low detail on Project Sol, done more carefully: the 13 shared materials that glow in Sol (lamps, lit signs and
+  panels, glow cards) stay Sol's own, because the Low detail map takes their glow away. The other 23 get the Low
+  detail version as before. With Sol, the Low detail map is installed without the 36 materials Sol's maps also
+  have, so each of them is in one place only
+- The mod list is split into three groups, each with its own "N of M" count: QoL, Must-have fixes and FPS.
+  All / None and the total count work as before
+  Exact changes:
+    ~ installer: progress bar PbStatus under the status line (Set-StatusBar; Set-InstallProgress takes a
+        percentage); map copy reports every 16 MB and at the end
+    ~ installer: Sol zip in %LOCALAPPDATA%\DeadlockPack\cache (else download\ next to Install.bat, else %TEMP%);
+        found by name and size (Find-SolZip), not deleted after the install; other Project.Sol.*.zip removed;
+        one found in download\ or %TEMP% is moved into the cache; summary and Map card say when it is saved
+    ~ installer: with Project Sol, video.txt setting.lb_enable_stationary_lights and
+        setting.lb_enable_dynamic_lights "true" (manifest sol.videoSet; the pack's video.txt keeps "false")
+    ~ pack/maps/sol_lowdetail.vpk: 23 materials (was 36). Left out, so Sol's own stays: primary_white_emissive
+        (+ _vertexpaint), simple_emissive_bloom, abstract_additive_gradient_animated, blockout_glow_01, boiler_01,
+        bridge_face / middle / steel / wood, caldera_intergallactic_hotel, classic_car_02_remodel,
+        hideout_winteraccessories_color (Sol has F_SELF_ILLUM or F_UNLIT on them, pak04 not)
+    ~ installer: with Project Sol, pak04 is written without the 36 materials in manifest sol.sharedFiles (the same
+        way the snow files are left out); with Brighter or Game default pak04 is whole as before
+    ~ manifest: new "categories" (qol "QoL", fixes "Must-have fixes", fps "FPS") and a "category" on each of the
+        18 listed mods; listed mods reordered by group (map and voice mods unchanged, after them). QoL: 4:3 menu
+        fixes, No air move indicator, HUD++, No camera shake, No UI blur, Headshot-only hit flash, Flat HP bars,
+        Alive counter, No music quieter guns, Kill sounds, Thicker outlines. Must-have fixes: Bigger damage
+        numbers, Smooth soul orb glow, Vindicta scope, Clean teleporter wall, Sinner's Sacrifice lights fix.
+        FPS: Particle Pruning, Sound update cap
+    ~ installer: Mods card built by group (Get-ModGroups); a mod with no or an unknown category shows under "Other"
+    ~ manifest: sol.sharedFiles (36), sol.videoSet; version 6.4.0-beta.10
+    = Not changed, but may also darken Sol (not tested in game): the pack's fog off (gameinfo VolumetricFog,
+        CubemapFog, NonTexturedGradientFog 0; video.txt r_citadel_fog_quality 0), while Sol 1.2 uses lit haze;
+        and HDR off (HDRFrameBuffer 0, sc_hdr_enabled_override 0), while Sol's post-processing adds exposure
+    mods, gameinfo.gi, autoexec.cfg, basecrc.txt: unchanged from 6.4.0-beta.9
+
+6.4.0-beta.9 (20 Dec, beta, was 28-beta)
+- New Map card on the install page: Low detail (On / Off), Snow (Off / Ground / Ground + falling, needs Low
+  detail) and Lighting (Game default / Brighter / Project Sol). The Low detail map and Brighter lighting moved
+  here from the mod list; they install the same files as before
+- Project Sol 1.2 by Mesh82023 (daytime Midtown and Hideout, winter only) as a Lighting choice. Not picked by
+  default and not in the zip: when you pick it, the installer downloads Sol's release from its GitHub page when
+  you click Install (1.08 GB; the two maps then take 2.08 GB in game\citadel\addons\maps), checks the MD5s Sol
+  publishes, and installs only on the Valve maps Sol 1.2 was made for. After a Valve map update the installer
+  says so and waits for Sol's own update. A broken download carries on where it stopped; the zip is deleted
+  after the install
+- Low detail works with Project Sol: the 36 Low detail materials that Sol's maps also contain are written into
+  Sol's two map files, with Sol's toned-down glow on the 5 that still glow. Turning Low detail off puts Sol's
+  original files back exactly. Brighter and Project Sol change the same 7 files, so only one can be on.
+  Switching Lighting away from Sol removes its maps. A Sol you installed with its own installer is taken over
+- gameinfo.gi: three items from Valve's current file that the pack lacked: PGIVersion (the installer keeps the
+  one in your own gameinfo.gi), SupportedLanguages and the low-violence folder (Game_LowViolence)
+- QoL Lite's soul bag map marker fix (16 Dec): HUD++ already has the same map marker rule (it matches the
+  game's), so nothing was added
+  Exact changes:
+    + pack/maps/sol_lowdetail.vpk: pak04's own copies of the 36 materials Sol also ships; 5 with Sol's glow
+        (x0.8): concrete_factory_coal_01_blend g_fLayerSelfIllumScale2 0.08 -> 0.064, factory_dust_01 and
+        factory_dust_blend_01 g_fLayerSelfIllumScale1 0.08 -> 0.064, backdrop_building_facade_01
+        g_flEmissiveLevel2 0.224 -> 0.1792 and g_flEmissiveLevel3 0.959 -> 0.7672, hideout_portrait_large
+        g_flSelfIllumScale1 10 -> 8; the other 31 are pak04's copies unchanged
+    + installer: Map card (RbLowOn/Off, RbSnowOff/Ground/On moved from Display and performance, RbLightGame /
+        Bright / Sol); Sol download to download\ next to Install.bat (or %TEMP%), 5 tries with resume; maps
+        written as *.dlp_new and swapped in last, old ones kept as *.dlp_old until the install is verified;
+        Low detail appended to Sol's maps (only their file records are changed), old records kept in
+        game\citadel\deadlockpack_maps.json for undo; another mod's map in addons\maps is backed up;
+        Sol's project_sol_install.json is backed up and removed; summary lines "Low detail map" and "Lighting"
+    + gameinfo.gi: PGIVersion "48C04ECA...7F6E" after GameData; SupportedLanguages (17 languages, "3");
+        Game_LowViolence citadel_lv after citadel/addons and before citadel
+    ~ manifest: pak04 and pak05 in group "map" (pak05 "lighting": "brighter"), descriptions; new "sol" section
+        (release URL, zip size, map MD5s and Valve map signatures); version 6.4.0-beta.9
+    = Sol and Particle Pruning (pak13) both have the 2 street_light_glow particles: left as they are. The pak04
+        addon still has the 36 materials too; which copy the game uses was not checked in game (they differ
+        only in the 5 glow values)
+    mods, video.txt, autoexec.cfg, basecrc.txt, Reflex setting: unchanged from 6.4.0-beta.8
+    The window and the real Sol download and install need Windows: checked with tests on a fake Sol
+    release (83 checks) and one patch and restore run on Sol's real Midtown file
+
+6.4.0-beta.8 (18 Dec, beta, was 27.1.7)
+- New "Headshot flash" buttons on the install page (Display and performance card): Classic or Full body.
+  Full body (default) is Pidjan's flash from 6.4.0-beta.7: a yellow flash over the whole enemy for 0.3 s. Classic is
+  the pack's earlier one: the game's orange burst at the hit spot, at half size. Body hits never flash in
+  either. The buttons need the Headshot-only hit flash mod ticked and are greyed out when it is not. The
+  installer reads which one you have installed and starts on it, so 6.4.0-beta.6 users start on Classic
+  Exact changes:
+    + pack/flash/pak08_classic.vpk = 6.4.0-beta.6's pak08 byte for byte (EFlashType_CritDamage with the game's orange
+        burst, m_flFlashHitScale 0.1 / 0.25; EFlashType_BulletDamage off)
+    + installer: Headshot flash row (RbFlashClassic / RbFlashFull); Classic installs pack\flash\pak08_classic.vpk
+        as pak08 and names the mod "... (classic)"; Full body installs pack\addons\pak08_dir.vpk as before;
+        installed mode read back by comparing pak08 with the classic file; summary line "Headshot flash: ..."
+    ~ manifest: pak08 "flashVariants": {"classic": "flash/pak08_classic.vpk"}, description; version 6.4.0-beta.8
+    pak08 (full body), other mods, gameinfo, video.txt, autoexec.cfg: unchanged from 6.4.0-beta.7
+
+6.4.0-beta.7 (17 Dec, beta, was 27.1.6)
+- Headshot flash from Pidjan's QoL Lock (the Headshot-only hit flash mod, pak08): a headshot now gives a
+  yellow flash on the enemy for 0.3 s (it fades in, then holds), with no spiky star at the hit spot. Before,
+  it was the game's quick orange burst at half size. Body hits still show no flash at all
+- Four gameinfo values taken from Pidjan's file, as Valve ships them: ReflexLateWarp 1 (was 0), DistanceField 1
+  (was 0), sc_layer_batch_threshold_fullsort 20 (was 80), snd_ui_positional 1 (was 0). Positional UI sound is
+  back on. It is not confirmed what the other three change in game
+  Exact changes:
+    ~ pak08 scripts/generic_data.vdata_c, m_mapDamageFlash/EFlashType_CritDamage = Pidjan's values:
+        colour 3 stops, yellow 255,255,0, alpha 0 -> 130 (at 25%) -> 130 (was 7 orange/white stops, alpha 200
+        down to 7); m_flDuration 0.1 -> 0.3; m_flBrightness 4.0 -> 0.45; m_flBrightnessInLightSensitivityMode
+        0 -> 0.45; radius curve y 0.50/0.65/1.0 -> 0.15/0.18/0.22 (slopes 0.05/0.1/0.15); m_bFlashHit,
+        m_bFlashHitSpikes, m_bFlashHitAnimateRadius false (were true); m_bAnimateAlpha false (new key);
+        m_flFlashHitScale back to the game's 0.2 / 0.5 (6.4.0-beta.6 had 0.1 / 0.25)
+    = body-hit flash unchanged (EFlashType_BulletDamage off, normal and low-violence tables)
+    ~ gameinfo.gi, four values set to Pidjan's: NVNGX ReflexLateWarp 0 -> 1, Engine2/RenderingPipeline
+        DistanceField 0 -> 1, sc_layer_batch_threshold_fullsort 80 -> 20, snd_ui_positional 0 -> 1
+    manifest: pak08 description; version 6.4.0-beta.7
+    other mods, installer, video.txt, autoexec.cfg: unchanged
+
+6.4.0-beta.6 (13 Dec, beta, was 27.1.5)
+- Snow on the ground fixed: CompLock's Low detail map (11 Dec) does not flatten the ground snow, it hides all
+  of it (its snow material only draws snow below height 0, so nothing shows). The Snow row now has Off /
+  Ground / Ground + falling. Ground (default): plain ground snow, no sparkle, overlay or footprints, simple
+  snowy rocks. Ground + falling: that plus the game's falling snowflakes. Off: no snow at all (as the map mod
+  ships, most FPS). The zip still has one unchanged copy of the map mod; the installer swaps in one small
+  plain-snow material when installing
+- Mod list: rows without tags stay one line high (the two columns now stack on their own, so a row whose tags
+  wrap no longer makes every row taller)
+- Installer window really opens at 1280 px wide now (a size-to-screen step still set 1120); smaller screens
+  still get 96% of their width
+  Exact changes:
+    + pack/snow/pak04_ground.vpk: materials/dev/citadel_snow.vmat_c = the Low detail map's own material with
+        g_flMaxHeight 0 -> 10000, g_flSlope 0 -> 50, g_flWallAngle 0 -> 2, g_flWallSlope 0 -> 85 (the snow
+        shader's defaults); glints and overlay stay off, depth 6 and everything else unchanged
+    ~ installer: Snow row RbSnowOff / RbSnowGround / RbSnowOn; Ground and Ground + falling write pak04 with
+        that material swapped in (+ without the 2 snowfall files for Ground + falling); installed mode read
+        back from pak04; summary line "Snow: ..."
+    ~ installer: mod list is two StackPanels (was a UniformGrid); start width Min(1280, 96% of screen)
+    manifest: pak04 "groundSnow": "snow/pak04_ground.vpk"; version 6.4.0-beta.6
+    pak04 itself, other mods, gameinfo, video.txt, autoexec.cfg: unchanged
+
+6.4.0-beta.5 (13 Dec, beta, was 27.1.4)
+- Installer window opens wider (1280 px, was 1120), so the tags (outdated, over your pakNN, shared with N of
+  yours) fit next to the mod names. If the window is made narrower, the tags move to their own line under
+  the name instead of crowding it
+- Your other mods: the "Shares no files with the ticked pack mods: all of it shows." line is gone; a line only
+  shows when there is something to say (renamed, shares files, or going to the backup)
+  Exact changes:
+    ~ installer: window Width 1120 -> 1280; mod row name + tags in a wrapping panel (name no longer cut off
+        with "..."); empty info line on your own mods hidden
+    manifest: version 6.4.0-beta.5
+    pack files, gameinfo, video.txt, autoexec.cfg, mods: unchanged
+
+6.4.0-beta.4 (13 Dec, beta, was 27.1.3)
+- New "Falling snow" switch (Off / On, Display and performance card). Off (default): the Low detail map hides
+  the falling snow, as before. On: the installer writes the Low detail map without its two snowfall files, so
+  the game's own falling snow shows. The plain ground snow (no depth, sparkle, footprints or trails) and the
+  simpler snowy rocks stay as they are either way. The zip still holds one copy of the map mod
+- The installer reads which one you have installed and starts on it
+  Exact changes:
+    + installer: "Falling snow" row (RbSnowOff/RbSnowOn); summary line "Falling snow: on/off"; with On, pak04 is
+        copied without materials/dev/citadel_snowfall.vmat_c and
+        materials/snow/snowfall_flake_alpha_png_3eb29ea3.vtex_c (VPK rewritten, all other files byte-identical)
+    + manifest: pak04 "snowFiles" (those 2 paths); version 6.4.0-beta.4
+    pak04 itself, other mods, gameinfo, video.txt, autoexec.cfg: unchanged
+
+6.4.0-beta.3 (13 Dec, beta, was 27.1.2)
+- Bigger damage numbers: the "higher" part now works. It used a transform that the numbers' own fly-up animation
+  overrode, so they never moved; now a margin moves them about 32 px higher (was meant to be 20). Size unchanged
+  (24 px)
+- No music, quieter guns (pak96) rebuilt on the current game files (build 6913), so it no longer hides Valve's
+  Christmas-update sounds (snow and ice footsteps and bullet impacts, Christmas UI sounds). Same changes as
+  before: your own gun 5 dB quieter, quieter death sounds, silent pause, game-over loop and shop open/close
+  sounds; music files unchanged. No longer marked outdated
+  Exact changes:
+    ~ pak01 Bigger damage numbers: panorama/styles/hud_event_indicator.vcss_c, last rule
+        ".cumulative/.cumulative_final .HudIndicatorContainer" transform: translateY(-20px) -> margin-top: -32px;
+        margin-bottom: 32px
+        description: "... and 20 px higher ..." -> "... and about 32 px higher ..."
+    ~ pak96 No music, quieter guns: soundevents/base/citadel_base_events.vsndevts_c and soundevents/ui.vsndevts_c
+        are now Valve's 6913 files with only these values changed: Base.Weapon volume_offset_player 0 -> -5;
+        UI.PlayerDeath.Opponent volume 2 -> -8; UI.PlayerDeath.Team volume -1 -> -5; Gameplay.Pause.Start/.Lp/
+        .End, Gameplay.GameOver.Lp, UI.Shop.Enter (6 files), UI.Shop.Exit (6 files) -> sounds/music/silence.vsnd
+        basecrc: both files' rows updated to build 6913
+    manifest: version 6.4.0-beta.3
+    installer, gameinfo, video.txt, autoexec.cfg, other mods: unchanged
+
+6.4.0-beta.2 (13 Dec, beta, was 27.1.1)
+- Voice lines volume works now: 100 / 75 / 50 / 25% buttons in Display and performance. snd_gamevoicevolume
+  (6.4.0-beta.1's slider) does not change hero voice lines in Deadlock, so below 100% the pack installs a small sound mod
+  (pak28) that lowers hero voice lines, pain and effort sounds and hero pick lines (about -2.5 / -6 / -12 dB).
+  Pings and the announcer stay as they are. 100% removes the mod. The snd_gamevoicevolume line 6.4.0-beta.1 wrote to
+  autoexec.cfg is removed
+- After install, a cleaner summary window: check mark, one row per setting, backup folder with an Open folder
+  button
+  Exact changes:
+    + pak28 Voice lines (not in the mod list; picked with the Voice lines buttons): pack\voice\pak28_75.vpk,
+        pak28_50.vpk, pak28_25.vpk, each soundevents/base/dialog_base_events.vsndevts_c from build 6913 with
+        "volume" lowered by 2.5 / 6.02 / 12.04 dB on Base.Hero.VO, .Death, .Zipline, .Pain.3d, .Effort.3d,
+        .Dash.3d, .Melee.3d, Base.HeroPick/HeroRemove/HeroDebut/HeroVoted.VO.2d; pack\addons\pak28_dir.vpk = the
+        50% file (used to recognise installed copies); basecrc row added
+    installer: Voice lines slider replaced by buttons (RbVo100/75/50/25); Get-VoiceMod, New-VoiceModCopy,
+        Get-ModSource, Get-InstalledVoicePct (shows the volume that is installed now); snd_gamevoicevolume
+        lines dropped from autoexec.cfg; Show-Result window (ResOverlay) replaces the text box after install;
+        tests: 124 install checks
+    manifest: version 6.4.0-beta.2; pak28 entry with "group": "voice" and "variants"
+    gameinfo, video.txt, autoexec.cfg, other mods: unchanged
+
+6.4.0-beta.1 (13 Dec, beta, was 27.1)
+- Full screen, 4:3 stretched is fixed by the pack: setting.fullscreen 1, setting.nowindowborder 1,
+  setting.coop_fullscreen 0 and setting.aspectratiomode 3 are always written, and "Your settings" no longer
+  offers to keep yours for them
+- New "Voice lines" slider (hero voice lines volume, 0-100%) in Display and performance. Below 100% it writes
+  snd_gamevoicevolume to autoexec.cfg; at 100% nothing is written and the game's own setting applies. Starts at
+  the value your autoexec already has
+  Exact changes:
+    manifest: version 6.4.0-beta.1; videoPersonal without setting.fullscreen, setting.nowindowborder,
+        setting.coop_fullscreen, setting.aspectratiomode
+    installer: SldVoice slider (Slim style) + Get-CfgValue; Get-Plan writes snd_gamevoicevolume in the pack
+        block of autoexec.cfg and drops your own snd_gamevoicevolume lines; summary notes the fixed display
+        mode; tests: 115 install checks
+    mods, gameinfo, video.txt, autoexec.cfg, basecrc: unchanged
+
+6.3.0 (12 Dec, was 27)
+- Haze skin, Venator skin and Coatless Wraith are no longer part of the pack. If you have them installed, the
+  installer now treats them as your own skins: they stay on their numbers (pak42, pak43, pak40), ticked, and
+  keep loading
+- Minimap trooper icons bigger: citadel_minimap_trooper_size 2 -> 3
+- Mod names always readable: the name comes first and the tags only use the space left (Particle Pruning's name
+  was hidden, Thicker outlines and Vindicta scope were cut short). Tags shorter: "outdated", "over your pak44",
+  "your pak44 on top"; "1 files" fixed to "1 file"
+- Right panel more compact: Display and Performance in one card, one line per setting with the label on the
+  left, smaller buttons, explanations moved to hover (on the setting name and the FPS number)
+- Changelog closes with a small X (or Esc)
+  Exact changes:
+    removed: pak40 Coatless Wraith, pak42 Haze skin, pak43 Venator skin (files and basecrc rows)
+    gameinfo: citadel_minimap_trooper_size "2" -> "3"
+    installer: New-ItemRow (title docked left, tags clipped); Update-Tags texts + Get-Count; PerfCard holds
+        Display + Performance in a label/pills grid (RowLbl style; Pill padding 8,3, margin 5; CardBox padding
+        14,11, margin 10); far Z / map extents buttons "6000 (+2%)" / "3500 (+1%)", Keep yours, Default;
+        TxtTpLine/TxtFarzLine/TxtMapLine/TxtCfgFpsLine replaced by tooltips; LogClose X + Esc; shorter
+        "Your other mods" hint; tests: old-skins carry-over check (108 install checks)
+    manifest: version 6.3.0; 20 mods
+    mods (other), video.txt, autoexec.cfg: unchanged
+
+6.2.0 (12 Dec, was 26.9)
+- Fixed: "Updating failed: Argument types do not match", which switched off Install when one of your mods
+  shared files with more than one pack mod (seen with a Mina skin)
+- Your skins stay ticked even when they share files with pack mods. The line under each says whose version you
+  see on those files: on a file both change, the pack's version shows (pack mods load first) and the rest of
+  your skin shows as normal. Only HUD, game data (scripts) and map mods start unticked
+- Your mod on a number the pack uses is renamed to the first free number from 40 to 49 (else the nearest free
+  one), shown as "Renamed pak05 -> pak41"
+- New Performance card: the pack config's estimated FPS gain (~+15% against the game's own settings; based on
+  CompLock's measured +16.3% for its config, so an estimate); CPU threads (thread_pool_option) Auto, -1, 0 or 4;
+  far Z (r_farz) and map extents (r_mapextents) as Recommended (6000 / 3500), Keep yours (when different) or
+  Game default, about +2% and +1% FPS (estimates)
+- Sinner's Sacrifice lights fix: "no FPS change" (was "FPS ?")
+- Changelog window is readable: version headings, bullets with wrapped lines, exact changes in smaller text
+  Exact changes:
+    installer: Update-Tags list fix (.ToArray() instead of @() around a List); default keep = not risky (pack
+        overlap no longer unticks); rename slot 40-49 first; Performance card (RbTp*, RbFarz*, RbMap*,
+        Get-Plan TpMode/FarzMode/MapextMode; "game default" comments the line out); Get-ChangelogBlocks +
+        LogOverlay; tests updated for the new rules
+    manifest: version 6.2.0; r_farz and r_mapextents moved from "Your settings" to the Performance card; pak26
+        fps "0" (est)
+    mods, gameinfo, video.txt, autoexec.cfg, basecrc: unchanged
+
+6.1.0 (12 Dec, was 26.8)
+- Installer colours: gray and black with blue highlights instead of orange
+- FPS note next to each mod. Measured numbers (in blue) are from CompLock's benchmark (build 6861, CPU-bound
+  1440p): Sound update cap +9.7%, HUD++ +7.9%, Particle Pruning +7.7%, Brighter lighting +2.1%, Low detail
+  map +1.4% (CompLock expects 5-10% more since the snow removal, not benchmarked). The rest are estimates (gray,
+  "no FPS change" or "~0"); Sinner's Sacrifice lights fix shows "FPS ?" (not known). Hover for the source
+- "Your other mods" is its own panel on the right: each mod you have that is not part of the pack, with its type
+  (Skin, Sound, Effects, HUD, Gameplay, Mixed), what it is, its size, whether it gets renamed, and which pack mods
+  it overlaps and which one wins
+- Your other mods are only kept by default when they are skins, effects or sound mods that change none of the
+  files the pack's ticked-by-default mods change. HUD mods (break after Deadlock updates), game data (scripts),
+  map and unknown files, and anything overlapping the pack start unticked and go to the backup unless you tick them
+- Skins you have are named by hero and part, for example "Wraith skin (model, weapon)" or "skins: Haze, Lash",
+  using the game's own hero list (72 code names and model folders, build 6913); trooper, item and weapon skins
+  are named too
+- Overlap tag on pack mods now names your mod and the winner ("your pak16 wins", "wins over your pak50")
+- "Older files" tag and the orange note replaced by a gray "partly outdated" tag that explains on hover how many
+  of the mod's game files Deadlock updated since it was made
+- Version shown at the top with a Changelog button that opens this file
+  Exact changes:
+    installer: palette (#0E0F11 background, #17181B cards, #3B82F6 accent, white text on blue); Get-ModKind
+        (type + risk from the VPK file list); Get-AddonsScan: Type, Risky, Reason, PackOverlap, DefaultKeep;
+        Get-AddonPlan: default keep = DefaultKeep; Get-HeroName + hero map, Get-ModLabel names hero and parts; Get-FpsInfo; ForeignCard panel; BtnChangelog; notes no longer
+        list outdated mods; tests: 95 install checks
+    manifest: version 6.1.0; per mod "fps", "fpsKind" (measured | est | unknown) and "fpsNote"
+    mods, gameinfo, video.txt, autoexec.cfg, basecrc: unchanged
+
+6.0.0 (12 Dec, was 26.7)
+- New installer, one page: no Customize step. Mods in two columns on the left, display, mouse wheel bind and
+  your settings on the right, Install at the bottom; the window fits the screen
+- Skins and other mods you already have stay installed and keep loading (the old installer moved everything in
+  addons to the backup). One on a number the pack uses is renamed to the nearest free number, with all its parts.
+  Where your mod and a pack mod change the same game file, both are marked with which one wins (lower number
+  loads first). Untick one of your mods to remove it
+- Older copies of the pack's own mods are recognised by their file list, also on numbers they no longer use
+  (Particle Pruning on pak09 from before 5.13.3), and replaced or removed
+- Backup holds only what the install changes, renames or removes, plus the config files, so a big skin folder no
+  longer slows it down; still put back automatically if anything fails
+- Opens faster: the window shows first; processor and graphics card are read from the registry; one helper build
+  instead of two; mod file lists are read without loading whole VPKs
+- Works on more setups: finds Deadlock when Steam's registry entry is missing (usual Steam folders on every drive);
+  takes a game folder whose gameinfo.gi was deleted; backup goes to Documents\DeadlockPack backup when the
+  installer's folder cannot be written to
+- "Older than your game" warning is now a small "older files" tag with the details on hover, and says what it
+  means: these mods were made on game files from before build 6905; no new game update caused it
+- Checked against Valve's builds 6911-6913 (11-12 Dec): no game file changed (pak01 file list same as 6909)
+  Exact changes:
+    installer: rewritten window (single page; mods 2 columns with one-line descriptions, full text on hover;
+        Display as buttons: Keep <current> / 1920x1080 / 1440x1080 / Custom, FOV Keep / Pack / Custom; Dry run
+        renamed Preview, now also writes dry-run\changes.txt); addons: new Get-AddonsScan and Get-AddonPlan
+        (pack copy = file list at least 50% the same as a pack mod; your mod on a pack number moves to the nearest
+        free number, above first; numbers the pack uses are kept free, ticked or not; leftover pakNN_000.vpk parts
+        removed only on numbers the pack writes); "Remove everything in addons" switch removed; backup per file
+        with renames undone on restore; Get-CpuInfo, Get-PcGpuIds: registry first, WMI fallback;
+        Find-DeadlockPath: drive fallback; Test-DeadlockPath: also accepts game\citadel\pak01_dir.vpk
+    manifest: version 6.0.0
+    mods, gameinfo, video.txt, autoexec.cfg, basecrc: unchanged
+
+5.13.5 (12 Dec, was 26.6)
+- Shader quality set to low: Valve brought back r_citadel_shader_quality, which defaults to high (area lights,
+  cubemaps on rough surfaces); the pack now sets it to 0 in gameinfo (Sqooky's OptimizationLock 4.2)
+- Trooper glow line written as true instead of 1, as Sqooky has it (same setting: trooper glow stays off)
+  Exact changes:
+    gameinfo added: r_citadel_shader_quality "0" (after mat_set_shader_quality)
+    gameinfo changed: citadel_trooper_glow_disabled "1" -> "true"
+    mods, video.txt, autoexec.cfg, installer, basecrc: unchanged
+
+5.13.4 (11 Dec, was 26.5)
+- Low detail map updated to CompLock's 11 Dec release: all snow removed (ground snow material and the
+  footprint and impact marks in it); CompLock estimates 5-10% more FPS (not benchmarked)
+- Checked against Valve's build 6909 (11 Dec): it changes no file the pack replaces
+  Exact changes:
+    ~ pak04 Low detail map: updated (CompLock 11 Dec, built 19:51 UTC); + materials/dev/citadel_snow.vmat_c
+        (citadel_snow shader: F_GLINTS 0, F_OVERLAY 0); + 7 materials/dev/snow stamp textures (snow_footprint,
+        snow_impact, snow_impact_cone, snow_impact_soft, snow_impact_viper, snow_round, snow_star: every pixel
+        0xFF); addoninfo.txt, modinfo.json
+    basecrc: added 8 pak04 rows (build 6909); header updated to 2026-12-11 (build 6909)
+
+5.13.3 (10 Dec, was 26.4) - changes since 5.12.0 (replaces 5.13.0, 5.13.1 and 5.13.2)
+- Works with Valve's build 6905 (10 Dec, Christmas update): the game no longer closes at load with
+  "Unable to find child 'mod_christmas_broker'"
+- HUD++ updated to CompLock's latest 10 Dec release for 6905: the update's new panels and style changes;
+  the hero build's Recommended tag shows on the ability to upgrade next without holding Tab or Alt;
+  no falling snow on the menus (snow caps on buttons kept); old corrupted-shop panel dropped from the
+  shop item view
+- Low detail map updated to CompLock's 10 Dec release: no falling snow in matches
+- New: Smooth soul orb glow (pak09). Soul orb glow stays visible at high FPS and updates every frame;
+  Particle Pruning held it to 60 Hz, stock Valve fades it out above 60 fps
+- Particle Pruning moved from pak09 to pak13 so the soul orb glow loads before it (no other effect changes)
+- Rebuilt on the 6905 files (their own changes unchanged): alive counter announcements, Bigger damage
+  numbers, 4:3 menu fixes, No UI blur, Headshot-only hit flash
+- Still older than 6905 (the installer marks them; not load errors): Low detail map (259 materials),
+  Particle Pruning (34 effects), HUD++ Esc menu, Coatless Wraith, Venator skin, No music (2 sound files)
+  Exact changes (vs 5.12.0):
+    + pak09 Smooth soul orb glow: particles/generic/spirit_orb_ambient_model.vpcf_c = Particle Pruning's copy
+        with the Highfps Souls Outline fix (GameBanana 750917) re-applied: m_flMinimumTimeStep 1/60 removed;
+        m_Operators[4] C_OP_SetFloat m_nSetMethod PARTICLE_SET_SCALE_CURRENT_VALUE removed, curve peak
+        1.0 -> 0.74 (m_spline[1..2].y, m_vDomainMaxs), slopes 106.732674 / 1.050519 / -1.009458 / -20.794739
+        -> 78.98389 / 0.7773836 / -0.74699867 / -15.388126; keeps the C_INIT_InitFloat size line that the
+        GameBanana file lacks
+    ~ pak13 Particle Pruning: moved from pak09 (file unchanged)
+    ~ pak02 HUD++: CompLock 10 Dec release (built 21:57 UTC for game build 6905); 12 files changed:
+        layouts citadel_hud_top_bar_player (+ #mod_christmas_broker), citadel_shop_mod_view (#Corrupted
+          removed, as Valve did), hud (+ #whiteout_screen_effect, + #ModPurchasedPanelChristmasBroker);
+        styles citadel_hud_top_bar, citadel_shop_mod_icon, hud_event_indicator, hud_minimap, hud_quickbuy
+          (6905 rules); hud_ability_icon (+ .build_suggestion_container visible, also when not trained);
+        + panorama/styles/xmas_2026_snow.vcss_c (Valve's 6905 file + .XmasSnowLayer collapsed);
+        addoninfo.txt, modinfo.json
+    ~ pak04 Low detail map: CompLock 10 Dec release (built 21:58 UTC);
+        + materials/dev/citadel_snowfall.vmat_c (flake radius 0, flake colour alpha 0, near/far clip
+          256/257, wind 0); + materials/snow/snowfall_flake_alpha_png_3eb29ea3.vtex_c (all pixels 0);
+        addoninfo.txt, modinfo.json
+    ~ pak12 Alive counter (R6 style): announcements layout rebuilt on Valve's 6905 layout (CorruptedItemShopSpawn
+        -> CharityKettleDonationReceived, CharityKettleDonationSent, NaughtyListListed, LetterToSantaWished,
+        LetterToSantaDelivered); script include unchanged
+    ~ pak01 Bigger damage numbers: hud_event_indicator rebuilt on 6905 (juggle rules); 24 px / -20 px unchanged
+    ~ pak07 4:3 menu fixes: base copies of citadel_item_draft_panel (+ .OnDemandDraft #ReRollPanel) and the
+        post-game scoreboard (+ FirstChristmasBrokerItem margin) set to 6905
+    ~ pak08 Headshot-only hit flash: rebuilt on 6905's generic_data (m_vecCorruptedPenaltyDefs: 46
+        m_strBonusPerTier values, [2] m_flRollWeight 1.0 -> 0.65; flash values unchanged)
+    ~ pak97 No UI blur: base stylesheet copy replaced with Valve's 6905 citadel_base_styles (it was older than
+        6899); blur overrides unchanged
+    basecrc: 6373 Particle Pruning rows pak09 -> pak13 (pak09 keeps spirit_orb_ambient_model 9d8d1ccc);
+        14 rows set to build 6905; added pak02 xmas_2026_snow.vcss_c, pak04 citadel_snowfall.vmat_c and
+        snowfall_flake_alpha_png_3eb29ea3.vtex_c (build 6905); header updated to 2026-12-10 (build 6905)
+
+5.12.0 (5 Dec, was 26)
+- Alive counter: shows the moment a hero dies or respawns (no 0.5 s wait); each new death or respawn
+  replays the pop-in with the new count
+- Alive counter: stays 4 s (was 2.5 s), bigger, in HUD++'s number font with its black outline
+- New, off by default: Haze skin (pak42) and Venator skin (pak43, Bare Bones: no vest or tabard)
+- Haze and Venator skins with Particle Pruning on: effects Particle Pruning also trims keep its trimmed
+  stock look (Haze 22 of 85, Venator 88 of 173)
+- Installer: Customize no longer pushes the window past the bottom of the screen; the window re-centres
+  on its monitor and the list starts at the top
+  Exact changes:
+    ~ pak12 Alive counter (R6 style): updated
+        panorama/scripts/r6_alive.vjs_c: 0.5 s merge window and 1 s cap removed; hold 2.5 s -> 4 s;
+          each change re-triggers the R6Pop animation
+        panorama/styles/r6_alive.vcss_c: numbers font block -> Gulim, VALVEOracle, Reaver, Noto Sans,
+          sans-serif (HUD++'s number font), 30px -> 36px; "v" font block -> VALVEOracle, Reaver, sans-serif,
+          20px -> 24px; text-shadow 0px 0px 6px 2.0 -> 0px 0px 0px 3.0 (HUD++'s outline); new r6Pop pop-in
+          (0.18 s: opacity 0 -> 1, scale 1.25 -> 1); show fade-in transition removed
+        panorama/layout/r6_alive.vxml_c: loads citadel_base_styles.vcss before r6_alive.vcss
+      description: "... for 2.5 s when heroes die or respawn; deaths within half a second are shown as one. ..."
+        -> "... for 4 s the moment a hero dies or respawns; each new death or respawn replays it with the
+        new count. ..."
+    + pak42 Haze skin (default off): haze_v2 body and hazev2_head colour textures, 85 Haze ability, weapon,
+        reload and showcase effects (22 also in pak09, which wins)
+    + pak43 Venator skin (default off): Bare Bones model priest.vmdl_c from Pugzil1a's Bare Bones v2.1
+        (17 Oct, vest and tabard removed, built for Valve's skeleton as changed between builds 6611 and 6793),
+        trap and trap gem materials, 15 textures (upper, lower, gun, crossbow, trap), 173
+        particles/abilities/priest effects (88 also in pak09, which wins); left out of the upload:
+        its July priest.vmdl_c (built for the old skeleton, put the camera at his feet), 9 .vpcf sources,
+        8 .bak files, empty README.txt
+    basecrc added: pak42 (87 rows), pak43 (187 rows), game build 6897
+    installer changed
+
+5.11.2 (5 Dec, was 25.9)
+- Alive counter: full brightness the moment it appears (it was faded during combat along with Valve's
+  announcements)
+  Exact changes:
+    ~ pak12 Alive counter (R6 style): the pop-up now sits in #gameplay_hud beside the announcements panel
+        (Valve fades that panel to 10% in combat: CitadelHudGameAnnouncements.gInCombat opacity 0.1);
+        + panorama/layout/r6_alive.vxml_c (the pop-up's own layout, brings r6_alive.vcss);
+        panorama/layout/citadel_hud_game_announcements.vxml_c now adds only the script include;
+        panorama/scripts/r6_alive.vjs_c updated (loads the layout, reuses a pop-up left by an earlier load)
+    basecrc: unchanged
+
+5.11.1 (5 Dec, was 25.8)
+- Alive counter fixed: it never showed in game because it read the wrong panel (always counted 0 v 0)
+- A kill right after a hero joins mid-game (e.g. a bot spawned into a sandbox) is now shown
+  Exact changes:
+    ~ pak12 Alive counter (R6 style): panorama/scripts/r6_alive.vjs_c updated: teams are looked up inside
+        #TopBar (hud_playerintents reuses the TeamFriendly/TeamEnemy ids and comes first in the HUD);
+        re-searches after a portrait is added or rebuilt keep counting instead of silently re-basing,
+        so a hero joining also shows the new count (e.g. "1 v 1")
+    basecrc: unchanged (pak12 layout still Valve's 90354579)
+
+5.11.0 (5 Dec, was 25.7)
+- New: Alive counter (pak12), an R6-style "4 v 3" pop-up under the top bar clock when heroes die or respawn
+  (your team first; deaths within 0.5 s shown as one; event-driven, nothing runs between changes)
+  Exact changes:
+    + pak12 Alive counter (R6 style): panorama/scripts/r6_alive.vjs_c, panorama/styles/r6_alive.vcss_c,
+        panorama/layout/citadel_hud_game_announcements.vxml_c (Valve's build 6897 layout + the script and
+        stylesheet includes)
+    basecrc added: pak12 panorama/layout/citadel_hud_game_announcements.vxml_c 90354579
+
+5.10.4 (5 Dec, was 25.6)
+- Camera soft collision back on (Valve's default): standing against a thin wall
+  no longer leaves the camera behind the wall with the view blocked
+  Exact changes:
+    gameinfo changed: citadel_camera_soft_collision 0 -> 1, citadel_camera_soft_collision_multi_thread 0 -> 8
+    basecrc: header updated to 6897 (no rows changed)
+
+5.10.3 (1 Dec, was 25.5)
+- Updated for Valve's builds 6890-6891 (30 Nov)
+- Headshot-only hit flash rebuilt on Valve's current data (same flash settings)
+  Exact changes:
+    ~ pak08 Headshot-only hit flash: updated (rebuilt on 6890's generic_data: Valve reverted 6889's
+        Rejuvenator drop music; m_RejuvParams m_flRejuvinatorDropDuration 7.5 -> 6.5, removed
+        m_flRejuvinatorDropDurationTrailing, m_flRejuvinatorDropDurationLeading, m_vecRejuvinatorDropStingers;
+        flash values unchanged)
+    basecrc: pak08 set to build 6890; header updated to 6891
+
+5.10.2 (30 Nov, was 25.4)
+- Updated for Valve's build 6889 (30 Nov)
+- Headshot-only hit flash rebuilt on Valve's current data (same flash settings)
+  Exact changes:
+    ~ pak08 Headshot-only hit flash: updated (rebuilt on 6889's generic_data: adds m_ObjectiveParams
+        m_flTrooperObjectiveDamageBonusStartTime 600 / EndTime 1800 / MaxPct 25, m_RejuvParams
+        m_flRejuvinatorDropDurationTrailing 6.0 / Leading 9.0 and m_vecRejuvinatorDropStingers (6 entries);
+        m_NearPlayerSplitPct 25 -> 40, m_BreakableSpawnTimeDesc m_flRespawnInterval 180 -> 165 (3 of 4);
+        flash values unchanged)
+    basecrc: pak08 set to build 6889; header updated to 6889
+
+5.10.1 (28 Nov, was 25.3)
+- HP bars: jcStani's newer export (bars 5 px higher, at the old flat-bar height)
+- Damage numbers 20 px higher (were 10 px), back above the HP bars after the size increase
+  Exact changes:
+    ~ pak01 Bigger damage numbers: updated (hud_event_indicator.vcss_c: .cumulative / .cumulative_final
+        .HudIndicatorContainer transform translateY(-10px) -> translateY(-20px))
+      description: "... and 10 px higher, clear of the crosshair." -> "... and 20 px higher, clear of the
+        crosshair and the HP bars."
+    ~ pak10 Flat HP bars: replaced (jcStani's HP Bars re-export; unit_status_v2.vcss_c: removed
+        .player #InfoHealthContainer{transform: translateY(5px);} and translateY(5px) from .player #StatusEffects)
+
+5.10.0 (28 Nov, was 25.2)
+- HP bars replaced with jcStani's HP bars from the HP Bar Builder (built for game build 6871)
+  Exact changes:
+    ~ pak10 Flat HP bars: replaced (jcStani's HP Bars, 26 Nov, deadlock-fpsmaxing; unit_status_v2.vcss_c
+        plus modinfo.json and addoninfo.txt)
+      description: "jcStani's HP bars (HP Bar Builder): flat hero bars, yellow for enemies, with a large HP
+        number; no names, Assassinate text, stamina pips or kill streak flame. Troopers and bosses stay stock."
+
+5.9.1 (28 Nov, was 25.1)
+- Damage numbers one-third bigger (24 px, was 18 px)
+- HP bars: no Assassinate text (the Low Health label still shows)
+  Exact changes:
+    ~ pak01 Bigger damage numbers: updated (hud_event_indicator.vcss_c: the 6 .cumulative rules
+        font-size 18px -> 24px)
+      name: "Damage numbers higher" -> "Bigger damage numbers"
+    ~ pak10 Flat HP bars: updated (unit_status_v2.vcss_c: removed
+        .health_assassinate #AssassinateIndicator{visibility: visible;})
+
+5.9.0 (28 Nov, was 25)
+- Updated for Valve's builds 6871-6882 (the 26 Nov update)
+- HUD++ update for 6871: zipline boost icon, Rejuvenator timer on the top bar, crosshair during attack delay,
+  Baba's lock-on, Spiritual Overflow icon
+- HP bars: Valve's new Low Health label shows (in place of Assassinate on low-health targets)
+- Headshot-only hit flash rebuilt on Valve's current data (same flash settings)
+- New: No air move indicator (hides the air jump and dash pips next to the stamina bar)
+  Exact changes:
+    ~ pak02 HUD++: updated (CompLock 26 Nov, game build 6871)
+    ~ pak08 Headshot-only hit flash: updated (rebuilt on 6882's generic_data: adds
+        m_KothParams/m_flTrailingBonusFullDeficitPercent 20, Street Brawl m_vecGoldPerRound 14000 -> 14600;
+        flash values unchanged)
+    ~ pak10 Flat HP bars: updated (unit_status_v2.vcss_c: added Valve's 4 health_low_target /
+        LowHealthTargetLabel rules after .health_assassinate)
+    + pak11 No air move indicator (element_charges.vcss_c from build 6882 + #air_moves{visibility: collapse;})
+    basecrc: pak02 (6 rows), pak08, pak10 set to build 6882; pak11 row added; header updated to 6882
+
+5.8.0 (25 Nov, was 24.4)
+- Updated for Valve's builds 6865-6868
+- HUD++ hotfix: soul bags show on the minimap again (build 6866 hid them)
+- HP bars: the Assassinate text shows on hero bars again (stock look and position)
+- Headshot-only hit flash rebuilt on Valve's current data (same flash settings)
+- Particle Pruning: parry effect rebuilt on Valve's 6868 file (same look)
+- Low-poly soul orb removed (Valve changed the soul bag model; bags now grow with their souls)
+  Exact changes:
+    ~ pak02 HUD++: updated (CompLock 24 Nov hotfix; hud_minimap.vcss_c: .map_button.gold_spawn opacity 1)
+    ~ pak08 Headshot-only hit flash: updated (rebuilt on 6868's generic_data; adds Valve's new Street Brawl
+        m_flGoodItemPickRateThreshold 15 / 10 / 5 / 5; flash values unchanged)
+    ~ pak09 Particle Pruning: updated (melee_parry.vpcf_c rebuilt from 6868 without the smoke, light and
+        magic children, as CompLock prunes them; all other 6382 effects unchanged)
+    ~ pak10 Flat HP bars: updated (unit_status_v2.vcss_c: removed .player #AssassinateIndicator from the
+        collapse rule)
+    - pak98 Low-poly soul orb
+    basecrc: pak02 hud_minimap, pak08 generic_data and pak09 melee_parry rows set to build 6868;
+        4 pak98 rows removed
+
+5.7.2 (23 Nov, was 24.3)
+- Particle Pruning update: Seven's lightning ball back to stock (was hard to see in teamfights);
+  the priest flashbang screen-edge effect is also back to stock
+- HUD++ update: shop item icons and minimap styles
+  Exact changes:
+    ~ pak09 Particle Pruning: updated (9 effects no longer pruned: gigawatt_lightning_ball and its
+        7 parts, priest_flashbang_screen_edge)
+    ~ pak02 HUD++: updated (citadel_shop_mod_icon.vcss_c, clean_minimap.vcss_c)
+    basecrc: 9 pak09 rows removed for the restored effects
+
+5.7.1 (21 Nov, was 24.2)
+- HUD++ update: Classic and Detailed ability bars are back next to Minimal (Minimal is 21% larger);
+  fixed Classic/Detailed formatting with many durations at once; new ult status toggle for minimap icons
+  Exact changes:
+    ~ pak02 HUD++: updated (57 of 237 files: menu and settings scripts, all hero ability styles,
+        top bar, minimap, old ability bars)
+
+5.7.0 (21 Nov, was 24.1)
+- Particle fallback 10/40 everywhere (menu was 6/4)
+- Players no longer culled at long range (Vindicta, long shots)
+- Less audio delay
+- Valve's newer language line, so localized UI images load
+- Particles drawn at lower resolution in big fights (Sqooky)
+- New: No UI blur (pak97, Sqooky's Blur Disabler)
+  Exact changes:
+    + pak97 No UI blur
+    gameinfo changed: citadel_use_pvs_for_players true -> false, snd_mixahead 0.025 -> 0.01
+    gameinfo added: EnableMixedResolution 1, Game_UILanguage citadel_*LANGUAGE*, PerVertexLighting 0,
+        PostSimulate 0, Slices 16
+    gameinfo removed: Game_Language
+    video.txt changed: setting.cl_particle_fallback_base 6 -> 10,
+        setting.cl_particle_fallback_multiplier 4 -> 40
+    autoexec: comments on the two fallback lines updated (values unchanged, 10 / 40)
+    basecrc added: pak97 panorama/styles/citadel_base_styles.vcss_c 28a67508
+
+5.6.5 (21 Nov, was 24)
+- HUD++ Nov 21 update: settings menu, timers, top bar, minimap, crosshair
+  Exact changes:
+    ~ pak02 HUD++: updated
+
+5.6.4 (20 Nov, was 23.5)
+- Reflex on
+  Exact changes:
+    gameinfo changed: LowLatency 0 -> 1, r_low_latency 0 -> 1
+    autoexec removed: r_low_latency 0
+    autoexec added: r_low_latency 1
+
+5.6.3 (20 Nov, was 23.4)
+- Ragdolls back on, so Doorman's ult victims don't fade
+- Flat HP bars updated
+- HUD++ update: hero health on the minimap
+  Exact changes:
+    ~ pak02 HUD++: updated
+    ~ pak10 Flat HP bars: updated
+    gameinfo changed: cl_disable_ragdolls 1 -> 0
+
+5.6.2 (19 Nov, was 23.3)
+- CompLock Nov 19 update: HUD++, Particle Pruning (fixes Baba's effects), panel occlusion off
+- Network rate floor synced to Valve's new 133120
+  Exact changes:
+    ~ pak02 HUD++: updated
+    ~ pak09 Particle Pruning: updated
+    gameinfo changed: panorama_panel_occlusion true -> 0, sv_minrate 98304 -> 133120
+    gameinfo changed: rate min 98304 -> 133120
+
+5.6.1 (18 Nov, was 23.2)
+- Vindicta scope: charge ring moves only for Assassinate, other abilities stock
+  Exact changes:
+    ~ pak25 Vindicta scope: updated
+      description: "Plain round Vindicta scope with thin crosshair lines; Assassinate's charge ring moves down-left off the crosshair."
+
+5.6.0 (18 Nov, was 23.1)
+- HUD++ hotfix (top bar, ability icons)
+- Outlines now 1.5x thicker
+- New: Vindicta scope (pak25)
+  Exact changes:
+    ~ pak02 HUD++: updated (hotfix)
+    ~ pak03 Thicker outlines (1.5x): updated
+      name: "Thicker outlines" -> "Thicker outlines (1.5x)"
+      description: "Hero outlines 1.5x thicker (DX11 only)."
+    + pak25 Vindicta scope
+
+5.5.1 (18 Nov, was 23)
+- CompLock Nov 18 update: HUD++ redraws at 30 fps, stat panel loads only when open; Particle Pruning updated
+- Camera soft collision off
+- No small tick lines on health bars
+  Exact changes:
+    ~ pak02 HUD++: updated (CompLock Nov 18)
+    ~ pak09 Particle Pruning: updated (CompLock Nov 18)
+    gameinfo changed: citadel_camera_soft_collision 1 -> 0, sc_layer_batch_threshold_fullsort 20 -> 80
+    gameinfo added: citadel_camera_soft_collision_multi_thread 0, citadel_unit_status_breakpoint_line_small_amt 1000000
+  (No separate 5.5.1 folder exists; these were split from the 5.5.0 -> 5.6.0 diff.)
+
+5.5.0 (15 Nov, was 22.6)
+- HUD++ latest
+- CompLock's Particle Pruning (pak09) replaces the merged particle cleanup
+- pak06 is now only "No camera shake"
+  Exact changes:
+    ~ pak02 HUD++: updated
+    ~ pak06 No camera shake: updated
+      name: "Particle cleanup" -> "No camera shake"
+      description: "Removes screen shake from abilities, bosses and objectives."
+    + pak09 Particle Pruning
+
+5.4.0 (14 Nov, was 22.5)
+- Hit sounds mod removed (all hit sounds Valve's default)
+  Exact changes:
+    - pak97 Hit sounds
+
+5.3.1 (14 Nov, was 22.4)
+- Hit sounds: custom sound only on your hits on enemy heroes
+  Exact changes:
+    ~ pak97 Hit sounds: updated
+      description: "Custom hit sound on your hits on enemy heroes; all other hit sounds stay Valve's."
+
+5.3.0 (14 Nov, was 22.3)
+- Sound mod rebuilt: fixed mismatched announcer/stinger sounds, quieter death sounds, own gun 5 dB quieter
+- HP numbers replaced by flat HP bars
+- New, louder hit sounds
+- Camera sideways smoothing back to Valve's default
+  Exact changes:
+    ~ pak10 Flat HP bars: updated
+      name: "HP numbers" -> "Flat HP bars"
+      description: "Flat hero health bars with a large HP number; troopers and bosses stay stock."
+    ~ pak96 No music, quieter guns: updated
+      description: "Music off, quieter death sounds, your own gun 5 dB quieter; objective stingers kept."
+    ~ pak97 Hit sounds: updated
+      description: "Louder custom hit and headshot sounds."
+    gameinfo changed: citadel_camera_use_vmdl_flatten_horizontal false -> true
+
+5.2.0 (13 Nov, was 22.2)
+- New: Headshot-only hit flash (pak08)
+  Exact changes:
+    + pak08 Headshot-only hit flash
+
+5.1.1 (13 Nov, was 22.1)
+- Headshot spark and model flash restored (particle cleanup, "Reduce flashing effects" off)
+  Exact changes:
+    ~ pak06 Particle cleanup: updated
+    gameinfo changed: r_light_sensitivity_mode true -> false
+    video.txt changed: setting.r_light_sensitivity_mode true -> false
+
+5.1.0 (13 Nov, was 22)
+- HUD++ updated, with its own 4:3 shop and health bar fixes
+- New: Low detail map, Brighter lighting, 4:3 menu fixes
+- No view punch removed (doubled kick on servers)
+- Valve's settings-path lines restored; installer carries over newer keybinds and settings
+- Physics and particle timestep lines removed (game defaults)
+  Exact changes:
+    ~ pak02 HUD++: updated
+      name: "HUD++ with fixes" -> "HUD++"
+      description: "CompLock's faster HUD, with its own 4:3 fixes for the shop and health bar."
+    + pak04 Low detail map
+    ~ pak05 Brighter lighting: updated
+      name: "No view punch" -> "Brighter lighting"
+      description: "Brighter, clearer map lighting (CompLock)."
+    + pak07 4:3 menu fixes
+    gameinfo added: LegacyUserSettingsPathID MOD, UserSettingsPathID USRLOCAL
+    gameinfo removed: cl_phys_enabled, r_particle_min_timestep
+    video.txt changed: setting.r_fullscreen_gamma 1.74 -> 2.2
+    installer changed
+
+5.0.0 (11 Nov, was 21)
+- Config rebased on bigego + shintt 1.5 (about 110 lines changed, all listed below)
+- Ragdolls off, boss glow off, tracer lines set to off (your own tracers still show in game), particle cap 800, lower shadow and cloth settings
+- The lighting lines 4.2.0 removed came back
+- Valve's language, settings-path and PGIVersion lines dropped (settings path restored in 5.1.0, language in 5.7.0)
+- No view punch v2
+- 4:3 aspect mode in video.txt
+  Exact changes:
+    ~ pak05 No view punch: updated
+    gameinfo changed: citadel_boss_glow_disabled 0 -> 1, citadel_in_world_item_panel_dpi 0.75 -> 2,
+        citadel_unit_status_max_distance_scale 1 -> 0.6, citadel_unit_status_min_distance_scale 0.35 -> 0.4,
+        cl_disable_ragdolls 0 -> 1, lb_dynamic_shadow_resolution_base 256 -> 8,
+        lb_dynamic_shadow_resolution_quantization 32 -> 8, lb_shadow_texture_height_override 16 -> 8,
+        lb_shadow_texture_width_override 16 -> 8, lb_ssss_samples 1 -> 0,
+        r_citadel_npr_force_solid_outline true -> false, r_citadel_npr_outlines_max_dist 1000 -> 1,
+        r_citadel_selection_outline2_offset 2 -> 0, r_citadel_shadowdb 256 -> 8,
+        r_drawtracers_firstperson true -> false, r_particle_max_size_cull 600 -> 800,
+        sc_layer_batch_threshold_fullsort 80 -> 20, skeleton_instance_lod_optimization false -> 1,
+        snd_ui_positional false -> 0
+    gameinfo added: ai_think_interval_lod_very_low 2, audio_viewing_damage_decay_time 0,
+        audio_viewing_damage_hold_time 0, citadel_action_refresh_interval 0.11,
+        citadel_camera_see_distance_max 7000, citadel_crosshair_hit_marker_duration 0.00001,
+        citadel_damage_text_cumulative_mode 1, citadel_hud_objective_health_idle_timeout 0,
+        citadel_minimap_trooper_size 2, citadel_orb_debug_draw_state 1,
+        citadel_show_minimap_reveal_indicators true, citadel_show_old_neutral_camp_icons false,
+        cl_particle_max_count 800, cl_ragdoll_default_scale 0, cloth_sim_on_tick 0,
+        csm_max_shadow_dist_override 0, engine_max_ticks_to_simulate 2,
+        lb_cull_offscreen_bounce_light_shadows true, lb_cull_onscreen_bounce_light_shadows 1,
+        lb_enable_baked_shadows 0, lb_enable_dynamic_lights 0, lb_enable_fog_mixed_shadows 0,
+        lb_enable_lights 0, lb_enable_stationary_lights 0, lb_enable_sunlight 0,
+        lb_max_visible_barn_lights_override 1, lb_max_visible_envmaps_override 4, lb_mixed_shadows false,
+        lb_shadow_map_cull_empty_mixed true, lb_shadow_map_culling 1, mat_viewportscale 1,
+        minimap_trooper_update_rate_hz 2, mm_prefer_solo_only true, pred_cloth_pos_max 0,
+        pred_cloth_pos_multiplier 0, pred_cloth_pos_strength 0, pred_cloth_rot_high 0, pred_cloth_rot_low 0,
+        pred_cloth_rot_multiplier 0, presettle_cloth_iterations 0, r_async_compute_fog true,
+        r_citadel_distancefield_blur false, r_citadel_distancefield_down_sample 6,
+        r_citadel_distancefield_farfield_enable false, r_citadel_distancefield_max_distance 0,
+        r_citadel_distancefield_occlusion_length 0, r_citadel_distancefield_ray_origin_bias_max 0,
+        r_citadel_distancefield_ray_origin_bias_min 0, r_citadel_ssao_denoise_passes 0,
+        r_citadel_ssao_radius 0, r_directlighting 0, r_drawtracers 0, r_enable_cubemap_fog 0,
+        r_enable_gradient_fog 0, r_enable_volume_fog 0, r_environment_map_roughness_range 0.01,
+        r_particle_min_timestep 0.00833, r_particle_timescale 1.1, r_postprocess_enable false, r_shadows 0,
+        sc_disable_spotlight_shadows 1, snd_boxverb_simd false, snd_mixahead 0.025, sv_pvs_max_distance 2500,
+        zoom_sensitivity_ratio 0.8
+    gameinfo removed: Game_LowViolence, Game_UILanguage, LegacyUserSettingsPathID, PGIVersion,
+        UserSettingsPathID, citadel_camera_hero_fov, citadel_player_outline_enemies,
+        citadel_unit_status_max_distance_distance, r_citadel_glow_health_bars, SupportedLanguages block
+    video.txt changed: setting.aspectratiomode 0 -> 3, setting.r_fullscreen_gamma 1.75 -> 1.74
+    autoexec added: r_directlighting 0, r_shadows false
+
+4.2.1 (10 Nov, was 20.3)
+- Audio diffusor SIMD on; two HUD/orb lines removed
+  Exact changes:
+    gameinfo added: snd_diffusor_simd true
+    gameinfo removed: citadel_hud_objective_health_idle_timeout, citadel_orb_debug_draw_state
+
+4.2.0 (10 Nov, was 20.2)
+- Installer is now a single Install.bat: warns about mods older than the game, auto-restores on failure
+- Lighting lines that only worked on first hideout load removed (hideout looks normal again)
+- Graphics card lines no longer shipped in video.txt (yours are kept; fixes crashes on other cards)
+  Exact changes:
+    gameinfo removed: csm_max_shadow_dist_override, lb_cull_offscreen_bounce_light_shadows,
+        lb_cull_onscreen_bounce_light_shadows, lb_enable_baked_shadows, lb_enable_dynamic_lights,
+        lb_enable_fog_mixed_shadows, lb_enable_lights, lb_enable_stationary_lights,
+        lb_max_visible_barn_lights_override, lb_max_visible_envmaps_override, lb_mixed_shadows,
+        lb_shadow_map_cull_empty_mixed, lb_shadow_map_culling, r_citadel_distancefield_blur,
+        r_citadel_distancefield_down_sample, r_citadel_distancefield_farfield_enable,
+        r_citadel_distancefield_max_distance, r_citadel_distancefield_occlusion_length,
+        r_citadel_distancefield_ray_origin_bias_max, r_citadel_distancefield_ray_origin_bias_min,
+        r_directlighting, r_enable_cubemap_fog, r_enable_gradient_fog, r_enable_volume_fog,
+        r_environment_map_roughness_range, r_postprocess_enable, r_shadows, sc_disable_spotlight_shadows
+    video.txt removed: DeviceID, VendorID
+    autoexec removed: r_directlighting 0, r_shadows false
+    installer changed
+
+4.1.0 (9 Nov, was 20.1)
+- New: No view punch (pak05)
+  Exact changes:
+    + pak05 No view punch
+
+4.0.0 (9 Nov, was 20)
+- First installer release: 13 mods (pak01, 02, 03, 06, 10, 15, 26, 27, 40, 96, 97, 98, 99),
+  gameinfo, video.txt, autoexec; backup, mod picker, resolution and FOV choices
