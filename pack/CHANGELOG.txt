@@ -1,3 +1,9 @@
+6.5.0-beta.9 (22 Dec, beta)
+- HUD++ updated to CompLock's official version for the new Deadlock build.
+  Exact changes (from the files):
+    ~ pack\addons\pak02_dir.vpk updated: 13 file(s) inside changed, 0 added, 0 removed
+    ~ pack\basecrc.txt (the game files the mods are checked against)
+
 6.5.0-beta.8 (22 Dec, beta)
 - Hotfix: with HUD++ on, the game no longer stops at start on the new Deadlock build (6938).
 - HUD++ takes over the new parts of the game's HUD, including the fifth active item slot.
