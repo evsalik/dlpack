@@ -5,6 +5,7 @@ use common::{need_pack, zip_bytes};
 use dlpack_core::download::HttpDownloader;
 use dlpack_shell::pack::Pack;
 use dlpack_shell::update::{self, Have, Redirect, Store, Update};
+use serde_json::Value;
 use sha2::{Digest, Sha256};
 use std::collections::HashMap;
 use std::io::{BufRead, BufReader, Cursor, Read, Write};
@@ -117,9 +118,11 @@ fn pack_zip(version: &str, top: &str) -> Vec<u8> {
         let mut body = Vec::new();
         file.read_to_end(&mut body).unwrap();
         if rest == "pack/manifest.json" {
+            // whatever number the pack at hand has, this copy gets `version`
             let text = String::from_utf8(body).unwrap();
-            assert!(text.contains("6.5.0-beta.7"));
-            body = text.replace("6.5.0-beta.7", version).into_bytes();
+            let mut manifest: Value = serde_json::from_str(text.trim_start_matches('\u{feff}')).unwrap();
+            manifest["version"] = version.into();
+            body = serde_json::to_vec(&manifest).unwrap();
         }
         if rest == "CHANGELOG.txt" {
             let mut log = format!("{version} (23 Dec)\n- Something new.\n\n").into_bytes();

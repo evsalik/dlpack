@@ -277,6 +277,12 @@ mod installs {
         );
     }
 
+    /// Two of the pack's on/off mods, whatever today's pack calls them.
+    fn two_mods(c: &Choices) -> (String, String) {
+        let mut names = c.mods.keys().cloned();
+        (names.next().unwrap(), names.next().unwrap())
+    }
+
     fn check(tag: &str, edit: impl FnOnce(&mut Choices)) {
         need_pack!();
         let _t = turn();
@@ -332,8 +338,9 @@ mod installs {
     fn non_default_picks_one_way() {
         need_pack!();
         check("picks1", |c| {
-            c.mods.insert("No UI blur".into(), false);
-            c.mods.insert("Kill sounds".into(), false);
+            let (first, second) = two_mods(c);
+            c.mods.insert(first, false);
+            c.mods.insert(second, false);
             c.thick = "2".into();
             c.flash = "classic".into();
             c.snow = "falling".into();
@@ -474,28 +481,29 @@ mod installs {
         let pc = Pc::new("newmod");
         let mut session = pc.session();
         let mut c = choices(&session.setup("test"));
-        c.mods.insert("No UI blur".into(), false);
+        let (off, fresh) = two_mods(&c);
+        c.mods.insert(off.clone(), false);
         let s = installed(&mut session, &c);
         // switched off is not new
-        assert_eq!(s.choices["mods"]["No UI blur"], json!(false));
+        assert_eq!(s.choices["mods"][&off], json!(false));
         let state = pc.root.join("state.json");
         let mut held: Value = serde_json::from_str(&std::fs::read_to_string(&state).unwrap()).unwrap();
         held["mods"]
             .as_array_mut()
             .unwrap()
-            .retain(|n| n != "Kill sounds");
+            .retain(|n| n != fresh.as_str());
         put(&state, held.to_string());
         let s = session.setup("test");
         assert!(
-            s.choices["mods"].get("Kill sounds").is_none(),
+            s.choices["mods"].get(fresh.as_str()).is_none(),
             "{}",
             s.choices["mods"]
         );
         // the page fills it in; installing that works and it is no longer new
         let mut c = choices(&s);
-        c.mods.insert("Kill sounds".into(), true);
+        c.mods.insert(fresh.clone(), true);
         let s = installed(&mut session, &c);
-        assert_eq!(s.choices["mods"]["Kill sounds"], json!(true));
+        assert_eq!(s.choices["mods"][&fresh], json!(true));
         // without a state file nothing is called new
         std::fs::remove_file(&state).unwrap();
         let s = session.setup("test");
