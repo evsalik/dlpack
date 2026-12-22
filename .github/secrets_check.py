@@ -15,8 +15,8 @@ import subprocess
 import sys
 import tempfile
 
-# checksums are not secrets
-EXCLUDE_LINES = r'"sha256"\s*:\s*"[0-9a-f]{64}"|^\s*checksum = "[0-9a-f]{64}"'
+# checksums and commit ids are not secrets
+EXCLUDE_LINES = r'"sha256"\s*:\s*"[0-9a-f]{64}"|"commit"\s*:\s*"[0-9a-f]{40}"|^\s*checksum = "[0-9a-f]{64}"'
 
 
 def git(repo, *args, data=None):

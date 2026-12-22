@@ -1,10 +1,19 @@
-# Runs on every push and pull request.
+# Runs on every pull request, and once more on main after the merge. main only takes pull requests on which both
+# jobs are green. It requires them by their names, so do not rename them, and never skip a whole job.
 name: checks
 
-on: [push, pull_request]
+on:
+  pull_request:
+  push:
+    branches: [main]
 
 permissions:
   contents: read
+
+concurrency:
+  # a newer push to a pull request ends the older run; runs on main all finish
+  group: checks-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
+  cancel-in-progress: true
 
 jobs:
   secrets:
@@ -25,15 +34,37 @@ jobs:
     name: app lint and tests
     # Windows: the app is built for it, and it needs no extra packages there
     runs-on: windows-latest
+    env:
+      # these builds are only tested, never handed out: without link-time optimisation they take far less time
+      CARGO_PROFILE_RELEASE_LTO: 'false'
+      CARGO_PROFILE_RELEASE_CODEGEN_UNITS: '16'
     defaults:
       run:
         working-directory: app
     steps:
       - uses: actions/checkout@v7
         with:
+          fetch-depth: 2
           persist-credentials: false
-      - run: cargo fmt --all --check
-      # test-server: the update tests play GitHub on this PC. Nothing built here is handed out.
-      - run: cargo clippy --workspace --all-targets --features dlpack-shell/test-server -- -D warnings
-      - run: cargo test --release --workspace --features dlpack-shell/test-server
-      - run: npx --yes eslint@9 shell/ui
+      # A change to the mods alone cannot change the code, so then only the app's tests with the pack run.
+      # HEAD is a merge (the pull request's test merge, or the merge on main) and HEAD^1 is main before it.
+      - name: what changed
+        id: change
+        shell: bash
+        run: |
+          files=$(git diff --name-only HEAD^1 HEAD)
+          if [ -n "$files" ] && ! grep -qvE '^(pack/|pack\.json$|mods\.json$|\.secrets\.baseline$)' <<< "$files"; then
+            echo "only=mods" >> "$GITHUB_OUTPUT"
+            echo "Only the mods changed."
+          fi
+      # test-server: the update tests play GitHub on this PC
+      - if: steps.change.outputs.only == 'mods'
+        run: cargo test --release -p dlpack-shell --features test-server
+      - if: steps.change.outputs.only != 'mods'
+        run: cargo fmt --all --check
+      - if: steps.change.outputs.only != 'mods'
+        run: cargo clippy --workspace --all-targets --features dlpack-shell/test-server -- -D warnings
+      - if: steps.change.outputs.only != 'mods'
+        run: cargo test --release --workspace --features dlpack-shell/test-server
+      - if: steps.change.outputs.only != 'mods'
+        run: npx --yes eslint@9 shell/ui
