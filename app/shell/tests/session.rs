@@ -277,9 +277,9 @@ mod installs {
         );
     }
 
-    /// Two of the pack's on/off mods, whatever today's pack calls them.
+    /// Two of the pack's mods that are on, whatever today's pack calls them.
     fn two_mods(c: &Choices) -> (String, String) {
-        let mut names = c.mods.keys().cloned();
+        let mut names = c.mods.iter().filter(|m| *m.1).map(|m| m.0.clone());
         (names.next().unwrap(), names.next().unwrap())
     }
 
