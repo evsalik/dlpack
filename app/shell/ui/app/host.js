@@ -147,16 +147,32 @@
 
   // The window follows the page, and while rows open it is asked once a frame. One call is under way at a time: what
   // is wanted meanwhile goes when it returns, and only the newest height counts, so the window never falls behind.
-  let wanted = 0, sizing = false;
-  async function height(px) {
-    wanted = px;
+  // A taller page gets its room at once. A shorter one has to be on the screen first, or the window would cut off its
+  // last line: the old height counts until the frame after it (`drawn`: this frame already draws it, a click comes
+  // before one) and for the moment Windows needs to show it.
+  const SHOWN = 4, wants = [], most = () => Math.max(...wants);
+  const after = (frames, then) => frames ? requestAnimationFrame(() => after(frames - 1, then)) : setTimeout(then, SHOWN);
+  let sizing = false;
+  function height(px, drawn) {
+    const old = wants.at(-1);
+    wants.push(px);
+    if (old !== undefined) {
+      after(drawn ? 1 : 2, () => {
+        const before = most();
+        wants.splice(wants.indexOf(old), 1);
+        if (most() !== before) size();
+      });
+    }
+    size();
+  }
+  async function size() {
     if (sizing) return;
     sizing = true;
     let sent;
     do {
-      sent = wanted;
+      sent = most();
       await call('fit_height', { height: sent });
-    } while (wanted !== sent);
+    } while (most() !== sent);
     sizing = false;
   }
 
