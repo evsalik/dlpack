@@ -12,7 +12,7 @@ mod ship;
 #[cfg(test)]
 mod ship_tests;
 
-use edit::{Fps, Label, NewMod};
+use edit::{Bump, Fps, Label, NewMod};
 use git::Git;
 use publish::{Change, Job};
 use std::path::{Path, PathBuf};
@@ -25,7 +25,11 @@ Double-click it, or drag the new .vpk onto it, and answer the questions. Or give
   dlp-ship --mod \"HUD++\" --file new.vpk --note \"What changed\"
   dlp-ship --mod \"Thicker outlines\" --variant 3x --label 3x --file w.vpk --note \"New width\"
   dlp-ship --new \"Name\" --category fps|fixes|qol --short \"What it does\" --file new.vpk --note \"New\"
-  dlp-ship --config --note \"What changed\"       the files you edited in pack/
+  dlp-ship --config --bump patch --note \"What changed\"   the files you edited in pack/
+
+The pack's number goes up by itself: a changed mod is a patch (6.5.0 to 6.5.1), a new mod or choice is a minor
+one (6.6.0). For your own edits say which: --bump patch or --bump minor (left out when you set the number in
+manifest.json yourself).
 
 A new FPS figure for the mod (left out: it keeps the one it has):
   --fps +7.9% --fps-low +8.1% --fps-build 6938 --fps-source \"Who measured it, on what\"
@@ -36,7 +40,8 @@ Also: --note can be given more than once. --tab map|graphics|sound  --tip \"...\
 --check (mods.json matches pack/)  --reindex (new mods.json for the committed pack)  --compress
 
 A change goes to GitHub as a pull request and is live once its checks pass (about 10 minutes). That needs
-gh, signed in (gh auth login).
+gh, signed in (gh auth login). If a check fails, the pull request stays open: run dlp-ship again for the same
+mod and the fix goes into it.
 
 A new version of the app (nothing is committed or pushed; both files go to main through a pull request):
 
@@ -54,6 +59,7 @@ struct Args {
     add: NewMod,
     fps: Fps,
     config: bool,
+    bump: Option<Bump>,
     min_app: Option<String>,
     no_push: bool,
     check: bool,
@@ -119,6 +125,13 @@ fn parse(args: impl Iterator<Item = std::ffi::OsString>) -> Result<Args, String>
                 a.min_app = Some(v);
             }
             "--config" => a.config = true,
+            "--bump" => {
+                a.bump = Some(match text()?.as_str() {
+                    "patch" => Bump::Patch,
+                    "minor" => Bump::Minor,
+                    other => return Err(format!("--bump is patch or minor, not {other}.")),
+                });
+            }
             "--no-push" => a.no_push = true,
             "--check" => a.check = true,
             "--reindex" => a.reindex = true,
@@ -228,11 +241,15 @@ fn job_from(mut args: Args) -> Result<Job, String> {
     {
         return Err("--fps goes with --mod or --new. In a --config change, edit manifest.json.".into());
     }
+    if !matches!(change, Change::Config) && args.bump.is_some() {
+        return Err("--bump goes with --config. A mod's change picks its own number.".into());
+    }
     Ok(Job {
         change,
         fps,
         notes: args.notes,
         min_app: args.min_app,
+        bump: args.bump,
         push: !args.no_push,
     })
 }

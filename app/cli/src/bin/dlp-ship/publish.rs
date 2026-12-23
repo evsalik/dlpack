@@ -1,6 +1,6 @@
 //! Publishing: the change, the checks, one commit for pack/ and one for mods.json that pins it (see ship for how
 //! the two get to GitHub).
-use crate::edit::{self, Fps, Label, NewMod};
+use crate::edit::{self, Bump, Fps, Label, NewMod};
 use crate::git::Git;
 use crate::index::{self, Index};
 use crate::pack;
@@ -30,6 +30,8 @@ pub struct Job {
     pub fps: Fps,
     pub notes: Vec<String>,
     pub min_app: Option<String>,
+    /// Which number a config change raises. A mod's own change says it itself.
+    pub bump: Option<Bump>,
     pub push: bool,
 }
 
@@ -93,18 +95,64 @@ pub fn commit_index(git: &Git, min_app: Option<&str>) -> Result<Index, String> {
     Ok(index)
 }
 
+/// The pack's number after this change. `manifest` is the pack before it, but for a config change the edited one,
+/// and `before` the number without the edits. A number set by hand stays.
+pub fn number(manifest: &Value, before: &str, change: &Change, bump: Option<Bump>) -> Result<String, String> {
+    let bump = match change {
+        Change::New { .. } => Bump::Minor,
+        Change::Mod { which, variant, .. } => {
+            let m = &edit::mods(manifest)?[edit::find(manifest, which)?];
+            match variant {
+                Some((id, _)) if !edit::has_variant(m, id) => Bump::Minor,
+                _ => Bump::Patch,
+            }
+        }
+        Change::Config => {
+            let now = pack::version(manifest);
+            if now != before {
+                return Ok(now);
+            }
+            bump.ok_or(
+                "Say which pack number this gets: --bump patch (a fix or a change) or --bump minor (something new \
+                 to pick).",
+            )?
+        }
+    };
+    edit::next_number(before, bump)
+}
+
+/// The number in pack/manifest.json as the last commit has it.
+pub fn committed_number(git: &Git) -> Result<String, String> {
+    let text = git.bytes(&["show", "HEAD:pack/manifest.json"])?;
+    let manifest: Value = serde_json::from_slice(text.strip_prefix(b"\xef\xbb\xbf").unwrap_or(&text))
+        .map_err(|e| format!("manifest.json: {e}"))?;
+    Ok(pack::version(&manifest))
+}
+
+/// Writes the number into the manifest and the notes into the pack's changelog.
+fn raise(git: &Git, manifest: &mut Value, version: &str, notes: &[String]) -> Result<(), String> {
+    let dir = git.repo.join("pack");
+    let (date, day) = git.today()?;
+    if pack::version(manifest) != version {
+        manifest["version"] = json!(format!("{version} ({date})"));
+        edit::write_manifest(&dir, manifest)?;
+    }
+    let log = dir.join("CHANGELOG.txt");
+    let old = std::fs::read_to_string(&log).unwrap_or_default();
+    std::fs::write(&log, edit::changelog(&old, version, &day, notes))
+        .map_err(|e| format!("CHANGELOG.txt: {e}"))
+}
+
 /// Makes the change in the working folder. Gives the title of its commit.
-fn apply(git: &Git, change: &Change, fps: &Fps, notes: &[String]) -> Result<String, String> {
+fn apply(git: &Git, job: &Job, notes: &[String]) -> Result<String, String> {
     let dir = git.repo.join("pack");
     let mut manifest = edit::read_manifest(&dir)?;
-    let (at, path, bytes) = match change {
+    let next = number(&manifest, &committed_number(git)?, &job.change, job.bump)?;
+    let (at, path, bytes) = match &job.change {
         Change::Config => {
             pack::compress(&dir)?;
-            let log = dir.join("CHANGELOG.txt");
-            let old = std::fs::read_to_string(&log).unwrap_or_default();
-            let new = edit::changelog(&old, &pack::version(&manifest), notes);
-            std::fs::write(&log, new).map_err(|e| format!("CHANGELOG.txt: {e}"))?;
-            return Ok("configs".into());
+            raise(git, &mut manifest, &next, notes)?;
+            return Ok(format!("configs, {next}"));
         }
         Change::Mod { which, file, variant } => {
             let bytes = vpk_file(file)?;
@@ -130,13 +178,23 @@ fn apply(git: &Git, change: &Change, fps: &Fps, notes: &[String]) -> Result<Stri
         remember_classic(&mut manifest, at, &path, &old);
     }
     pack::store(&dir, &path, &bytes)?;
-    edit::set_fps(&mut manifest, at, fps)?;
+    edit::set_fps(&mut manifest, at, &job.fps)?;
     let version = edit::bump(&mut manifest, at, notes)?;
+    let name = pack::text(&edit::mods(&manifest)?[at], "name").to_string();
+    // the pack's changelog says which mod, unless the note does
+    let said: Vec<String> = notes
+        .iter()
+        .map(|n| {
+            if n.to_lowercase().contains(&name.to_lowercase()) {
+                n.clone()
+            } else {
+                format!("{name}: {n}")
+            }
+        })
+        .collect();
     edit::write_manifest(&dir, &manifest)?;
-    Ok(format!(
-        "{} {version}",
-        pack::text(&edit::mods(&manifest)?[at], "name")
-    ))
+    raise(git, &mut manifest, &next, &said)?;
+    Ok(format!("{name} {version}, {next}"))
 }
 
 /// The engine knows an installed classic flash from before by its SHA256.
@@ -159,8 +217,14 @@ fn remember_classic(manifest: &mut Value, at: usize, path: &str, old: &[u8]) {
     }
 }
 
-/// Takes back what a publish that failed did, leaving what was edited by hand.
-fn undo(git: &Git, orig: &str, change: &Change, changelog: Option<&[u8]>) -> Result<(), String> {
+/// Takes back what a publish that failed did, leaving what was edited by hand. `written`: the files a config change
+/// gets written into, as they were.
+fn undo(
+    git: &Git,
+    orig: &str,
+    change: &Change,
+    written: &[(PathBuf, Option<Vec<u8>>)],
+) -> Result<(), String> {
     git.run(&["reset", "-q", "--mixed", orig])?;
     if git.yes(&["cat-file", "-e", &format!("{orig}:{}", index::NAME)]) {
         git.run(&["checkout", "-q", orig, "--", index::NAME])?;
@@ -168,8 +232,10 @@ fn undo(git: &Git, orig: &str, change: &Change, changelog: Option<&[u8]>) -> Res
         let _ = std::fs::remove_file(git.repo.join(index::NAME));
     }
     if matches!(change, Change::Config) {
-        if let Some(bytes) = changelog {
-            std::fs::write(git.repo.join("pack").join("CHANGELOG.txt"), bytes).map_err(|e| e.to_string())?;
+        for (path, bytes) in written {
+            if let Some(bytes) = bytes {
+                std::fs::write(path, bytes).map_err(|e| e.to_string())?;
+            }
         }
     } else {
         // pack/ had nothing of its own before this publish
@@ -196,8 +262,12 @@ pub fn allowed(change: &Change, dirty: &str) -> Result<(), String> {
 pub fn commit_change(git: &Git, job: &Job, notes: &[String]) -> Result<(String, String), String> {
     allowed(&job.change, &dirty(git)?)?;
     let orig = git.run(&["rev-parse", "HEAD"])?;
-    let changelog = std::fs::read(git.repo.join("pack").join("CHANGELOG.txt")).ok();
-    let done = apply(git, &job.change, &job.fps, notes).and_then(|title| {
+    let written = ["CHANGELOG.txt", "manifest.json"].map(|f| {
+        let path = git.repo.join("pack").join(f);
+        let bytes = std::fs::read(&path).ok();
+        (path, bytes)
+    });
+    let done = apply(git, job, notes).and_then(|title| {
         let files = pack::read(pack::walk(&git.repo.join("pack"))?)?;
         pack::check(&files)?;
         let body: String = notes.iter().map(|n| format!("- {n}\n")).collect();
@@ -207,7 +277,7 @@ pub fn commit_change(git: &Git, job: &Job, notes: &[String]) -> Result<(String, 
         commit_index(git, job.min_app.as_deref())?;
         Ok((title, body))
     });
-    done.map_err(|e| match undo(git, &orig, &job.change, changelog.as_deref()) {
+    done.map_err(|e| match undo(git, &orig, &job.change, &written) {
         Ok(()) => format!("{e}\nNothing was published."),
         Err(u) => format!("{e}\nNothing was published, and the folder could not be put back: {u}"),
     })

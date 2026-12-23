@@ -325,15 +325,57 @@ pub fn add(manifest: &mut Value, new: &NewMod) -> Result<(usize, String), String
     Ok((list.len() - 1, file))
 }
 
-/// The same notes at the top of the pack's changelog: into the entry of this version when it is the top one.
-pub fn changelog(old: &str, version: &str, notes: &[String]) -> String {
+/// Which part of the pack's number a change raises.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Bump {
+    /// Something it had is changed or fixed: 6.5.0 to 6.5.1.
+    Patch,
+    /// A new mod or a new choice: 6.5.0 to 6.6.0.
+    Minor,
+}
+
+/// The number after `current`. A beta stays a beta: it counts up, or starts the next minor one's.
+pub fn next_number(current: &str, bump: Bump) -> Result<String, String> {
+    let odd = || format!("The pack's version in manifest.json is not a number like 6.5.0: {current}");
+    let (core, beta) = match current.split_once("-beta.") {
+        Some((core, n)) => (core, Some(n.parse::<u64>().map_err(|_| odd())?)),
+        None => (current, None),
+    };
+    let parts = core
+        .split('.')
+        .map(str::parse)
+        .collect::<Result<Vec<u64>, _>>()
+        .map_err(|_| odd())?;
+    let [major, minor, patch] = parts[..] else {
+        return Err(odd());
+    };
+    Ok(match (bump, beta) {
+        (Bump::Patch, None) => format!("{major}.{minor}.{}", patch + 1),
+        (Bump::Minor, None) => format!("{major}.{}.0", minor + 1),
+        (Bump::Minor, Some(_)) if patch != 0 => format!("{major}.{}.0-beta.1", minor + 1),
+        (_, Some(n)) => format!("{core}-beta.{}", n + 1),
+    })
+}
+
+/// Whether the mod has a file for choice `id` already.
+pub fn has_variant(m: &Value, id: &str) -> bool {
+    let key = variant_list(m);
+    m.get(key).is_some_and(|v| v.get(variant_key(key, id)).is_some())
+}
+
+/// The notes at the top of the pack's changelog: into the entry of this version when it is the top one.
+/// `day` is like "23 Dec", for the heading of a new entry.
+pub fn changelog(old: &str, version: &str, day: &str, notes: &[String]) -> String {
     let points: String = notes.iter().map(|n| format!("- {n}\n")).collect();
     let old = old.trim_start_matches('\u{feff}');
     match old.split_once('\n') {
         Some((head, rest)) if head.split(' ').next() == Some(version) => {
             format!("{head}\n{points}{rest}")
         }
-        _ => format!("{version}\n{points}\n{old}"),
+        _ => {
+            let beta = if version.contains('-') { ", beta" } else { "" };
+            format!("{version} ({day}{beta})\n{points}\n{old}")
+        }
     }
 }
 
@@ -343,6 +385,35 @@ mod tests {
 
     fn notes(n: &str) -> Vec<String> {
         vec![n.to_string()]
+    }
+
+    #[test]
+    fn the_next_pack_number() {
+        for (now, patch, minor) in [
+            ("6.5.0", "6.5.1", "6.6.0"),
+            ("6.5.9", "6.5.10", "6.6.0"),
+            ("6.5.0-beta.11", "6.5.0-beta.12", "6.5.0-beta.12"),
+            ("6.5.1-beta.1", "6.5.1-beta.2", "6.6.0-beta.1"),
+        ] {
+            assert_eq!(next_number(now, Bump::Patch).unwrap(), patch, "{now}");
+            assert_eq!(next_number(now, Bump::Minor).unwrap(), minor, "{now}");
+        }
+        for odd in ["6.5", "6.5.0.1", "six", "6.5.0-rc.1", ""] {
+            assert!(next_number(odd, Bump::Patch).is_err(), "{odd}");
+        }
+    }
+
+    #[test]
+    fn a_changelog_entry_gets_the_day_once() {
+        let first = changelog("6.5.0 (23 Dec)\n- a\n", "6.5.1", "4 Jan", &notes("b"));
+        assert_eq!(first, "6.5.1 (4 Jan)\n- b\n\n6.5.0 (23 Dec)\n- a\n");
+        assert_eq!(
+            changelog(&first, "6.5.1", "5 Jan", &notes("c")),
+            "6.5.1 (4 Jan)\n- c\n- b\n\n6.5.0 (23 Dec)\n- a\n"
+        );
+        assert!(
+            changelog("", "6.6.0-beta.1", "4 Jan", &notes("b")).starts_with("6.6.0-beta.1 (4 Jan, beta)\n")
+        );
     }
 
     #[test]
@@ -449,12 +520,12 @@ mod tests {
     fn notes_go_on_top_of_the_changelog() {
         let old = "2.0 (1 Jan)\n- old\n";
         assert_eq!(
-            changelog(old, "2.0", &notes("new")),
+            changelog(old, "2.0", "1 Jan", &notes("new")),
             "2.0 (1 Jan)\n- new\n- old\n"
         );
         assert_eq!(
-            changelog(old, "2.1", &notes("new")),
-            "2.1\n- new\n\n2.0 (1 Jan)\n- old\n"
+            changelog(old, "2.1", "1 Jan", &notes("new")),
+            "2.1 (1 Jan)\n- new\n\n2.0 (1 Jan)\n- old\n"
         );
     }
 }

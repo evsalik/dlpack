@@ -1,5 +1,9 @@
 //! Publishing through a pull request: main takes nothing else. The change is made on a branch ship/... in a folder
 //! of its own, so the dlpack folder stays on main, with every hand edit, until GitHub has merged it.
+//!
+//! A pull request is never closed from here. Its branch is named after what is changed (ship/orbs, ship/configs),
+//! so the next run for the same thing finds it and pushes to it. Every push holds main as it is plus this change,
+//! which keeps the version numbers right however many tries it takes.
 use crate::edit;
 use crate::git::Git;
 use crate::index::{self, Index};
@@ -27,6 +31,8 @@ pub struct Status {
     pub behind: bool,
     /// The name and address of a check that failed.
     pub failed: Option<(String, String)>,
+    /// The commit all this is about.
+    pub head: String,
 }
 
 /// GitHub, as far as publishing needs it.
@@ -39,8 +45,6 @@ pub trait Hub {
     /// Merge it by itself once the checks pass, as long as `head` is still its newest commit.
     fn auto_merge(&self, number: u64, head: &str) -> Result<(), String>;
     fn status(&self, number: u64) -> Result<Status, String>;
-    /// Closes it and deletes its branch.
-    fn close(&self, number: u64) -> Result<(), String>;
     /// Between two looks.
     fn pause(&self);
 }
@@ -101,8 +105,9 @@ fn short(name: &str) -> String {
     slug.chars().take(30).collect()
 }
 
-/// The branch of a change. The same command gives the same name, so it finds the pull request it made before.
-fn branch_of(git: &Git, what: &What, edits: &[Edit]) -> Result<String, String> {
+/// What is being changed, as the branch's name, and a mark of exactly what was given for it. The same command gives
+/// the same mark.
+fn branch_of(git: &Git, what: &What, edits: &[Edit]) -> Result<(String, String), String> {
     let mut parts: Vec<Vec<u8>> = vec![what.min_app().unwrap_or_default().into()];
     let mut add = |part: &[u8]| parts.push(part.to_vec());
     let file = |f: &Path| std::fs::read(f).map_err(|e| format!("{}: {e}", f.display()));
@@ -131,6 +136,8 @@ fn branch_of(git: &Git, what: &What, edits: &[Edit]) -> Result<String, String> {
                     let name = edit::mods(&manifest)?[at]["name"].as_str().unwrap_or_default();
                     add(name.as_bytes());
                     add(&file(f)?);
+                    let pak = edit::mods(&manifest)?[at]["file"].as_str().unwrap_or_default();
+                    let mut slug = format!("{}-{}", pak.trim_end_matches("_dir.vpk"), short(name));
                     if let Some((id, names)) = variant {
                         for part in [
                             Some(id),
@@ -140,8 +147,9 @@ fn branch_of(git: &Git, what: &What, edits: &[Edit]) -> Result<String, String> {
                         ] {
                             add(part.map_or("\0", |p| p.as_str()).as_bytes());
                         }
+                        slug = format!("{slug}-{}", short(id));
                     }
-                    short(name)
+                    slug
                 }
                 Change::New { new, file: f } => {
                     for part in [&new.name, &new.category, &new.short] {
@@ -149,9 +157,16 @@ fn branch_of(git: &Git, what: &What, edits: &[Edit]) -> Result<String, String> {
                     }
                     add(new.tab.as_deref().unwrap_or("\0").as_bytes());
                     add(&file(f)?);
-                    short(&new.name)
+                    // two names can shorten to one ("Red dot", "Red-dot"): a few letters of the exact one too
+                    let exact: String = Sha256::digest(new.name.trim().to_lowercase())
+                        .iter()
+                        .take(3)
+                        .map(|b| format!("{b:02x}"))
+                        .collect();
+                    format!("new-{}-{exact}", short(&new.name))
                 }
                 Change::Config => {
+                    add(format!("{:?}", job.bump).as_bytes());
                     for e in edits {
                         add(e.path.as_bytes());
                         add(e.bytes.as_deref().unwrap_or(b"\0deleted"));
@@ -166,13 +181,8 @@ fn branch_of(git: &Git, what: &What, edits: &[Edit]) -> Result<String, String> {
         sha.update((part.len() as u64).to_le_bytes());
         sha.update(part);
     }
-    let hash: String = sha
-        .finalize()
-        .iter()
-        .take(4)
-        .map(|b| format!("{b:02x}"))
-        .collect();
-    Ok(format!("ship/{slug}-{hash}"))
+    let mark: String = sha.finalize().iter().map(|b| format!("{b:02x}")).collect();
+    Ok((format!("ship/{slug}"), mark))
 }
 
 /// A second working folder on a branch of its own, gone again when dropped.
@@ -245,10 +255,40 @@ fn sync(git: &Git) -> Result<(), String> {
     Ok(())
 }
 
-/// Where it is noted that a pull request of this PC is still being waited for.
+/// What this PC noted of a pull request it has not seen merged.
+struct Note {
+    /// The mark of the change it pushed.
+    change: String,
+    /// The commit it pushed.
+    pushed: String,
+}
+
 fn note_of(git: &Git, branch: &str) -> Result<PathBuf, String> {
     let dir = git.run(&["rev-parse", "--absolute-git-dir"])?;
     Ok(Path::new(&dir).join(format!("dlp-ship-pending-{}", branch.replace('/', "-"))))
+}
+
+fn read_note(git: &Git, branch: &str) -> Option<Note> {
+    let text = std::fs::read_to_string(note_of(git, branch).ok()?).ok()?;
+    let (change, pushed) = text.split_once('\n')?;
+    Some(Note {
+        change: change.into(),
+        pushed: pushed.trim().into(),
+    })
+}
+
+fn write_note(git: &Git, branch: &str, note: &Note) -> Result<(), String> {
+    std::fs::write(
+        note_of(git, branch)?,
+        format!("{}\n{}\n", note.change, note.pushed),
+    )
+    .map_err(|e| e.to_string())
+}
+
+/// Whether someone else has changed pack/ on the branch since this PC pushed `pushed`.
+fn changed_on_github(git: &Git, branch: &str, note: Option<&Note>) -> bool {
+    let theirs = format!("origin/{branch}");
+    note.is_some_and(|n| !git.yes(&["diff", "--quiet", &n.pushed, &theirs, "--", "pack"]))
 }
 
 fn forget(git: &Git, branch: &str) {
@@ -284,123 +324,162 @@ fn landed(git: &Git, what: &What, branch: &str, edits: &[Edit]) -> Result<Index,
     Ok(index)
 }
 
-/// Takes main into the branch, as GitHub asks before it merges. False: the two changes do not fit together.
-fn catch_up(
-    git: &Git,
-    hub: &dyn Hub,
-    branch: &str,
-    number: u64,
-    min_app: Option<&str>,
-) -> Result<bool, String> {
-    git.run(&["fetch", "-q", "origin", "main", branch])?;
+/// Brings the branch of an open pull request up to date with main, as GitHub asks before it merges: the change is
+/// made again on main as it is now, so it gets the number after main's. Gives the branch's new commit.
+fn catch_up(wait: &Waiting) -> Result<bool, Stop> {
+    let Waiting {
+        git,
+        hub,
+        what,
+        edits,
+        branch,
+        number,
+        ..
+    } = *wait;
+    git.run(&["fetch", "-q", "origin", "main", branch])
+        .map_err(Stop::Later)?;
     let theirs = format!("origin/{branch}");
     if git.yes(&["merge-base", "--is-ancestor", "origin/main", &theirs]) {
-        return Ok(true); // GitHub's answer was from before the last push
+        return Ok(false); // GitHub's answer was from before the last push
     }
-    println!("  main has moved on: taking it into the pull request.");
-    let work = Work::new(git, branch, &theirs)?;
-    let mut clashed = false;
-    if work
-        .git
-        .run(&["merge", "-q", "--no-edit", "origin/main"])
-        .is_err()
-    {
-        // two publishes always meet in mods.json, which is written anew below
-        if work.git.run(&["diff", "--name-only", "--diff-filter=U"])? != index::NAME {
-            return Ok(false);
-        }
-        work.git.run(&["checkout", "-q", "--theirs", "--", index::NAME])?;
-        work.git.run(&["add", "--", index::NAME])?;
-        work.git.run(&["commit", "-q", "--no-edit"])?;
-        clashed = true;
+    let note = read_note(git, branch);
+    if changed_on_github(git, branch, note.as_ref()) {
+        return Err(Stop::Stuck(
+            "main has moved on, and pack/ was also changed on GitHub in this pull request. Bring it up to date \
+             there."
+                .into(),
+        ));
     }
-    let index = index::parse(&work.git.bytes(&["show", &format!("HEAD:{}", index::NAME)])?)?;
-    let pinned = work.git.run(&["rev-parse", &format!("{}:pack", index.commit)]);
-    if clashed || pinned.ok() != Some(work.git.run(&["rev-parse", "HEAD:pack"])?) {
-        publish::commit_index(&work.git, min_app)?;
+    let (_, change) = branch_of(git, what, edits).map_err(Stop::Stuck)?;
+    if note.is_some_and(|n| n.change != change) {
+        return Err(Stop::Stuck(
+            "main has moved on, and the file you gave has changed since. Run dlp-ship again with it.".into(),
+        ));
     }
-    work.git.shown(&["push", "-q", "origin", branch])?;
-    hub.auto_merge(number, &work.head()?)?;
+    println!("  main has moved on: making the change again on top of it.");
+    let pushed = push(git, what, edits, branch, &theirs).map_err(Stop::Stuck)?;
+    write_note(
+        git,
+        branch,
+        &Note {
+            change,
+            pushed: pushed.head.clone(),
+        },
+    )
+    .map_err(Stop::Later)?;
+    hub.auto_merge(number, &pushed.head).map_err(Stop::Later)?;
     Ok(true)
 }
 
 enum Stop {
     /// Still open when the time was up.
-    Waiting,
-    /// It will not be merged.
-    Dead(String),
+    TimeUp,
+    /// It will not be merged as it is: it stays open for the fix.
+    Stuck(String),
+    /// Someone closed it.
+    Closed,
+    /// Did not work this time, and may the next.
+    Later(String),
 }
 
-fn wait(git: &Git, hub: &dyn Hub, branch: &str, number: u64, min_app: Option<&str>) -> Result<(), Stop> {
+/// An open pull request that is being waited for.
+#[derive(Clone, Copy)]
+struct Waiting<'a> {
+    git: &'a Git,
+    hub: &'a dyn Hub,
+    what: &'a What<'a>,
+    edits: &'a [Edit],
+    branch: &'a str,
+    number: u64,
+    /// The commit a push has just replaced: GitHub may still answer about it for a moment.
+    before: Option<&'a str>,
+}
+
+fn wait(at: &Waiting) -> Result<(), Stop> {
     println!("Waiting for GitHub's checks. They take about 10 minutes.");
+    let mut before = at.before.map(str::to_string);
     for look in 1..=LOOKS {
-        hub.pause();
-        match hub.status(number) {
+        at.hub.pause();
+        match at.hub.status(at.number) {
             Err(e) => println!("  GitHub did not answer: {e}"),
             Ok(s) if s.state == State::Merged => return Ok(()),
-            Ok(s) if s.state == State::Closed => {
-                return Err(Stop::Dead("The pull request was closed on GitHub.".into()));
-            }
-            Ok(Status {
-                failed: Some((check, url)),
-                ..
-            }) => return Err(Stop::Dead(format!("The check \"{check}\" failed: {url}"))),
-            Ok(s) if s.behind => match catch_up(git, hub, branch, number, min_app) {
-                Ok(true) => {}
-                Ok(false) => {
-                    return Err(Stop::Dead(
-                        "Another change on GitHub touches the same files. Run the command again.".into(),
-                    ));
+            Ok(s) if s.state == State::Closed => return Err(Stop::Closed),
+            Ok(s) if before.as_ref() == Some(&s.head) => {}
+            Ok(s) => {
+                // behind first: a check can fail only because main moved, and then the change is made again
+                if s.behind {
+                    match catch_up(at) {
+                        Ok(true) => {
+                            before = Some(s.head);
+                            continue;
+                        }
+                        Ok(false) => {}
+                        Err(Stop::Later(e)) => println!("  {e}"),
+                        Err(stop) => return Err(stop),
+                    }
                 }
-                Err(e) => println!("  {e}"),
-            },
-            Ok(_) => {}
+                if let Some((check, url)) = s.failed {
+                    return Err(Stop::Stuck(format!("The check \"{check}\" failed: {url}")));
+                }
+            }
         }
         if look % 6 == 0 {
             println!("  still waiting ({} min)", look / 3);
         }
     }
-    Err(Stop::Waiting)
+    Err(Stop::TimeUp)
 }
 
 /// Waits for the pull request and tells how it ended.
-fn finish(
-    git: &Git,
-    hub: &dyn Hub,
-    what: &What,
-    branch: &str,
-    pr: &Pr,
-    edits: &[Edit],
-) -> Result<Index, String> {
-    match wait(git, hub, branch, pr.number, what.min_app()) {
-        Ok(()) => landed(git, what, branch, edits),
-        Err(Stop::Waiting) => Err(format!(
-            "GitHub is still checking it: {}\n{} is NOT live yet. Run the same command again to wait for it: it \
+fn finish(at: &Waiting, pr: &Pr) -> Result<Index, String> {
+    let noun = at.what.noun();
+    match wait(at) {
+        Ok(()) => landed(at.git, at.what, at.branch, at.edits),
+        Err(Stop::TimeUp | Stop::Later(_)) => Err(format!(
+            "GitHub is still checking it: {}\n{noun} is NOT live yet. Run the same command again to wait for it: it \
              picks up this pull request.",
-            pr.url,
-            what.noun()
+            pr.url
         )),
-        Err(Stop::Dead(why)) => {
-            let closed = hub.close(pr.number);
-            forget(git, branch);
-            let closed = match closed {
-                Ok(()) => "The pull request was closed.".to_string(),
-                Err(e) => format!("Close the pull request by hand ({e}): {}", pr.url),
-            };
+        Err(Stop::Closed) => {
+            forget(at.git, at.branch);
             Err(format!(
-                "{why}\n{closed} {} is NOT live. Your files are as they were.",
-                what.noun()
+                "The pull request was closed on GitHub.\n{noun} is NOT live. Your files are as they were."
             ))
         }
+        Err(Stop::Stuck(why)) => Err(format!(
+            "{why}\n{noun} is NOT live. The pull request stays open: {}\nYour files are as they were. Once it is \
+             fixed, run dlp-ship again for it: the fix goes into this pull request. Run with nothing changed, the \
+             checks just run again.",
+            pr.url
+        )),
     }
 }
 
-/// Makes the change on its branch and pushes it. Gives the pull request's title and text.
+/// Makes the change on the branch: main as it is, and this change. Gives the pull request's title and text.
 fn prepare(work: &Work, what: &What, edits: &[Edit]) -> Result<(String, String), String> {
+    let git = &work.git;
+    let main_index = index::parse(&git.bytes(&["show", &format!("origin/main:{}", index::NAME)])?)?;
     let said = match what {
         What::Change(job, notes) => {
             for e in edits {
-                let file = work.git.repo.join(&e.path);
+                // the folder's own main is what was edited: what GitHub changed since must not be written over
+                let at = |rev: &str| {
+                    work.home
+                        .run(&["rev-parse", "--verify", "-q", &format!("{rev}:{}", e.path)])
+                        .ok()
+                };
+                let theirs = work
+                    .home
+                    .bytes(&["show", &format!("origin/main:{}", e.path)])
+                    .ok();
+                if at("HEAD") != at("origin/main") && theirs != e.bytes {
+                    return Err(format!(
+                        "main has changed {0} since you edited it. Put a copy of your file aside, run: git checkout -- \
+                         {0}  and  git pull, then make your edit again.",
+                        e.path
+                    ));
+                }
+                let file = git.repo.join(&e.path);
                 let done = match &e.bytes {
                     Some(bytes) => std::fs::create_dir_all(file.parent().unwrap_or(&file))
                         .and_then(|()| std::fs::write(&file, bytes)),
@@ -408,10 +487,10 @@ fn prepare(work: &Work, what: &What, edits: &[Edit]) -> Result<(String, String),
                 };
                 done.map_err(|err| format!("{}: {err}", e.path))?;
             }
-            publish::commit_change(&work.git, job, notes)?
+            publish::commit_change(git, job, notes)?
         }
         What::Reindex(min_app) => {
-            let index = publish::commit_index(&work.git, *min_app)?;
+            let index = publish::commit_index(git, Some(min_app.unwrap_or(&main_index.min_app)))?;
             (
                 format!("index {}", index.serial),
                 "A new mods.json for the pack as it is.".into(),
@@ -421,11 +500,102 @@ fn prepare(work: &Work, what: &What, edits: &[Edit]) -> Result<(String, String),
     Ok(said)
 }
 
+/// Takes main into the work folder. Where the two meet in pack/ or mods.json, main's are taken: both are made again.
+fn take_main(git: &Git) -> Result<(), String> {
+    if git.run(&["merge", "-q", "--no-edit", "origin/main"]).is_ok() {
+        return Ok(());
+    }
+    let clashes = git.run(&["diff", "--name-only", "--diff-filter=U"])?;
+    let ours = |p: &str| p == index::NAME || p.starts_with("pack/");
+    if clashes.is_empty() || !clashes.lines().all(ours) {
+        return Err("The pull request and main have changed the same files outside pack/.".into());
+    }
+    main_pack(git)?;
+    git.run(&["commit", "-q", "--no-edit"]).map(|_| ())
+}
+
+/// pack/ and mods.json as main has them, staged.
+fn main_pack(git: &Git) -> Result<(), String> {
+    git.run(&["rm", "-rqf", "--ignore-unmatch", "--", "pack"])?;
+    git.run(&["checkout", "-q", "origin/main", "--", "pack", index::NAME])
+        .map(|_| ())
+}
+
+struct Pushed {
+    title: String,
+    body: String,
+    head: String,
+}
+
+/// Puts the change on the branch, which starts from `from`, and pushes it. A branch with an open pull request
+/// (`from` is that branch) is only added to.
+fn push(git: &Git, what: &What, edits: &[Edit], branch: &str, from: &str) -> Result<Pushed, String> {
+    let work = Work::new(git, branch, from)?;
+    let new = from == "origin/main";
+    let made = (|| {
+        if !new {
+            take_main(&work.git)?;
+            // an earlier try is on the branch: start over from main's pack, so that no number goes up twice
+            if !work
+                .git
+                .yes(&["diff", "--quiet", "origin/main", "--", "pack", index::NAME])
+            {
+                main_pack(&work.git)?;
+                work.git.run(&[
+                    "commit",
+                    "-q",
+                    "-m",
+                    "pack: back to main's, to make the change again",
+                ])?;
+            }
+        }
+        let (title, body) = prepare(&work, what, edits)?;
+        // without an open pull request, a branch of this name is a leftover of an earlier one
+        let force: &[&str] = if new { &["--force"] } else { &[] };
+        let args = [&["push", "-q"], force, &["origin", branch]].concat();
+        work.git.shown(&args)?;
+        Ok(Pushed {
+            title,
+            body,
+            head: work.head()?,
+        })
+    })();
+    drop(work);
+    git.yes(&["branch", "-q", "-D", branch]);
+    made
+}
+
+/// Edits that are on GitHub's main already (their pull request was merged while nothing was waiting) make way for
+/// the same files from there, so that the folder can be brought up to date.
+fn settle(git: &Git, edits: &[Edit]) -> Result<(), String> {
+    for e in edits {
+        if git.bytes(&["show", &format!("origin/main:{}", e.path)]).ok() != e.bytes {
+            continue;
+        }
+        if git.yes(&["cat-file", "-e", &format!("HEAD:{}", e.path)]) {
+            git.run(&["checkout", "-q", "HEAD", "--", &e.path])?;
+        } else {
+            let _ = std::fs::remove_file(git.repo.join(&e.path));
+        }
+    }
+    Ok(())
+}
+
 pub fn ship(git: &Git, what: &What, hub: &dyn Hub) -> Result<Index, String> {
     let nothing = |e: String| format!("{e}\nNothing was published.");
     hub.ready().map_err(nothing)?;
     on_main(git).map_err(nothing)?;
     git.run(&["fetch", "-q", "origin", "main"]).map_err(nothing)?;
+    let found = edits(git)?;
+    let (branch, change) = branch_of(git, what, &found)?;
+    let note = read_note(git, &branch);
+    let pr = hub.find(&branch).map_err(nothing)?;
+    let same = note.as_ref().is_some_and(|n| n.change == change);
+    if same && pr.as_ref().is_some_and(|p| p.state == State::Merged) {
+        return landed(git, what, &branch, &found);
+    }
+
+    settle(git, &found).map_err(nothing)?;
     let edits = edits(git)?;
     let dirty = publish::dirty(git)?;
     match what {
@@ -435,52 +605,83 @@ pub fn ship(git: &Git, what: &What, hub: &dyn Hub) -> Result<Index, String> {
         }
         What::Reindex(_) => {}
     }
-    let branch = branch_of(git, what, &edits)?;
-    let note = note_of(git, &branch)?;
-    match hub.find(&branch).map_err(nothing)? {
-        Some(pr) if pr.state == State::Open => {
+    let (_, change) = branch_of(git, what, &edits)?;
+    let open = pr.filter(|p| p.state == State::Open);
+
+    // the commit the open pull request is at
+    let mut before = None;
+    if let Some(pr) = &open {
+        git.run(&["fetch", "-q", "origin", &branch]).map_err(nothing)?;
+        let head = git.run(&["rev-parse", &format!("origin/{branch}")])?;
+        let failed = hub
+            .status(pr.number)
+            .is_ok_and(|s| s.head == head && s.failed.is_some());
+        // nothing new to push: the same command, waiting again (or someone has put a fix there themselves)
+        if same && (!failed || changed_on_github(git, &branch, note.as_ref())) {
             println!("This change already has a pull request: {}", pr.url);
-            git.run(&["fetch", "-q", "origin", &branch])?;
-            let head = git.run(&["rev-parse", &format!("origin/{branch}")])?;
             // it may be set already
             let _ = hub.auto_merge(pr.number, &head);
-            std::fs::write(&note, head).map_err(|e| e.to_string())?;
-            return finish(git, hub, what, &branch, &pr, &edits);
+            let at = Waiting {
+                git,
+                hub,
+                what,
+                edits: &edits,
+                branch: &branch,
+                number: pr.number,
+                before: None,
+            };
+            return finish(&at, pr);
         }
-        Some(pr) if pr.state == State::Merged && note.is_file() => {
-            return landed(git, what, &branch, &edits);
+        println!(
+            "The pull request for this is still open: {}\nWhat you give now goes into it.",
+            pr.url
+        );
+        if changed_on_github(git, &branch, note.as_ref()) {
+            println!("pack/ was also changed in it on GitHub: what you give now takes that change's place.");
         }
-        _ => {}
+        before = Some(head);
     }
     sync(git).map_err(nothing)?;
 
-    let work = Work::new(git, &branch, "origin/main").map_err(nothing)?;
-    let made = prepare(&work, what, &edits).and_then(|(title, body)| {
-        // a branch of this name without an open pull request is a leftover of an earlier try
-        work.git
-            .shown(&["push", "-q", "--force", "origin", &branch])
-            .map_err(nothing)?;
-        hub.create(&branch, &title, &body).map_err(nothing)?;
-        let pr = hub
-            .find(&branch)?
-            .filter(|p| p.state == State::Open)
-            .ok_or("GitHub does not show the pull request that was just made. Run the same command again.")?;
-        println!("Pull request: {}", pr.url);
-        Ok((pr, work.head()?))
-    });
-    drop(work);
-    let (pr, head) = match made {
-        Ok(m) => m,
-        Err(e) => {
-            git.yes(&["branch", "-q", "-D", &branch]);
-            return Err(e);
+    let from = match &before {
+        Some(_) => format!("origin/{branch}"),
+        None => "origin/main".into(),
+    };
+    let pushed = push(git, what, &edits, &branch, &from).map_err(nothing)?;
+    let pr = match open {
+        Some(pr) => pr,
+        None => {
+            hub.create(&branch, &pushed.title, &pushed.body)
+                .map_err(nothing)?;
+            let pr = hub.find(&branch)?.filter(|p| p.state == State::Open).ok_or(
+                "GitHub does not show the pull request that was just made. Run the same command again.",
+            )?;
+            println!("Pull request: {}", pr.url);
+            pr
         }
     };
-    std::fs::write(&note, &head).map_err(|e| e.to_string())?;
-    if let Err(e) = hub.auto_merge(pr.number, &head) {
-        let _ = hub.close(pr.number);
-        forget(git, &branch);
-        return Err(nothing(format!("GitHub would not merge it by itself: {e}")));
-    }
-    finish(git, hub, what, &branch, &pr, &edits)
+    write_note(
+        git,
+        &branch,
+        &Note {
+            change,
+            pushed: pushed.head.clone(),
+        },
+    )?;
+    hub.auto_merge(pr.number, &pushed.head).map_err(|e| {
+        format!(
+            "GitHub would not merge it by itself: {e}\nThe pull request stays open: {}\nRun the same command again.",
+            pr.url
+        )
+    })?;
+    let at = Waiting {
+        git,
+        hub,
+        what,
+        edits: &edits,
+        branch: &branch,
+        number: pr.number,
+        before: before.as_deref(),
+    };
+    finish(&at, &pr)
 }

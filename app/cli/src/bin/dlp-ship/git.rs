@@ -107,6 +107,21 @@ impl Git {
             .ok_or_else(|| format!("git {} failed.", args[0]))
     }
 
+    /// Today on this PC, as git dates a commit: "2026-12-23" and "23 Dec".
+    pub fn today(&self) -> Result<(String, String), String> {
+        // a commit that no branch holds, made for its date alone
+        let commit = self.run(&["commit-tree", "HEAD^{tree}", "-m", "date"])?;
+        let said = self.run(&[
+            "show",
+            "-s",
+            "--date=format:%Y-%m-%d/%d %b",
+            "--format=%cd",
+            &commit,
+        ])?;
+        let (date, day) = said.split_once('/').ok_or("git gave an odd date.")?;
+        Ok((date.into(), day.trim_start_matches('0').into()))
+    }
+
     /// The bytes of every file under `folder` in `commit`, by their path below that folder.
     pub fn files(&self, commit: &str, folder: &str) -> Result<Vec<(String, Vec<u8>)>, String> {
         let list = self.bytes(&["ls-tree", "-r", "-z", "--full-tree", commit, "--", folder])?;
