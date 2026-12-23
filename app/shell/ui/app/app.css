@@ -8,7 +8,7 @@
 /* what slides between two places (the knob of a switch, the plate under a choice, the line under a tab) is elastic: its front edge goes first, the back edge catches up,
    and both settle with a small bounce. --l and --r are its left and right edge. --give, 1 on short ways and less on long ones, keeps stretch and bounce equally small */
 @property --l{syntax:'<length>';inherits:false;initial-value:0px}@property --r{syntax:'<length>';inherits:false;initial-value:0px}@property --t{syntax:'<length>';inherits:false;initial-value:0px}@property --b{syntax:'<length>';inherits:false;initial-value:0px}
-.sw::after,.seg>i,#line{--y:calc(1.1 + .35*var(--give,1));--front:.24s cubic-bezier(.3,var(--y),.5,1);--rear:calc(.24s + .08s*var(--give,1)) cubic-bezier(calc(.3 + .15*var(--give,1)),var(--y),.5,1)}
+.sw::after,.seg>i,.tabs>i,#line{--y:calc(1.1 + .35*var(--give,1));--front:.24s cubic-bezier(.3,var(--y),.5,1);--rear:calc(.24s + .08s*var(--give,1)) cubic-bezier(calc(.3 + .15*var(--give,1)),var(--y),.5,1)}
 *{box-sizing:border-box;min-width:0;margin:0}
 [hidden]{display:none!important}
 html,body{height:100%;overflow:hidden}
@@ -55,7 +55,8 @@ nav button{flex:none;position:relative;height:48px;color:var(--mid);font-weight:
 nav button:hover,nav [aria-expanded=true]{color:var(--ink)}
 /* a small dot: something in here differs from the recommended setup */
 nav button::after{content:'';position:absolute;left:100%;top:15px;width:5px;height:5px;margin-left:4px;border-radius:50%;background:var(--ink);opacity:0;transform:scale(.6);transition:opacity var(--hover),transform var(--hover)}
-nav :is(.mine,.fresh)::after{opacity:1;transform:none}nav .fresh::after{background:var(--gold)}/* mustard: something in here is new */
+nav :is(.mine,.fresh)::after{opacity:1;transform:none}nav .fresh::after{background:var(--gold)}/* mustard: something in here is new and hasn't been looked at */
+nav [data-t=full]{margin-left:auto}/* the last one, at the right edge: nothing to set in there, it shows all of it */
 #line{position:absolute;left:0;bottom:0;width:100%;height:2px;background:var(--ink);clip-path:rect(0 var(--r) 2px var(--l));opacity:0}#line.on{opacity:1;transition:--l var(--rear),--r var(--front)}#line.on.back{transition:--l var(--front),--r var(--rear)}
 :is([data-state=installing],[data-state=getting],[data-state=nonet],[data-state=lost],[data-state=done]) nav{display:none}
 
@@ -104,7 +105,16 @@ em{font-style:normal;font-size:13px}
 .seg button{position:relative;flex:none;padding:5px 12px;border-radius:8px;color:var(--mid);white-space:nowrap;transition:color var(--hover),transform var(--press)}
 .seg button:hover,.seg [aria-checked=true]{color:var(--ink)}.seg button:active{transform:scale(.97)}
 .seg em{margin-left:5px}
-#groups .seg{margin:0 auto 0 -12px}#groups .link+.link{margin-left:8px}
+
+/* the kinds of mod: tabs under the tabs. A thin line where the ones above have a thick one, and the chosen one is lit on it.
+   The two links beside them are smaller and carry their line right under the letters, so they don't read as tabs. "All off" keeps the room of "All on" */
+#groups{position:relative;margin:-8px 0 8px;padding:0;min-height:38px}
+#groups::before{content:'';position:absolute;inset:auto 0 0;height:1px;background:var(--fill);box-shadow:40px 0 var(--fill),-40px 0 var(--fill)}/* from edge to edge. As a shadow, because anything wider than the panel would let it scroll sideways */
+.tabs{position:relative;display:flex;gap:22px;margin-right:auto;align-self:stretch}
+.tabs button{position:relative;flex:none;color:var(--mid);white-space:nowrap;transition:color var(--hover)}.tabs button:hover,.tabs [aria-selected=true]{color:var(--ink)}.tabs button:focus-visible{outline-offset:1px}
+.tabs>i{position:absolute;inset:auto 0 0;height:1px;background:var(--ink);clip-path:rect(0 var(--r) 1px var(--l));pointer-events:none;transition:--l var(--rear),--r var(--front)}.tabs>i.back{transition:--l var(--front),--r var(--rear)}
+.tabs button::after{content:'';position:absolute;left:100%;top:9px;width:5px;height:5px;margin-left:4px;border-radius:50%;background:var(--gold);opacity:0;transform:scale(.6);transition:opacity .3s ease,transform .3s ease}.tabs .fresh::after{opacity:1;transform:none}
+#groups .link{font-size:13px;white-space:nowrap}#groups [aria-expanded=true]{text-decoration-color:#ffffff40}#groups .link+.link{min-width:40px;margin-left:6px;text-align:right}
 
 .flip{flex:1 1 100%;min-height:32px;display:flex;align-items:center;gap:10px;position:relative;isolation:isolate}
 /* a soft light on the switch row under the pointer: the whole row is the button. Far fainter than the plate of a choice, and nothing moves */
@@ -134,6 +144,16 @@ em{font-style:normal;font-size:13px}
 .kv{display:inline-block;margin-right:18px;color:var(--mid)}.kv b{font-weight:400;color:var(--ink)}.kv:not(.line) b{margin-left:4px}.kv.line{display:block;margin:0}
 .past .kv b{color:var(--mid)}   /* what was picked before "Use everything recommended", to be put back */
 .text #hint{min-height:16px;padding:0}
+#rows>.say+.lead{padding-top:13px}.lead~.say,#rows>.say:not(:has(#upd,.link)){padding:4px 0}
+
+/* the versions. After "Earlier versions" they scroll in the room they had: the bar stands in the window's margin, so no line breaks differently, and a soft edge shows where there is more */
+#log{flex:1 1 100%;position:relative;min-height:140px}
+#log>[tabindex]{height:100%;margin:0 calc(8px - var(--pad)) 0 -10px;padding-left:10px;padding-right:8px;overflow-y:scroll;overscroll-behavior:contain;scrollbar-color:auto}
+#log>[tabindex]::-webkit-scrollbar{width:calc(var(--pad) - 16px)}#log>[tabindex]::-webkit-scrollbar-track{background:none}
+#log>[tabindex]::-webkit-scrollbar-thumb{border:4px solid #0000;border-radius:6px;background:#5a5a5a content-box;background-clip:padding-box;min-height:36px}#log>[tabindex]::-webkit-scrollbar-thumb:hover{background-color:#8c8c8c}#log>[tabindex]::-webkit-scrollbar-thumb:active{background-color:var(--mid)}
+#log>[tabindex]:focus-visible{outline-offset:0;border-radius:8px}
+#log::before,#log::after{content:'';position:absolute;z-index:1;left:0;right:0;height:34px;pointer-events:none;opacity:0;transition:opacity var(--hover)}#log::before{top:0;background:linear-gradient(var(--panel),#23232300)}#log::after{bottom:0;background:linear-gradient(#23232300,var(--panel))}
+#log.up::before,#log.down::after{opacity:1}
 
 /* the finished screen */
 .big{flex:0 0 172px;padding:6px 0 4px}.big>b{display:block;font-size:60px;line-height:58px;font-weight:650;font-stretch:78%;letter-spacing:-.01em;color:var(--gold);font-variant-numeric:tabular-nums}
@@ -157,7 +177,7 @@ em{font-style:normal;font-size:13px}
 /* the same ring, small, behind the name of a mod that is still on its way. It keeps its place when it is done, so the notes beside it stay where they are */
 .get{display:none;width:11px;height:11px;margin-left:10px;vertical-align:-1px;border-radius:50%;border:1.3px solid #ffffff24;border-top-color:var(--mid);animation:turn 1.4s linear infinite;transition:opacity .3s ease}.get.on{display:inline-block}.get.here{opacity:0;animation-play-state:paused}
 .half .get{position:absolute;left:100%;top:50%;margin:-5px 0 0 8px}
-#sub .link+.link{margin-left:18px}
+#sub .link+*{margin-left:18px}
 #upd .link{display:inline}.one{white-space:nowrap}.say>b i{display:block;font-style:normal;color:var(--ink)}
 /* once, on the first start of a new version */
 .lead{flex:1 1 100%;display:flex;justify-content:space-between;font-weight:600;padding:5px 0 3px}.lead .link{font-weight:400}
@@ -170,8 +190,10 @@ em{font-style:normal;font-size:13px}
   :root{--pad:20px}main{flex-wrap:wrap;gap:16px}#go{flex:1 0 100%}
   nav{gap:22px;overflow-x:auto;scrollbar-width:none}
   .row.half{flex-basis:100%}.row:has(>.seg,>.sl) .nm{flex:1 0 100%}
-  .bars{margin-top:12px}.seg,#groups .seg{margin:0 -12px;flex-wrap:wrap}.sl{flex:1;margin:0}.track{flex:1}.size{margin-left:0}.told .row>.what{margin:3px 0 5px}.size .only{right:auto;left:100%;margin:0 0 0 12px}.say{grid-template-columns:1fr}
+  .bars{margin-top:12px}.seg{margin:0 -12px;flex-wrap:wrap}.sl{flex:1;margin:0}.track{flex:1}.size{margin-left:0}.told .row>.what{margin:3px 0 5px}.size .only{right:auto;left:100%;margin:0 0 0 12px}.say{grid-template-columns:1fr}
 }
 /* a key press changes things at once: arrows are pressed many times in a row. The next click brings the motion back */
-.keys :is(.seg>i,#line,.knob,.fill>span,.seg button),.keys :is(.sw,nav button)::before,.keys :is(.sw,nav button)::after{transition:none!important}
+.keys :is(.seg>i,.tabs>i,#line,.knob,.fill>span,.seg button),.keys :is(.sw,nav button)::before,.keys :is(.sw,nav button)::after{transition:none!important}
 .still *,.still *::before,.still *::after{transition:none!important}   /* a panel opens with everything already in place */
+/* the ring is for people who walk through the window with keys, see app.js. A box to type in always has it */
+:root:not(.walk) :is(button,[tabindex]):focus-visible,:root:not(.walk) header button:focus-visible::before{outline:0}

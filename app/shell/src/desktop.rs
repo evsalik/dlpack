@@ -3,6 +3,7 @@ use crate::Args;
 use dlpack_core::download::{Downloader, HttpDownloader};
 use dlpack_shell::Mods;
 use dlpack_shell::fetch::{self, Fetch};
+use dlpack_shell::pack;
 use dlpack_shell::run::{self, Reply, Step};
 use dlpack_shell::setup::{Choices, Session, Setup};
 use dlpack_shell::update::{self, Store, SwapError, Update};
@@ -84,7 +85,7 @@ impl Downloader for Redirected {
 #[serde(rename_all = "camelCase")]
 struct About {
     version: &'static str,
-    app_news: Vec<(String, Vec<String>)>,
+    app_news: Vec<pack::Entry>,
     /// The version the player updated from, when this is the first start of a newer one.
     updated_from: String,
     /// What was picked when the app restarted into this version.

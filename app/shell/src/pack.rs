@@ -14,8 +14,11 @@ pub struct Pack {
     pub version: String,
     /// The number of the downloaded set this is (index.json beside the folder), 0 without one.
     pub serial: u64,
-    pub changelog: Vec<(String, Vec<String>)>,
+    pub changelog: Vec<Entry>,
 }
+
+/// One version in a changelog, as the page takes it: its number, its points and the day it came out ("23 Dec").
+pub type Entry = (String, Vec<String>, String);
 
 impl Pack {
     pub fn load(dir: &Path) -> Result<Pack, String> {
@@ -147,18 +150,25 @@ pub fn short_text(m: &ModEntry) -> String {
         .unwrap_or_else(|| m.description.clone())
 }
 
-/// Entries start with a version number at the left margin; "- " lines are the points.
-pub fn parse_changelog(text: &str) -> Vec<(String, Vec<String>)> {
-    let mut out: Vec<(String, Vec<String>)> = Vec::new();
+/// The newest entries of a changelog. Each starts at the left margin with its version number and, in brackets, the
+/// day: "6.5.0-beta.11 (23 Dec, beta)". The "- " lines are the points.
+pub fn parse_changelog(text: &str) -> Vec<Entry> {
+    let mut out: Vec<Entry> = Vec::new();
     let mut in_point = false;
     for line in text.lines() {
         if line.starts_with(|c: char| c.is_ascii_digit()) {
             if out.len() == 4 {
                 break;
             }
-            out.push((line.trim().to_string(), Vec::new()));
+            let (version, rest) = line.trim().split_once(' ').unwrap_or((line.trim(), ""));
+            let day = rest
+                .trim_start_matches('(')
+                .split([',', ')'])
+                .next()
+                .unwrap_or_default();
+            out.push((version.to_string(), Vec::new(), day.to_string()));
             in_point = false;
-        } else if let Some((_, points)) = out.last_mut() {
+        } else if let Some((_, points, _)) = out.last_mut() {
             if let Some(p) = line.strip_prefix("- ") {
                 points.push(p.trim().to_string());
                 in_point = true;

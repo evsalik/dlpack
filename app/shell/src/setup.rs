@@ -764,7 +764,7 @@ pub struct Setup {
     /// Pack mods that are behind the installed game.
     pub old: Vec<String>,
     pub mods: Vec<ModInfo>,
-    pub changelog: Vec<(String, Vec<String>)>,
+    pub changelog: Vec<pack::Entry>,
     /// The number of the downloaded set in use, 0 without one.
     pub serial: u64,
     /// The pack in use has something the last install made with this app did not put into the game.

@@ -85,7 +85,7 @@
     P.solStale = r.solStale;   // a Sol map in the game is for an older version of the game's map
     P.whatsNew = r.whatsNew || [];
     P.updatedFrom = about.updatedFrom;
-    P.NEWS = { app: about.appNews, pack: r.changelog.map(([v, points]) => [v.split(' ')[0], points]) };
+    P.NEWS = { app: about.appNews, pack: r.changelog };   // [version, [line, line], day], newest first
     P.path = r.path;
     P.backup = r.backup;
     P.fpsLimit = r.fpsLimit;

@@ -105,7 +105,7 @@ fn beta_3_takes_the_new_app_and_it_starts_clean() {
     assert_eq!(news[0].0, APP);
     let since: Vec<&str> = news
         .iter()
-        .map(|(v, _)| v.as_str())
+        .map(|(v, ..)| v.as_str())
         .take_while(|v| *v != from)
         .collect();
     assert!(since.ends_with(&["1.0.0", "1.0.0-beta.4"]), "{since:?}");

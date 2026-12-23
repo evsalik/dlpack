@@ -757,19 +757,9 @@ pub fn start_new(
 /// How long a new version has to show its window.
 pub const START_WAIT: Duration = Duration::from_secs(20);
 
-/// The changelog as the page takes it: (version, points), newest first.
-pub fn app_news() -> Vec<(String, Vec<String>)> {
-    news(pack::parse_changelog(APP_CHANGELOG))
-}
-
-/// Keeps the version number of each heading ("7.0.0-beta.3 (22 Dec)" -> "7.0.0-beta.3").
-pub fn news(log: Vec<(String, Vec<String>)>) -> Vec<(String, Vec<String>)> {
-    log.into_iter()
-        .map(|(head, points)| {
-            let version = head.split(' ').next().unwrap_or_default().to_string();
-            (version, points)
-        })
-        .collect()
+/// The app's own changelog, newest first.
+pub fn app_news() -> Vec<pack::Entry> {
+    pack::parse_changelog(APP_CHANGELOG)
 }
 
 /// For trying the update out against a server on this PC. Not in the program that is shipped.
