@@ -1,6 +1,6 @@
 {
   "title": "Deadlock Pack",
-  "version": "6.5.0-beta.10 (2026-12-22)",
+  "version": "6.5.0-beta.11 (2026-12-23)",
   "categories": [
     {
       "id": "qol",
@@ -137,7 +137,8 @@
       "flashClassicOld": [
         "B05B5BB3E91BD48D01572110FF2CCF3FE434393167EDA512A76B23FAE1832870",
         "8ED569B2E4FBE3582BAFBFF63F2547867099B4B557A7210CF6D8D6175BAFDED1",
-        "FB9951C7861B298A365AD3E2C07512B6729C80BDFF4D50CA91840804BD7DB080"
+        "FB9951C7861B298A365AD3E2C07512B6729C80BDFF4D50CA91840804BD7DB080",
+        "212DF5D7D9BB3CE8153208F28C88B56C2E4F27B23FA97E5709690F552D5449DA"
       ],
       "fps": "~0",
       "fpsKind": "est",
@@ -167,8 +168,14 @@
           }
         ]
       },
-      "version": 2,
+      "version": 3,
       "changes": [
+        {
+          "version": 3,
+          "lines": [
+            "Updated for the new Deadlock build (6947): it now includes the Christmas Broker's extra buy time in Street Brawl."
+          ]
+        },
         {
           "version": 2,
           "lines": [

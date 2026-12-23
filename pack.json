@@ -2,11 +2,11 @@
     "schema":  1,
     "stable":  null,
     "beta":  {
-                 "version":  "6.5.0-beta.10",
-                 "date":  "2026-12-22",
-                 "file":  "DeadlockPack-6.5.0-beta.10.zip",
-                 "url":  "https://github.com/evsalik/dlpack/releases/download/pack-6.5.0-beta.10/DeadlockPack-6.5.0-beta.10.zip",
-                 "size":  19161852,
-                 "sha256":  "b1bbff63fa7cf91312ab8f386a8385ade7d3d65adf95e6e02fcaad79bebfac00"
+                 "version":  "6.5.0-beta.11",
+                 "date":  "2026-12-23",
+                 "file":  "DeadlockPack-6.5.0-beta.11.zip",
+                 "url":  "https://github.com/evsalik/dlpack/releases/download/pack-6.5.0-beta.11/DeadlockPack-6.5.0-beta.11.zip",
+                 "size":  19161992,
+                 "sha256":  "a3342006b2e7c7daea9554f25dc57efdde995aad013aaa138764da3c3220aa2a"
              }
 }

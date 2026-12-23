@@ -1,19 +1,19 @@
 {
   "schema": 1,
-  "serial": 1,
+  "serial": 2,
   "minApp": "1.0.0-beta.4",
-  "commit": "00430e4586d6e580f2ad81ff1cbb203e1809b7f6",
-  "pack": "6.5.0-beta.10",
+  "commit": "56999c661c138764b3c47617f0c84a0a3bcf0850",
+  "pack": "6.5.0-beta.11",
   "files": [
     {
       "path": "manifest.json",
-      "size": 32855,
-      "sha256": "64652ad128f0d47c29cd8df1bb8ec6df75536cb25782f7d7d0f055486483f8f3"
+      "size": 33137,
+      "sha256": "7b65699b8727bab7922e53232492dbab8a9b366ddc3b4b2f6e3d7c8282d3e498"
     },
     {
       "path": "CHANGELOG.txt",
-      "size": 76109,
-      "sha256": "de6cbfed5bf3f8c1a20f0a42fa8e2a96820062f6b752bf50f14ccaa4b36f25e3"
+      "size": 76305,
+      "sha256": "6d272fc6d88ec5dd91d2e575cf549266469baa869e47373202eb5b8452c6792e"
     },
     {
       "path": "addons/pak01_dir.vpk",
@@ -96,11 +96,11 @@
     },
     {
       "path": "addons/pak08_dir.vpk",
-      "size": 31091,
-      "sha256": "0e1308f55cc1d5d1252ac24a72b12be7c0ec4919a65731839b10ea70f717cfce",
+      "size": 31132,
+      "sha256": "12bc0a67e3e362b665ead627866ba4de77a59e4a090f293bc18683883de14473",
       "gz": {
-        "size": 10194,
-        "sha256": "8bf6e90c0f498de27e1a876e8ecb282a2639ce3c064c5e766e8e884f626612a0"
+        "size": 10209,
+        "sha256": "33d22e58250d0c349a34839c3655b4881de379364532da67f528cf26abcf9827"
       }
     },
     {
@@ -260,15 +260,15 @@
     {
       "path": "basecrc.txt",
       "size": 625490,
-      "sha256": "2fb00c68cbfebf5eb6592ee4cc5ff513f124ee501987ec055d176bdaa71661f2"
+      "sha256": "d53c918080480a730f6f6294468383884edb4cdd5148d356d06e84b3445c372a"
     },
     {
       "path": "flash/pak08_classic.vpk",
-      "size": 31246,
-      "sha256": "212df5d7d9bb3ce8153208f28c88b56c2e4f27b23fa97e5709690f552d5449da",
+      "size": 31295,
+      "sha256": "918754284e4cbbd0a00f2b40ef92bff4028b4dac3f137c460da76772ca1f4293",
       "gz": {
-        "size": 10236,
-        "sha256": "ac17e465e30de759e949b115fcafa95cb4955ed9bbbd406dae32c74a6588060a"
+        "size": 10250,
+        "sha256": "89cabe6736f6b2c641076895b4c51f3c4221aa84d692e1e8e274dd333b514462"
       }
     },
     {
