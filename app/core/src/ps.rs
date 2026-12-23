@@ -133,6 +133,10 @@ pub fn split_lines(s: &str) -> Vec<&str> {
 
 /// The key `[StringComparer]::OrdinalIgnoreCase` compares by: each character upper-cased on its own.
 pub fn fold(s: &str) -> String {
+    // nearly every name is plain ASCII, and whole lists of game files come through here
+    if s.is_ascii() {
+        return s.to_ascii_uppercase();
+    }
     s.chars()
         .map(|c| {
             let mut u = c.to_uppercase();
