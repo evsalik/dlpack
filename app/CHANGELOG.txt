@@ -1,3 +1,11 @@
+1.1.0 (23 Dec)
+- "What they do" on the Mods page explains every mod
+- See what an install will change before you press Install
+- "Use everything recommended" can be taken back
+- Install can be put off while the last mods download
+- A number that is not allowed says why
+- A new icon
+
 1.0.0 (23 Dec)
 - The first final version of the app
 - The title bar no longer cuts off the line about being up to date
