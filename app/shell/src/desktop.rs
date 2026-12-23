@@ -6,6 +6,7 @@ use dlpack_shell::fetch::{self, Fetch};
 use dlpack_shell::run::{self, Reply, Step};
 use dlpack_shell::setup::{Choices, Session, Setup};
 use dlpack_shell::update::{self, Store, SwapError, Update};
+use dlpack_shell::window::{self, Moved};
 use serde::Serialize;
 use serde_json::Value;
 use std::path::{Path, PathBuf};
@@ -16,7 +17,7 @@ use tauri::ipc::Channel;
 use tauri::webview::NewWindowResponse;
 use tauri::window::Color;
 use tauri::{
-    AppHandle, LogicalSize, Manager, PhysicalPosition, Theme, WebviewUrl, WebviewWindow,
+    AppHandle, LogicalSize, Manager, PhysicalPosition, PhysicalSize, Theme, WebviewUrl, WebviewWindow,
     WebviewWindowBuilder, WindowEvent,
 };
 
@@ -353,15 +354,16 @@ async fn pick_folder(_: WebviewWindow, _: Option<PathBuf>) -> Option<PathBuf> {
     std::env::var_os("DLP_PICK").map(PathBuf::from)
 }
 
-/// Where the window was before it was moved up to fit (first), and where that put it (second).
+/// Where the window was moved up from, so that it can go back.
 #[derive(Default)]
-struct Moved(Mutex<Option<(i32, i32)>>);
+struct Home(Mutex<Moved>);
 
-/// Makes the window as tall as the page needs, and keeps it on the screen.
+/// Makes the window as tall as the page needs, and keeps it on the screen. While rows open this runs once a frame
+/// (the page has one such call under way at a time), so what has not changed is left alone.
 #[tauri::command]
 fn fit_height(
     window: WebviewWindow,
-    moved: tauri::State<'_, Moved>,
+    moved: tauri::State<'_, Home>,
     start: StartState<'_>,
     height: f64,
 ) -> Result<(), String> {
@@ -374,29 +376,33 @@ fn fit_height(
     let area = monitor.map(|m| *m.work_area());
     let tallest = area.map_or(2000.0, |a| f64::from(a.size.height) / scale);
     let height = (height * start.scale).clamp(120.0, tallest.max(120.0));
-    // Any frame Windows keeps around the page counts towards the height on the screen.
-    let frame = i64::from(window.outer_size().map_err(error)?.height)
-        - i64::from(window.inner_size().map_err(error)?.height);
-    window
-        .set_size(LogicalSize::new(WIDTH * start.scale, height))
-        .map_err(error)?;
+    let size: PhysicalSize<u32> = LogicalSize::new(WIDTH * start.scale, height).to_physical(scale);
+    let inner = window.inner_size().map_err(error)?;
+    let mut place = None;
     if let Some(area) = area {
-        let place = window.outer_position().map_err(error)?;
-        let tall = (height * scale).round() as i32 + frame.max(0) as i32;
+        // Any frame Windows keeps around the page counts towards the height on the screen.
+        let frame = window
+            .outer_size()
+            .map_err(error)?
+            .height
+            .saturating_sub(inner.height);
+        let at = window.outer_position().map_err(error)?;
         let bottom = area.position.y + area.size.height as i32;
         let mut moved = moved.0.lock().unwrap_or_else(|e| e.into_inner());
-        // Where the player had it, unless they dragged it since it was moved up.
-        let home = match *moved {
-            Some((from, to)) if to == place.y => from,
-            _ => place.y,
-        };
-        let y = home.min(bottom - tall).max(area.position.y);
-        *moved = (y != home).then_some((home, y));
-        if y != place.y {
-            window
-                .set_position(PhysicalPosition::new(place.x, y))
-                .map_err(error)?;
-        }
+        let tall = (size.height + frame) as i32;
+        let y = window::top_for(at.y, tall, area.position.y, bottom, &mut moved);
+        place = (y != at.y).then_some((PhysicalPosition::new(at.x, y), y > at.y));
+    }
+    let go = |to: PhysicalPosition<i32>| window.set_position(to).map_err(error);
+    // Going down it moves first, going up it is resized first: so nothing under it shows in between.
+    if let Some((to, true)) = place {
+        go(to)?;
+    }
+    if size != inner {
+        window.set_size(size).map_err(error)?;
+    }
+    if let Some((to, false)) = place {
+        go(to)?;
     }
     Ok(())
 }
@@ -533,6 +539,17 @@ fn no_webview(bench: Option<&Path>) -> ! {
     std::process::exit(1);
 }
 
+/// The colour behind the page.
+fn background() -> Color {
+    let [r, g, b] = window::BACKGROUND;
+    // a build for checking can paint it loud, to make a frame in which the window is ahead of the page visible
+    #[cfg(feature = "practice-only")]
+    if std::env::var_os("DLP_LOUD_BACKGROUND").is_some() {
+        return Color(255, 0, 255, 255);
+    }
+    Color(r, g, b, 255)
+}
+
 fn open_window(
     app: &tauri::App,
     scale: f64,
@@ -548,7 +565,7 @@ fn open_window(
         .maximizable(false)
         .center()
         .theme(Some(Theme::Dark))
-        .background_color(Color(23, 22, 20, 255))
+        .background_color(background())
         // The app's own folder for what WebView2 keeps: %LOCALAPPDATA%\DeadlockPack\webview
         .data_directory(app.path().local_data_dir()?.join("DeadlockPack").join("webview"))
         .zoom_hotkeys_enabled(false)
@@ -608,7 +625,7 @@ pub fn run(args: Args, started: Instant) {
     let result = tauri::Builder::default()
         .manage(shared)
         .manage(start)
-        .manage(Moved::default())
+        .manage(Home::default())
         .manage(Bench {
             file: args.bench,
             started,

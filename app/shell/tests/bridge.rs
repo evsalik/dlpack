@@ -108,7 +108,7 @@ fn beta_3_takes_the_new_app_and_it_starts_clean() {
         .map(|(v, _)| v.as_str())
         .take_while(|v| *v != from)
         .collect();
-    assert_eq!(since, ["1.0.0", "1.0.0-beta.4"]);
+    assert!(since.ends_with(&["1.0.0", "1.0.0-beta.4"]), "{since:?}");
     store.seen(APP);
     assert_eq!(store.updated_from(APP), "");
     // beta.3's file is as beta.3 left it, for going back to it

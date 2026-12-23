@@ -8,13 +8,16 @@ const esc = t => String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;',
 const byKey = document.documentElement.classList; for (const [n, on] of [['keydown', true], ['pointerdown', false]]) addEventListener(n, () => byKey.toggle('keys', on), true);   // a key press changes things at once, see app.css
 const move = (e, from, ms = 180) => byKey.contains('keys') || e.animate([from, {}], { duration: ms, easing: 'cubic-bezier(.22,1,.36,1)' });
 const FINE = ['textures', 'filter', 'shader', 'cpu', 'farz', 'ext'];   // behind "Fine-tune"
-let s, was, state, open = null, older = false, fine = false, group = 'fps', led = false, why = '', ended = '', noLog = false, run = 0, raf = 0;
+let s, was, aside = null, state, open = null, older = false, fine = false, group = 'fps', led = false, why = '', ended = '', noLog = false, run = 0, raf = 0;
 // the first start, until the mods are on this PC: share of the download, the mods still coming, whether the setup can be read already, what went wrong
 const nothing = () => ({ view: false, share: 0, pending: [], size: 0, problem: null });
+// a typed number outside these is not taken. `refused` is the row that says so, until something is typed there again
+const LIMITS = { fov: [1.6, 3], res: [480, 16384] }, limits = id => `${LIMITS[id][0]} to ${LIMITS[id][1]} only`, allowed = (id, v) => v >= LIMITS[id][0] && v <= LIMITS[id][1]; let refused = '';
+let turned = null;   // what the last install changed, for the finished screen
 let first = HOST.empty ? nothing() : null, trying = 0, tries = 0, brought = '';   // trying: when Try again was pressed. brought: what the last install put in the game
 // `x` is the setup as read from the game. A key it leaves out is something this player's pack didn't have yet: that starts as recommended and is marked "New"
 const full = x => { const r = P.empty(); return { ...r, ...x, fresh: !!x.fresh, mods: { ...r.mods, ...x.mods }, options: { ...r.options, ...x.options } }; };
-const take = x => { s = full(x); was = x.fresh ? null : copy(x); };
+const take = x => { s = full(x); was = x.fresh ? null : copy(x); aside = null; };
 const notes = (...l) => l.filter(Boolean).map(t => `<span>${t}</span>`).join('');
 const isNew = id => { const d = P.by[id]; return !!was && (!d ? !(id in was.mods) : d.mod ? !(d.mod in was.mods) : !d.only && id !== 'preset' && !(id in was)); };
 const inGame = id => was && !isNew(id) && P.usable(was, id) ? String(P.value(was, id)) : null;   // the choice that is in the game now
@@ -22,7 +25,7 @@ let kept = null;   // what was picked before the app restarted into this version
 const begin = () => { const found = HOST.read(); kept = HOST.picks(); take(found || P.empty()); if (kept) s = full(kept); state = first ? 'getting' : found ? 'ready' : 'lost'; }; begin();
 
 /* ---------- what differs from the recommended setup ---------- */
-const skinsOff = () => Object.keys(s.skins).filter(k => !s.skins[k]);
+const skinsOff = (x = s) => Object.keys(x.skins).filter(k => !x.skins[k]);
 const tabOf = m => m.tab || 'mods';
 const mine = t => [...P.changes(s).filter(id => P.by[id].topic === t).map(id => `${P.by[id].name}: ${P.label(s, id)}`), ...P.off(s).filter(m => tabOf(m) === t).map(m => m.name + ' off'), ...P.added(s).filter(m => tabOf(m) === t).map(m => m.name + ' on'), ...(t === 'yours' ? skinsOff().map(k => k + ' off') : [])];
 const news = t => [...P.settings.filter(d => d.topic === t && isNew(d.id)).map(d => d.name), ...P.mods.filter(m => tabOf(m) === t && !P.asChoice[m.name] && isNew(m.name)).map(m => m.name)];
@@ -37,32 +40,35 @@ const row = (d, control) => `<div class="row" data-row="${d.id}"${d.group && d.t
 const head = d => `<span class="nm" id="n-${d.id}">${d.name}<i class="get"></i><small></small></span>`;
 const choice = (d, o) => { const [name, note] = String(o.label).split(/ (?=lowest$|highest$)/); return `<button role="radio"${o.id === d.rec ? ' class="rec"' : ''} data-id="${d.id}" data-v="${o.id}">${o.id === 'keep' ? esc(s.now) : name}${note ? `<em>${note}</em>` : ''}${gain(o.fps)}</button>`; };
 const choices = d => `<div class="seg" role="radiogroup" aria-labelledby="n-${d.id}"><i></i>${d.opts.filter(o => d.id !== 'res' || o.id.replace('x', '×') !== s.now).map(o => choice(d, o)).join('')}</div>`;   // no size twice
-const seg = id => row(P.by[id], head(P.by[id]) + choices(P.by[id]));
-const flip = (attr, name, fps, note) => `<button class="flip" role="switch" ${attr}><span class="nm">${esc(name)}<i class="get"></i><small>${notes(note)}</small></span>${gain(fps)}<i class="sw"></i></button>`;
+const seg = id => row(P.by[id], head(P.by[id]) + choices(P.by[id]) + (P.by[id].topic === 'mods' ? does(tellOf(P.by[id])) : ''));
+const tellOf = d => (P.mods.find(m => m.name === d.mod) || {}).tip || d.about;
+const does = t => t ? `<span class="what">${esc(t)}</span>` : '';   // one line on what a mod does, only seen after "What they do"
+const flip = (attr, name, fps, note, text) => `<button class="flip" role="switch" ${attr}><span class="nm">${esc(name)}<i class="get"></i><small>${notes(note)}</small>${does(text)}</span>${gain(fps)}<i class="sw"></i></button>`;
 const track = input => `<span class="track"><span class="fill"><span></span></span><i class="ring"></i><i class="best"></i>${input}<i class="knob"></i></span>`;   // a slider carries the same two marks as the choices
 const tog = id => row(P.by[id], flip(`data-tog="${id}"`, P.by[id].name, P.by[id].fps, P.by[id].old && OLD));
 const only = (html, attr = '', cls = '') => `<div class="row ${cls}" ${attr}>${html}</div>`;
 const box = (attr, name) => `<input class="box" ${attr} inputmode="decimal" aria-label="${name}">`;
-const say = (name, t, extra = '') => `<div class="say"><b>${name}</b><span>${t}${extra}</span></div>`;
+const say = (name, t, extra = '', cls = '') => `<div class="say ${cls}"><b>${name}</b><span>${t}${extra}</span></div>`;
 // the most files one of the pack's mods shares with this one
 const shared = note => { const n = Math.max(0, ...(note.match(/\d+(?= shared)/g) || [])); return n ? `${n} shared file${n > 1 ? 's' : ''}` : ''; };
 const list = a => a.map(esc).join(', ') + '.';
 // the rows the pack puts into a tab: its mods that are a choice, then its mods that are a switch
 const picks = t => P.settings.filter(d => d.mod && d.topic === t).map(d => seg(d.id)).join('');
-const flips = t => P.mods.filter(m => !P.asChoice[m.name] && tabOf(m) === t).map(m => only(flip(`data-mod="${esc(m.name)}"`, m.name, m.fps, m.old && OLD), t === 'mods' ? `data-in="${m.group}"` : '', t === 'mods' && m.group !== 'fps' ? 'half' : '')).join('');
+const flips = t => P.mods.filter(m => !P.asChoice[m.name] && tabOf(m) === t).map(m => only(flip(`data-mod="${esc(m.name)}"`, m.name, m.fps, m.old && OLD, t === 'mods' && m.tip), t === 'mods' ? `data-in="${m.group}"` : '', t === 'mods' && m.group !== 'fps' ? 'half' : '')).join('');
 
 const PANELS = {
   map: () => seg('light') + (P.solStale ? only("Project Sol isn't updated for this Deadlock build yet. Online matches are untested.", 'id="solnote"', 'aside') : '') + seg('solv') + seg('solc') + tog('low') + seg('snow') + tog('hide') + picks('map') + flips('map'),
-  graphics: () => row(P.by.res, head(P.by.res) + choices(P.by.res) + `<div class="size">${box('data-size="cw"', 'Width')}×${box('data-size="ch"', 'Height')}</div>`)
+  graphics: () => row(P.by.res, head(P.by.res) + choices(P.by.res) + `<div class="size"><small class="only"></small>${box('data-size="cw"', 'Width')}×${box('data-size="ch"', 'Height')}</div>`)
     + row(P.by.fov, `${head(P.by.fov)}<div class="sl">${track('<input type="range" min="1.6" max="3" step=".05" data-fov aria-labelledby="n-fov">')}${box('id="fov"', 'Field of view')}</div>`)
     + (s.own.fps === undefined ? '' : only(flip('data-own="fps"', `Keep your FPS limit of ${P.fpsLimit || 240}`))) + seg('preset') + only(link('fine', 'Fine-tune'), 'id="more"') + FINE.map(seg).join('') + picks('graphics') + flips('graphics'),
   sound: () => row(P.by.voice, `${head(P.by.voice)}<div class="sl">${track(`<input type="range" min="0" max="${P.by.voice.opts.length - 1}" data-slide="voice" aria-labelledby="n-voice">`)}<output></output></div>`) + tog('bind') + picks('sound') + flips('sound'),
-  mods: () => only(`<div class="seg" role="radiogroup" aria-label="Kind of mod"><i></i>${Object.entries(P.groups).map(([g, t]) => `<button role="radio" data-group="${g}">${t}</button>`).join('')}</div>${link('group', '')}`, 'id="groups"')
+  mods: () => only(`<div class="seg" role="radiogroup" aria-label="Kind of mod"><i></i>${Object.entries(P.groups).map(([g, t]) => `<button role="radio" data-group="${g}">${t}</button>`).join('')}</div>${link('what', 'What they do')}${link('group', '')}`, 'id="groups"')
     + picks('mods') + flips('mods'),
   yours: () => P.skins.map(k => only(flip(`data-skin="${esc(k.name)}"`, k.name, '', shared(k.note)))).join(''),
-  plan: () => { const p = P.plan(s), c = P.changes(s), off = [...P.off(s).map(m => m.name), ...skinsOff()], on = P.added(s).map(m => m.name), kv = (a, b, cls = '') => `<span class="kv ${cls}">${a} <b>${esc(b)}</b></span>`, names = (w, l) => l.length ? `<span class="kv line">${w} <b>${l.map(esc).join(', ')}</b></span>` : '';
-    return (c.length + off.length + on.length ? say('Your changes', c.map(id => `<span class="kv line">${P.by[id].name} <b>${esc(P.label(s, id))}</b>, recommended <b>${id === 'res' ? 'as you play now' : esc(P.recLabel(id))}</b></span>`).join('') + names('Off', off) + names('On', on), link('reset', 'Use everything recommended')) : '')
-    + say(p.count + ' mods', list(p.on.concat(p.extra))) + (p.kept.length ? say('Yours stay', list(p.kept.map(k => k.name))) : '') + (p.gone.length ? say('Yours removed', list(p.gone.map(k => k.name))) : '')
+  plan: () => { const p = P.plan(s), kv = (a, b) => `<span class="kv">${a} <b>${esc(b)}</b></span>`;
+    return changesOf(s, 'Your picks', link('reset', 'Use everything recommended')) + (aside && changesOf(mineAgain()) !== changesOf(s) ? changesOf(aside.mine, 'Your old picks', link('undo', 'Put mine back'), 'past') : '')
+    + installs()   // below the picks, so their link stays under the pointer when it is pressed
+    + say(p.count + ' mods', list(p.on.concat(p.extra))) + (p.kept.length ? say('Yours stay', list(p.kept.map(k => k.name))) : '') + (p.gone.length && !was ? say('Yours removed', list(p.gone.map(k => k.name))) : '')
     + say('Settings', [['About', `+${P.configFps(s)}% FPS`], ...p.screen, ...p.look, ...p.fight].map(([a, b]) => kv(a, b)).join(' ')) + say('Backup', esc(P.backup)); },
   // only what the next install brings: each mod that changed, with its version and its own lines. The pack's own changelog follows when its version is new
   changes: () => (P.whatsNew || []).map(m => newsOf(m.name, 'v' + m.version, m.lines, m.name in was.mods || !P.mods.some(x => x.name === m.name))).join('') + (P.pack !== P.packInGame || !(P.whatsNew || []).length ? since(P.NEWS.pack, P.packInGame).map(([v, lines]) => newsOf('Pack', v, lines, true)).join('') : ''),
@@ -77,19 +83,48 @@ const PANELS = {
       + `<p class="facts"><span>${P.plan(s).count} mods in place</span>${k ? `<span>Your ${k} own mod${k > 1 ? 's' : ''} kept</span>` : ''}</p><p class="facts end"><span>${P.doneText || link('backup', 'Your old files are in the backup')}</span>${link('again', 'Change something')}</p>`; }
 };
 
+// what `x` has other than recommended, line by line
+function changesOf(x, name, act, cls) {
+  const c = P.changes(x), off = [...P.off(x).map(m => m.name), ...skinsOff(x)], on = P.added(x).map(m => m.name), names = (w, l) => l.length ? `<span class="kv line">${w} <b>${l.map(esc).join(', ')}</b></span>` : '';
+  return c.length + off.length + on.length ? say(name, c.map(id => `<span class="kv line">${P.by[id].name} <b>${esc(P.label(x, id))}</b>, recommended <b>${id === 'res' ? 'as you play now' : esc(P.recLabel(id))}</b></span>`).join('') + names('Off', off) + names('On', on), act, cls) : '';
+}
+
+// what Install changes in the game, against what is in there now. A setting that only counts with another one is part of that one. null on a first install: there everything is new
+function turns() {
+  if (!was) return null; const t = { from: [], on: [], off: [], fresh: [], gone: skinsOff() }, whole = [was, s].every(x => P.presetOf(x) !== 'mix');
+  for (const d of P.settings) {
+    const id = d.id, now = P.label(s, id); if (!P.usable(s, id) || (whole ? PARTS.includes(id) : id === 'preset')) continue;
+    if (isNew(id)) { if (now !== 'Off') t.fresh.push(d.toggle ? d.name : `${d.name} ${low(now)}`); continue; }
+    const old = P.label(was, id); if (!P.usable(was, id) || old === now) continue;
+    if (d.toggle) t[s[id]].push(d.name); else t.from.push([d.name, low(old), low(now), id]);
+  }
+  for (const m of P.mods) if (!P.asChoice[m.name]) { const on = s.mods[m.name]; if (isNew(m.name)) { if (on) t.fresh.push(m.name); } else if (on !== was.mods[m.name]) t[on ? 'on' : 'off'].push(m.name); }
+  if (was.own.fps && !s.own.fps) t.off.push('Your FPS limit'); return t;
+}
+const PARTS = ['textures', 'filter', 'shader'];
+function installs() {
+  const t = turns(); if (!t) return ''; const names = (w, l) => l.length ? `<span class="kv line">${w} <b>${l.map(esc).join(', ')}</b></span>` : '';
+  const fresh = !first && newer() ? (P.whatsNew || []).filter(m => m.name in was.mods && s.mods[m.name]).map(m => `${m.name} v${m.version}`) : [], news = fresh.length > 3 ? [`${fresh.length} mods`] : fresh.length || first || !newer() ? fresh : ['pack ' + P.pack];
+  const some = t.from.slice(0, t.from.length > 5 ? 4 : 5), more = t.from.length - some.length;   // short: the rest stands under Settings
+  return say('Install changes', some.map(([n, a, b]) => `<span class="kv line">${esc(n)} from ${esc(a)} to <b>${esc(b)}</b></span>`).join('') + (more ? `<span class="kv line">and ${more} more settings</span>` : '') + names('On', t.on) + names('Off', t.off) + names('New', t.fresh) + names('Updated', news) + names('To the backup', t.gone) || 'Nothing yet');
+}
+
 // P.gain comes from host.js after every install, all as fractions: { first, change, total, changeLow, totalLow, rows: [{ name, how: 'on' | 'off' | 'updated' | 'settings', avg }] }, the biggest first.
 // A changed setting stands there with its own name, the first install has one row for all of them.
 // The figures are CompLock's tests and the pack's own estimate for its settings, never a measurement of this PC. A mod without a figure has avg null and gets no number.
 // Mustard is only what this install has added. A loss, and a total that stayed as it was, are white
 const FLAT = .0005, pct = x => { const n = Math.abs(x) * 100; return [x < 0 ? '\u2212' : '+', n.toFixed(n < 9.95 ? 1 : 0).replace('.0', '')]; }, points = x => pct(x).join('') + '%';
 function gained(g) {
+  const more = turned ? [...turned.from.map(([n, a, b, id]) => [n, `from ${a} to ${b}`, HOST.rowMod(id)]), ...turned.on.map(n => [n, 'on']), ...turned.off.map(n => [n, 'off']), ...turned.fresh.map(n => [n, 'new']), ...turned.gone.map(n => [n, 'in the backup'])] : [];
   const same = Math.abs(g.change) < FLAT, whole = g.first || same, [sign, n] = pct(whole ? g.total : g.change), low = whole ? g.totalLow : g.changeLow, what = brought ? 'update' : 'install';
-  const all = g.rows.filter(r => !g.first || r.avg), rows = all.slice(0, all.length > 6 ? 5 : 6), most = Math.max(.15, ...all.map(r => Math.abs(r.avg || 0)));
+  const fps = g.rows.filter(r => !g.first || r.avg).map(r => ({ ...r, word: r.how !== 'settings' ? r.how : Math.abs(r.avg || 0) >= FLAT ? '' : (more.find(x => x[0] === r.name) || ['', 'changed'])[1] })), rest = more.filter(x => !g.rows.some(r => r.name === x[0] || r.name === x[2])).map(([name, word]) => ({ name, word }));
+  // six lines at most. What has nothing to do with the FPS gets two of them, more when there is room
+  const all = fps.length + rest.length, room = all > 6 ? 5 : 6, rows = [...fps.slice(0, Math.max(room - rest.length, room - 2)), ...rest].slice(0, room), most = Math.max(.15, ...fps.map(r => Math.abs(r.avg || 0)));
   return `<div class="big${same ? ' same' : g.change < 0 ? ' less' : ''}"><b>${sign}<span>${n}</span>%</b><p>${whole ? 'About this much more FPS than the plain game' : `FPS from this ${what}`}${low ? `<br>1% low ${points(low)}` : ''}</p>`
-    + `${same ? `<p><b>This ${what} didn't change it</b></p>` : whole ? '' : `<p><b>About ${points(g.total)}</b><br>against the plain game</p>`}</div>`
-    + `<ul class="bars">${rows.map((r, i) => { const some = Math.abs(r.avg || 0) >= FLAT, how = r.how !== 'settings' ? r.how : some ? '' : 'changed', word = g.first || !how ? '' : `<small>${how}</small>`;
+    + `${same ? `<p><b>FPS is as before</b></p>` : whole ? '' : `<p><b>About ${points(g.total)}</b><br>against the plain game</p>`}</div>`
+    + `<ul class="bars">${rows.map((r, i) => { const some = Math.abs(r.avg || 0) >= FLAT, word = g.first || !r.word ? '' : `<small>${esc(r.word)}</small>`;
       return `<li class="${r.avg < 0 ? 'less' : ''}"><span>${esc(r.name)}${word}</span>${some ? `<i style="--w:${Math.abs(r.avg) / most * 100}%;--n:${i}"></i><em>${r.how === 'settings' ? 'about ' : ''}${points(r.avg)}</em>` : ''}</li>`; }).join('')}`
-    + `${all.length > rows.length ? `<li><span class="more">and ${all.length - rows.length} more</span></li>` : ''}<p>From CompLock's tests and our estimate for the settings, not measured on this PC</p></ul>`;
+    + `${all > rows.length ? `<li><span class="more">and ${all - rows.length} more</span></li>` : ''}<p>From CompLock's tests and our estimate for the settings, not measured on this PC</p></ul>`;
 }
 
 const newsOf = (name, v, lines, known) => `<div class="mod"><b>${esc(name)}</b><small>${notes(esc(v), !known && '<b>New</b>')}</small>${lines.map(t => `<p>${esc(t)}</p>`).join('')}</div>`;
@@ -102,11 +137,11 @@ function tip(e) {
   const o = e.closest('[data-id]'), f = e.closest('.flip'), r = e.closest('[data-row]'); let t = '';
   const small = e.closest('.nm small'); if (small && small.textContent.includes(OLD)) t = BEHIND;
   else if (o) { const d = P.by[o.dataset.id], v = o.dataset.v; t = (v === 'keep' ? `As you play now${s.hz ? `, at ${s.hz} Hz` : ''}.` : opt(d, v).tip) + mark(d.id, v); }
-  else if (r) { const d = P.by[r.dataset.row]; t = d.id === 'fov' ? `${P.label(s, 'fov')} is about ${P.degrees(s.fov)}° wide. ${d.about}` : d.about; t += P.usable(s, d.id) ? r.matches('.coming') ? LATE : f && !isNew(d.id) && P.changed(s, d.id) ? '' : about(d.id) : ` It is part of ${P.by[d.needs].name}, which is off.`; }
-  else if (f && f.dataset.mod) { const m = P.mods.find(m => m.name === f.dataset.mod), on = m.on !== false; t = m.tip + (f.closest('.coming') ? LATE : isNew(m.name) ? NEW : s.mods[m.name] !== on ? '' : was && was.mods[m.name] === on ? SAME : ' As recommended.'); }
+  else if (r) { const d = P.by[r.dataset.row]; t = d.id === 'fov' ? `${P.label(s, 'fov')} is about ${P.degrees(s.fov)}° wide. ${d.about}` : said(r) && tellOf(d) === d.about ? '' : d.about; t += P.usable(s, d.id) ? r.matches('.coming') ? LATE : f && !isNew(d.id) && P.changed(s, d.id) ? '' : about(d.id) : ` It is part of ${P.by[d.needs].name}, which is off.`; }
+  else if (f && f.dataset.mod) { const m = P.mods.find(m => m.name === f.dataset.mod), on = m.on !== false; t = (said(f) ? '' : m.tip) + (f.closest('.coming') ? LATE : isNew(m.name) ? NEW : s.mods[m.name] !== on ? '' : was && was.mods[m.name] === on ? SAME : ' As recommended.'); }
   else if (f && f.dataset.skin) { const k = P.skins.find(k => k.name === f.dataset.skin); t = s.skins[k.name] ? k.note || 'Stays as it is.' : 'Moves to the backup.'; }
-  else if (f && f.dataset.own) t = 'The pack itself sets no limit.'; else if (e.closest('#more')) t = 'Six more settings, for when the preset is not enough.'; else if (e.closest('[data-act=group]')) t = 'Switches this whole group.'; else return;
-  aimed = true; if (hint.textContent !== t) { hint.textContent = t; fit(); }
+  else if (f && f.dataset.own) t = 'The pack itself sets no limit.'; else if (e.closest('#more')) t = 'Six more settings, for when the preset is not enough.'; else if (e.closest('[data-act=group]')) t = 'Switches this whole group.'; else if (e.closest('[data-act=what]')) t = telling ? 'Hides the explanations.' : 'Explains every mod under its name.'; else return;
+  t = t.trim(); aimed = true; if (hint.textContent !== t) { hint.textContent = t; fit(); }
 }
 
 // the same two marks in words, for the choice or the row pointed at
@@ -153,14 +188,14 @@ function sync(first) {
     if (d.topic !== 'mods') show(r, P.shown(s, id) && (fine || !FINE.includes(id)), first); if (r.hidden) continue;
     const f = r.querySelector('.flip'), g = r.querySelector('.seg'), i = r.querySelector('[data-slide]'), z = r.querySelector('.size'), can = P.usable(s, id);
     r.classList.toggle('waits', !can); if (g) g.inert = !can;   // what needs another switch keeps its place while that is off, so nothing below it moves
-    const here = inGame(id), v = String(P.value(s, id)); note(r, notes(isNew(id) && '<b>New</b>', !can && 'needs ' + P.by[d.needs].name, f && (P.changed(s, id) ? 'recommended ' + low(P.recLabel(id)) : d.old && s[id] === 'on' && OLD))); if (f) check(f, s[id] === 'on'); if (g) { pickIn(g, b => b.dataset.v === v); for (const b of $$('[role=radio]', g)) { const n = b.dataset.v === here; b.classList.toggle('now', n && here !== v); b.setAttribute('aria-description', [b.matches('.rec') ? 'recommended' : '', n ? 'in your game now' : ''].filter(Boolean).join(', ')); } } if (z) { const was = z.hidden; z.hidden = s.res !== 'custom'; if (was && !z.hidden && !first) move(z, { opacity: 0, transform: 'translateY(-4px)' }, 200); }
+    const here = inGame(id), v = String(P.value(s, id)); note(r, notes(isNew(id) && '<b>New</b>', id === 'fov' && refused === id && `<i class="only">${limits(id)}</i>`, !can && 'needs ' + P.by[d.needs].name, f && (P.changed(s, id) ? 'recommended ' + low(P.recLabel(id)) : d.old && s[id] === 'on' && OLD))); if (f) check(f, s[id] === 'on'); if (g) { pickIn(g, b => b.dataset.v === v); for (const b of $$('[role=radio]', g)) { const n = b.dataset.v === here; b.classList.toggle('now', n && here !== v); b.setAttribute('aria-description', [b.matches('.rec') ? 'recommended' : '', n ? 'in your game now' : ''].filter(Boolean).join(', ')); } } if (z) { const was = z.hidden; z.hidden = s.res !== 'custom'; z.firstElementChild.textContent = refused === id ? limits(id) : ''; if (was && !z.hidden && !first) move(z, { opacity: 0, transform: 'translateY(-4px)' }, 200); }
     const at = x => id === 'fov' ? Math.min(1, Math.max(0, (x - 1.6) / 1.4)) : d.opts.findIndex(o => String(o.id) === String(x)) / (d.opts.length - 1), ring = r.querySelector('.ring');
     if (ring) { r.querySelector('.best').style.setProperty('--x', at(d.rec)); r.querySelector('.best').classList.toggle('off', v === String(d.rec)); ring.classList.toggle('off', here === null || here === v); if (here !== null) ring.style.setProperty('--x', at(here)); }
     if (i) { const n = d.opts.findIndex(o => o.id === s[id]); i.value = n; slide(i, n / (d.opts.length - 1)); i.setAttribute('aria-valuetext', d.opts[n].label); r.querySelector('output').textContent = d.opts[n].label; }
     if (id === 'fov') { const f = r.querySelector('[data-fov]'), n = $('#fov'); f.value = s.fov; slide(f, (s.fov - 1.6) / 1.4); if (document.activeElement !== n) n.value = P.label(s, 'fov'); }
   }
   if ($('#more')) show($('#more'), !fine, first); if ($('#solnote')) show($('#solnote'), s.light === 'sol', first);
-  if (open === 'mods') { pickIn($('#groups .seg'), b => b.dataset.group === group); $('#groups .link').textContent = groupOn() ? 'All off' : 'All on'; }
+  if (open === 'mods') { pickIn($('#groups .seg'), b => b.dataset.group === group); $('#groups [data-act=group]').textContent = groupOn() ? 'All off' : 'All on'; $('#groups [data-act=what]').setAttribute('aria-expanded', String(telling)); }
   for (const f of $$('[data-mod]', rows)) { const on = s.mods[f.dataset.mod], m = P.mods.find(m => m.name === f.dataset.mod); check(f, on); note(f, notes(isNew(m.name) && '<b>New</b>', on ? m.on === false ? 'recommended off' : m.old && OLD : m.on !== false && 'recommended on')); }
   for (const f of $$('[data-skin]', rows)) check(f, s.skins[f.dataset.skin]); for (const f of $$('[data-own]', rows)) check(f, s.own[f.dataset.own]);
   for (const i of $$('[data-size]', rows)) if (document.activeElement !== i) i.value = s[i.dataset.size];
@@ -182,22 +217,53 @@ function words() {
   for (const [q, t] of [['plan', 'plan'], ['changes', 'changes']]) { const l = p.querySelector(`[data-act=${q}]`); if (l) l.setAttribute('aria-expanded', String(open === t)); }
   paintGet();
 }
+
+/* ---------- "What they do": every mod's line under its name ---------- */
+let telling = false, roll = null;   // roll: the movement while it runs
+const said = e => telling && !!e.closest('[data-in]');   // the foot line doesn't repeat what stands under the name
+// One clock moves everything. Each line of rows opens its own room, a moment after the line above it, and pushes what is below it down by just that much, the window's foot too.
+// Every line is a spring without a bounce: clicked again halfway it turns round from where it is, with the speed it has. Only position, mask and opacity change until it is over
+const OPEN = 21, SHUT = 29, NEXT = 16, SOFT = 14;   // how quick (per second), how long after the line above (ms), and how soft the edge is that uncovers the text (px)
+function tell() {
+  telling = !telling; if (byKey.contains('keys')) { unrolled(); rows.classList.toggle('told', telling); return sync(); }
+  if (!roll) {
+    const l = $$('#rows>[data-in]:not([hidden])'), look = on => { rows.classList.toggle('told', on); return [...l.map(r => r.offsetTop), rows.offsetHeight]; }, shut = look(false), open = look(true), lines = [];
+    l.forEach((r, i) => { let q = lines[lines.length - 1]; if (!q || q.top !== open[i]) lines.push(q = { top: open[i], push: open[i] - shut[i], rows: [], p: telling ? 0 : 1, v: 0, to: telling ? 0 : 1 }); const w = r.querySelector('.what'); q.rows.push({ r, w, n: r.matches('.half') ? r.querySelector('small') : null, h: w ? w.offsetHeight : 0 }); });
+    lines.forEach((q, i) => { q.room = (lines[i + 1] ? lines[i + 1].push : open[l.length] - shut[l.length]) - q.push; }); rows.classList.add('rolling'); roll = { lines, t: performance.now(), rest: 0, id: 0 };
+  }
+  const now = performance.now(); roll.lines.forEach((q, i) => { q.at = now + i * NEXT; }); cancelAnimationFrame(roll.id); unroll(now); sync(); tip($('#groups [data-act=what]'));
+}
+function unroll(t) {
+  const dt = Math.min(.034, Math.max(0, t - roll.t) / 1000), w = telling ? OPEN : SHUT, to = telling ? 1 : 0; roll.t = Math.max(t, roll.t); let rest = 0, over = true;
+  for (const q of roll.lines) {
+    if (t >= q.at) q.to = to; const e = q.p - q.to, c = q.v + w * e, k = Math.exp(-w * dt); q.p = Math.min(1, Math.max(0, q.to + (e + c * dt) * k)); q.v = (q.v - w * c * dt) * k; if (q.to !== to || Math.abs(q.p - to) > .002) over = false;
+    for (const { r, w, n, h } of q.rows) { r.style.translate = `0 ${-rest}px`; if (w) { const edge = q.p * h + q.p ** 6 * SOFT; w.style.maskImage = `linear-gradient(#000 ${edge - SOFT}px,#0000 ${edge}px)`; w.style.opacity = q.p; w.style.translate = `0 ${(q.p - 1) * 6}px`; } if (n) n.style.translate = `0 ${(q.p - 1) * h}px`; }
+    rest += q.room * (1 - q.p);
+  }
+  roll.rest = rest; hint.style.translate = `0 ${-rest}px`; if (over) { unrolled(); return fit(); } fit(); roll.id = requestAnimationFrame(unroll);
+}
+// it is over, or something else was opened meanwhile: everything is where it belongs
+function unrolled() {
+  if (!roll) return; cancelAnimationFrame(roll.id); for (const q of roll.lines) for (const { r, w, n } of q.rows) for (const e of [r, w, n]) if (e) e.removeAttribute('style');
+  hint.style.translate = ''; roll = null; rows.classList.remove('rolling'); rows.classList.toggle('told', telling);
+}
 const end = e => e.offsetTop + e.offsetHeight;
 let settle = 0;
 function fit() {
-  HOST.height(Math.ceil(Math.min(screen.availHeight - 48, open ? panel.offsetTop + 14 + rows.offsetHeight + hint.offsetHeight : nav.offsetHeight ? end(nav) + 8 : end($('main')) + 28)));
+  const high = Math.ceil(Math.min(screen.availHeight - 48, open ? panel.offsetTop + 14 + rows.offsetHeight + hint.offsetHeight - (roll ? roll.rest : 0) : nav.offsetHeight ? end(nav) + 8 : end($('main')) + 28));
+  if (!roll || roll.high !== high) HOST.height(high); if (roll) roll.high = high;   // while rows move this runs every frame: the window is only asked when it has to change
   clearTimeout(settle); settle = setTimeout(() => panel.classList.toggle('scroll', panel.scrollHeight > panel.clientHeight + 2), 450);   // only on a screen too low for the whole panel
 }
 function enter(dir, list) {
   rows.style.setProperty('--dx', dir * 10 + 'px'); rows.style.setProperty('--dy', dir ? '0px' : '-4px'); rows.classList.remove('in'); $$('.come', rows).forEach(r => r.classList.remove('come')); list().forEach((r, i) => { r.classList.add('come'); r.style.setProperty('--n', dir ? 0 : Math.min(i, 5)); }); rows.offsetWidth; if (!byKey.contains('keys')) rows.classList.add('in');
 }
 function build(t) {
-  const order = Object.keys(P.topicOf), dir = order.includes(open) && order.includes(t) ? Math.sign(order.indexOf(t) - order.indexOf(open)) : 0; open = t; panel.hidden = !t; panel.scrollTop = 0; panel.classList.remove('scroll'); hint.textContent = ''; aimed = false; if (t === 'graphics') fine = FINE.some(id => P.changed(s, id));
+  const order = Object.keys(P.topicOf), dir = order.includes(open) && order.includes(t) ? Math.sign(order.indexOf(t) - order.indexOf(open)) : 0; open = t; refused = ''; panel.hidden = !t; panel.scrollTop = 0; panel.classList.remove('scroll'); hint.textContent = ''; aimed = false; if (t === 'graphics') fine = FINE.some(id => P.changed(s, id));
   if (t === 'mods' && !led) { const n = P.mods.find(m => isNew(m.name)); led = true; if (n) group = n.group; }   // the first time, it opens where the new one is
-  rows.innerHTML = t ? PANELS[t]() : ''; sync(true); enter(dir, () => $$('#rows>:not([hidden])'));
+  unrolled(); rows.classList.toggle('told', telling && t === 'mods'); rows.innerHTML = t ? PANELS[t]() : ''; sync(true); enter(dir, () => $$('#rows>:not([hidden])'));
 }
 function toggle(t) { if (state === 'installing') return; older = false; if (!['lost', 'getting', 'nonet'].includes(state)) state = body.dataset.state = 'ready'; build(open === t ? null : t); }   // the title opens "about" at any time, but never interrupts an install
-function become(n) { state = body.dataset.state = n; bar(told()); run++; cancelAnimationFrame(raf); go.firstElementChild.style.removeProperty('--p'); build(n === 'done' ? 'done' : null); }
+function become(n, to = n === 'done' ? 'done' : null) { state = body.dataset.state = n; bar(told()); run++; cancelAnimationFrame(raf); go.firstElementChild.style.removeProperty('--p'); build(to); }
 
 /* ---------- the first start: the mods are downloaded while the window is already there ---------- */
 const percent = v => Math.round(v * 100) + '%';
@@ -220,7 +286,7 @@ const merge = (mine, before, found) => { const out = full(found);
   return out; };
 function adopt() {
   const found = HOST.read(), picked = seenView ? merge(s, seenView, found || P.empty()) : kept && full(kept);
-  take(found || P.empty()); seenView = copy(s); if (picked) s = picked; kept = null; known = P.settings.length + P.mods.length;
+  const mine = aside; take(found || P.empty()); aside = mine; seenView = copy(s); if (picked) s = picked; kept = null; known = P.settings.length + P.mods.length;
   return !!found;
 }
 const PROBLEMS = { offline: () => [tries ? 'Still no connection' : 'No connection', first.view ? missing() : 'The first start needs one to get the mods.'],
@@ -253,13 +319,13 @@ function fetched(e) {
 
 /* ---------- installing ---------- */
 async function install() {
-  become('installing'); const me = run; let at = 0; const paint = v => { at = v; fill(go.firstElementChild, v); go.firstElementChild.textContent = go.lastElementChild.textContent = percent(v); };
+  const from = open; become('installing'); const me = run; let at = 0; const paint = v => { at = v; fill(go.firstElementChild, v); go.firstElementChild.textContent = go.lastElementChild.textContent = percent(v); };
   const p = $('#sub');
   if (first) {   // pressed before the mods are all here: it waits for them, then installs
     const say = () => { const n = first ? first.pending.length : 0; $('h1').textContent = n > 1 ? `Getting the last ${n} mods` : n ? 'Getting the last mod' : 'Getting the last mods'; };
-    body.dataset.waits = ''; say(); p.textContent = p.is = 'The install then starts by itself.'; paint(first.share);
-    const got = await new Promise(done => { waits = { done, paint: v => { say(); paint(v); } }; fetchMods(); }); delete body.dataset.waits;
-    if (me !== run) return; if (!got.ok) { ended = got.title; why = got.why; noLog = true; return become('failed'); }   // nothing was installed: there is no log
+    body.dataset.waits = ''; say(); p.innerHTML = p.is = `The install then starts by itself. ${link('hold', 'Install later')}`; paint(first.share);
+    const got = await new Promise(done => { waits = { done, from, paint: v => { say(); paint(v); } }; fetchMods(); });
+    if (me !== run) return; delete body.dataset.waits; if (!got.ok) { ended = got.title; why = got.why; noLog = true; return become('failed'); }   // nothing was installed: there is no log
   }
   brought = !newer() || P.pack !== P.packInGame ? '' : /^\d|^An /.test(arrival()[0]) ? 'the latest mods' : arrival()[0]; paint(0); p.textContent = p.is = P.busyText || 'Keep Deadlock closed.';
   const r = await HOST.install(copy(s), (name, share, ms) => { if (me !== run) return; const h = $('h1'); h.textContent = name; move(h, { opacity: 0, transform: 'translateY(4px)' }); const from = at, t0 = performance.now(); cancelAnimationFrame(raf);
@@ -268,10 +334,16 @@ async function install() {
   if (me !== run) return; if (!r.ok) { ended = r.title || ''; why = r.why || ''; noLog = false; if (r.lost && !first) first = nothing(); return become('failed'); }
   cancelAnimationFrame(raf); paint(1); await new Promise(r => setTimeout(r, 180)); if (me !== run) return; finish();
 }
+// "Install later": back to the settings, to the tab that was open. The download goes on, and the title bar says how far it is
+function hold() {
+  const w = waits; if (!w) return; waits = null; delete body.dataset.waits; become('ready', w.from); onTheWay(); w.done({ ok: true });   // become() has ended that install
+  move($('h1'), { opacity: 0, transform: 'translateY(4px)' }); if (byKey.contains('keys')) go.focus();
+}
 // the good part, seen once per install: the figure counts up as it comes in, the bars run out one after another
 function finish() {
+  turned = turns();
   Object.assign(s, { fresh: false, now: P.label(s, 'res'), res: 'keep' }); was = copy(s); for (const [k, on] of Object.entries(was.skins)) if (!on) { delete was.skins[k]; delete s.skins[k]; }
-  become('done'); move($('h1'), { opacity: 0, transform: 'translateY(4px)' }, 200); const b = rows.querySelector('.big > b'); if (!b) return;
+  aside = null; become('done'); move($('h1'), { opacity: 0, transform: 'translateY(4px)' }, 200); const b = rows.querySelector('.big > b'); if (!b) return;
   move(b, { opacity: 0, transform: 'translateY(6px)' }, 300); if (b.closest('.same')) return;   // nothing new to count
   const n = b.querySelector('span'), end = n.textContent, to = +end, tenths = to < 10 ? 1 : 0, from = tenths ? 0 : 10, t0 = performance.now();   // from 10, or in tenths from 0.0, so the % stays where it is
   const tick = t => { const k = Math.min(1, Math.max(0, (t - t0) / 600)); n.textContent = k < 1 ? (from + (to - from) * (1 - (1 - k) ** 3)).toFixed(tenths) : end; if (k < 1 && n.isConnected) requestAnimationFrame(tick); }; n.textContent = from.toFixed(tenths); requestAnimationFrame(tick);
@@ -318,16 +390,26 @@ function welcome() {
 
 /* ---------- input ---------- */
 nav.insertAdjacentHTML('beforeend', Object.entries(P.topicOf).map(([t, n]) => `<button data-t="${t}">${n}</button>`).join(''));
+// "Use everything recommended" keeps what was picked, own mods too, so it can come back: every line of the list as it stands there. What is picked meanwhile in other rows stays
+const mineAgain = () => merge(aside.mine, aside.after, s);
+function useRecommended() { const mine = aside ? merge(s, aside.after, aside.mine) : copy(s); P.reset(s); Object.keys(s.skins).forEach(k => s.skins[k] = true); aside = { mine, after: copy(s) }; sync(); swapped('undo', '#dedede'); }
+function putBack() { s = mineAgain(); aside = null; sync(); swapped('reset', '#a0a0a0'); }
+// the list stays where it is: its lines change their colour, the link under them its words
+function swapped(act, from) {
+  const b = rows.querySelector(`[data-act=${act}]`); if (!b) return; if (byKey.contains('keys')) return b.focus();
+  move(b, { opacity: 0, transform: 'translateY(6px)' }); $$('.kv b', b.parentNode).forEach(e => e.animate([{ color: from }, {}], 180));
+}
 const ACTS = {
-  plan: () => toggle('plan'), about: () => toggle('about'), changes: () => toggle('changes'), shut: () => toggle(open), older: () => { older = true; rows.innerHTML = PANELS.about(); fit(); }, check: () => HOST.check(), restart: () => state !== 'installing' && HOST.restart(copy(s)), fine: () => { fine = true; sync(); rows.querySelector('[data-row=textures] [tabindex="0"]').focus({ focusVisible: false }); }, reset: () => { P.reset(s); Object.keys(s.skins).forEach(k => s.skins[k] = true); sync(); }, again: () => become('ready'),
-  group: () => { const to = !groupOn(); inGroup().forEach(m => s.mods[m.name] = to); sync(); },
+  plan: () => toggle('plan'), about: () => toggle('about'), changes: () => toggle('changes'), shut: () => toggle(open), older: () => { older = true; rows.innerHTML = PANELS.about(); fit(); }, check: () => HOST.check(), restart: () => state !== 'installing' && HOST.restart(copy(s)), fine: () => { fine = true; sync(); rows.querySelector('[data-row=textures] [tabindex="0"]').focus({ focusVisible: false }); }, reset: useRecommended, undo: putBack, again: () => become('ready'), hold,
+  what: tell, group: () => { const to = !groupOn(); inGroup().forEach(m => s.mods[m.name] = to); sync(); },
   backup: () => HOST.open('backup'), log: () => HOST.open('log'), folder: async () => { if (await HOST.chooseFolder()) { take(HOST.read() || s); become('ready'); } }
 };
 document.addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return; const d = b.dataset;
   if (b.id === 'check') return first ? !fetching && fetchMods() : up.state !== 'checking' && up.state !== 'downloading' && HOST.check(); if (d.win) return HOST[d.win](); if (d.t) return toggle(d.t); if (b.id === 'about') return toggle('about'); if (d.act) return ACTS[d.act]();
   if (b === go) { if (first && first.problem && state === 'ready') return fetchMods(); return { ready: install, failed: install, done: () => HOST.close(), lost: ACTS.folder, getting: () => {}, nonet: fetchMods }[state](); }
-  if (d.group) { const l = Object.keys(P.groups), dir = Math.sign(l.indexOf(d.group) - l.indexOf(group)); group = d.group; hint.textContent = ''; aimed = false; sync(); return dir && enter(dir, () => $$('#rows>[data-in]:not([hidden])')); }
+  if (d.group) { const l = Object.keys(P.groups), dir = Math.sign(l.indexOf(d.group) - l.indexOf(group)); group = d.group; unrolled(); hint.textContent = ''; aimed = false; sync(); return dir && enter(dir, () => $$('#rows>[data-in]:not([hidden])')); }
+  if (d.id && d.id === refused) refused = '';
   if (d.id) P.put(s, d.id, typed(P.by[d.id], d.v)); else if (d.tog) s[d.tog] = s[d.tog] === 'on' ? 'off' : 'on'; else if (d.mod) s.mods[d.mod] = !s.mods[d.mod]; else if (d.skin) s.skins[d.skin] = !s.skins[d.skin]; else if (d.own) s.own[d.own] = !s.own[d.own];
   sync(); tip(b); if (d.v === 'custom') { const w = $('[data-size=cw]'); w.focus(); w.select(); }
 });
@@ -336,10 +418,11 @@ rows.addEventListener('pointerleave', legend);
 // while a slider is dragged its marks are out of the way; they come back where they still differ
 let held = null; const letGo = () => { if (held) held.track.classList.remove('moving', 'quick'); held = null; };
 rows.addEventListener('pointerdown', e => { if (e.target.type === 'range') held = { track: e.target.parentNode, n: 0 }; }); for (const n of ['pointerup', 'pointercancel', 'blur']) addEventListener(n, letGo);
-rows.addEventListener('input', e => { const i = e.target, d = i.dataset; if (held && i.type === 'range') { held.track.classList.add('moving'); held.track.classList.toggle('quick', ++held.n > 1); } if (d.size) { s[d.size] = i.value.replace(/\D/g, '').slice(0, 5); return tip(i); } if (d.slide) s[d.slide] = P.by[d.slide].opts[+i.value].id; else if ('fov' in d) s.fov = +(+i.value).toFixed(2); else return; sync(); tip(i); });
+rows.addEventListener('input', e => { const i = e.target, d = i.dataset; if (refused) { refused = ''; if (i.type !== 'range') sync(); } if (held && i.type === 'range') { held.track.classList.add('moving'); held.track.classList.toggle('quick', ++held.n > 1); } if (d.size) { s[d.size] = i.value.replace(/\D/g, '').slice(0, 5); return tip(i); } if (d.slide) s[d.slide] = P.by[d.slide].opts[+i.value].id; else if ('fov' in d) s.fov = +(+i.value).toFixed(2); else return; sync(); tip(i); });
 rows.addEventListener('change', e => { const i = e.target, k = i.dataset.size;
-  if (i.id === 'fov') { const v = parseFloat(i.value.replace(',', '.')); if (v >= 1.6 && v <= 3) s.fov = v; i.value = P.label(s, 'fov'); tip(i); }
-  if (k) { if (!(+s[k] >= 480 && +s[k] <= 16384)) s[k] = s.now.split(/\D+/)[k === 'cw' ? 0 : 1] || (k === 'cw' ? '1920' : '1080'); i.value = s[k]; } sync(); if (k) tip(i); });
+  const accept = (id, v) => { const ok = allowed(id, v); refused = ok || !i.value.trim() ? '' : id; return ok; };   // an emptied box just gets its number back
+  if (i.id === 'fov') { const v = parseFloat(i.value.replace(',', '.')); if (accept('fov', v)) s.fov = v; i.value = P.label(s, 'fov'); tip(i); }
+  if (k) { if (!accept('res', +s[k])) s[k] = s.now.split(/\D+/)[k === 'cw' ? 0 : 1] || (k === 'cw' ? '1920' : '1080'); i.value = s[k]; } sync(); if (k) tip(i); if (refused) move(rows.querySelector(`[data-row=${refused}] .only`), { opacity: 0, transform: 'translateX(-4px)' }); });
 document.addEventListener('keydown', e => {
   if (e.key === 'Escape' && open && /ready|lost|getting|nonet/.test(state)) { const b = nav.querySelector(`[data-t="${open}"]`); toggle(open); return b && b.focus(); }
   if (e.key === 'Enter' && e.target.matches('.box')) return e.target.blur();
