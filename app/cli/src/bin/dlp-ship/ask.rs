@@ -1,5 +1,5 @@
 //! The questions dlp-ship asks when it is started without a job (double-click, or a file dropped on it).
-use crate::edit::{self, Fps, Label, NewMod};
+use crate::edit::{self, Bump, Fps, Label, NewMod};
 use crate::git::Git;
 use crate::pack::{self, text};
 use crate::publish::{self, Change, Job};
@@ -271,6 +271,12 @@ pub fn job(git: &Git, dropped: Option<PathBuf>, push: bool) -> Result<Option<Job
         }
     };
     let notes = notes()?;
+    let before = publish::committed_number(git)?;
+    let bump = match &change {
+        Change::Config if pack::version(&manifest) == before => Some(which_number(&before)?),
+        _ => None,
+    };
+    let number = publish::number(&manifest, &before, &change, bump)?;
     let what = match &change {
         Change::Config => "the edited files".to_string(),
         Change::Mod { which, file, variant } => format!(
@@ -280,7 +286,7 @@ pub fn job(git: &Git, dropped: Option<PathBuf>, push: bool) -> Result<Option<Job
         ),
         Change::New { new, file } => format!("the new mod {} from {}", new.name, file.display()),
     };
-    if !yes(&format!("\nPublish {what}?"))? {
+    if !yes(&format!("\nPublish {what} as pack {number} (now {before})?"))? {
         return Ok(None);
     }
     Ok(Some(Job {
@@ -288,8 +294,26 @@ pub fn job(git: &Git, dropped: Option<PathBuf>, push: bool) -> Result<Option<Job
         fps,
         notes,
         min_app: None,
+        bump,
         push,
     }))
+}
+
+fn which_number(before: &str) -> Result<Bump, String> {
+    let (patch, minor) = (
+        edit::next_number(before, Bump::Patch)?,
+        edit::next_number(before, Bump::Minor)?,
+    );
+    println!(
+        "\nWhich number does the pack get?\n  1  {patch}  a fix or a change\n  2  {minor}  something new to pick"
+    );
+    loop {
+        match line(">")?.as_str() {
+            "1" => return Ok(Bump::Patch),
+            "2" => return Ok(Bump::Minor),
+            _ => println!("  Type 1 or 2."),
+        }
+    }
 }
 
 fn yes(question: &str) -> Result<bool, String> {

@@ -48,7 +48,7 @@ fn state(v: &Value) -> State {
     }
 }
 
-/// What `gh pr view --json state,mergeStateStatus,statusCheckRollup` says.
+/// What `gh pr view --json state,mergeStateStatus,statusCheckRollup,headRefOid` says.
 fn status_of(v: &Value) -> Status {
     const BAD: [&str; 6] = [
         "FAILURE",
@@ -75,6 +75,7 @@ fn status_of(v: &Value) -> Status {
         state: state(v),
         behind: matches!(v["mergeStateStatus"].as_str(), Some("BEHIND" | "DIRTY")),
         failed,
+        head: v["headRefOid"].as_str().unwrap_or_default().to_string(),
     }
 }
 
@@ -162,7 +163,7 @@ impl Hub for Gh {
     }
 
     fn status(&self, number: u64) -> Result<Status, String> {
-        let fields = "state,mergeStateStatus,statusCheckRollup";
+        let fields = "state,mergeStateStatus,statusCheckRollup,headRefOid";
         Ok(status_of(&self.json(&[
             "pr",
             "view",
@@ -172,13 +173,8 @@ impl Hub for Gh {
         ])?))
     }
 
-    fn close(&self, number: u64) -> Result<(), String> {
-        self.run(&["pr", "close", &number.to_string(), "--delete-branch"])
-            .map(|_| ())
-    }
-
     fn pause(&self) {
-        std::thread::sleep(std::time::Duration::from_secs(20));
+        std::thread::sleep(std::time::Duration::from_secs(5));
     }
 }
 
@@ -196,10 +192,11 @@ mod tests {
         );
         assert!(s.state == State::Open && !s.behind && s.failed.is_none());
         let s = status_of(
-            &json!({"state": "OPEN", "mergeStateStatus": "BEHIND", "statusCheckRollup": [
+            &json!({"state": "OPEN", "mergeStateStatus": "BEHIND", "headRefOid": "abc", "statusCheckRollup": [
             {"name": "app lint and tests", "status": "COMPLETED", "conclusion": "FAILURE", "detailsUrl": "u2"}]}),
         );
         assert!(s.behind);
+        assert_eq!(s.head, "abc");
         assert_eq!(s.failed, Some(("app lint and tests".into(), "u2".into())));
         assert!(status_of(&json!({"state": "MERGED"})).state == State::Merged);
     }

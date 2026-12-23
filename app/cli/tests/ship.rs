@@ -67,7 +67,7 @@ impl Repo {
         git(&dir, &["config", "user.email", "tester@example.invalid"]);
         let repo = Repo { root, dir };
         repo.write(".gitattributes", "* -text\n");
-        let manifest = json!({ "version": "1.0 (1 Jan)", "categories": [{ "id": "qol", "name": "QoL" }], "mods": [
+        let manifest = json!({ "version": "1.0.0 (2026-01-01)", "categories": [{ "id": "qol", "name": "QoL" }], "mods": [
             { "file": "pak01_dir.vpk", "name": "Orbs", "description": "Orbs glow.", "default": true,
               "category": "qol", "version": 1 },
             { "file": "pak03_dir.vpk", "name": "Outlines", "description": "Thick.", "default": true,
@@ -82,7 +82,7 @@ impl Repo {
         for f in ["gameinfo.gi", "video.txt", "autoexec.cfg", "basecrc.txt"] {
             repo.write(&format!("pack/{f}"), "text\r\n");
         }
-        repo.write("pack/CHANGELOG.txt", "1.0 (1 Jan)\n- first\n");
+        repo.write("pack/CHANGELOG.txt", "1.0.0 (1 Jan)\n- first\n");
         std::fs::create_dir_all(repo.dir.join("pack/addons")).unwrap();
         std::fs::create_dir_all(repo.dir.join("pack/width")).unwrap();
         std::fs::write(
@@ -130,6 +130,7 @@ impl Repo {
             .arg(&self.dir)
             .arg("--no-push")
             .args(args)
+            .env("GIT_COMMITTER_DATE", "2026-12-04T00:30:00+0100")
             .output()
             .unwrap();
         let said = String::from_utf8_lossy(&out.stdout) + String::from_utf8_lossy(&out.stderr);
@@ -306,13 +307,20 @@ fn publishing_a_mod_a_choice_and_a_config() {
     // edited configs
     repo.write("pack/video.txt", "new text\r\n");
     let before = repo.listed("video.txt");
-    repo.ok(&["--config", "--note", "Other video settings"]);
+    repo.refused(&["--config", "--note", "Other video settings"], "--bump");
+    repo.ok(&["--config", "--bump", "patch", "--note", "Other video settings"]);
     assert_ne!(repo.listed("video.txt"), before);
     let log = std::fs::read_to_string(repo.dir.join("pack/CHANGELOG.txt")).unwrap();
+    // a new mod and a new choice each raised the minor number, the rest the patch
     assert!(
-        log.starts_with("1.0 (1 Jan)\n- Other video settings\n- first\n"),
+        log.starts_with(
+            "1.2.1 (4 Dec)\n- Other video settings\n\n1.2.0 (4 Dec)\n- Outlines: 3x\n\n1.1.3 (4 Dec)\n"
+        ),
         "{log}"
     );
+    assert!(log.contains("\n1.1.1 (4 Dec)\n- Orbs: Brighter\n- Orbs: Smoother\n\n1.1.0 (4 Dec)\n- Big one: New\n\n1.0.0 (1 Jan)\n"), "{log}");
+    assert_eq!(repo.manifest()["version"], "1.2.1 (2026-12-04)");
+    assert_eq!(repo.index()["pack"], "1.2.1");
     assert_eq!(repo.index()["serial"], 7);
     repo.ok(&["--check"]);
 }
@@ -322,6 +330,11 @@ fn refusals_leave_everything_as_it_was() {
     let repo = Repo::new("refuse");
     let orb = repo.new_file("orb.vpk", b"two");
     repo.refused(&["--mod", "Orbs", "--file", &orb], "Say what changed");
+    repo.refused(
+        &["--mod", "Orbs", "--file", &orb, "--bump", "minor", "--note", "x"],
+        "--bump goes with --config",
+    );
+    repo.refused(&["--config", "--bump", "major", "--note", "x"], "patch or minor");
     repo.refused(
         &["--mod", "Orbs", "--file", &orb, "--note", "  "],
         "Say what changed",
@@ -426,6 +439,8 @@ fn a_dropped_file_is_asked_about() {
         out.status.success() && said.contains("Committed, not pushed."),
         "{said}"
     );
+    // the new number is shown before he confirms
+    assert!(said.contains("as pack 1.0.1 (now 1.0.0)? (y/n)"), "{said}");
     assert_eq!(
         repo.manifest()["mods"][0]["changes"][0]["lines"],
         json!(["Better orbs"])
@@ -434,6 +449,35 @@ fn a_dropped_file_is_asked_about() {
         repo.manifest()["mods"][0]["gain"],
         json!({"average": 2.5, "source": "Theirs", "build": 6938})
     );
+}
+
+#[test]
+fn edited_files_are_asked_which_number() {
+    use std::io::Write;
+    let repo = Repo::new("which");
+    repo.write("pack/video.txt", "new text\r\n");
+    let mut child = Command::new(env!("CARGO_BIN_EXE_dlp-ship"))
+        .arg("--repo")
+        .arg(&repo.dir)
+        .arg("--no-push")
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
+        .spawn()
+        .unwrap();
+    // publish them, one line of changes, a wrong answer and then the minor number, yes, close
+    child
+        .stdin
+        .take()
+        .unwrap()
+        .write_all(b"y\nNew video settings\n\n3\n2\ny\n\n")
+        .unwrap();
+    let out = child.wait_with_output().unwrap();
+    let said = String::from_utf8_lossy(&out.stdout);
+    assert!(out.status.success(), "{said}");
+    for part in ["1  1.0.1", "2  1.1.0", "as pack 1.1.0 (now 1.0.0)?"] {
+        assert!(said.contains(part), "{said}");
+    }
+    assert_eq!(repo.index()["pack"], "1.1.0");
 }
 
 #[test]

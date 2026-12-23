@@ -1,10 +1,12 @@
 //! Publishing through a pull request, against a stand-in for GitHub that merges in a repository on this PC.
+use crate::edit::{Bump, Label, NewMod};
 use crate::git::Git;
 use crate::pack;
 use crate::publish::{self, Change, Job};
-use crate::ship::{Hub, LOOKS, Pr, State, Status};
-use serde_json::json;
+use crate::ship::{Hub, Pr, State, Status};
+use serde_json::{Value, json};
 use std::cell::{Cell, RefCell};
+use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
@@ -47,6 +49,8 @@ fn vpk(data: &[u8]) -> Vec<u8> {
     out
 }
 
+const PATIENCE: u32 = 20;
+
 /// What the checks on GitHub say.
 #[derive(Clone, Copy, PartialEq)]
 enum Checks {
@@ -64,6 +68,13 @@ struct FakeHub {
     prs: RefCell<Vec<(String, State)>>,
     auto: RefCell<Option<String>>,
     looks: Cell<u32>,
+    /// The commits a check has failed on: GitHub does not run them again by itself.
+    failed: RefCell<BTreeSet<String>>,
+    /// After a push GitHub can show the commit before it for a few looks: that commit, and how many.
+    lag: RefCell<(String, u32)>,
+    /// Another change reaches main just before the next look, and a branch behind main fails its checks (two
+    /// mods.json with one number).
+    main_moves: Cell<bool>,
 }
 
 impl FakeHub {
@@ -116,31 +127,66 @@ impl Hub for FakeHub {
 
     fn status(&self, number: u64) -> Result<Status, String> {
         let branch = self.branch(number);
+        let state = self.prs.borrow()[number as usize - 1].1;
+        let red = || {
+            Some((
+                "app lint and tests".into(),
+                "https://example.invalid/run/7".into(),
+            ))
+        };
+        if state != State::Open {
+            return Ok(Status {
+                state,
+                behind: false,
+                failed: None,
+                head: String::new(),
+            });
+        }
+        let moved = self.main_moves.replace(false);
+        if moved {
+            self.on(&["fetch", "-q", "origin"]);
+            self.on(&["checkout", "-q", "-B", "main", "origin/main"]);
+            self.on(&["commit", "-q", "--allow-empty", "-m", "meanwhile"]);
+            self.on(&["push", "-q", "origin", "main"]);
+        }
         let behind = !self.up_to_date(&branch);
-        let armed = self.auto.borrow().as_deref() == Some(&*git(&self.remote, &["rev-parse", &branch]));
-        if !behind && armed && self.checks.get() == Checks::Pass {
+        let head = git(&self.remote, &["rev-parse", &branch]);
+        let mut lag = self.lag.borrow_mut();
+        if lag.1 > 0 && lag.0 != head {
+            lag.1 -= 1;
+            return Ok(Status {
+                state,
+                behind,
+                failed: red(),
+                head: lag.0.clone(),
+            });
+        }
+        if self.checks.get() == Checks::Fail {
+            self.failed.borrow_mut().insert(head.clone());
+        }
+        if moved {
+            self.failed.borrow_mut().insert(head.clone());
+        }
+        let failed = self.failed.borrow().contains(&head);
+        let armed = self.auto.borrow().as_deref() == Some(&*head);
+        if !behind && armed && !failed && self.checks.get() == Checks::Pass {
             self.merge(number);
         }
         Ok(Status {
             state: self.prs.borrow()[number as usize - 1].1,
             behind,
-            failed: (self.checks.get() == Checks::Fail).then(|| {
-                (
-                    "app lint and tests".into(),
-                    "https://example.invalid/run/7".into(),
-                )
-            }),
+            failed: failed.then(red).flatten(),
+            head,
         })
-    }
-
-    fn close(&self, number: u64) -> Result<(), String> {
-        git(&self.remote, &["branch", "-q", "-D", &self.branch(number)]);
-        self.prs.borrow_mut()[number as usize - 1].1 = State::Closed;
-        Ok(())
     }
 
     fn pause(&self) {
         self.looks.set(self.looks.get() + 1);
+    }
+
+    // every look runs git, so a test that waits until dlp-ship gives up takes only a few
+    fn patience(&self) -> u32 {
+        PATIENCE
     }
 }
 
@@ -172,7 +218,7 @@ impl Repo {
         git(&dir, &["init", "-q", "-b", "main"]);
         git(&dir, &["config", "user.name", "tester"]);
         git(&dir, &["config", "user.email", "tester@example.invalid"]);
-        let manifest = json!({ "version": "1.0 (1 Jan)", "categories": [{ "id": "qol", "name": "QoL" }], "mods": [
+        let manifest = json!({ "version": "1.0.0 (2026-01-01)", "categories": [{ "id": "qol", "name": "QoL" }], "mods": [
             { "file": "pak01_dir.vpk", "name": "Orbs", "description": "Orbs glow.", "default": true,
               "category": "qol", "version": 1 },
             { "file": "pak02_dir.vpk", "name": "HUD++", "description": "A HUD.", "default": true,
@@ -186,7 +232,7 @@ impl Repo {
         for f in ["gameinfo.gi", "video.txt", "autoexec.cfg", "basecrc.txt"] {
             write(&format!("pack/{f}"), b"text\r\n");
         }
-        write("pack/CHANGELOG.txt", b"1.0 (1 Jan)\n- first\n");
+        write("pack/CHANGELOG.txt", b"1.0.0 (1 Jan)\n- first\n");
         write("pack/addons/pak01_dir.vpk", &vpk(b"orbs"));
         write("pack/addons/pak02_dir.vpk", &vpk(b"hud"));
         pack::compress(&dir.join("pack")).unwrap();
@@ -206,6 +252,9 @@ impl Repo {
             prs: RefCell::default(),
             auto: RefCell::default(),
             looks: Cell::new(0),
+            failed: RefCell::default(),
+            lag: RefCell::default(),
+            main_moves: Cell::new(false),
         };
         Repo {
             git: tools,
@@ -221,6 +270,7 @@ impl Repo {
             fps: Default::default(),
             notes: vec!["Better".into()],
             min_app: None,
+            bump: Some(Bump::Patch),
             push: true,
         }
     }
@@ -254,6 +304,36 @@ impl Repo {
         pack::gunzip(pak, &out.stdout).unwrap().len()
     }
 
+    fn manifest(&self) -> Value {
+        serde_json::from_str(&self.remote(&["show", "main:pack/manifest.json"])).unwrap()
+    }
+
+    /// The pack's number as main has it, without the date.
+    fn number(&self) -> String {
+        pack::version(&self.manifest())
+    }
+
+    fn changelog(&self) -> String {
+        self.remote(&["show", "main:pack/CHANGELOG.txt"])
+    }
+
+    /// Someone else commits `path` to a branch on GitHub.
+    fn pushed_there(&self, branch: &str, path: &str, text: &str) {
+        self.hub.on(&["fetch", "-q", "origin"]);
+        self.hub
+            .on(&["checkout", "-q", "-B", "work", &format!("origin/{branch}")]);
+        let file = self.hub.merger.join(path);
+        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+        std::fs::write(file, text).unwrap();
+        self.hub.on(&["add", "-A"]);
+        self.hub.on(&["commit", "-qm", "by hand"]);
+        self.hub.on(&["push", "-q", "origin", &format!("work:{branch}")]);
+    }
+
+    fn branches(&self) -> String {
+        self.remote(&["branch", "--list", "--format=%(refname:short)", "ship/*"])
+    }
+
     /// The folder is on main, and mods.json and pack/ there belong together.
     fn in_order(&self) {
         assert_eq!(git(&self.dir, &["rev-parse", "--abbrev-ref", "HEAD"]), "main");
@@ -283,17 +363,104 @@ fn a_merged_pull_request_is_a_published_mod() {
 }
 
 #[test]
-fn a_failed_check_publishes_nothing() {
+fn a_failed_check_leaves_the_pull_request_open() {
     let repo = Repo::new("failed");
     let before = repo.remote(&["rev-parse", "main"]);
     repo.hub.checks.set(Checks::Fail);
     let said = repo.publish(&repo.mod_job("Orbs", b"a new orb")).unwrap_err();
-    for part in ["app lint and tests", "https://example.invalid/run/7", "NOT live"] {
+    for part in [
+        "app lint and tests",
+        "https://example.invalid/run/7",
+        "https://example.invalid/pull/1",
+        "stays open",
+        "NOT live",
+    ] {
         assert!(said.contains(part), "{said}");
     }
     assert_eq!(repo.remote(&["rev-parse", "main"]), before);
     assert_eq!(git(&repo.dir, &["rev-parse", "HEAD"]), before);
-    assert_eq!(repo.hub.prs.borrow()[0].1, State::Closed);
+    assert_eq!(repo.hub.prs.borrow()[0].1, State::Open);
+    assert_eq!(repo.branches(), "ship/pak01-orbs");
+    repo.in_order();
+}
+
+#[test]
+fn the_next_run_pushes_the_fix_to_the_open_pull_request() {
+    let repo = Repo::new("fixed");
+    repo.hub.checks.set(Checks::Fail);
+    repo.publish(&repo.mod_job("Orbs", b"a broken orb")).unwrap_err();
+    let first = repo.remote(&["rev-parse", "ship/pak01-orbs"]);
+
+    repo.hub.checks.set(Checks::Pass);
+    // for a moment GitHub still shows the commit that failed
+    *repo.hub.lag.borrow_mut() = (first.clone(), 2);
+    repo.publish(&repo.mod_job("Orbs", b"a fixed orb, longer"))
+        .unwrap();
+
+    assert_eq!(repo.hub.prs.borrow().len(), 1);
+    assert_eq!(repo.hub.prs.borrow()[0].1, State::Merged);
+    assert_eq!(repo.on_main("pak01_dir.vpk"), vpk(b"a fixed orb, longer").len());
+    // added to the pull request, not written over it
+    repo.remote(&["merge-base", "--is-ancestor", &first, "main"]);
+    // players never had the broken one, so the numbers go up once
+    assert_eq!(repo.manifest()["mods"][0]["version"], 2);
+    assert_eq!(repo.number(), "1.0.1");
+    let log = repo.changelog();
+    assert!(
+        log.starts_with("1.0.1 (") && log.matches("- Orbs: Better").count() == 1,
+        "{log}"
+    );
+    repo.in_order();
+    repo.no_branches_left();
+}
+
+#[test]
+fn the_same_file_again_runs_the_checks_again() {
+    let repo = Repo::new("again");
+    let job = repo.mod_job("Orbs", b"a new orb");
+    repo.hub.checks.set(Checks::Fail);
+    repo.publish(&job).unwrap_err();
+    repo.hub.checks.set(Checks::Pass);
+    repo.publish(&job).unwrap();
+    assert_eq!(repo.hub.prs.borrow().len(), 1);
+    assert_eq!(repo.number(), "1.0.1");
+    repo.in_order();
+    repo.no_branches_left();
+}
+
+#[test]
+fn a_fix_pushed_to_the_pull_request_on_github_stays() {
+    let repo = Repo::new("handfix");
+    let job = repo.mod_job("Orbs", b"a new orb");
+    repo.hub.checks.set(Checks::Fail);
+    repo.publish(&job).unwrap_err();
+    repo.pushed_there("ship/pak01-orbs", "app/fix.txt", "fixed");
+    repo.hub.checks.set(Checks::Pass);
+    repo.publish(&job).unwrap();
+    assert_eq!(repo.remote(&["show", "main:app/fix.txt"]), "fixed");
+    assert_eq!(repo.on_main("pak01_dir.vpk"), vpk(b"a new orb").len());
+    repo.in_order();
+    repo.no_branches_left();
+}
+
+#[test]
+fn another_mod_gets_its_own_pull_request() {
+    let repo = Repo::new("other");
+    repo.hub.checks.set(Checks::Fail);
+    repo.publish(&repo.mod_job("Orbs", b"a broken orb")).unwrap_err();
+    repo.hub.checks.set(Checks::Pass);
+    repo.publish(&repo.mod_job("HUD++", b"a new HUD")).unwrap();
+    assert_eq!(repo.hub.prs.borrow().len(), 2);
+    assert_eq!(repo.hub.prs.borrow()[0].1, State::Open);
+    assert_eq!(repo.number(), "1.0.1");
+
+    // the fix comes after: it takes in what went out meanwhile and gets the next number
+    repo.publish(&repo.mod_job("Orbs", b"a fixed orb")).unwrap();
+    assert_eq!(repo.hub.prs.borrow().len(), 2);
+    assert_eq!(repo.number(), "1.0.2");
+    assert_eq!(repo.on_main("pak02_dir.vpk"), vpk(b"a new HUD").len());
+    let log = repo.changelog();
+    assert!(log.starts_with("1.0.2 (") && log.contains("\n1.0.1 ("), "{log}");
     repo.in_order();
     repo.no_branches_left();
 }
@@ -308,7 +475,7 @@ fn the_same_command_picks_up_the_pull_request_it_left() {
         said.contains("NOT live yet") && said.contains("same command"),
         "{said}"
     );
-    assert_eq!(repo.hub.looks.get(), LOOKS);
+    assert_eq!(repo.hub.looks.get(), PATIENCE);
     repo.in_order();
 
     repo.hub.checks.set(Checks::Pass);
@@ -330,6 +497,34 @@ fn the_same_command_picks_up_the_pull_request_it_left() {
 }
 
 #[test]
+fn a_check_that_fails_only_because_main_moved_is_not_the_end() {
+    let repo = Repo::new("moved");
+    repo.hub.main_moves.set(true);
+    repo.publish(&repo.mod_job("Orbs", b"a new orb")).unwrap();
+    assert_eq!(repo.number(), "1.0.1");
+    repo.in_order();
+    repo.no_branches_left();
+}
+
+#[test]
+fn mods_with_like_names_do_not_share_a_pull_request() {
+    let repo = Repo::new("like");
+    repo.hub.checks.set(Checks::Fail);
+    for name in ["Red dot", "Red-dot"] {
+        let file = repo.root.join("dot.vpk");
+        std::fs::write(&file, vpk(name.as_bytes())).unwrap();
+        let new = NewMod {
+            name: name.into(),
+            category: "qol".into(),
+            short: "A dot.".into(),
+            tab: None,
+        };
+        repo.publish(&repo.job(Change::New { new, file })).unwrap_err();
+    }
+    assert_eq!(repo.hub.prs.borrow().len(), 2);
+}
+
+#[test]
 fn a_pull_request_that_fell_behind_takes_main_in() {
     let repo = Repo::new("behind");
     let orbs = repo.mod_job("Orbs", b"a new orb");
@@ -341,8 +536,30 @@ fn a_pull_request_that_fell_behind_takes_main_in() {
     assert_eq!(repo.publish(&orbs).unwrap(), 3);
     assert_eq!(repo.on_main("pak01_dir.vpk"), vpk(b"a new orb").len());
     assert_eq!(repo.on_main("pak02_dir.vpk"), vpk(b"a new HUD").len());
+    assert_eq!(repo.number(), "1.0.2");
     repo.in_order();
     repo.no_branches_left();
+}
+
+#[test]
+fn a_change_to_pack_made_on_github_is_not_written_over() {
+    let repo = Repo::new("theirs");
+    let orbs = repo.mod_job("Orbs", b"a new orb");
+    repo.hub.checks.set(Checks::Running);
+    repo.publish(&orbs).unwrap_err();
+    repo.pushed_there("ship/pak01-orbs", "pack/extra.cfg", "theirs");
+    let theirs = repo.remote(&["rev-parse", "ship/pak01-orbs"]);
+    repo.hub.checks.set(Checks::Pass);
+    repo.publish(&repo.mod_job("HUD++", b"a new HUD")).unwrap();
+
+    let said = repo.publish(&orbs).unwrap_err();
+    assert!(
+        said.contains("changed on GitHub") && said.contains("stays open"),
+        "{said}"
+    );
+    assert_eq!(repo.remote(&["rev-parse", "ship/pak01-orbs"]), theirs);
+    assert_eq!(repo.hub.prs.borrow()[0].1, State::Open);
+    repo.in_order();
 }
 
 #[test]
@@ -362,7 +579,7 @@ fn edits_by_hand_are_carried_along_and_never_lost() {
     let said = repo.publish(&job).unwrap_err();
     assert!(said.contains("The change is NOT live"), "{said}");
     intact();
-    repo.no_branches_left();
+    assert_eq!(repo.branches(), "ship/configs");
 
     repo.hub.checks.set(Checks::Running);
     repo.publish(&job).unwrap_err();
@@ -372,6 +589,138 @@ fn edits_by_hand_are_carried_along_and_never_lost() {
     intact();
     assert_eq!(repo.remote(&["show", "main:pack/video.txt"]), "by hand");
     assert_eq!(repo.remote(&["show", "main:pack/extra.cfg"]), "new");
+    assert_eq!(git(&repo.dir, &["status", "--porcelain"]), "");
+    assert_eq!(repo.hub.prs.borrow().len(), 1);
+    assert_eq!(repo.number(), "1.0.1");
+    repo.in_order();
+    repo.no_branches_left();
+}
+
+#[test]
+fn a_config_change_never_takes_back_what_main_got_meanwhile() {
+    let repo = Repo::new("clash");
+    std::fs::write(repo.dir.join("pack/video.txt"), "mine\r\n").unwrap();
+    let job = repo.job(Change::Config);
+    repo.hub.checks.set(Checks::Running);
+    repo.publish(&job).unwrap_err();
+    // another change to the same file reaches main first
+    repo.pushed_there("main", "pack/video.txt", "theirs\r\n");
+    let main = repo.remote(&["rev-parse", "main"]);
+    repo.hub.checks.set(Checks::Pass);
+    let said = repo.publish(&job).unwrap_err();
+    assert!(
+        said.contains("pack/video.txt") && said.contains("stays open"),
+        "{said}"
+    );
+    assert_eq!(repo.remote(&["rev-parse", "main"]), main);
+    assert_eq!(
+        std::fs::read_to_string(repo.dir.join("pack/video.txt")).unwrap(),
+        "mine\r\n"
+    );
+}
+
+#[test]
+fn edits_merged_while_nothing_waited_do_not_block_the_next_ones() {
+    let repo = Repo::new("settled");
+    std::fs::write(repo.dir.join("pack/video.txt"), "first\r\n").unwrap();
+    repo.hub.checks.set(Checks::Running);
+    repo.publish(&repo.job(Change::Config)).unwrap_err();
+    repo.hub.checks.set(Checks::Pass);
+    repo.hub.status(1).unwrap();
+
+    std::fs::write(repo.dir.join("pack/autoexec.cfg"), "second\r\n").unwrap();
+    repo.publish(&repo.job(Change::Config)).unwrap();
+    assert_eq!(repo.hub.prs.borrow().len(), 2);
+    assert_eq!(repo.remote(&["show", "main:pack/video.txt"]), "first");
+    assert_eq!(repo.remote(&["show", "main:pack/autoexec.cfg"]), "second");
+    assert_eq!(repo.number(), "1.0.2");
+    assert_eq!(git(&repo.dir, &["status", "--porcelain"]), "");
+    repo.in_order();
+}
+
+#[test]
+fn a_new_mod_or_choice_raises_the_minor_number() {
+    let repo = Repo::new("minor");
+    repo.publish(&repo.mod_job("Orbs", b"a new orb")).unwrap();
+    assert_eq!(repo.number(), "1.0.1");
+
+    let file = repo.root.join("new.vpk");
+    std::fs::write(&file, vpk(b"another")).unwrap();
+    let new = NewMod {
+        name: "Bright".into(),
+        category: "qol".into(),
+        short: "Brighter.".into(),
+        tab: None,
+    };
+    repo.publish(&repo.job(Change::New {
+        new,
+        file: file.clone(),
+    }))
+    .unwrap();
+    assert_eq!(repo.number(), "1.1.0");
+
+    let names = Label {
+        label: Some("Loud".into()),
+        ..Label::default()
+    };
+    let choice = |data: &[u8]| {
+        std::fs::write(&file, vpk(data)).unwrap();
+        repo.job(Change::Mod {
+            which: "Orbs".into(),
+            file: file.clone(),
+            variant: Some(("loud".into(), names.clone())),
+        })
+    };
+    repo.publish(&choice(b"loud")).unwrap();
+    assert_eq!(repo.number(), "1.2.0");
+    // a new file for a choice it has is a changed mod
+    repo.publish(&choice(b"louder")).unwrap();
+    assert_eq!(repo.number(), "1.2.1");
+    let log = repo.changelog();
+    assert!(
+        log.starts_with("1.2.1 (") && log.contains("- Bright: Better"),
+        "{log}"
+    );
+    repo.in_order();
+    repo.no_branches_left();
+}
+
+#[test]
+fn a_config_change_takes_the_number_it_is_given() {
+    let repo = Repo::new("number");
+    let edit = |text: &str| std::fs::write(repo.dir.join("pack/video.txt"), text).unwrap();
+    edit("one\r\n");
+    let mut job = repo.job(Change::Config);
+    job.bump = None;
+    let said = repo.publish(&job).unwrap_err();
+    assert!(said.contains("--bump"), "{said}");
+    assert!(repo.hub.prs.borrow().is_empty());
+
+    job.bump = Some(Bump::Minor);
+    repo.publish(&job).unwrap();
+    assert_eq!(repo.number(), "1.1.0");
+
+    // a number set by hand in manifest.json is kept
+    edit("two\r\n");
+    let path = repo.dir.join("pack/manifest.json");
+    let text = std::fs::read_to_string(&path)
+        .unwrap()
+        .replace("1.1.0 (", "2.0.0 (");
+    std::fs::write(&path, text).unwrap();
+    job.bump = None;
+    repo.publish(&job).unwrap();
+    assert_eq!(repo.number(), "2.0.0");
+    assert!(repo.changelog().starts_with("2.0.0 ("));
+    repo.in_order();
+
+    // his own manifest edit, without a number: dlp-ship writes one into it, and the folder still ends up clean
+    let text = std::fs::read_to_string(&path)
+        .unwrap()
+        .replace("A HUD.", "The HUD.");
+    std::fs::write(&path, text).unwrap();
+    job.bump = Some(Bump::Patch);
+    repo.publish(&job).unwrap();
+    assert_eq!(repo.number(), "2.0.1");
     assert_eq!(git(&repo.dir, &["status", "--porcelain"]), "");
     repo.in_order();
     repo.no_branches_left();
