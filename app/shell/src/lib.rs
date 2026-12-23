@@ -11,6 +11,8 @@ mod pc;
 pub mod run;
 pub mod setup;
 pub mod update;
+pub mod webview2;
+pub mod window;
 
 use crate::fetch::Fetch;
 use crate::setup::{Options, Session};

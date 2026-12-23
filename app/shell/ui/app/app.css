@@ -14,7 +14,9 @@
 html,body{height:100%;overflow:hidden}
 body{display:flex;flex-direction:column;background:var(--base);color:var(--ink);font:400 15px/22px Archivo,'Segoe UI',sans-serif;-webkit-user-select:none;user-select:none}
 /* the window has no frame of its own, so the page draws its edge */
-body::after{content:'';position:fixed;inset:0;border:1px solid var(--fill);pointer-events:none;z-index:9}
+body::after{content:'';position:fixed;inset:0;border:1px solid var(--fill);pointer-events:none;z-index:9;transition:border-color var(--hover)}
+/* while rows move, the window's foot is some px below the page's: a line there would show it */
+body:has(.rolling)::after{border-bottom-color:#0000;transition:none}
 button,input{font:inherit;color:inherit;background:none;border:0;padding:0}
 button{cursor:pointer;text-align:left;-webkit-tap-highlight-color:transparent}
 svg{fill:none;stroke:currentColor;stroke-width:1.2;stroke-linecap:round;stroke-linejoin:round;display:block;width:10px}
@@ -70,6 +72,10 @@ nav :is(.mine,.fresh)::after{opacity:1;transform:none}nav .fresh::after{backgrou
 .row.new{animation:drop .2s var(--enter) backwards;animation-delay:calc(var(--m,0)*20ms)}
 .nm{margin-right:auto;font-weight:500;transition:color var(--hover)}.flip .nm{overflow-wrap:anywhere}.nm small{font-size:13px;line-height:18px;font-weight:400;color:var(--mid)}.nm small span{margin-left:12px;white-space:nowrap}
 em{font-style:normal;font-size:13px}
+/* "What they do": a line on every mod under its name. The name, the switch and the choices stay at the same place in their row, only the row gets longer. app.js moves it */
+.what{display:none;font-size:13px;line-height:18px;font-weight:400;color:var(--mid);text-wrap:pretty}.told .what{display:block}.told .row>.what{flex:0 0 100%;margin:-5px 0 5px}
+.told [data-in] .flip{align-items:flex-start;padding:5px 0}.told [data-in] .sw{margin-top:1px}.told .half{align-items:flex-start;padding:8px 0}.told .half .get{left:auto;top:auto;margin:6px 0 0 8px}
+.rolling>[data-in],.rolling+#hint{will-change:translate}
 /* one line that belongs to the pick above it */
 .aside{min-height:0;padding:0 0 9px;font-size:13px;line-height:18px;color:var(--mid)}
 
@@ -89,6 +95,8 @@ em{font-style:normal;font-size:13px}
 .key{margin-right:18px}.key i{display:inline-block;vertical-align:middle;margin:-2px 8px 0 0}.key .bar{width:16px;height:2px;border-radius:1px;background:var(--gold)}.key .dot{width:8px;height:8px;border-radius:50%;background:var(--gold)}
 .key .box{width:16px;height:12px;border-radius:4px;box-shadow:inset 0 0 0 1px #8c8c8c}.key .ball{width:12px;height:12px;border-radius:50%;box-shadow:inset 0 0 0 1px #8c8c8c}
 .nm small b{font-weight:500;color:var(--gold)}
+/* why a typed number was not taken. It never needs room of its own: behind the name, or left of the two boxes */
+.only{font-size:13px;font-style:normal;font-weight:400;color:var(--ink);white-space:nowrap}.nm .only{display:inline-block}.size .only{position:absolute;right:100%;margin-right:12px}
 
 /* one of a few: plain words, and the pick sits on a lighter plate that slides */
 .seg{position:relative;display:flex;gap:2px;margin-left:auto}
@@ -96,9 +104,12 @@ em{font-style:normal;font-size:13px}
 .seg button{position:relative;flex:none;padding:5px 12px;border-radius:8px;color:var(--mid);white-space:nowrap;transition:color var(--hover),transform var(--press)}
 .seg button:hover,.seg [aria-checked=true]{color:var(--ink)}.seg button:active{transform:scale(.97)}
 .seg em{margin-left:5px}
-#groups .seg{margin:0 auto 0 -12px}
+#groups .seg{margin:0 auto 0 -12px}#groups .link+.link{margin-left:8px}
 
-.flip{flex:1 1 100%;min-height:32px;display:flex;align-items:center;gap:10px}
+.flip{flex:1 1 100%;min-height:32px;display:flex;align-items:center;gap:10px;position:relative;isolation:isolate}
+/* a soft light on the switch row under the pointer: the whole row is the button. Far fainter than the plate of a choice, and nothing moves */
+.flip::before{content:'';position:absolute;z-index:-1;inset:-4px -10px;border-radius:9px;background:#ffffff0b;opacity:0;pointer-events:none;transition:opacity var(--hover),background-color var(--hover)}.half .flip::before{inset:-7px -10px -8px}.half:has(small>*) .flip::before{bottom:-11px}/* the note under a name is on it too */
+.flip:hover::before{opacity:1}.flip:active::before{background:#ffffff14}.rolling .flip::before{opacity:0}
 .sw{flex:none;width:34px;height:20px;border-radius:10px;background:var(--well);position:relative}.sw::before{content:'';position:absolute;inset:0;border-radius:inherit;background:var(--gold);opacity:0;transition:opacity var(--hover)}
 .sw::after{content:'';position:absolute;inset:0;--l:4px;--r:16px;clip-path:rect(4px var(--r) 16px var(--l) round 6px);background:#7c7c7c;transition:--l var(--front),--r var(--rear),background-color var(--hover)}
 [aria-checked=true]>.sw::after{--l:18px;--r:30px;background:#fff;transition:--l var(--rear),--r var(--front),background-color var(--hover)}
@@ -112,15 +123,16 @@ em{font-style:normal;font-size:13px}
 .sl output{min-width:38px;text-align:right;font-variant-numeric:tabular-nums}
 .box{height:32px;border-radius:8px;background:var(--well);text-align:center;-webkit-user-select:text;user-select:text}.sl .box{width:56px}
 /* width and height share one field, right under Custom */
-.size{order:1;margin:9px 0 3px auto;display:flex;align-items:center;padding:0 6px;border-radius:8px;background:var(--well);color:var(--mid)}.size .box{width:52px;background:none;color:var(--ink)}
+.size{position:relative;order:1;margin:9px 0 3px auto;display:flex;align-items:center;padding:0 6px;border-radius:8px;background:var(--well);color:var(--mid)}.size .box{width:52px;background:none;color:var(--ink)}
 .size:focus-within{outline:2px solid var(--ink)}.size .box:focus{outline:0}
 
-#hint{font-size:13px;line-height:18px;min-height:32px;padding:2px 0 12px;color:var(--mid)}
+#hint{font-size:13px;line-height:18px;min-height:32px;padding:2px 0 12px;color:var(--mid)}#hint.soon{visibility:hidden}
 
 /* the lists behind the small print: what will be installed, and about */
 .say{flex:1 1 100%;display:grid;grid-template-columns:104px 1fr;gap:0 16px;padding:5px 0;font-size:13px;line-height:20px}
 .say>b{font-weight:400;color:var(--mid)}.say span{overflow-wrap:anywhere;-webkit-user-select:text;user-select:text}.say .link{display:block}
 .kv{display:inline-block;margin-right:18px;color:var(--mid)}.kv b{font-weight:400;color:var(--ink)}.kv:not(.line) b{margin-left:4px}.kv.line{display:block;margin:0}
+.past .kv b{color:var(--mid)}   /* what was picked before "Use everything recommended", to be put back */
 .text #hint{min-height:16px;padding:0}
 
 /* the finished screen */
@@ -158,7 +170,7 @@ em{font-style:normal;font-size:13px}
   :root{--pad:20px}main{flex-wrap:wrap;gap:16px}#go{flex:1 0 100%}
   nav{gap:22px;overflow-x:auto;scrollbar-width:none}
   .row.half{flex-basis:100%}.row:has(>.seg,>.sl) .nm{flex:1 0 100%}
-  .bars{margin-top:12px}.seg,#groups .seg{margin:0 -12px;flex-wrap:wrap}.sl{flex:1;margin:0}.track{flex:1}.size{margin-left:0}.say{grid-template-columns:1fr}
+  .bars{margin-top:12px}.seg,#groups .seg{margin:0 -12px;flex-wrap:wrap}.sl{flex:1;margin:0}.track{flex:1}.size{margin-left:0}.told .row>.what{margin:3px 0 5px}.size .only{right:auto;left:100%;margin:0 0 0 12px}.say{grid-template-columns:1fr}
 }
 /* a key press changes things at once: arrows are pressed many times in a row. The next click brings the motion back */
 .keys :is(.seg>i,#line,.knob,.fill>span,.seg button),.keys :is(.sw,nav button)::before,.keys :is(.sw,nav button)::after{transition:none!important}

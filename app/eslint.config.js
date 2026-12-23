@@ -8,7 +8,7 @@ export default [
       sourceType: 'script',
       globals: Object.fromEntries(
         ['window', 'document', 'console', 'setTimeout', 'clearTimeout', 'setInterval', 'requestAnimationFrame', 'cancelAnimationFrame', 'performance',
-          'matchMedia', 'addEventListener', 'APP', 'screen', 'location', 'parent', 'innerWidth', 'getComputedStyle'].map(n => [n, 'readonly'])
+          'matchMedia', 'addEventListener', 'APP', 'screen', 'location', 'parent', 'innerWidth', 'innerHeight', 'getComputedStyle'].map(n => [n, 'readonly'])
       )
     },
     rules: {
