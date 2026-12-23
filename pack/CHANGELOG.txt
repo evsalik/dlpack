@@ -1,3 +1,7 @@
+6.5.0-beta.11 (23 Dec, beta)
+- Headshot-only hit flash updated for the new Deadlock build (6947), classic and whole-body.
+- It now includes the Christmas Broker's extra buy time in Street Brawl.
+
 6.5.0-beta.10 (22 Dec, beta)
 - Four mods rebuilt for the new Deadlock build: headshot flash, 4:3 menu fixes, alive counter, No music.
 - The Christmas Broker's shop and messages now show correctly with them on.
