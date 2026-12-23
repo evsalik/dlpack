@@ -27,7 +27,10 @@ let kept = null;   // what was picked before the app restarted into this version
 const begin = () => { const found = HOST.read(); kept = HOST.picks(); take(found || P.empty()); if (kept) s = full(kept); state = first ? 'getting' : found ? 'ready' : 'lost'; }; begin();
 
 /* ---------- what differs from the recommended setup ---------- */
-const skinsOff = (x = s) => Object.keys(x.skins).filter(k => !x.skins[k]);
+const skinsOff = (x = s) => kinds(Object.keys(x.skins).filter(k => !x.skins[k]));
+// mods without a name of their own are called "HUD, 3 files", the second one like it "HUD, 3 files 2". In a list with commas: one "HUD (6 files)" for all of that kind
+const kinds = names => { const n = {}; return names.map(k => { const [, kind, files] = k.match(/^(.+), (\d+) files?( \d+)?$/) || []; if (!kind) return k; const seen = kind in n; n[kind] = (n[kind] || 0) + +files; return seen ? null : { kind }; })
+  .filter(Boolean).map(k => k.kind ? `${k.kind} (${n[k.kind]} file${n[k.kind] > 1 ? 's' : ''})` : k); };
 const tabOf = m => m.tab || 'mods';
 const mine = t => [...P.changes(s).filter(id => P.by[id].topic === t).map(id => `${P.by[id].name}: ${P.label(s, id)}`), ...P.off(s).filter(m => tabOf(m) === t).map(m => m.name + ' off'), ...P.added(s).filter(m => tabOf(m) === t).map(m => m.name + ' on'), ...(t === 'yours' ? skinsOff().map(k => k + ' off') : [])];
 // a mustard dot = something new in here that hasn't been on the screen yet. It goes when its tab or its kind of mod is left again; the word "New" stays in the row until the install.
@@ -77,7 +80,7 @@ const PANELS = {
     const mods = (tab, g) => [...P.settings.filter(d => d.mod && d.topic === tab && (!g || d.group === g) && here(d.id) && P.value(s, d.id) !== d.opts[0].id).map(d => { const l = P.label(s, d.id); return `${d.name} (${l[0].toLowerCase() + l.slice(1)})`; }), ...P.mods.filter(m => tabOf(m) === tab && (!g || m.group === g) && !P.asChoice[m.name] && s.mods[m.name] && here(m.name)).map(m => m.name)].map(esc).join(', ');
     const sets = tab => { const mix = P.presetOf(s) === 'mix', l = P.settings.filter(d => !d.mod && d.topic === tab && P.usable(s, d.id) && here(d.id) && !(d.toggle && s[d.id] === 'off') && (mix ? d.id !== 'preset' : !PARTS.includes(d.id))).map(d => [d.name, P.label(s, d.id) + (d.id === 'res' && !was && s.res === 'keep' ? ', kept' : '')]);
       if (tab === 'graphics' && s.hz) l.splice(1, 0, ['Refresh rate', `${s.hz} Hz${was ? '' : ', kept'}`]); if (tab === 'graphics' && s.own.fps) l.push(['Your FPS limit', String(P.fpsLimit || 240)]); const m = mods(tab); return kv(l) + (m ? `<span class="kv line"><b>${m}</b></span>` : ''); };
-    const skins = P.skins.filter(k => s.skins[k.name]).map(k => esc(k.name)).join(', '), gone = was ? '' : skinsOff().map(esc).join(', ');
+    const skins = kinds(P.skins.filter(k => s.skins[k.name]).map(k => k.name)).map(esc).join(', '), gone = was ? '' : skinsOff().map(esc).join(', ');
     return (!was ? '' : changes ? `<p class="lead">This install changes</p>${changes}<p class="lead">The rest stays as it is</p>` : '<p class="lead">Your game already has all of this</p>')
       + Object.entries(P.groups).map(([g, name]) => line(name, mods('mods', g))).join('') + ['map', 'graphics', 'sound'].map(x => line(P.topicOf[x], sets(x))).join('')
       + line('Your mods', skins) + line('To the backup', gone) + say('Config files', `<span class="kv">About <b>+${P.configFps(s)}% FPS</b></span>`) + say('Backup', esc(P.backup)); },
