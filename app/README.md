@@ -11,7 +11,7 @@ The Windows app that installs the pack: Rust, with a Tauri window.
 The app's version is in `shell/Cargo.toml` and nowhere else. `CHANGELOG.txt` holds the app's changes; its top entry
 is for that version. The numbers start at 1.0.0; 7.0.0-beta.1 to 4 were the app's earlier numbers and count as older.
 
-A release is announced with `dlp-ship --release <exe>` (steps in the [README](../README.md#releasing-a-new-app)).
+A release is announced with `dlp-ship --release <exe>` (steps in [docs/releasing.md](../docs/releasing.md#releasing-a-new-app)).
 The app reads `release.json`. `app.json` is only read by 7.0.0-beta.3: it lists the same program as 7.0.0-beta.4,
 and the program answers beta.3's updater with that number.
 
