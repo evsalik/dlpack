@@ -1,3 +1,6 @@
+1.1.1 (23 Dec)
+- While "What they do" opens or closes, the line at the foot of the window is no longer cut off for a moment
+
 1.1.0 (23 Dec)
 - "What they do" on the Mods page explains every mod
 - See what an install will change before you press Install
