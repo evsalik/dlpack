@@ -6,7 +6,7 @@ use dlpack_shell::fetch::{self, Fetch};
 use dlpack_shell::run::{self, Reply, Step};
 use dlpack_shell::setup::{Choices, Session, Setup};
 use dlpack_shell::update::{self, Store, SwapError, Update};
-use dlpack_shell::window::{self, Moved};
+use dlpack_shell::window::{self, Moved, START_HEIGHT, Screen, WIDTH};
 use serde::Serialize;
 use serde_json::Value;
 use std::path::{Path, PathBuf};
@@ -25,9 +25,6 @@ const TITLE: &str = "Deadlock Pack";
 const VERSION: &str = env!("CARGO_PKG_VERSION");
 /// The builds for review never replace themselves: what is downloaded would not be a practice build.
 const APP_UPDATES: bool = !run::PRACTICE_ONLY || cfg!(feature = "test-server");
-/// The design's width, and its height before anything is opened.
-const WIDTH: f64 = 560.0;
-const START_HEIGHT: f64 = 176.0;
 
 /// What the commands share. The session is made once there is a pack to read.
 #[derive(Clone)]
@@ -574,6 +571,31 @@ fn open_window(
     at: Option<(i32, i32)>,
     #[cfg_attr(not(windows), allow(unused_variables))] bench: Option<&Path>,
 ) -> Result<(), Box<dyn std::error::Error>> {
+    let part = |at: &PhysicalPosition<i32>, size: &PhysicalSize<u32>| Screen {
+        x: at.x,
+        y: at.y,
+        width: size.width as i32,
+        height: size.height as i32,
+    };
+    // after an update: where the old window is, if any of that is on a screen
+    let old = at.and_then(|(x, y)| {
+        let size = PhysicalSize::new(WIDTH as u32, START_HEIGHT as u32);
+        let window = part(&PhysicalPosition::new(x, y), &size);
+        let screens = app.available_monitors().ok()?;
+        let on = screens
+            .iter()
+            .find(|m| window::overlaps(window, part(m.position(), m.size())))?;
+        Some(((x, y), on.scale_factor()))
+    });
+    let place = match (old, app.primary_monitor()?) {
+        (Some(old), _) => Some(old),
+        (None, Some(m)) => {
+            let area = part(&m.work_area().position, &m.work_area().size);
+            let zoom = m.scale_factor();
+            Some((window::opening_place(area, zoom * scale), zoom))
+        }
+        (None, None) => None,
+    };
     let builder = WebviewWindowBuilder::new(app, "main", WebviewUrl::App("app/index.html".into()))
         .title(TITLE)
         .inner_size(WIDTH * scale, START_HEIGHT * scale)
@@ -582,7 +604,6 @@ fn open_window(
         .shadow(false)
         .resizable(false)
         .maximizable(false)
-        .center()
         .theme(Some(Theme::Dark))
         .background_color(background())
         // The app's own folder for what WebView2 keeps: %LOCALAPPDATA%\DeadlockPack\webview
@@ -593,6 +614,14 @@ fn open_window(
         // Only the app's own page, and no other windows.
         .on_navigation(|url| url.scheme() == "tauri" || url.host_str() == Some("tauri.localhost"))
         .on_new_window(|_, _| NewWindowResponse::Deny);
+    // it is made in its place, so that it isn't seen anywhere else first
+    let builder = match place {
+        Some((at, zoom)) => {
+            let at = PhysicalPosition::<i32>::from(at).to_logical::<f64>(zoom);
+            builder.position(at.x, at.y).visible(old.is_none())
+        }
+        None => builder.center(),
+    };
     // whatever stops the webview here, the player can only mend it through WebView2
     #[cfg(windows)]
     let window = builder.build().unwrap_or_else(|e| {
@@ -601,9 +630,10 @@ fn open_window(
     });
     #[cfg(not(windows))]
     let window = builder.build()?;
-    // after an update: where the old window is
-    if let Some((x, y)) = at {
-        window.set_position(PhysicalPosition::new(x, y))?;
+    // The builder can miss the old window's place by a screen, or when it is partly off the screen.
+    if let Some((at, _)) = old {
+        window.set_position(PhysicalPosition::<i32>::from(at))?;
+        window.show()?;
         let _ = window.set_focus();
     }
     if scale != 1.0 {
