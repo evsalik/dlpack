@@ -1,12 +1,12 @@
 {
   "schema": 1,
   "stable": {
-    "version": "1.1.0",
-    "date": "2026-12-23",
+    "version": "1.1.1",
+    "date": "2026-12-24",
     "file": "DeadlockPack.exe",
-    "url": "https://github.com/evsalik/dlpack/releases/download/app-v1.1.0/DeadlockPack.exe",
-    "size": 6265344,
-    "sha256": "5eb6f64c5909acf0d7272d1233967bfe5e15d3fc14178345cda328b1b8a1075b"
+    "url": "https://github.com/evsalik/dlpack/releases/download/app-v1.1.1/DeadlockPack.exe",
+    "size": 6267392,
+    "sha256": "67ef33b92ac15d1685523f5cd7c0a078db2b8fafdc3067ffcb93e1493e4372d8"
   },
   "beta": null
 }
