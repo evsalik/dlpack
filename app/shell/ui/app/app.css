@@ -141,7 +141,7 @@ em{font-style:normal;font-size:13px}
 /* the lists behind the small print: what will be installed, and about */
 .say{flex:1 1 100%;display:grid;grid-template-columns:104px 1fr;gap:0 16px;padding:5px 0;font-size:13px;line-height:20px}
 .say>b{font-weight:400;color:var(--mid)}.say span{overflow-wrap:anywhere;-webkit-user-select:text;user-select:text}.say .link{display:block}
-.kv{display:inline-block;margin-right:18px;color:var(--mid)}.kv b{font-weight:400;color:var(--ink)}.kv:not(.line) b{margin-left:4px}.kv.line{display:block;margin:0}
+.kv{display:inline-block;margin-right:18px;color:var(--mid)}.kv b{font-weight:400;color:var(--ink)}.kv:not(.line,.from) b{margin-left:4px}.kv.line{display:block;margin:0}
 .past .kv b{color:var(--mid)}   /* what was picked before "Use everything recommended", to be put back */
 .text #hint{min-height:16px;padding:0}
 #rows>.say+.lead{padding-top:13px}.lead~.say,#rows>.say:not(:has(#upd,.link)){padding:4px 0}

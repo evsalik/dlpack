@@ -115,7 +115,7 @@ const PARTS = ['textures', 'filter', 'shader'];
 // the same, line by line. '' when the game already has all of it
 function installs(t) {
   const names = (w, l) => l.length ? say(w, l.map(esc).join(', ')) : '', news = !first && newer() ? (P.whatsNew || []).filter(m => m.name in was.mods && s.mods[m.name]) : []; news.forEach(m => t.ids.add(m.name));
-  const some = t.from.map(([n, a, b]) => `<span class="kv${t.from.length > 5 ? '' : ' line'}">${esc(n)} from ${esc(a)} to <b>${esc(b)}</b></span>`).join(' ');
+  const some = t.from.map(([n, a, b]) => `<span class="kv ${t.from.length > 5 ? 'from' : 'line'}">${esc(n)} from ${esc(a)} to <b>${esc(b)}</b></span>`).join(' ');
   return (some ? say('Settings', some) : '') + names('New', t.fresh) + names('On', t.on) + names('Off', t.off) + names('Updated', news.length || first || !newer() ? news.map(m => `${m.name} v${m.version}`) : ['Pack ' + P.pack]) + names('To the backup', t.gone);
 }
 
