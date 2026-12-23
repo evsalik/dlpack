@@ -9,14 +9,18 @@ Nothing found is ever printed: detect-secrets reports a kind, a place and a hash
   --repo DIR                                   the repository (default: the current folder)
 """
 import argparse
+import hashlib
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
 
-# checksums and commit ids are not secrets
-EXCLUDE_LINES = r'"sha256"\s*:\s*"[0-9a-f]{64}"|"commit"\s*:\s*"[0-9a-f]{40}"|^\s*checksum = "[0-9a-f]{64}"'
+# Checksums and commit ids are not secrets. Only these values are left out, never the rest of their line, so that a
+# file written on one line is still searched.
+PUBLIC_VALUES = re.compile(
+    rb'"sha256"\s*:\s*"([0-9a-f]{64})"|"commit"\s*:\s*"([0-9a-f]{40})"|^\s*checksum = "([0-9a-f]{64})"', re.M)
 
 
 def git(repo, *args, data=None):
@@ -36,9 +40,13 @@ def versions(repo):
 
 
 def export(repo, files, folder):
-    """Writes each text version to <folder>/<object id>/<its path>, so that rules about file names still apply."""
+    """Writes each text version to <folder>/<object id>/<its path>, so that rules about file names still apply.
+
+    Returns {object id: hashes of its checksums and commit ids, as detect-secrets names what it finds}.
+    """
     out = git(repo, 'cat-file', '--batch', data=''.join(oid + '\n' for oid in files).encode())
-    at = written = 0
+    at = 0
+    written = {}
     while at < len(out):
         end = out.index(b'\n', at)
         oid, _, size = out[at:end].decode().split(' ')
@@ -50,7 +58,8 @@ def export(repo, files, folder):
         os.makedirs(os.path.dirname(target), exist_ok=True)
         with open(target, 'wb') as handle:
             handle.write(body)
-        written += 1
+        written[oid] = {hashlib.sha1(value).hexdigest()
+                        for match in PUBLIC_VALUES.finditer(body) for value in match.groups() if value}
     return written
 
 
@@ -62,10 +71,10 @@ def main():
 
     files = versions(args.repo)
     with tempfile.TemporaryDirectory() as folder:
-        count = export(args.repo, files, folder)
+        public = export(args.repo, files, folder)
         # --no-verify: a finding is never sent to the service it belongs to
-        run = subprocess.run(['detect-secrets', 'scan', '--all-files', '--no-verify',
-                              '--exclude-lines', EXCLUDE_LINES, '.'], cwd=folder, check=True, capture_output=True)
+        run = subprocess.run(['detect-secrets', 'scan', '--all-files', '--no-verify', '.'],
+                             cwd=folder, check=True, capture_output=True)
     report = json.loads(run.stdout)
 
     found = {}
@@ -73,9 +82,11 @@ def main():
         oid = name.replace('\\', '/').removeprefix('./').split('/')[0]
         path = files[oid]
         for hit in hits:
+            if hit['hashed_secret'] in public[oid]:
+                continue
             key = (path, hit['type'], hit['hashed_secret'])
             found.setdefault(key, dict(hit, filename=path, blob=oid))
-    print(f'{count} text file versions checked, {len(found)} findings')
+    print(f'{len(public)} text file versions checked, {len(found)} findings')
 
     def line(hit):
         commits = git(args.repo, 'log', '--all', '--reverse', '--format=%h %as',
