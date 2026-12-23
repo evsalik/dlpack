@@ -1,0 +1,427 @@
+//! pack/ as the repository holds it: configs as they are, mod files gzipped, and for a big mod file also its
+//! list of contents on its own (the start of the VPK), so the app can tell what is in the game before the
+//! whole file has arrived.
+use dlpack_core::model::ModEntry;
+use dlpack_core::{context, ps, vpk};
+use flate2::{Compression, GzBuilder, read::GzDecoder};
+use serde_json::Value;
+use std::collections::{BTreeMap, BTreeSet};
+use std::io::{Read, Write};
+use std::path::{Path, PathBuf};
+
+/// A mod file larger than this gets a list of contents of its own.
+pub const BIG: usize = 256 * 1024;
+/// The whole pack, unpacked.
+const LIMIT: u64 = 500 * 1024 * 1024;
+const KINDS: [&str; 5] = ["vpk", "cfg", "gi", "txt", "json"];
+
+/// One file of the pack as the app will have it, with the forms it is downloaded in.
+pub struct File {
+    pub bytes: Vec<u8>,
+    /// The stored download of a mod file.
+    pub gz: Option<Vec<u8>>,
+    /// A big mod file's list of contents, and the download of that.
+    pub tree: Option<(Vec<u8>, Vec<u8>)>,
+}
+
+/// By the path below pack/, with forward slashes.
+pub type Pack = BTreeMap<String, File>;
+
+pub fn gzip(bytes: &[u8]) -> Vec<u8> {
+    let mut w = GzBuilder::new().mtime(0).write(Vec::new(), Compression::best());
+    // writing into a Vec cannot fail
+    let _ = w.write_all(bytes);
+    w.finish().unwrap_or_default()
+}
+
+pub fn gunzip(name: &str, bytes: &[u8]) -> Result<Vec<u8>, String> {
+    let mut out = Vec::new();
+    GzDecoder::new(bytes)
+        .take(LIMIT + 1)
+        .read_to_end(&mut out)
+        .map_err(|e| format!("pack/{name} is damaged: {e}"))?;
+    if out.len() as u64 > LIMIT {
+        return Err(format!("pack/{name} is too large."));
+    }
+    Ok(out)
+}
+
+/// The VPK header and file list: all `dlpack_core::vpk::read` needs.
+pub fn tree_of(name: &str, vpk: &[u8]) -> Result<Vec<u8>, String> {
+    let word = |at: usize| {
+        vpk.get(at..at + 4)
+            .map(|b| u32::from_le_bytes([b[0], b[1], b[2], b[3]]))
+    };
+    let not = || format!("{name} is not a VPK file.");
+    if word(0) != Some(0x55AA_1234) {
+        return Err(not());
+    }
+    let head = if word(4) == Some(2) { 28 } else { 12 };
+    let end = head + word(8).ok_or_else(not)? as usize;
+    vpk.get(..end)
+        .map(<[u8]>::to_vec)
+        .ok_or_else(|| format!("{name} is cut off."))
+}
+
+/// The app's own rule (`safe_path` in shell/src/fetch.rs): it refuses a whole list over one other name.
+fn safe(path: &str) -> bool {
+    let reserved = |part: &str| {
+        let stem = part.split('.').next().unwrap_or_default().to_ascii_lowercase();
+        matches!(stem.as_str(), "con" | "prn" | "aux" | "nul")
+            || (stem.len() == 4
+                && (stem.starts_with("com") || stem.starts_with("lpt"))
+                && stem.ends_with(|c: char| c.is_ascii_digit()))
+    };
+    let part = |p: &str| {
+        !p.is_empty()
+            && p != "."
+            && p != ".."
+            && !p.ends_with('.')
+            && p.bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b"._-".contains(&b))
+            && !reserved(p)
+    };
+    let kind = path.rsplit_once('.').map(|(_, k)| k.to_ascii_lowercase());
+    path.len() <= 200 && path.split('/').all(part) && kind.is_some_and(|k| KINDS.contains(&k.as_str()))
+}
+
+/// The pack that the stored files (paths below pack/) stand for. Refuses a layout the app would not take.
+pub fn read(stored: Vec<(String, Vec<u8>)>) -> Result<Pack, String> {
+    let mut stored: BTreeMap<String, Vec<u8>> = stored.into_iter().collect();
+    let names: Vec<String> = stored.keys().cloned().collect();
+    let mut pack = Pack::new();
+    for name in &names {
+        if name.ends_with(".vpk.tree.gz") {
+            continue;
+        }
+        let (path, bytes, gz) = if let Some(path) = name.strip_suffix(".gz") {
+            if !path.ends_with(".vpk") {
+                return Err(format!("pack/{name}: only mod files (.vpk) are stored gzipped."));
+            }
+            let gz = stored.remove(name).unwrap_or_default();
+            (path.to_string(), gunzip(name, &gz)?, Some(gz))
+        } else if name.ends_with(".vpk") {
+            return Err(format!(
+                "pack/{name} is not compressed. Give the file to dlp-ship (or run dlp-ship --compress)."
+            ));
+        } else {
+            (name.clone(), stored.remove(name).unwrap_or_default(), None)
+        };
+        if !safe(&path) {
+            return Err(format!(
+                "pack/{name} does not belong in the pack: names are letters, digits, dot, dash and underscore, \
+                 ending in .vpk, .cfg, .gi, .txt or .json."
+            ));
+        }
+        // Windows would make one file of two names that differ only in case
+        if pack.keys().any(|k| k.eq_ignore_ascii_case(&path)) {
+            return Err(format!(
+                "pack/{name} is there twice, in different upper and lower case."
+            ));
+        }
+        pack.insert(
+            path,
+            File {
+                bytes,
+                gz,
+                tree: None,
+            },
+        );
+    }
+    for (name, gz) in stored {
+        let Some(file) = name
+            .strip_suffix(".tree.gz")
+            .and_then(|path| pack.get_mut(path))
+            .filter(|f| f.bytes.len() > BIG)
+        else {
+            return Err(format!("pack/{name} belongs to no big mod file."));
+        };
+        let tree = gunzip(&name, &gz)?;
+        if tree != tree_of(&name, &file.bytes)? {
+            return Err(format!("pack/{name} does not match its mod file."));
+        }
+        file.tree = Some((tree, gz));
+    }
+    if let Some((path, _)) = pack
+        .iter()
+        .find(|(_, f)| f.gz.is_some() && f.bytes.len() > BIG && f.tree.is_none())
+    {
+        return Err(format!("pack/{path}.tree.gz is missing."));
+    }
+    if pack.values().map(|f| f.bytes.len() as u64).sum::<u64>() > LIMIT {
+        return Err("The pack is too large.".into());
+    }
+    Ok(pack)
+}
+
+/// The files in the working folder, by the path below it.
+pub fn walk(dir: &Path) -> Result<Vec<(String, Vec<u8>)>, String> {
+    fn go(dir: &Path, below: &str, out: &mut Vec<(String, Vec<u8>)>) -> Result<(), String> {
+        let fail = |e: std::io::Error| format!("{}: {e}", dir.display());
+        for entry in std::fs::read_dir(dir).map_err(fail)? {
+            let entry = entry.map_err(fail)?;
+            let name = format!("{below}{}", entry.file_name().to_string_lossy());
+            if entry.file_type().map_err(fail)?.is_dir() {
+                go(&entry.path(), &format!("{name}/"), out)?;
+            } else {
+                let bytes = std::fs::read(entry.path()).map_err(fail)?;
+                out.push((name, bytes));
+            }
+        }
+        Ok(())
+    }
+    let mut out = Vec::new();
+    go(dir, "", &mut out)?;
+    out.sort();
+    Ok(out)
+}
+
+/// A path below pack/ as a path on this PC.
+pub fn place(dir: &Path, path: &str) -> PathBuf {
+    path.split('/').fold(dir.to_path_buf(), |d, part| d.join(part))
+}
+
+fn write(path: &Path, bytes: &[u8]) -> Result<(), String> {
+    let fail = |e: std::io::Error| format!("{}: {e}", path.display());
+    if let Some(dir) = path.parent() {
+        std::fs::create_dir_all(dir).map_err(fail)?;
+    }
+    std::fs::write(path, bytes).map_err(fail)
+}
+
+/// Puts a mod file into the working folder the way the repository stores it.
+pub fn store(dir: &Path, path: &str, bytes: &[u8]) -> Result<(), String> {
+    write(&place(dir, &format!("{path}.gz")), &gzip(bytes))?;
+    let tree = place(dir, &format!("{path}.tree.gz"));
+    if bytes.len() > BIG {
+        write(&tree, &gzip(&tree_of(path, bytes)?))?;
+    } else {
+        let _ = std::fs::remove_file(tree);
+    }
+    Ok(())
+}
+
+/// A .vpk someone copied into pack/ by hand is stored like the others.
+pub fn compress(dir: &Path) -> Result<Vec<String>, String> {
+    let mut done = Vec::new();
+    for (path, bytes) in walk(dir)? {
+        if path.ends_with(".vpk") {
+            store(dir, &path, &bytes)?;
+            std::fs::remove_file(place(dir, &path)).map_err(|e| e.to_string())?;
+            done.push(path);
+        }
+    }
+    Ok(done)
+}
+
+/// The keys under which a mod's entry names further files of its own.
+pub const VARIANTS: [&str; 4] = ["flashVariants", "widthVariants", "variants", "choiceVariants"];
+
+/// The variant a choice id stands for in `key`'s list.
+pub fn variant_key(key: &str, id: &str) -> String {
+    match key {
+        "widthVariants" if !id.ends_with('x') => format!("{id}x"),
+        _ => id.to_string(),
+    }
+}
+
+pub fn text<'a>(v: &'a Value, key: &str) -> &'a str {
+    v.get(key).and_then(Value::as_str).unwrap_or_default()
+}
+
+/// The list under `key`, empty without one.
+pub fn list<'a>(v: &'a Value, key: &str) -> Vec<&'a Value> {
+    ps::list(v.get(key))
+}
+
+/// The pack's own version number, as the app shows it.
+pub fn version(manifest: &Value) -> String {
+    text(manifest, "version")
+        .split(' ')
+        .next()
+        .unwrap_or_default()
+        .to_string()
+}
+
+fn pak_name(f: &str) -> bool {
+    f.len() == 13
+        && f.starts_with("pak")
+        && f.ends_with("_dir.vpk")
+        && f.as_bytes()[3..5].iter().all(u8::is_ascii_digit)
+}
+
+/// The window's own choices for one mod: every option must have a file, and the recommended one must exist.
+fn check_choice(m: &Value, problems: &mut Vec<String>) {
+    let Some(choice) = m.get("choice") else { return };
+    let name = text(m, "name");
+    let base = text(choice, "base");
+    let off = choice.get("off").and_then(Value::as_bool).unwrap_or(false);
+    let mut seen = BTreeSet::new();
+    for option in ps::list(choice.get("options")) {
+        let id = text(option, "id");
+        let has_file = VARIANTS
+            .iter()
+            .any(|k| m.get(k).is_some_and(|v| v.get(variant_key(k, id)).is_some()));
+        if id.is_empty() || text(option, "label").is_empty() || !seen.insert(id.to_string()) {
+            problems.push(format!("{name}: a choice has no id or label, or is there twice."));
+        } else if !(id == base || (id == "off" && off) || has_file) {
+            problems.push(format!("{name}: the choice \"{id}\" has no file."));
+        }
+    }
+    let rec = text(choice, "rec");
+    if base.is_empty() || !seen.contains(base) || !seen.contains(rec) {
+        problems.push(format!(
+            "{name}: its choices need a base and a recommended one among them."
+        ));
+    }
+}
+
+/// Everything the app and an install expect of the pack. All that is wrong, not only the first thing.
+pub fn check(pack: &Pack) -> Result<Value, String> {
+    // the engine reads a folder: unpack into one of our own
+    static NEXT: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+    let n = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let dir = std::env::temp_dir().join(format!("dlp-ship-check-{}-{n}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let result = check_in(&dir, pack);
+    let _ = std::fs::remove_dir_all(&dir);
+    result
+}
+
+fn check_in(dir: &Path, pack: &Pack) -> Result<Value, String> {
+    for (path, file) in pack {
+        write(&place(dir, path), &file.bytes)?;
+    }
+    let manifest = context::load_manifest(dir)?;
+    let mut problems = Vec::new();
+    for f in [
+        "gameinfo.gi",
+        "video.txt",
+        "autoexec.cfg",
+        "basecrc.txt",
+        "CHANGELOG.txt",
+    ] {
+        if !pack.contains_key(f) {
+            problems.push(format!("pack/{f} is missing."));
+        }
+    }
+    if let Some(log) = pack.get("CHANGELOG.txt")
+        && !String::from_utf8_lossy(&log.bytes)
+            .trim_start_matches('\u{feff}')
+            .starts_with(|c: char| c.is_ascii_digit())
+    {
+        problems.push("pack/CHANGELOG.txt must start with a version number.".into());
+    }
+    let v = version(&manifest);
+    if v.is_empty() || v.len() > 40 || !v.bytes().all(|b| b.is_ascii_graphic()) {
+        problems.push("manifest.json needs a version of at most 40 plain characters.".into());
+    }
+
+    let mut used = BTreeSet::new();
+    let mut need = |path: String, by: &str, problems: &mut Vec<String>| {
+        match pack.get(&path) {
+            Some(_) => {
+                if let Err(e) = vpk::read(&place(dir, &path), None) {
+                    problems.push(e);
+                }
+            }
+            None => problems.push(format!("{by}: pack/{path} is missing.")),
+        }
+        used.insert(path);
+    };
+    let mods = ModEntry::all(&manifest);
+    if mods.is_empty() {
+        problems.push("manifest.json lists no mods.".into());
+    }
+    let (mut names, mut files) = (BTreeSet::new(), BTreeSet::new());
+    for m in &mods {
+        let raw = &m.raw;
+        if m.name.is_empty() || !names.insert(m.name.to_lowercase()) {
+            problems.push(format!("{}: every mod needs a name of its own.", m.file));
+        }
+        if !pak_name(&m.file) || !files.insert(m.file.to_lowercase()) {
+            problems.push(format!(
+                "{}: the file must be a pakNN_dir.vpk of its own.",
+                m.name
+            ));
+            continue;
+        }
+        need(format!("addons/{}", m.file), &m.name, &mut problems);
+        for key in VARIANTS {
+            for v in raw.get(key).and_then(Value::as_object).into_iter().flatten() {
+                need(
+                    v.1.as_str().unwrap_or_default().to_string(),
+                    &m.name,
+                    &mut problems,
+                );
+            }
+        }
+        if let Some(path) = raw.get("groundSnow").and_then(Value::as_str) {
+            need(path.to_string(), &m.name, &mut problems);
+        }
+        if raw.get("version").and_then(Value::as_u64).is_none_or(|v| v == 0) {
+            problems.push(format!("{}: the mod has no version number.", m.name));
+        }
+        check_choice(raw, &mut problems);
+    }
+    if let Some(sol) = manifest.get("sol") {
+        if let Some(path) = sol.get("lowDetail").and_then(Value::as_str) {
+            need(path.to_string(), "Project Sol", &mut problems);
+        }
+        for c in ps::list(sol.get("colors")) {
+            if let Some(path) = c.get("file").and_then(Value::as_str) {
+                need(path.to_string(), "Project Sol", &mut problems);
+            }
+        }
+    }
+    for path in pack.keys().filter(|p| p.ends_with(".vpk") && !used.contains(*p)) {
+        problems.push(format!("pack/{path} is not used by any mod."));
+    }
+    if problems.is_empty() {
+        Ok(manifest)
+    } else {
+        Err(problems.join("\n"))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn tree_is_the_start_of_the_file() {
+        let mut vpk = 0x55AA_1234u32.to_le_bytes().to_vec();
+        vpk.extend(1u32.to_le_bytes());
+        vpk.extend(1u32.to_le_bytes());
+        vpk.extend([0, 9, 9, 9]);
+        assert_eq!(tree_of("a", &vpk).unwrap(), vpk[..13]);
+        assert!(tree_of("a", &vpk[..12]).is_err());
+        assert!(tree_of("a", b"nonsense, not a pak").is_err());
+    }
+
+    #[test]
+    fn gzip_is_the_same_every_time_and_comes_back() {
+        let data = vec![7u8; 10_000];
+        assert_eq!(gzip(&data), gzip(&data));
+        assert_eq!(gunzip("x", &gzip(&data)).unwrap(), data);
+    }
+
+    #[test]
+    fn only_pack_files_are_safe() {
+        assert!(safe("addons/pak01_dir.vpk") && safe("manifest.json"));
+        for bad in [
+            "../x.vpk",
+            "/x.vpk",
+            "a\\b.vpk",
+            "c:x.vpk",
+            "a//b.vpk",
+            "tool.exe",
+            "readme",
+            "opt/red dot.vpk",
+            "nul.txt",
+            "a/com1.vpk",
+        ] {
+            assert!(!safe(bad), "{bad}");
+        }
+    }
+}

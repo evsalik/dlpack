@@ -9,3 +9,6 @@
 /else/
 target/
 node_modules/
+# the publishing tool, if it is kept in this folder
+/dlp-ship.exe
+/dlp-ship.repo.txt

@@ -44,7 +44,8 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          fetch-depth: 2
+          # all of it: dlp-ship --check looks for the commit mods.json names
+          fetch-depth: 0
           persist-credentials: false
       # A change to the mods alone cannot change the code, so then only the app's tests with the pack run.
       # HEAD is a merge (the pull request's test merge, or the merge on main) and HEAD^1 is main before it.
@@ -59,12 +60,16 @@ jobs:
           fi
       # test-server: the update tests play GitHub on this PC
       - if: steps.change.outputs.only == 'mods'
-        run: cargo test --release -p dlpack-shell --features test-server
+        run: cargo test --release -p dlpack-shell --features test-server --no-fail-fast
       - if: steps.change.outputs.only != 'mods'
         run: cargo fmt --all --check
       - if: steps.change.outputs.only != 'mods'
         run: cargo clippy --workspace --all-targets --features dlpack-shell/test-server -- -D warnings
       - if: steps.change.outputs.only != 'mods'
-        run: cargo test --release --workspace --features dlpack-shell/test-server
-      - if: steps.change.outputs.only != 'mods'
+        run: cargo test --release --workspace --features dlpack-shell/test-server --no-fail-fast
+      # these two also after a failed step, so that one run shows everything that fails
+      - if: ${{ !cancelled() && steps.change.outputs.only != 'mods' }}
         run: npx --yes eslint@9 shell/ui
+      # mods.json lists exactly the files in pack/, and the commit it names holds them
+      - if: ${{ !cancelled() }}
+        run: cargo run --release -p dlp-plan --bin dlp-ship -- --check --repo ..

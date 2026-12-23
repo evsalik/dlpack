@@ -6,15 +6,19 @@ The Windows app that installs the pack: Rust, with a Tauri window.
 |---|---|
 | `core/` | The installer itself: reading the PC, the plan, backup, install and restore |
 | `shell/` | The window (`ui/`) and the program around the installer |
-| `cli/` | `dlp-plan`, a command line tool for testing the installer |
+| `cli/` | `dlp-ship`, which publishes changes to the pack, and `dlp-plan`, for testing the installer |
 
 The app's version is in `shell/Cargo.toml` and nowhere else. `CHANGELOG.txt` holds the app's changes; its top entry
-is for that version.
+is for that version. The numbers start at 1.0.0; 7.0.0-beta.1 to 4 were the app's earlier numbers and count as older.
+
+A release is announced with `dlp-ship --release <exe>` (steps in the [README](../README.md#releasing-a-new-app)).
+The app reads `release.json`. `app.json` is only read by 7.0.0-beta.3: it lists the same program as 7.0.0-beta.4,
+and the program answers beta.3's updater with that number.
 
 ## Build
 
-`DLP_PACK_ZIP` names the pack that goes inside the program: a zip holding `<version>/CHANGELOG.txt` and
-`<version>/pack/`. Without it the program looks for a `pack` folder next to itself.
+The program holds no mods: it downloads the files `../mods.json` lists into `%LOCALAPPDATA%\DeadlockPack`. During
+development, a `pack` folder next to the program is used instead.
 
 On Windows:
 
@@ -30,8 +34,10 @@ so that no folder names of the building PC end up in the program.
 
 The feature `practice-only` builds a program whose Install works only on a made-up game folder (`--sandbox`).
 
+`dlp-ship` is built the same way: `cargo build --release -p dlp-plan --bin dlp-ship`.
+
 ## Test
 
     cargo test --workspace
 
-The window's tests zip the repository's `pack` folder, or take the zip named by `DLP_TEST_PACK_ZIP`.
+The window's tests unpack the repository's `pack` folder. `dlp-ship --check` verifies that `mods.json` matches it.

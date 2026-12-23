@@ -4,8 +4,6 @@ use dlpack_core::model::ModEntry;
 use dlpack_core::ps::{self, prop, str_of};
 use dlpack_core::{context, maps};
 use serde_json::Value;
-use sha2::{Digest, Sha256};
-use std::io::{Cursor, Read};
 use std::path::{Path, PathBuf};
 
 pub struct Pack {
@@ -14,6 +12,8 @@ pub struct Pack {
     pub manifest: Value,
     /// The pack's own version number.
     pub version: String,
+    /// The number of the downloaded set this is (index.json beside the folder), 0 without one.
+    pub serial: u64,
     pub changelog: Vec<(String, Vec<String>)>,
 }
 
@@ -38,23 +38,21 @@ impl Pack {
             .or_else(|| ps::read_text(&dir.join("CHANGELOG.txt")))
             .map(|t| parse_changelog(&t))
             .unwrap_or_default();
+        let serial = ps::read_text(&dir.join("..").join("index.json"))
+            .and_then(|t| serde_json::from_str::<Value>(&t).ok())
+            .and_then(|i| i.get("serial").and_then(Value::as_u64))
+            .unwrap_or(0);
         Ok(Pack {
             dir,
             manifest,
             version,
+            serial,
             changelog,
         })
     }
 
-    /// The pack that comes inside the program, written out under `base` on first use.
-    pub fn unpack(base: &Path) -> Result<Option<PathBuf>, String> {
-        match EMBEDDED {
-            Some(zip) => unpack_zip(zip, base).map(Some),
-            None => Ok(None),
-        }
-    }
-
-    /// The pack folder next to the program, or `pack` under the working folder.
+    /// A pack folder next to the program, or `pack` under the working folder: for development. Only one with its
+    /// mod files unpacked counts (the repository keeps them gzipped).
     pub fn find() -> Option<PathBuf> {
         let mut tries = Vec::new();
         if let Ok(exe) = std::env::current_exe()
@@ -63,7 +61,16 @@ impl Pack {
             tries.push(d.join("pack"));
         }
         tries.push(PathBuf::from("pack"));
-        tries.into_iter().find(|d| d.join("manifest.json").is_file())
+        let unpacked = |d: &PathBuf| {
+            std::fs::read_dir(d.join("addons")).is_ok_and(|entries| {
+                entries
+                    .flatten()
+                    .any(|e| e.path().extension().is_some_and(|x| x == "vpk"))
+            })
+        };
+        tries
+            .into_iter()
+            .find(|d| d.join("manifest.json").is_file() && unpacked(d))
     }
 
     /// The download size of one Project Sol version, in bytes.
@@ -170,68 +177,4 @@ pub fn parse_changelog(text: &str) -> Vec<(String, Vec<String>)> {
         }
     }
     out
-}
-
-#[cfg(embedded_pack)]
-const EMBEDDED: Option<&[u8]> = Some(include_bytes!(concat!(env!("OUT_DIR"), "/pack.zip")));
-#[cfg(not(embedded_pack))]
-const EMBEDDED: Option<&[u8]> = None;
-
-/// The only kinds of file a pack holds.
-const KINDS: [&str; 5] = ["vpk", "cfg", "gi", "txt", "json"];
-/// A pack is well under this when unpacked.
-const LIMIT: u64 = 500 * 1024 * 1024;
-
-/// Writes a pack zip (<version>/CHANGELOG.txt and <version>/pack/...) to a folder named after its contents, and
-/// gives the `pack` folder in it. A folder that was written completely is used again after its files are compared.
-pub fn unpack_zip(zip: &[u8], base: &Path) -> Result<PathBuf, String> {
-    let digest = Sha256::digest(zip);
-    let name: String = digest.iter().take(8).map(|b| format!("{b:02x}")).collect();
-    let target = base.join(&name);
-    let mut archive =
-        zip::ZipArchive::new(Cursor::new(zip)).map_err(|e| format!("The pack is damaged: {e}"))?;
-    let mut files = Vec::new();
-    let mut total = 0u64;
-    let mut top: Option<PathBuf> = None;
-    for i in 0..archive.len() {
-        let entry = archive.by_index(i).map_err(|e| e.to_string())?;
-        if entry.is_dir() {
-            continue;
-        }
-        let path = entry
-            .enclosed_name()
-            .ok_or("The pack has a file with a bad name.")?;
-        let kind = path
-            .extension()
-            .map(|e| e.to_string_lossy().to_ascii_lowercase())
-            .unwrap_or_default();
-        if !KINDS.contains(&kind.as_str()) {
-            return Err(format!("The pack holds a file it should not: {}", path.display()));
-        }
-        let first: PathBuf = path.components().take(1).collect();
-        if top.get_or_insert_with(|| first.clone()) != &first {
-            return Err("The pack has more than one top folder.".into());
-        }
-        total = total.saturating_add(entry.size());
-        files.push((i, path));
-    }
-    if total > LIMIT {
-        return Err("The pack is too large.".into());
-    }
-    let top = top.ok_or("The pack is empty.")?;
-    let fail = |e: std::io::Error| format!("The pack could not be written to {}: {e}", base.display());
-    for (i, path) in files {
-        let mut entry = archive.by_index(i).map_err(|e| e.to_string())?;
-        let mut bytes = Vec::new();
-        entry.by_ref().take(LIMIT).read_to_end(&mut bytes).map_err(fail)?;
-        let file = target.join(&path);
-        if std::fs::read(&file).is_ok_and(|have| have == bytes) {
-            continue;
-        }
-        if let Some(dir) = file.parent() {
-            std::fs::create_dir_all(dir).map_err(fail)?;
-        }
-        std::fs::write(&file, &bytes).map_err(fail)?;
-    }
-    Ok(target.join(top).join("pack"))
 }

@@ -23,7 +23,12 @@ svg{fill:none;stroke:currentColor;stroke-width:1.2;stroke-linecap:round;stroke-l
 header{flex:none;height:36px;display:flex;align-items:stretch;padding-left:var(--pad);color:var(--mid);font-size:13px}
 #about{margin-right:auto}#about span{margin-left:4px;opacity:.75}
 [data-win]{width:42px;display:grid;place-items:center}
-header button{transition:color var(--hover),background-color var(--hover)}header button:hover,#about[aria-expanded=true]{color:var(--ink)}[data-win]:hover{background:var(--fill)}
+/* title bar: one rounded plate for every state, 4 px inside the bar, so nothing is cut off by the window's edge. The button itself keeps the full height, up to the corner */
+header button{flex:none;position:relative;transition:color var(--hover)}header button:is(:hover,:focus-visible),#about[aria-expanded=true]{color:var(--ink)}
+header button::before{content:'';position:absolute;inset:4px;border-radius:7px;transition:background-color var(--hover)}#about::before{inset:4px -8px}
+:is(#check,[data-win]):hover::before{background:var(--fill)}:is(#check,[data-win]):active::before{background:#4a4a4a}
+header button:focus-visible{outline:0}header button:focus-visible::before{outline:2px solid var(--ink);outline-offset:-2px}
+header svg{position:relative}
 
 main{flex:none;display:flex;align-items:center;justify-content:space-between;gap:24px;padding:14px var(--pad) 0}
 h1{font-size:26px;line-height:32px;font-weight:600;text-wrap:balance}
@@ -36,10 +41,12 @@ h1{font-size:26px;line-height:32px;font-weight:600;text-wrap:balance}
 #go:hover{background:var(--goldUp)}#go:active{transform:scale(.97)}
 #go span{position:relative;font-variant-numeric:tabular-nums}
 #go i{position:absolute;z-index:1;inset:0;display:grid;place-items:center;font-style:normal;font-variant-numeric:tabular-nums;color:var(--onGold);background:var(--gold);clip-path:inset(0 calc(100% - var(--p,0%)) 0 0)}
-[data-state=installing] #go{background:var(--fill);color:var(--ink);pointer-events:none}/* the button is the progress bar */
-[data-state=installing] #go i::after{content:'';position:absolute;inset:0;background:linear-gradient(90deg,#0000 25%,#ffffff24 50%,#0000 75%);transform:translateX(-100%);animation:sheen 2.2s linear infinite}@keyframes sheen{to{transform:translateX(100%)}}
+:is([data-state=installing],[data-state=getting]) #go{background:#858585;pointer-events:none}/* the button is the progress bar. The number has one colour that reads on both sides, so it stays whole while the edge passes under it */
+:is([data-state=installing],[data-state=getting]) #go i::after{content:'';position:absolute;inset:0;background:linear-gradient(90deg,#0000 25%,#ffffff24 50%,#0000 75%);transform:translateX(-100%);animation:sheen 2.2s linear infinite}@keyframes sheen{to{transform:translateX(100%)}}
 
-[data-state=done] #go{background:var(--fill);color:var(--ink)}[data-state=done] #go:hover{background:#444}/* only Close is left to press: the figure below carries the colour */
+/* grey while files are still on their way to this PC, mustard once they go into the game */
+:is([data-waits],[data-state=getting]) #go{background:var(--fill)}:is([data-waits],[data-state=getting]) :is(#go,#go i){color:var(--ink)}:is([data-waits],[data-state=getting]) #go i{background:#5e5e5e}
+[data-state=done] #sub{color:var(--ink)}[data-state=done] #go{background:var(--fill);color:var(--ink)}[data-state=done] #go:hover{background:#444}/* only Close is left to press: the figure below carries the colour */
 
 nav{flex:none;position:relative;display:flex;gap:26px;padding:0 var(--pad);margin-top:14px}
 nav button{flex:none;position:relative;height:48px;color:var(--mid);font-weight:500;white-space:nowrap;transition:color var(--hover)}
@@ -48,7 +55,7 @@ nav button:hover,nav [aria-expanded=true]{color:var(--ink)}
 nav button::after{content:'';position:absolute;left:100%;top:15px;width:5px;height:5px;margin-left:4px;border-radius:50%;background:var(--ink);opacity:0;transform:scale(.6);transition:opacity var(--hover),transform var(--hover)}
 nav :is(.mine,.fresh)::after{opacity:1;transform:none}nav .fresh::after{background:var(--gold)}/* mustard: something in here is new */
 #line{position:absolute;left:0;bottom:0;width:100%;height:2px;background:var(--ink);clip-path:rect(0 var(--r) 2px var(--l));opacity:0}#line.on{opacity:1;transition:--l var(--rear),--r var(--front)}#line.on.back{transition:--l var(--front),--r var(--rear)}
-:is([data-state=installing],[data-state=lost],[data-state=done]) nav{display:none}
+:is([data-state=installing],[data-state=getting],[data-state=nonet],[data-state=lost],[data-state=done]) nav{display:none}
 
 #panel{flex:1;min-height:0;overflow:hidden;scrollbar-width:thin;scrollbar-color:#555 transparent;background:var(--panel);padding:14px var(--pad) 0}
 :is([data-state=done],[data-state=lost]) #panel{margin-top:24px}
@@ -63,6 +70,8 @@ nav :is(.mine,.fresh)::after{opacity:1;transform:none}nav .fresh::after{backgrou
 .row.new{animation:drop .2s var(--enter) backwards;animation-delay:calc(var(--m,0)*20ms)}
 .nm{margin-right:auto;font-weight:500;transition:color var(--hover)}.flip .nm{overflow-wrap:anywhere}.nm small{font-size:13px;line-height:18px;font-weight:400;color:var(--mid)}.nm small span{margin-left:12px;white-space:nowrap}
 em{font-style:normal;font-size:13px}
+/* one line that belongs to the pick above it */
+.aside{min-height:0;padding:0 0 9px;font-size:13px;line-height:18px;color:var(--mid)}
 
 /* two marks: a mustard line along the foot of what the pack recommends, and once something else is picked, an outline around what is in the game now.
    On a slider they are a mustard circle and a ring on the track. The foot line says what they mean */
@@ -115,35 +124,41 @@ em{font-style:normal;font-size:13px}
 .text #hint{min-height:16px;padding:0}
 
 /* the finished screen */
-.big{flex:0 0 172px;padding:6px 0 4px}.big b{display:block;font-size:60px;line-height:58px;font-weight:650;font-stretch:78%;letter-spacing:-.01em;color:var(--gold);font-variant-numeric:tabular-nums}
-.big p{font-size:13px;line-height:18px;color:var(--mid);margin-top:8px}
+.big{flex:0 0 172px;padding:6px 0 4px}.big>b{display:block;font-size:60px;line-height:58px;font-weight:650;font-stretch:78%;letter-spacing:-.01em;color:var(--gold);font-variant-numeric:tabular-nums}
+.big p{font-size:13px;line-height:18px;color:var(--mid);margin-top:8px}.big p b{font-weight:500;color:var(--ink)}:is(.same,.less)>b{color:var(--ink)}
 .bars{flex:1 1 260px;align-self:center;display:grid;grid-template-columns:auto 1fr auto;gap:4px 12px;align-items:center;font-size:13px;line-height:20px;padding:0;list-style:none}
 .bars li{display:contents}.bars i{height:6px;border-radius:3px;background:var(--gold);width:var(--w);clip-path:inset(0 0 0 0 round 3px);animation:grow .5s cubic-bezier(.25,1,.5,1) backwards;animation-delay:calc(.15s + var(--n)*40ms)}@keyframes grow{from{clip-path:inset(0 100% 0 0 round 3px)}}
-.bars em{text-align:right;font-variant-numeric:tabular-nums}.bars p{grid-column:1/-1;color:var(--mid)}
-.facts{flex:1 1 100%;display:flex;flex-wrap:wrap;gap:4px 22px;font-size:13px;line-height:20px;color:var(--mid);padding-top:16px}.facts .link:first-of-type{margin-left:auto}
+.bars li:not(:has(i))>span{grid-column:1/-1}.bars small{font-size:13px;color:var(--mid);margin-left:8px}.bars .more{color:var(--mid)}.bars .less i{background:var(--ink)}.bars em{text-align:right;font-variant-numeric:tabular-nums}.bars p{grid-column:1/-1;color:var(--mid)}
+.facts{flex:1 1 100%;display:flex;flex-wrap:wrap;gap:4px 22px;font-size:13px;line-height:20px;color:var(--mid);padding-top:16px}.facts.end{padding-top:4px;justify-content:space-between}
 
 /* updates: everything happens in the title bar, so nothing below it moves. The arrow turns while checking and becomes a ring that fills while downloading */
 #about{white-space:nowrap}#about span{display:inline-block}
-#now{align-self:center;margin-right:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;transition:opacity .3s ease}#now.bye{opacity:0}
-#now span{font-variant-numeric:tabular-nums}#now .link,#upd .link{color:var(--ink)}
-[data-state=installing] :is(#now .link,#check){visibility:hidden}   /* nothing may restart the app during an install */
-#check{width:42px;display:grid;place-items:center}#check:hover{background:var(--fill)}
+#now{align-self:center;padding:6px 4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;transition:opacity .3s ease}#now.bye{opacity:0}
+#now span{font-variant-numeric:tabular-nums}#now .link,#upd .link{color:var(--ink)}#now .link:focus-visible{outline-offset:2px}
+[data-state=installing] :is(#now .link,#check),:is([data-waits],[data-state=getting],[data-state=nonet]) #now,[data-state=getting] #check{visibility:hidden}   /* nothing may restart the app during an install */
+#check{width:42px;display:grid;place-items:center}
 #check svg{width:15px}#check circle{transform-origin:7px 7px;transition:stroke-dasharray var(--move),transform var(--move),opacity var(--hover)}#check path{transition:opacity var(--hover)}
 #check circle:first-child{opacity:0}#check circle+circle{stroke-dasharray:.82 1;transform:rotate(25deg)}
 [data-up=checking] #check svg{animation:turn .9s linear infinite}@keyframes turn{to{transform:rotate(1turn)}}
 [data-up=downloading] #check{color:var(--ink)}[data-up=downloading] #check path{opacity:0}[data-up=downloading] #check circle:first-child{opacity:.3}
 [data-up=downloading] #check circle+circle{stroke-dasharray:var(--p,0) 1;transform:rotate(-90deg)}
+/* the same ring, small, behind the name of a mod that is still on its way. It keeps its place when it is done, so the notes beside it stay where they are */
+.get{display:none;width:11px;height:11px;margin-left:10px;vertical-align:-1px;border-radius:50%;border:1.3px solid #ffffff24;border-top-color:var(--mid);animation:turn 1.4s linear infinite;transition:opacity .3s ease}.get.on{display:inline-block}.get.here{opacity:0;animation-play-state:paused}
+.half .get{position:absolute;left:100%;top:50%;margin:-5px 0 0 8px}
 #sub .link+.link{margin-left:18px}
-#upd .link{display:inline}.say>b i{display:block;font-style:normal;color:var(--ink)}
+#upd .link{display:inline}.one{white-space:nowrap}.say>b i{display:block;font-style:normal;color:var(--ink)}
 /* once, on the first start of a new version */
 .lead{flex:1 1 100%;display:flex;justify-content:space-between;font-weight:600;padding:5px 0 3px}.lead .link{font-weight:400}
 .item{flex:1 1 100%;padding:4px 0}
+/* what's new, mod by mod: the name with its version, and its own lines under it */
+.mod{flex:1 1 100%;padding:5px 0 11px}.mod b{font-weight:500}.mod small{font-size:13px;color:var(--mid)}.mod small span{margin-left:12px}.mod small b{color:var(--gold)}
+.mod p{font-size:13px;line-height:20px;color:var(--mid);-webkit-user-select:text;user-select:text}
 
 @media(max-width:540px){
   :root{--pad:20px}main{flex-wrap:wrap;gap:16px}#go{flex:1 0 100%}
   nav{gap:22px;overflow-x:auto;scrollbar-width:none}
   .row.half{flex-basis:100%}.row:has(>.seg,>.sl) .nm{flex:1 0 100%}
-  .seg,#groups .seg{margin:0 -12px;flex-wrap:wrap}.sl{flex:1;margin:0}.track{flex:1}.size{margin-left:0}.say{grid-template-columns:1fr}.facts .link:first-of-type{margin-left:0}
+  .bars{margin-top:12px}.seg,#groups .seg{margin:0 -12px;flex-wrap:wrap}.sl{flex:1;margin:0}.track{flex:1}.size{margin-left:0}.say{grid-template-columns:1fr}
 }
 /* a key press changes things at once: arrows are pressed many times in a row. The next click brings the motion back */
 .keys :is(.seg>i,#line,.knob,.fill>span,.seg button),.keys :is(.sw,nav button)::before,.keys :is(.sw,nav button)::after{transition:none!important}

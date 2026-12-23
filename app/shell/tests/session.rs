@@ -2,12 +2,14 @@
 //! Needs a pack, see common/mod.rs.
 mod common;
 use common::{need_pack, zip_bytes};
-use dlpack_shell::pack::{self, Pack};
+use dlpack_core::context::thread_pool_choice;
+use dlpack_core::env::Cpu;
+use dlpack_core::gameinfo;
+use dlpack_shell::gain::Gain;
 use dlpack_shell::run::{self, Reply};
 use dlpack_shell::setup::{Choices, MARKER, Options, Session, Setup};
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
-use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard, OnceLock};
 
@@ -29,8 +31,14 @@ fn temp(tag: &str) -> PathBuf {
 
 fn pack_dir() -> PathBuf {
     static DIR: OnceLock<PathBuf> = OnceLock::new();
-    DIR.get_or_init(|| pack::unpack_zip(zip_bytes().unwrap(), &temp("pack")).unwrap())
+    DIR.get_or_init(|| common::unpack_zip(zip_bytes().unwrap(), &temp("pack")).unwrap())
         .clone()
+}
+
+/// What the test pack's manifest says, so that no test names a version or a number a later pack changes.
+fn manifest_of(pack: &Path) -> Value {
+    let text = std::fs::read_to_string(pack.join("manifest.json")).unwrap();
+    serde_json::from_str(text.trim_start_matches('\u{feff}')).unwrap()
 }
 
 fn put(path: &Path, bytes: impl AsRef<[u8]>) {
@@ -104,11 +112,23 @@ impl Pc {
         put(&self.video(), out.join("\r\n"));
     }
     fn session(&self) -> Session {
+        self.session_with(pack_dir())
+    }
+    fn session_with(&self, pack: PathBuf) -> Session {
         let options = Options {
             sandbox: Some(self.root.clone()),
             ..Options::default()
         };
-        Session::new(options, pack_dir()).unwrap()
+        Session::new(options, pack).unwrap()
+    }
+    /// The thread_pool_option in the game's gameinfo.gi.
+    fn thread_pool_option(&self) -> String {
+        let text = std::fs::read_to_string(self.citadel().join("gameinfo.gi")).unwrap();
+        let key = "thread_pool_option".to_string();
+        gameinfo::values(Some(&text), std::slice::from_ref(&key))
+            .get(&key)
+            .cloned()
+            .unwrap_or_default()
     }
     /// Every file of the game and Steam folders.
     fn files(&self) -> BTreeMap<PathBuf, Vec<u8>> {
@@ -167,6 +187,24 @@ fn choices(s: &Setup) -> Choices {
     serde_json::from_value(s.choices.clone()).unwrap()
 }
 
+/// What Auto writes on the PC running the test: the pick for its processor, else the pack's own value.
+fn auto_value(session: &Session) -> String {
+    let ctx = session.ctx.as_ref().unwrap();
+    let pick = ctx.thread_pool.as_ref().map(|t| t.value.to_string());
+    pick.or_else(|| ctx.pack_thread_pool.clone()).unwrap()
+}
+
+/// Has the session take the PC to have this processor, as (manufacturer, name). It lasts until the PC is read again,
+/// which every install does.
+fn give_cpu(session: &mut Session, processor: Option<(&str, &str)>) {
+    let ctx = session.ctx.as_mut().unwrap();
+    ctx.cpu = processor.map(|(manufacturer, name)| Cpu {
+        manufacturer: manufacturer.into(),
+        name: name.into(),
+    });
+    ctx.thread_pool = processor.and_then(|(manufacturer, name)| thread_pool_choice(manufacturer, name));
+}
+
 fn install(session: &mut Session, c: &Choices) -> Reply {
     let mut shares = Vec::new();
     let reply = run::install(session, c, &mut |step| shares.push(step.share));
@@ -196,10 +234,10 @@ fn first_install_setup() {
     assert_eq!(s.choices["fresh"], json!(true));
     assert_eq!(s.choices["hide"], json!("on"));
     let c = choices(&s);
+    // on a new PC every mod is as the pack recommends it
     for m in &s.mods {
-        assert!(c.mods.contains_key(&m.name), "{}", m.name);
+        assert_eq!(c.mods.get(&m.name), Some(&m.on), "{}", m.name);
     }
-    assert!(c.mods.values().all(|on| *on));
     assert_eq!(
         (
             c.thick.as_str(),
@@ -229,7 +267,7 @@ fn first_install_setup() {
         (100, "off", "auto", "6000", "3500")
     );
     assert!(
-        s.skins.is_empty() && s.sol_versions.len() >= 2 && s.resolutions.len() == 2,
+        s.skins.is_empty() && !s.sol_versions.is_empty() && !s.resolutions.is_empty(),
         "{:?} {:?}",
         s.sol_versions,
         s.resolutions
@@ -290,7 +328,15 @@ mod installs {
         let mut session = pc.session();
         let mut wanted = choices(&session.setup("test"));
         edit(&mut wanted);
+        // the processor is the test PC's own: it differs from one PC to the next, and with it what Auto writes
+        let auto = auto_value(&session);
+        let written = if wanted.cpu == "auto" {
+            auto.clone()
+        } else {
+            wanted.cpu.clone()
+        };
         let got = choices(&installed(&mut session, &wanted));
+        assert_eq!(pc.thread_pool_option(), written);
         // a size that is in the game now reads back as that preset, custom size or "keep"
         let size = |c: &Choices, now: &str| match c.res.as_str() {
             "keep" => now.replace('×', "x"),
@@ -307,9 +353,8 @@ mod installs {
             for k in ["res", "cw", "ch"] {
                 m.remove(k);
             }
-            // Auto and the value it would write are the same files, so they read back as Auto
-            // (here the processor is unknown, and Auto writes the pack's 4)
-            if c.cpu == "4" || c.cpu == "auto" {
+            // Auto and the value it would write on this PC are the same files, so they read back as Auto
+            if c.cpu == auto || c.cpu == "auto" {
                 m.remove("cpu");
             }
             // without the low detail map there is no snow to choose
@@ -332,6 +377,7 @@ mod installs {
             strip(&wanted),
             "second install"
         );
+        assert_eq!(pc.thread_pool_option(), written, "second install");
     }
 
     #[test]
@@ -387,6 +433,39 @@ mod installs {
             c.voice = 75;
             c.cpu = "4".into();
         });
+    }
+
+    #[test]
+    fn a_thread_pick_reads_back_as_auto_only_where_auto_writes_the_same() {
+        need_pack!();
+        let _t = turn();
+        let pc = Pc::new("cpu");
+        let mut session = pc.session();
+        let mut c = choices(&session.setup("test"));
+        let pack = session.ctx.as_ref().unwrap().pack_thread_pool.clone().unwrap();
+        for pick in ["-1", "0", "4"] {
+            c.cpu = pick.into();
+            installed(&mut session, &c);
+            assert_eq!(pc.thread_pool_option(), pick);
+            for (processor, auto) in [
+                (
+                    Some(("GenuineIntel", "Intel(R) Xeon(R) Platinum 8370C CPU @ 2.80GHz")),
+                    "-1",
+                ),
+                (
+                    Some(("GenuineIntel", "13th Gen Intel(R) Core(TM) i7-13700K")),
+                    "0",
+                ),
+                (Some(("AuthenticAMD", "AMD EPYC 7763 64-Core Processor")), "4"),
+                // unknown: Auto leaves the pack's value
+                (None, pack.as_str()),
+            ] {
+                give_cpu(&mut session, processor);
+                let read = choices(&session.setup("test")).cpu;
+                let expected = if pick == auto { "auto" } else { pick };
+                assert_eq!(read, expected, "{pick} written, on {processor:?}");
+            }
+        }
     }
 
     #[test]
@@ -612,51 +691,721 @@ fn a_folder_without_the_marker_is_not_a_practice_folder() {
     assert!(Session::new(options, pack_dir()).is_err());
 }
 
-fn zip_of(entries: &[&str]) -> Vec<u8> {
-    let mut w = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
-    let stored = zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Stored);
-    for name in entries {
-        w.start_file(*name, stored).unwrap();
-        w.write_all(b"x").unwrap();
+fn copy_dir(from: &Path, to: &Path) {
+    for e in std::fs::read_dir(from).unwrap().flatten() {
+        let target = to.join(e.file_name());
+        if e.path().is_dir() {
+            copy_dir(&e.path(), &target);
+        } else {
+            std::fs::create_dir_all(to).unwrap();
+            std::fs::copy(e.path(), target).unwrap();
+        }
     }
-    w.finish().unwrap().into_inner()
 }
 
-#[test]
-fn the_pack_zip_unpacks_loads_and_repairs_itself() {
-    need_pack!();
-    let base = temp("unpack");
-    let zip = zip_bytes().unwrap();
-    let dir = pack::unpack_zip(zip, &base).unwrap();
-    let loaded = Pack::load(&dir).unwrap();
-    assert!(
-        loaded.version.starts_with(|c: char| c.is_ascii_digit()),
-        "{}",
-        loaded.version
+/// A copy of the pack that a test may change, laid out as a downloaded set: <dir>/index.json and <dir>/pack.
+struct Set {
+    root: PathBuf,
+}
+
+impl Drop for Set {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.root);
+    }
+}
+
+impl Set {
+    fn new(tag: &str, serial: u64) -> Set {
+        let root = temp(tag);
+        copy_dir(&pack_dir(), &root.join("pack"));
+        let log = pack_dir().join("../CHANGELOG.txt");
+        if log.is_file() {
+            std::fs::copy(log, root.join("pack/CHANGELOG.txt")).unwrap();
+        }
+        put(&root.join("index.json"), json!({ "serial": serial }).to_string());
+        Set { root }
+    }
+    fn pack(&self) -> PathBuf {
+        self.root.join("pack")
+    }
+    fn file(&self, name: &str) -> PathBuf {
+        self.pack().join(name)
+    }
+    fn manifest(&self, edit: impl FnOnce(&mut Value)) {
+        let path = self.file("manifest.json");
+        let text = std::fs::read_to_string(&path).unwrap();
+        let mut m: Value = serde_json::from_str(text.trim_start_matches('\u{feff}')).unwrap();
+        edit(&mut m);
+        put(&path, serde_json::to_vec_pretty(&m).unwrap());
+    }
+}
+
+fn mod_of<'a>(manifest: &'a mut Value, file: &str) -> &'a mut Value {
+    manifest["mods"]
+        .as_array_mut()
+        .unwrap()
+        .iter_mut()
+        .find(|m| m["file"] == file)
+        .unwrap()
+}
+
+/// `from` with a byte more: another file that lists the same game files.
+fn variant(set: &Set, from: &str, to: &str) {
+    let mut bytes = std::fs::read(set.file(from)).unwrap();
+    bytes.push(7);
+    put(&set.file(to), bytes);
+}
+
+/// What a later pack can bring without a new app: a mod that is on or off, a mod with choices of its own, and
+/// one more choice for the outline width, the headshot flash and the voice volume.
+fn newer_pack(tag: &str) -> Set {
+    let set = Set::new(tag, 2);
+    put(
+        &set.file("addons/pak30_dir.vpk"),
+        vpk(&["particles/new/thing.vpcf_c".into()]),
     );
-    assert!(!loaded.changelog.is_empty() && !loaded.changelog[0].1.is_empty());
-    let manifest = std::fs::read(dir.join("manifest.json")).unwrap();
-    put(&dir.join("manifest.json"), "broken");
-    assert_eq!(pack::unpack_zip(zip, &base).unwrap(), dir);
-    assert_eq!(std::fs::read(dir.join("manifest.json")).unwrap(), manifest);
+    put(
+        &set.file("addons/pak31_dir.vpk"),
+        vpk(&["materials/dot/white.vmat_c".into()]),
+    );
+    // other game files than the mod's own
+    put(
+        &set.file("opt/pak31_red.vpk"),
+        vpk(&[
+            "materials/dot/red.vmat_c".into(),
+            "materials/dot/red2.vmat_c".into(),
+        ]),
+    );
+    variant(&set, "width/pak03_2x.vpk", "width/pak03_3x.vpk");
+    variant(&set, "flash/pak08_classic.vpk", "flash/pak08_soft.vpk");
+    variant(&set, "voice/pak28_25.vpk", "voice/pak28_10.vpk");
+    set.manifest(|m| {
+        let width = mod_of(m, "pak03_dir.vpk");
+        width["widthVariants"]["3x"] = json!("width/pak03_3x.vpk");
+        width["choice"] = json!({"name": "Outline width", "about": "Colour: in the game.", "rec": "1.5",
+            "base": "1.5", "off": true, "options": [
+                {"id": "off", "label": "Off", "tip": "None."}, {"id": "1", "label": "1x", "tip": "Thin."},
+                {"id": "1.5", "label": "1.5x", "tip": "Wider."}, {"id": "2", "label": "2x", "tip": "Widest."}]});
+        let flash = mod_of(m, "pak08_dir.vpk");
+        flash["flashVariants"]["soft"] = json!("flash/pak08_soft.vpk");
+        flash["choice"] = json!({"name": "Headshot-only hit flash", "rec": "full", "base": "full", "off": true,
+            "options": [{"id": "off", "label": "Off", "tip": "The game's."},
+                {"id": "full", "label": "Whole body", "tip": "Yellow."},
+                {"id": "classic", "label": "Classic", "tip": "Orange."},
+                {"id": "soft", "label": "Soft", "tip": "Softer."}]});
+        let voice = mod_of(m, "pak28_dir.vpk");
+        voice["variants"]["10"] = json!("voice/pak28_10.vpk");
+        voice["choice"] = json!({"name": "Hero voices", "about": "Voice lines.", "rec": "100", "base": "100",
+            "options": [{"id": "25", "label": "25%"}, {"id": "50", "label": "50%"},
+                {"id": "75", "label": "75%"}, {"id": "100", "label": "100%"}]});
+        let mods = m["mods"].as_array_mut().unwrap();
+        mods.push(json!({"file": "pak30_dir.vpk", "name": "New thing", "description": "Long words.",
+            "short": "A new thing.", "default": false, "category": "fps", "tab": "map", "fps": "+3%",
+            "fpsKind": "measured", "version": 1,
+            "changes": [{"version": 1, "lines": ["First version."]}]}));
+        mods.push(json!({"file": "pak31_dir.vpk", "name": "Dot", "description": "A dot.", "default": true,
+            "category": "qol", "tab": "graphics", "version": 1,
+            "choiceVariants": {"red": "opt/pak31_red.vpk"},
+            "choice": {"name": "Dot colour", "about": "The dot.", "rec": "white", "base": "white", "off": true,
+                "options": [{"id": "off", "label": "Off", "tip": "No dot."},
+                    {"id": "white", "label": "White", "tip": "A white dot."},
+                    {"id": "red", "label": "Red", "tip": "A red dot."}]}}));
+    });
+    set
+}
+
+fn row<'a>(s: &'a Setup, id: &str) -> &'a dlpack_shell::setup::ChoiceMod {
+    s.choice_mods
+        .iter()
+        .find(|c| c.id == id)
+        .unwrap_or_else(|| panic!("{id}: {:?}", s.choice_mods))
+}
+
+fn ids(s: &Setup, id: &str) -> Vec<Value> {
+    row(s, id).options.iter().map(|o| o["id"].clone()).collect()
+}
+
+/// The row's choices among `wanted`, in the row's order. A later pack can have more.
+fn ids_among(s: &Setup, id: &str, wanted: &Value) -> Value {
+    let wanted = wanted.as_array().unwrap();
+    ids(s, id).into_iter().filter(|x| wanted.contains(x)).collect()
 }
 
 #[test]
-fn bad_zips_are_refused_and_write_nothing_outside() {
-    let root = temp("badzip");
-    let base = root.join("base");
-    for bad in [
-        &["v/pack/a.txt", "../evil.txt"][..],
-        &["v/pack/a.txt", "v/../../evil.txt"],
-        &["v/pack/a.txt", "/evil.txt"],
-        &["v/pack/a.txt", "v/pack/run.exe"],
-        &["v/pack/a.txt", "w/pack/b.txt"],
-        &[],
+fn new_mods_and_choices_come_from_the_manifest() {
+    need_pack!();
+    let pc = Pc::new("rows");
+    let set = newer_pack("rows-set");
+    let s = pc.session_with(set.pack()).setup("test");
+    assert_eq!(s.serial, 2);
+    let new = s.mods.iter().find(|m| m.name == "New thing").unwrap();
+    assert_eq!(
+        (new.tab, new.group, new.on, new.fps.as_str(), new.tip.as_str()),
+        ("map", "fps", false, "+3%", "A new thing.")
+    );
+    for (id, wanted) in [
+        ("thick", json!(["off", "1", "1.5", "2", "3"])),
+        ("flash", json!(["off", "full", "classic", "soft"])),
+        ("voice", json!([10, 25, 50, 75, 100])),
     ] {
-        let result = pack::unpack_zip(&zip_of(bad), &base);
-        assert!(result.is_err(), "{bad:?} -> {result:?}");
-        assert!(!base.exists(), "{bad:?}");
-        assert!(!root.join("evil.txt").exists());
+        assert_eq!(ids_among(&s, id, &wanted), wanted, "{id}");
     }
-    assert!(pack::unpack_zip(b"not a zip", &base).is_err());
+    assert_eq!(row(&s, "voice").rec, json!(100));
+    assert_eq!(row(&s, "voice").tab, "sound");
+    assert_eq!(row(&s, "opt:Dot").name, "Dot colour");
+    assert_eq!(row(&s, "opt:Dot").tab, "graphics");
+    assert_eq!(ids(&s, "opt:Dot"), ["off", "white", "red"].map(|x| json!(x)));
+    // nothing is installed: no choice is "in the game", and the new mod is off as the pack recommends
+    let c = choices(&s);
+    assert!(c.options.is_empty(), "{:?}", c.options);
+    assert_eq!(c.mods.get("New thing"), Some(&false));
+    assert_eq!(c.mods.get("Dot"), Some(&true));
+    // the test pack's own rows are where its manifest puts them
+    let old = pc.session().setup("test");
+    let manifest = manifest_of(&pack_dir());
+    for m in &old.mods {
+        let entry = manifest["mods"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|e| e["name"] == m.name.as_str())
+            .unwrap();
+        assert_eq!(
+            (m.tab, m.on),
+            (
+                entry["tab"].as_str().unwrap_or("mods"),
+                entry["default"].as_bool().unwrap_or(false)
+            ),
+            "{}",
+            m.name
+        );
+    }
+    assert!(
+        !old.map_fps.low.is_empty() && !old.map_fps.light.is_empty(),
+        "{:?}",
+        old.map_fps
+    );
+}
+
+#[cfg(not(feature = "practice-only"))]
+mod later_packs {
+    use super::*;
+
+    fn same(a: &Path, b: &Path) -> bool {
+        std::fs::read(a).unwrap() == std::fs::read(b).unwrap()
+    }
+
+    fn picked(s: &Setup) -> (String, String, u32, Option<String>, Option<bool>) {
+        let c = choices(s);
+        (
+            c.flash,
+            c.thick,
+            c.voice,
+            c.options.get("Dot").cloned(),
+            c.mods.get("New thing").copied(),
+        )
+    }
+
+    fn pick_the_new_ones(c: &mut Choices) {
+        c.flash = "soft".into();
+        c.thick = "3".into();
+        c.voice = 10;
+        c.options.insert("Dot".into(), "red".into());
+        c.mods.insert("New thing".into(), true);
+    }
+
+    #[test]
+    fn new_mods_and_choices_install_and_read_back() {
+        need_pack!();
+        let _t = turn();
+        let pc = Pc::new("new");
+        let set = newer_pack("new-set");
+        let mut session = pc.session_with(set.pack());
+        let mut c = choices(&session.setup("test"));
+        pick_the_new_ones(&mut c);
+        let s = installed(&mut session, &c);
+        let wanted = ("soft".into(), "3".into(), 10, Some("red".into()), Some(true));
+        assert_eq!(picked(&s), wanted);
+        for (slot, file) in [
+            ("pak03_dir.vpk", "width/pak03_3x.vpk"),
+            ("pak08_dir.vpk", "flash/pak08_soft.vpk"),
+            ("pak28_dir.vpk", "voice/pak28_10.vpk"),
+            ("pak31_dir.vpk", "opt/pak31_red.vpk"),
+            ("pak30_dir.vpk", "addons/pak30_dir.vpk"),
+        ] {
+            assert!(same(&pc.addon(slot), &set.file(file)), "{slot}");
+        }
+        assert!(s.skins.is_empty(), "{:?}", s.skins);
+        // from the files alone, without what the app noted
+        std::fs::remove_file(pc.root.join("state.json")).unwrap();
+        let s = session.setup("test");
+        assert_eq!(picked(&s), wanted);
+        assert!(s.skins.is_empty(), "{:?}", s.skins);
+        let before = pc.files();
+        let s = installed(&mut session, &choices(&s));
+        assert_eq!(picked(&s), wanted);
+        let after = pc.files();
+        let changed: Vec<_> = before
+            .keys()
+            .chain(after.keys())
+            .filter(|k| before.get(*k) != after.get(*k))
+            .collect();
+        assert!(
+            changed.iter().all(|p| p.to_string_lossy().ends_with(".json")),
+            "{changed:?}"
+        );
+        // and each back to the pack's own
+        let mut c = choices(&s);
+        c.flash = "full".into();
+        c.thick = "1.5".into();
+        c.voice = 100;
+        c.options.insert("Dot".into(), "white".into());
+        c.mods.insert("New thing".into(), false);
+        let s = installed(&mut session, &c);
+        assert_eq!(
+            picked(&s),
+            (
+                "full".into(),
+                "1.5".into(),
+                100,
+                Some("white".into()),
+                Some(false)
+            )
+        );
+        assert!(same(
+            &pc.addon("pak31_dir.vpk"),
+            &set.file("addons/pak31_dir.vpk")
+        ));
+        assert!(!pc.addon("pak30_dir.vpk").is_file() && !pc.addon("pak28_dir.vpk").is_file());
+    }
+
+    #[test]
+    fn picks_stay_when_a_later_pack_has_other_files_for_them() {
+        need_pack!();
+        let _t = turn();
+        let pc = Pc::new("stay");
+        let set = newer_pack("stay-set");
+        let mut session = pc.session_with(set.pack());
+        let mut c = choices(&session.setup("test"));
+        pick_the_new_ones(&mut c);
+        installed(&mut session, &c);
+        let later = newer_pack("stay-later");
+        for f in ["flash/pak08_soft.vpk", "voice/pak28_10.vpk", "opt/pak31_red.vpk"] {
+            let mut bytes = std::fs::read(later.file(f)).unwrap();
+            bytes.push(9);
+            put(&later.file(f), bytes);
+        }
+        session.use_pack(&later.pack()).unwrap();
+        let s = session.setup("test");
+        assert_eq!(
+            picked(&s),
+            ("soft".into(), "3".into(), 10, Some("red".into()), Some(true))
+        );
+        let s = installed(&mut session, &choices(&s));
+        assert!(same(&pc.addon("pak31_dir.vpk"), &later.file("opt/pak31_red.vpk")));
+        assert_eq!(picked(&s).0, "soft");
+    }
+
+    #[test]
+    fn a_newer_pack_says_what_changed() {
+        need_pack!();
+        let _t = turn();
+        let pc = Pc::new("news");
+        let first = Set::new("news-1", 1);
+        let mut session = pc.session_with(first.pack());
+        let s = session.setup("test");
+        assert!(!s.newer && s.whats_new.is_empty());
+        let s = installed(&mut session, &choices(&s));
+        assert!(!s.newer && s.whats_new.is_empty(), "{:?}", s.whats_new);
+        assert_eq!(s.pack_in_game, s.pack);
+
+        // only the number is higher: something else in the pack changed
+        let second = Set::new("news-2", 2);
+        session.use_pack(&second.pack()).unwrap();
+        let s = session.setup("test");
+        assert!(s.newer && s.whats_new.is_empty(), "{:?}", s.whats_new);
+        assert_eq!(s.pack_in_game, s.pack);
+
+        // a mod with a new version, a mod of the map and a new mod
+        let third = newer_pack("news-3");
+        let had = |name_or_file: &str| {
+            manifest_of(&first.pack())["mods"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|x| x["name"] == name_or_file || x["file"] == name_or_file)
+                .unwrap()["version"]
+                .as_u64()
+                .unwrap_or(1)
+        };
+        let (blur_had, light_had) = (had("No UI blur"), had("pak05_dir.vpk"));
+        third.manifest(|m| {
+            let blur = m["mods"]
+                .as_array_mut()
+                .unwrap()
+                .iter_mut()
+                .find(|x| x["name"] == "No UI blur")
+                .unwrap();
+            blur["version"] = json!(blur_had + 2);
+            blur["changes"] = json!([{"version": blur_had + 2, "lines": ["Three."]},
+                {"version": blur_had + 1, "lines": ["Two."]}, {"version": blur_had, "lines": ["One."]}]);
+            mod_of(m, "pak05_dir.vpk")["version"] = json!(light_had + 1);
+        });
+        session.use_pack(&third.pack()).unwrap();
+        let s = session.setup("test");
+        assert!(s.newer);
+        let news: Vec<(&str, &str, &[String])> = s
+            .whats_new
+            .iter()
+            .map(|n| (n.name.as_str(), n.version.as_str(), n.lines.as_slice()))
+            .collect();
+        let line = |l: &str| l.to_string();
+        let find = |name: &str| news.iter().find(|n| n.0 == name).cloned();
+        assert_eq!(
+            find("No UI blur").unwrap(),
+            (
+                "No UI blur",
+                (blur_had + 2).to_string().as_str(),
+                &[line("Three."), line("Two.")][..]
+            )
+        );
+        assert_eq!(
+            find("New thing").unwrap(),
+            ("New thing", "1", &[line("First version.")][..])
+        );
+        assert_eq!(find("Dot").unwrap().2, [line("A dot.")]);
+        assert_eq!(find("Brighter lighting").unwrap().1, (light_had + 1).to_string());
+        assert_eq!(news.len(), 4, "{news:?}");
+        let s = installed(&mut session, &choices(&s));
+        assert!(!s.newer && s.whats_new.is_empty(), "{:?}", s.whats_new);
+    }
+
+    #[test]
+    fn what_beta3_noted_does_not_count_as_older() {
+        need_pack!();
+        let _t = turn();
+        let pc = Pc::new("beta3");
+        let mut session = pc.session();
+        let c = choices(&session.setup("test"));
+        installed(&mut session, &c);
+        let state = pc.root.join("state.json");
+        let mut held: Value = serde_json::from_str(&std::fs::read_to_string(&state).unwrap()).unwrap();
+        for key in ["serial", "versions", "picks"] {
+            held.as_object_mut().unwrap().remove(key);
+        }
+        put(&state, held.to_string());
+        let set = Set::new("beta3-set", 1);
+        session.use_pack(&set.pack()).unwrap();
+        let s = session.setup("test");
+        assert!(!s.newer && s.whats_new.is_empty(), "{:?}", s.whats_new);
+        assert_eq!(s.pack_in_game, s.pack);
+    }
+}
+
+/// The stand-in used while big mods still download: every file as it is, but of a big mod only its header and
+/// list of game files. Returns how many were cut.
+fn view_of(pack: &Path, to: &Path) -> usize {
+    copy_dir(pack, to);
+    let mut cut = 0;
+    for e in std::fs::read_dir(to.join("addons")).unwrap().flatten() {
+        let bytes = std::fs::read(e.path()).unwrap();
+        if bytes.len() > 256 * 1024 {
+            let word = |at: usize| u32::from_le_bytes(bytes[at..at + 4].try_into().unwrap()) as usize;
+            let head = if word(4) == 2 { 28 } else { 12 };
+            std::fs::write(e.path(), &bytes[..head + word(8)]).unwrap();
+            cut += 1;
+        }
+    }
+    cut
+}
+
+/// What the window is told for this PC, with the full pack and with its view.
+fn assert_view_reads_the_same(pc: &Pc, full: &Path, view: &Path, state: &str) {
+    let read = |pack: &Path| {
+        let s = pc.session_with(pack.to_path_buf()).setup("test");
+        serde_json::to_value(s).unwrap()
+    };
+    assert_eq!(read(view), read(full), "{state}");
+    // and from the files alone, without what the app noted at its install
+    let noted = pc.root.join("state.json");
+    if let Ok(text) = std::fs::read(&noted) {
+        std::fs::remove_file(&noted).unwrap();
+        assert_eq!(read(view), read(full), "{state}, nothing noted");
+        put(&noted, text);
+    }
+}
+
+#[cfg(not(feature = "practice-only"))]
+#[test]
+fn a_view_of_the_pack_recognises_the_pc_like_the_full_pack() {
+    need_pack!();
+    let _t = turn();
+    let full = Set::new("view-full", 1);
+    let root = temp("view");
+    let view = root.join("pack");
+    let cut = view_of(&full.pack(), &view);
+    assert!(cut > 0, "no mod file is big enough to be cut");
+    put(&root.join("index.json"), json!({ "serial": 1 }).to_string());
+
+    let check = |pc: &Pc, state: &str| assert_view_reads_the_same(pc, &full.pack(), &view, state);
+    let install_with = |tag: &str, edit: &dyn Fn(&mut Choices)| {
+        let pc = Pc::new(tag);
+        let mut session = pc.session_with(full.pack());
+        let mut c = choices(&session.setup("test"));
+        edit(&mut c);
+        installed(&mut session, &c);
+        pc
+    };
+
+    check(&Pc::new("view-stock"), "stock");
+    check(&install_with("view-default", &|_| ()), "recommended");
+    let pc = install_with("view-other", &|c| {
+        c.thick = "2".into();
+        c.flash = "classic".into();
+        c.voice = 50;
+        c.snow = "falling".into();
+        c.light = "game".into();
+        c.textures = json!(1);
+        c.mods.insert("Kill sounds".into(), false);
+    });
+    check(&pc, "other picks");
+    check(
+        &install_with("view-less", &|c| {
+            c.low = "off".into();
+            c.mods.insert("Thicker outlines".into(), false);
+            c.mods.insert("Headshot-only hit flash".into(), false);
+            c.voice = 25;
+        }),
+        "mods off",
+    );
+    check(
+        &install_with("view-nosnow", &|c| c.snow = "off".into()),
+        "no snow",
+    );
+
+    // the game has updated files that two mods change since they were made
+    let pc = install_with("view-old", &|_| ());
+    let base = std::fs::read_to_string(full.file("basecrc.txt")).unwrap();
+    let changed: Vec<String> = ["pak02_dir.vpk", "pak04_dir.vpk"]
+        .iter()
+        .filter_map(|m| base.lines().find(|l| l.starts_with(m)))
+        .map(|l| l.split('\t').nth(1).unwrap().to_string())
+        .collect();
+    put(&pc.citadel().join("pak01_dir.vpk"), vpk(&changed));
+    check(&pc, "outdated mods");
+    let s = pc.session_with(view.clone()).setup("test");
+    // the Low detail map is a row of the map tab, not of the mod list
+    assert!(
+        s.old.contains(&"HUD++".to_string()) && s.old.contains(&"Low detail map".to_string()),
+        "{:?}",
+        s.old
+    );
+
+    // the player's own mods: skins, one on a pack mod's number, and a copy of a big pack mod on another number
+    let pc = install_with("view-own", &|_| ());
+    put(&pc.addon("pak50_dir.vpk"), hero("wraith", 1));
+    put(&pc.addon("pak13_dir.vpk"), hero("haze", 2));
+    std::fs::copy(full.file("addons/pak02_dir.vpk"), pc.addon("pak40_dir.vpk")).unwrap();
+    std::fs::copy(full.file("addons/pak04_dir.vpk"), pc.addon("pak41_dir.vpk")).unwrap();
+    check(&pc, "own mods");
+    let s = pc.session_with(view.clone()).setup("test");
+    assert_eq!(s.skins.len(), 2, "{:?}", s.skins);
+
+    // a game that has mods but was never installed by the pack
+    let pc = Pc::new("view-foreign");
+    put(&pc.addon("pak02_dir.vpk"), hero("wraith", 1));
+    std::fs::copy(full.file("addons/pak13_dir.vpk"), pc.addon("pak07_dir.vpk")).unwrap();
+    std::fs::copy(full.file("addons/pak04_dir.vpk"), pc.addon("pak04_dir.vpk")).unwrap();
+    check(&pc, "mods without an install");
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+/// Today's measured figures (average, 1% low), written into a copy of the pack, so that the sums below hold for
+/// any pack the tests are given.
+const FIGURES: [(&str, f64, f64); 5] = [
+    ("pak02_dir.vpk", 7.9, 8.1),
+    ("pak13_dir.vpk", 7.7, 5.1),
+    ("pak15_dir.vpk", 9.7, 11.1),
+    ("pak04_dir.vpk", 1.4, 1.3),
+    ("pak05_dir.vpk", 2.1, 1.2),
+];
+
+fn figure(average: f64, low: f64) -> Value {
+    json!({ "average": average, "low": low, "source": "CompLock benchmark", "build": 6861 })
+}
+
+fn measured_pack(tag: &str, serial: u64, edit: impl FnOnce(&mut Value)) -> Set {
+    let set = Set::new(tag, serial);
+    set.manifest(|m| {
+        for mod_ in m["mods"].as_array_mut().unwrap() {
+            mod_.as_object_mut().unwrap().remove("gain");
+        }
+        for (file, average, low) in FIGURES {
+            mod_of(m, file)["gain"] = figure(average, low);
+        }
+        m["estimate"] = json!({ "base": 12, "farz": 2, "ext": 1 });
+        edit(m);
+    });
+    set
+}
+
+fn bump(manifest: &mut Value, file: &str, by: u64) {
+    let m = mod_of(manifest, file);
+    m["version"] = json!(m["version"].as_u64().unwrap_or(1) + by);
+}
+
+/// "on HUD++ 0.079", "updated HUD++ -".
+fn rows(gain: &Gain) -> Vec<String> {
+    let number = |a: Option<f64>| a.map_or("-".to_string(), |a| a.to_string());
+    gain.rows
+        .iter()
+        .map(|r| format!("{} {} {}", r.how, r.name, number(r.avg)))
+        .collect()
+}
+
+#[cfg(not(feature = "practice-only"))]
+#[test]
+fn each_install_shows_what_it_changed() {
+    need_pack!();
+    let _turn = turn();
+    let pc = Pc::new("gain");
+    let first = measured_pack("gain-a", 1, |_| {});
+    let mut session = pc.session_with(first.pack());
+    let mut c = choices(&session.setup("test"));
+    let gain = |session: &mut Session, c: &Choices| {
+        let reply = install(session, c);
+        assert!(reply.ok, "{}: {}", reply.title, reply.why);
+        *reply.gain.unwrap()
+    };
+
+    // a first install is the whole gain: 1.15 x 1.097 x 1.079 x 1.077 x 1.021 x 1.014, the settings as one row
+    let g = gain(&mut session, &c);
+    assert_eq!((g.first, g.total, g.change), (true, 0.5178, 0.5178));
+    assert_eq!((g.total_low, g.change_low), (None, None));
+    assert_eq!(
+        rows(&g)[..6],
+        [
+            "settings Settings 0.15",
+            "on Sound update cap 0.097",
+            "on HUD++ 0.079",
+            "on Particle Pruning 0.077",
+            "on Brighter lighting 0.021",
+            "on Low detail map 0.014",
+        ]
+    );
+    // a mod with no figure is named without one, after those with one
+    assert!(rows(&g)[6..].contains(&"on No camera shake -".to_string()));
+
+    // nothing changed
+    let g = gain(&mut session, &c);
+    assert_eq!((g.first, g.total, g.change), (false, 0.5178, 0.0));
+    assert_eq!(rows(&g), [""; 0]);
+
+    // one switched off is a loss, on again the same gain
+    c.mods.insert("Sound update cap".into(), false);
+    let g = gain(&mut session, &c);
+    assert_eq!((g.total, g.change), (0.3836, -0.0884));
+    assert_eq!(rows(&g), ["off Sound update cap -0.0884"]);
+    c.mods.insert("Sound update cap".into(), true);
+    let g = gain(&mut session, &c);
+    assert_eq!((g.total, g.change), (0.5178, 0.097));
+    assert_eq!(rows(&g), ["on Sound update cap 0.097"]);
+
+    // brighter lighting counts only while it is the lighting
+    c.light = "game".into();
+    let g = gain(&mut session, &c);
+    assert_eq!((g.total, g.change), (0.4866, -0.0206));
+    assert_eq!(rows(&g), ["off Brighter lighting -0.0206"]);
+
+    // settings only, each under its own name
+    c.farz = "default".into();
+    c.ext = "default".into();
+    let g = gain(&mut session, &c);
+    assert_eq!((g.total, g.change), (0.4478, -0.0261));
+    assert_eq!(
+        rows(&g),
+        ["settings Draw distance -0.0174", "settings Map extents -0.0087"]
+    );
+
+    // updates that bring no new figure: no number, no gain
+    let second = measured_pack("gain-b", 2, |m| {
+        bump(m, "pak02_dir.vpk", 1);
+        bump(m, "pak06_dir.vpk", 1);
+    });
+    let mut session = pc.session_with(second.pack());
+    let g = gain(&mut session, &c);
+    assert_eq!(g.change, 0.0);
+    assert_eq!(rows(&g), ["updated HUD++ -", "updated No camera shake -"]);
+
+    // an update with a new figure shows its own part
+    let third = measured_pack("gain-c", 3, |m| {
+        bump(m, "pak02_dir.vpk", 2);
+        bump(m, "pak06_dir.vpk", 1);
+        mod_of(m, "pak02_dir.vpk")["gain"] = figure(12.0, 10.0);
+    });
+    let mut session = pc.session_with(third.pack());
+    let g = gain(&mut session, &c);
+    assert_eq!((g.total, g.change), (0.5028, 0.038));
+    assert_eq!(rows(&g), ["updated HUD++ 0.038"]);
+
+    // a corrected figure for the same file is not a gain
+    let fourth = measured_pack("gain-d", 4, |m| {
+        bump(m, "pak02_dir.vpk", 2);
+        bump(m, "pak06_dir.vpk", 1);
+        mod_of(m, "pak02_dir.vpk")["gain"] = figure(20.0, 10.0);
+    });
+    let mut session = pc.session_with(fourth.pack());
+    assert_eq!(gain(&mut session, &c).change, 0.0);
+
+    // after a game update the game loads none of it, so it all comes back
+    put(&pc.citadel().join("gameinfo.gi"), STOCK_GI);
+    let g = gain(&mut session, &c);
+    assert_eq!((g.first, g.change), (true, g.total));
+
+    let reply = serde_json::to_value(install(&mut session, &c)).unwrap();
+    let keys = |v: &Value| v.as_object().unwrap().keys().cloned().collect::<Vec<_>>();
+    let mut got = keys(&reply["gain"]);
+    got.sort();
+    assert_eq!(got, ["change", "changeLow", "first", "rows", "total", "totalLow"]);
+}
+
+#[cfg(not(feature = "practice-only"))]
+#[test]
+fn a_setting_the_pack_gives_no_figure_for_counts_nothing() {
+    need_pack!();
+    let _turn = turn();
+    let pc = Pc::new("gain-none");
+    let set = measured_pack("gain-none", 1, |m| {
+        m["estimate"] = json!({ "base": 12 });
+    });
+    let mut session = pc.session_with(set.pack());
+    let mut c = choices(&session.setup("test"));
+    c.farz = "default".into();
+    c.ext = "default".into();
+    let gain = |session: &mut Session, c: &Choices| *install(session, c).gain.unwrap();
+    let total = gain(&mut session, &c).total;
+
+    c.farz = "boost".into();
+    let g = gain(&mut session, &c);
+    assert_eq!((g.total, g.change), (total, 0.0));
+    assert_eq!(rows(&g), ["settings Draw distance -"]);
+}
+
+/// The figures in the repository's own manifest are numbers the app reads, and agree with the old texts.
+#[test]
+fn the_packs_figures_agree_with_their_texts() {
+    let Some(files) = common::repo_files() else { return };
+    let manifest: Value = serde_json::from_slice(&files["manifest.json"]).unwrap();
+    let mods = manifest["mods"].as_array().unwrap();
+    for m in mods {
+        let text = m["fps"].as_str().unwrap_or_default();
+        let measured = m["fpsKind"] == "measured" && !text.starts_with('~');
+        let gain = m.get("gain");
+        assert_eq!(gain.is_some(), measured, "{}", m["name"]);
+        if let Some(g) = gain {
+            let average = g["average"].as_f64().unwrap();
+            assert_eq!(format!("{average:+}%"), text, "{}", m["name"]);
+            assert!(!g["source"].as_str().unwrap().is_empty() && g["build"].is_u64());
+        }
+    }
 }

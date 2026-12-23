@@ -15,6 +15,8 @@ pub struct ModEntry {
     pub flash_mode: Option<String>,
     /// "1x" or "2x": Thicker outlines at another width than the pack's own 1.5x.
     pub outline_width: Option<String>,
+    /// The variant of a mod with `choiceVariants` this copy installs.
+    pub option: Option<String>,
     /// "ground" or "all": the map mod is rewritten for this snow mode.
     pub snow_mode: Option<String>,
     /// Files left out of the map mod because Project Sol is on.

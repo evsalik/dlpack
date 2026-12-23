@@ -1,3 +1,11 @@
+1.0.0-beta.4 (23 Dec)
+- The app now has version numbers of its own, starting at 1.0.0: 7.0.0-beta.3 and older were its earlier numbers. The packs keep theirs
+- The app is much smaller: the mods are no longer inside it, it fetches them from GitHub
+- A new version of a mod is fetched on its own, without a new app
+- Each mod says what changed in it
+- After an install the app shows what it changed in FPS, where the pack has a figure
+- The mods you had with beta.3 are used again, so little is downloaded
+
 7.0.0-beta.3 (22 Dec)
 - First release of the app
 - Installs pack 6.5.0-beta.7, which is inside the app

@@ -2,7 +2,7 @@
 //! The scan reads the folder; the plan only says what would be removed and moved.
 use crate::model::ModEntry;
 use crate::ps::{self, CiMap, CiSet};
-use crate::vpk;
+use crate::{variants, vpk};
 use regex::Regex;
 use serde_json::Value;
 use sha2::{Digest, Sha256};
@@ -526,6 +526,18 @@ pub fn scan_addons(
         }
     }
     let mods = ModEntry::all(manifest);
+    let variant_paths: Vec<(String, CiSet)> = mods
+        .iter()
+        .flat_map(|m| {
+            variants::variant_keys(m, "choiceVariants").into_iter().map(|id| {
+                let file = variants::mod_source(&variants::choice_copy(m, &id), pack_dir);
+                (
+                    m.file.clone(),
+                    vpk::read(&file, None).map(path_set).unwrap_or_default(),
+                )
+            })
+        })
+        .collect();
     for (slot, files) in groups {
         let dir = files
             .iter()
@@ -551,6 +563,14 @@ pub fn scan_addons(
                 let score = inter as f64 / (set.len() + theirs.len() - inter) as f64;
                 if score > best_score {
                     (best_score, best) = (score, Some(file.to_string()));
+                }
+            }
+            // a variant of a mod with `choiceVariants` may change other game files than the mod's own
+            for (file, theirs) in &variant_paths {
+                let inter = set.keys().filter(|p| theirs.contains(p)).count();
+                let score = inter as f64 / (set.len() + theirs.len() - inter).max(1) as f64;
+                if score > best_score {
+                    (best_score, best) = (score, Some(file.clone()));
                 }
             }
         }

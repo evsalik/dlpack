@@ -1,6 +1,6 @@
-//! Deadlock Pack Installer: the program. It reads the pack folder and the PC and shows the window.
+//! Deadlock Pack Installer: the program. It fetches the mods, reads the PC and shows the window.
 //!
-//! --pack <dir>      the pack folder (default: the pack inside the program)
+//! --pack <dir>      a pack folder to use instead of the downloaded mods (nothing is fetched)
 //! --game <dir>      the Deadlock folder (default: found through Steam)
 //! --sandbox <dir>   a practice folder (game\ and steam\ inside): nothing outside it is written
 //! --bench <file>    write how long the window took to appear, then close

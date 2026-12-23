@@ -599,6 +599,8 @@ name = "dlp-plan"
 version = "0.1.0"
 dependencies = [
  "dlpack-core",
+ "flate2",
+ "serde",
  "serde_json",
  "sha2",
 ]
@@ -618,9 +620,10 @@ dependencies = [
 
 [[package]]
 name = "dlpack-shell"
-version = "7.0.0-beta.3"
+version = "1.0.0-beta.4"
 dependencies = [
  "dlpack-core",
+ "flate2",
  "rfd",
  "semver",
  "serde",

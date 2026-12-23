@@ -3,7 +3,6 @@ fn main() {
     let window = os == "windows" || std::env::var_os("CARGO_FEATURE_LINUX_WINDOW").is_some();
     println!("cargo:rerun-if-changed=build.rs");
     println!("cargo:rustc-check-cfg=cfg(window)");
-    embed_pack();
     if !window {
         return;
     }
@@ -61,18 +60,4 @@ fn link_static_loader() {
     for lib in ["version", "ole32", "advapi32", "uuid"] {
         println!("cargo:rustc-link-lib={lib}");
     }
-}
-
-/// DLP_PACK_ZIP names the pack that goes inside the program.
-fn embed_pack() {
-    println!("cargo:rustc-check-cfg=cfg(embedded_pack)");
-    println!("cargo:rerun-if-env-changed=DLP_PACK_ZIP");
-    let Some(zip) = std::env::var_os("DLP_PACK_ZIP").filter(|v| !v.is_empty()) else {
-        return;
-    };
-    let zip = std::path::PathBuf::from(zip);
-    println!("cargo:rerun-if-changed={}", zip.display());
-    let out = std::path::PathBuf::from(std::env::var_os("OUT_DIR").expect("OUT_DIR"));
-    std::fs::copy(&zip, out.join("pack.zip")).expect("the pack zip could not be read");
-    println!("cargo:rustc-cfg=embedded_pack");
 }

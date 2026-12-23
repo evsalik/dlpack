@@ -1,0 +1,173 @@
+//! What the setup in the game gains against the plain game, and what an install changed. The mods' figures are
+//! the pack's (CompLock's tests) and the settings' figures are the pack's own estimate: none is measured on this
+//! PC, and what the pack has no figure for is named without one and counts nothing. The figures multiply. All of
+//! them are shares: 0.079 is 7.9%.
+use dlpack_core::model::ModEntry;
+use dlpack_core::ps::prop;
+use serde::Serialize;
+use serde_json::Value;
+
+/// A mod's measured figure: `gain` in the manifest.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Figure {
+    /// Percent.
+    pub average: f64,
+    pub low: Option<f64>,
+    pub source: String,
+    /// The game build it was tested on.
+    pub build: Option<u64>,
+}
+
+impl Figure {
+    /// None where the manifest has no figure that counts.
+    pub fn of(m: &ModEntry) -> Option<Figure> {
+        let gain = prop(&m.raw, "gain")?;
+        let number = |key| {
+            prop(gain, key)
+                .and_then(Value::as_f64)
+                .filter(|v| v.is_finite() && *v > -100.0)
+        };
+        Some(Figure {
+            average: number("average").filter(|v| *v != 0.0)?,
+            low: number("low"),
+            source: prop(gain, "source")
+                .and_then(Value::as_str)
+                .unwrap_or_default()
+                .into(),
+            build: prop(gain, "build").and_then(Value::as_u64),
+        })
+    }
+}
+
+/// A pack mod the game loads.
+#[derive(Debug, Clone)]
+pub struct Loaded {
+    pub name: String,
+    pub version: u64,
+    pub figure: Option<Figure>,
+}
+
+/// What of the pack is in the game.
+#[derive(Debug, Clone, Default)]
+pub struct InGame {
+    /// The settings in gameinfo.gi with their share of the estimate, percent: "Settings" (the pack's own lines)
+    /// first, then the opt-ins that are on. Empty without the pack's lines.
+    pub settings: Vec<(&'static str, Option<f64>)>,
+    pub mods: Vec<Loaded>,
+}
+
+impl InGame {
+    fn settings_total(&self) -> f64 {
+        self.settings.iter().filter_map(|s| s.1).sum()
+    }
+
+    fn factor(&self) -> f64 {
+        let mods = self.mods.iter().filter_map(|m| m.figure.as_ref());
+        mods.fold(1.0 + self.settings_total() / 100.0, |f, x| {
+            f * (1.0 + x.average / 100.0)
+        })
+    }
+}
+
+/// What the finished screen reads.
+#[derive(Serialize, Debug, Clone, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct Gain {
+    /// Nothing of the pack was in the game before.
+    pub first: bool,
+    /// From before the install to now. Below 0 is a loss.
+    pub change: f64,
+    /// What is in the game now against the plain game.
+    pub total: f64,
+    /// The same two for the 1% lows: never known, as the settings have no such figure.
+    pub change_low: Option<f64>,
+    pub total_low: Option<f64>,
+    /// What is different from before, the largest first, those without a figure last.
+    pub rows: Vec<Row>,
+}
+
+#[derive(Serialize, Debug, Clone, PartialEq)]
+pub struct Row {
+    pub name: String,
+    /// "on", "off", "updated" or "settings".
+    pub how: &'static str,
+    /// This one's own part of the change. None: the pack has no figure for it.
+    pub avg: Option<f64>,
+}
+
+fn round(v: f64) -> f64 {
+    // + 0.0: no "-0.0"
+    (v * 10_000.0).round() / 10_000.0 + 0.0
+}
+
+/// The share gained by going from `a` percent over the plain game to `b` percent.
+fn step(a: f64, b: f64) -> f64 {
+    (100.0 + b) / (100.0 + a) - 1.0
+}
+
+pub fn between(before: &InGame, after: &InGame) -> Gain {
+    let mut rows = Vec::new();
+    let mut row = |name: &str, how, avg: Option<f64>| {
+        rows.push(Row {
+            name: name.into(),
+            how,
+            avg: avg.map(round),
+        });
+    };
+
+    let (was, is) = (before.settings_total(), after.settings_total());
+    if before.settings.is_empty() != after.settings.is_empty() {
+        // all of them at once, as one row
+        let known = before
+            .settings
+            .iter()
+            .chain(&after.settings)
+            .any(|s| s.1.is_some());
+        row("Settings", "settings", known.then(|| step(was, is)));
+    } else {
+        let has = |list: &InGame, name| list.settings.iter().any(|s| s.0 == name);
+        for &(name, share) in &after.settings {
+            if !has(before, name) {
+                row(name, "settings", share.map(|x| x / (100.0 + was)));
+            }
+        }
+        for &(name, share) in &before.settings {
+            if !has(after, name) {
+                row(name, "settings", share.map(|x| -x / (100.0 + was)));
+            }
+        }
+    }
+
+    let average = |m: &Loaded| m.figure.as_ref().map(|f| f.average);
+    let find = |list: &InGame, name: &str| list.mods.iter().find(|m| m.name == name).cloned();
+    for m in &after.mods {
+        match find(before, &m.name) {
+            None => row(&m.name, "on", average(m).map(|b| step(0.0, b))),
+            Some(old) if old.version != m.version => {
+                let (a, b) = (average(&old), average(m));
+                let new = (a != b).then(|| step(a.unwrap_or_default(), b.unwrap_or_default()));
+                row(&m.name, "updated", new);
+            }
+            Some(_) => {}
+        }
+    }
+    for m in &before.mods {
+        if find(after, &m.name).is_none() {
+            row(&m.name, "off", average(m).map(|a| step(a, 0.0)));
+        }
+    }
+    // stable: rows of one size keep the order above
+    rows.sort_by(|a, b| {
+        let size = |r: &Row| r.avg.map_or(-1.0, f64::abs);
+        size(b).total_cmp(&size(a))
+    });
+
+    Gain {
+        first: before.settings.is_empty() && before.mods.is_empty(),
+        change: round(after.factor() / before.factor() - 1.0),
+        total: round(after.factor() - 1.0),
+        change_low: None,
+        total_low: None,
+        rows,
+    }
+}

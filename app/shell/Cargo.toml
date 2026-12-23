@@ -1,6 +1,6 @@
 [package]
 name = "dlpack-shell"
-version = "7.0.0-beta.3"
+version = "1.0.0-beta.4"
 edition = "2024"
 description = "Deadlock Pack Installer"
 publish = false
@@ -18,6 +18,10 @@ path = "src/main.rs"
 name = "swap"
 harness = false
 
+[[test]]
+name = "bridge"
+harness = false
+
 [features]
 # For builds that are being checked: Install only works on a practice folder, never on the real game.
 practice-only = []
@@ -33,7 +37,7 @@ static-loader = []
 dlpack-core = { path = "../core", features = ["http"] }
 sha2 = "0.11"
 semver = "1"
-zip = { version = "9", default-features = false, features = ["deflate-flate2-zlib-rs"] }
+flate2 = { version = "1", default-features = false, features = ["zlib-rs"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order"] }
 
