@@ -283,7 +283,7 @@
   async function run(setup, step) {
     const channel = new window.__TAURI__.core.Channel();
     let share = 0;
-    channel.onmessage = x => { share = Math.max(share, x.share); step(x.name, share, 300); };
+    channel.onmessage = x => { share = Math.max(share, x.share); step(x.name, share, 300, x.left); };
     P.gain = null;
     let r;
     try {

@@ -35,6 +35,8 @@ header svg{position:relative}
 main{flex:none;display:flex;align-items:center;justify-content:space-between;gap:24px;padding:14px var(--pad) 0}
 h1{font-size:26px;line-height:32px;font-weight:600;text-wrap:balance}
 #sub{color:var(--mid);min-height:22px;margin-top:2px}
+[data-state=installing] main>div{min-width:0}[data-state=installing] h1{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}/* one line for every step, whatever a map is called: nothing under it moves */
+[data-state=installing]:not([data-waits]) #sub{white-space:nowrap;font-variant-numeric:tabular-nums}
 .link{color:var(--mid);text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:4px;text-decoration-color:#ffffff40;transition:color var(--hover),text-decoration-color var(--hover)}
 .link:hover,.link[aria-expanded=true]{color:var(--ink);text-decoration-color:currentColor}
 .tick{display:inline-block;text-decoration:inherit}
@@ -171,8 +173,8 @@ em{font-style:normal;font-size:13px}
 /* updates: everything happens in the title bar, so nothing below it moves. The arrow turns while checking and becomes a ring that fills while downloading */
 #about{white-space:nowrap}#about span{display:inline-block}
 #now{align-self:center;padding:6px 4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;transition:opacity .3s ease}#now.bye{opacity:0}
-#now span{font-variant-numeric:tabular-nums}#now .link,#upd .link{color:var(--ink)}#now .link:focus-visible{outline-offset:2px}
-[data-state=installing] :is(#now .link,#check),:is([data-waits],[data-state=getting],[data-state=nonet]) #now,[data-state=getting] #check{visibility:hidden}   /* nothing may restart the app during an install */
+#now span,#upd{font-variant-numeric:tabular-nums}#now span[aria-hidden]{display:inline-block;min-width:2.66em}/* room for 100%, so the words before it stay */#now .link,#upd .link{color:var(--ink)}#now .link:focus-visible{outline-offset:2px}
+[data-state=installing] :is(#now,#check),:is([data-state=getting],[data-state=nonet]) #now,[data-state=getting] #check{visibility:hidden}   /* nothing may restart the app during an install, and there is one percentage, the button's */
 #check{width:42px;display:grid;place-items:center}
 #check svg{width:15px}#check circle{transform-origin:7px 7px;transition:stroke-dasharray var(--move),transform var(--move),opacity var(--hover)}#check path{transition:opacity var(--hover)}
 #check circle:first-child{opacity:0}#check circle+circle{stroke-dasharray:.82 1;transform:rotate(25deg)}

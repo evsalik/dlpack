@@ -11,6 +11,7 @@ mod digest;
 mod fsops;
 mod psjson;
 mod sol;
+mod time_left;
 
 use crate::context::Context;
 use crate::download::Downloader;
@@ -29,10 +30,16 @@ pub use psjson::to_json;
 /// What is happening, for a window. Sent from the thread `install` runs on.
 #[derive(Clone, Copy, Debug)]
 pub enum Event<'a> {
-    /// The status line at the start of a part of the install.
+    /// The status line at the start of a part of the install. Like the text of a step it is a headline in the
+    /// window: one short line, without a number in it, or the line moves while the number runs.
     Status(&'a str),
-    /// A step of the install. `percent` is one bar over the whole install, 0 to 100, and never goes back.
-    Progress { text: &'a str, percent: f64 },
+    /// A step of the install. `percent` is one bar over the whole install, 0 to 100, and never goes back. `left` is
+    /// how many minutes a long download still takes, 0 for less than one, when that can be told.
+    Progress {
+        text: &'a str,
+        percent: f64,
+        left: Option<u32>,
+    },
 }
 
 pub struct Options<'a> {
@@ -277,6 +284,8 @@ struct Run<'a> {
     options: &'a Options<'a>,
     events: &'a mut dyn FnMut(Event),
     bar: Bar,
+    /// The text of the step that runs.
+    step: String,
     sol_zip: Option<PathBuf>,
 }
 
@@ -300,11 +309,22 @@ impl Run<'_> {
     }
 
     fn status(&mut self, text: &str) {
+        self.step = text.into();
         (self.events)(Event::Status(text));
     }
 
-    /// `Set-InstallProgress`: `percent` is the current phase's own, below 0 for text only.
+    /// `Set-InstallProgress`: a new step. `percent` is the current phase's own, below 0 for text only.
     fn progress(&mut self, text: &str, percent: f64) {
+        self.step = text.into();
+        self.advance(percent);
+    }
+
+    /// The step that runs has come this far. Its text stays the same.
+    fn advance(&mut self, percent: f64) {
+        self.advance_with(percent, None);
+    }
+
+    fn advance_with(&mut self, percent: f64, left: Option<u32>) {
         let bar = &mut self.bar;
         if percent >= 0.0 {
             let ph = bar.phase as usize;
@@ -314,7 +334,11 @@ impl Run<'_> {
             }
         }
         let percent = bar.value;
-        (self.events)(Event::Progress { text, percent });
+        (self.events)(Event::Progress {
+            text: &self.step,
+            percent,
+            left,
+        });
     }
 
     /// `Enable-DownloadPhase`: a download starts although a saved one was expected.
@@ -367,7 +391,7 @@ impl Run<'_> {
             record.created.push(target.clone());
             fsops::copy(&source, &target)?;
         }
-        self.progress("Writing gameinfo.gi, video.txt and autoexec.cfg...", 70.0);
+        self.progress("Writing your settings...", 70.0);
 
         // configs
         let write = |path: &Path, text: &str| fsops::write(path, &ctx.encode(path, text));
@@ -385,12 +409,12 @@ impl Run<'_> {
             fsops::clear_read_only(&c.target)?;
             fsops::copy(&c.source, &c.target)?;
         }
-        self.progress("Settings written.", 100.0);
+        self.advance(100.0);
 
         // Project Sol's maps (downloaded before)
         self.bar.phase = Phase::Maps;
         sol::install_maps(self, record)?;
-        self.progress("Project Sol's maps written.", 100.0);
+        self.advance(100.0);
         Ok(())
     }
 
@@ -556,7 +580,7 @@ impl Run<'_> {
                 self.log_error("Remembering the picks for the next install", &e);
             }
         }
-        self.progress(if failed { "Install failed." } else { "Installed." }, 100.0);
+        self.advance(100.0);
         Ok(Finished {
             failed,
             restored,
@@ -664,11 +688,10 @@ impl Run<'_> {
         if plan.map.download {
             self.bar.phase = Phase::Download;
             let sol = plan.map.sol.clone().unwrap_or(Value::Null);
-            let version = ps::str_of(ps::prop(&sol, "version"));
             if plan.map.cached.is_some() {
-                self.status(&format!("Using the saved Project Sol {version} download..."));
+                self.status("Checking Project Sol...");
             } else {
-                self.status(&format!("Downloading Project Sol {version} from GitHub..."));
+                self.status("Downloading Project Sol...");
             }
             let mut fetch = || -> Result<PathBuf, String> {
                 let short = sol::space_problem(self);
@@ -681,7 +704,7 @@ impl Run<'_> {
                 Ok(zip) => {
                     self.log(&format!("Project Sol zip: {}", zip.display()));
                     self.sol_zip = Some(zip);
-                    self.progress("Project Sol is ready.", 100.0);
+                    self.advance(100.0);
                 }
                 Err(e) => {
                     self.log_error("Downloading Project Sol", &e);
@@ -697,7 +720,7 @@ impl Run<'_> {
             }
         }
         self.bar.phase = Phase::Prep;
-        self.status("Backing up and installing...");
+        self.status("Backing up your files...");
         match self.install_pack() {
             Ok(result) => Outcome::Finished(Box::new(self.report(result))),
             Err(e) => {
@@ -746,6 +769,7 @@ pub fn install(
         options,
         events,
         bar,
+        step: String::new(),
         sol_zip: None,
     }
     .start()

@@ -302,7 +302,7 @@ pub fn run(
     let mut on_event = |event: Event| {
         let (kind, text, percent) = match event {
             Event::Status(text) => ("status", text, None),
-            Event::Progress { text, percent } => ("progress", text, Some(percent)),
+            Event::Progress { text, percent, .. } => ("progress", text, Some(percent)),
         };
         events.push(json!({"kind": kind, "text": text, "percent": percent}));
         for slot in &mut pending {

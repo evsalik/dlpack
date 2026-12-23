@@ -16,6 +16,9 @@ use std::path::PathBuf;
 pub struct Step {
     pub name: String,
     pub share: f64,
+    /// Minutes until a long download is here, 0 for less than one. None: there is none, or it can't be told.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub left: Option<u32>,
 }
 
 #[derive(Serialize, Debug, Clone, Default)]
@@ -121,16 +124,17 @@ fn attempt(session: &Session, choices: &Choices, on: &mut dyn FnMut(Step)) -> Re
     };
     let mut share = 0.0f64;
     let mut events = |e: Event| {
-        let text = match e {
-            Event::Status(text) => text,
-            Event::Progress { text, percent } => {
+        let (text, left) = match e {
+            Event::Status(text) => (text, None),
+            Event::Progress { text, percent, left } => {
                 share = share.max(percent / 100.0).min(1.0);
-                text
+                (text, left)
             }
         };
         on(Step {
             name: text.trim_end_matches('.').to_string(),
             share,
+            left,
         });
     };
     let run = std::panic::AssertUnwindSafe(|| {

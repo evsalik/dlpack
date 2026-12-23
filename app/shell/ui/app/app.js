@@ -369,17 +369,22 @@ function fetched(e) {
 }
 
 /* ---------- installing ---------- */
+const STAY = 600, STILL = 10000;   // how long a step's name stays at least, and the time left without news, ms
+const timeLeft = n => n < 1 ? 'Less than a minute left.' : n < 90 ? `About ${n} min left.` : `About ${Math.round(n / 60)} hours left.`;
 async function install() {
   const from = open; become('installing'); const me = run; let at = 0; const paint = v => { at = v; fill(go.firstElementChild, v); go.firstElementChild.textContent = go.lastElementChild.textContent = percent(v); };
   const p = $('#sub');
   if (first) {   // pressed before the mods are all here: it waits for them, then installs
-    const say = () => { const n = first ? first.pending.length : 0; $('h1').textContent = n > 1 ? `Getting the last ${n} mods` : n ? 'Getting the last mod' : 'Getting the last mods'; };
-    body.dataset.waits = ''; say(); p.innerHTML = p.is = `The install then starts by itself. ${link('hold', 'Install later')}`; paint(first.share);
-    const got = await new Promise(done => { waits = { done, from, paint: v => { say(); paint(v); } }; fetchMods(); });
+    body.dataset.waits = ''; $('h1').textContent = 'Getting the last mods'; p.innerHTML = p.is = `The install then starts by itself. ${link('hold', 'Install later')}`; paint(first.share);
+    const got = await new Promise(done => { waits = { done, from, paint }; fetchMods(); });
     if (me !== run) return; delete body.dataset.waits; if (!got.ok) { ended = got.title; why = got.why; noLog = true; return become('failed'); }   // nothing was installed: there is no log
   }
-  brought = !newer() || P.pack !== P.packInGame ? '' : /^\d|^An /.test(arrival()[0]) ? 'the latest mods' : arrival()[0]; paint(0); p.textContent = p.is = P.busyText || 'Keep Deadlock closed.';
-  const r = await HOST.install(copy(s), (name, share, ms) => { if (me !== run) return; const h = $('h1'); h.textContent = name; move(h, { opacity: 0, transform: 'translateY(4px)' }); const from = at, t0 = performance.now(); cancelAnimationFrame(raf);
+  brought = !newer() || P.pack !== P.packInGame ? '' : /^\d|^An /.test(arrival()[0]) ? 'the latest mods' : arrival()[0]; paint(0); const quiet = P.busyText || 'Keep Deadlock closed.'; p.textContent = p.is = quiet;
+  // the headline names the step and moves only when another one begins, the number is on the button. A step that is over before it can be read is left out
+  let since = 0, wait = 0; const title = name => { clearTimeout(wait); const h = $('h1'), left = since + STAY - performance.now(); if (me !== run || h.textContent === name) return; if (left > 0) wait = setTimeout(title, left, name); else { since = performance.now(); h.textContent = name; move(h, { opacity: 0, transform: 'translateY(4px)' }); } };
+  // how long a long download still takes, behind the quiet line, so nothing in front of it moves. It goes when the line stands still for a while
+  let gone = 0; const ahead = left => { clearTimeout(gone); if (me !== run) return; const t = left === undefined ? quiet : `${P.busyText ? 'A practice copy.' : quiet} ${timeLeft(left)}`; if (p.textContent !== t) p.textContent = p.is = t; if (left !== undefined) gone = setTimeout(ahead, STILL); };
+  const r = await HOST.install(copy(s), (name, share, ms, left) => { if (me !== run) return; title(name); ahead(left); const from = at, t0 = performance.now(); cancelAnimationFrame(raf);
     const tick = t => { const k = ms ? Math.min(1, Math.max(0, (t - t0) / ms)) : 1; paint(from + (share - from) * k); if (k < 1) raf = requestAnimationFrame(tick); }; raf = requestAnimationFrame(tick); });
   if (later) { later = false; HOST.check(); }
   if (me !== run) return; if (!r.ok) { ended = r.title || ''; why = r.why || ''; noLog = false; if (r.lost && !first) first = nothing(); return become('failed'); }
