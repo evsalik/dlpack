@@ -160,3 +160,79 @@ fn a_press_without_a_connection_is_offline() {
     update::check_with(&store, &net, &have, true, &mut |u| seen.push(u));
     assert_eq!(last(&seen).state, "offline", "{seen:?}");
 }
+
+/// release.json as dlp-ship writes it: the stable entry and the beta one, either of which may be absent.
+fn put_release(server: &Server, stable: Option<&str>, beta: Option<&str>) {
+    let entry = |version: Option<&str>| {
+        version.map_or_else(
+            || "null".to_string(),
+            |v| {
+                let tag = format!("v{v}/app.exe");
+                server.put(&format!("releases/{tag}"), b"MZ new".to_vec());
+                common::server::entry(v, &tag, 6, &sha(b"MZ new"), "")
+            },
+        )
+    };
+    let list = format!(
+        "{{\"schema\":1,\"stable\":{},\"beta\":{}}}",
+        entry(stable),
+        entry(beta)
+    );
+    server.put("raw/release.json", list);
+}
+
+#[test]
+fn the_first_final_app_is_offered_to_a_beta_4_user() {
+    let store = Store::new(temp("final"));
+    let server = Server::new();
+    put_release(&server, Some("1.0.0"), None);
+    let found = last(&run(&store, &server, "1.0.0-beta.4", None, false));
+    assert_eq!(
+        (found.state, found.version.as_deref()),
+        ("restart", Some("1.0.0"))
+    );
+    assert_eq!(store.staged_app("1.0.0-beta.4").unwrap().0, "1.0.0");
+}
+
+#[test]
+fn a_final_app_is_not_offered_an_older_beta() {
+    // alone, as release.json reads until the final version is announced, and beside the final one
+    for stable in [None, Some("1.0.0")] {
+        let store = Store::new(temp("no way back"));
+        let server = Server::new();
+        put_release(&server, stable, Some("1.0.0-beta.4"));
+        let found = last(&run(&store, &server, "1.0.0", None, false));
+        assert_eq!(found.state, "current", "{stable:?}: {found:?}");
+        assert_eq!(server.take_asked(), ["raw/release.json"], "nothing is downloaded");
+    }
+}
+
+#[test]
+fn a_beta_that_was_waiting_is_not_put_over_the_final_app() {
+    // beta.4 downloaded it, then the player got the final version by hand
+    let store = Store::new(temp("waiting beta"));
+    let server = Server::new();
+    put_release(&server, None, Some("1.0.0-beta.5"));
+    assert_eq!(
+        last(&run(&store, &server, "1.0.0-beta.4", None, false)).state,
+        "restart"
+    );
+    assert!(store.staged_app("1.0.0").is_none());
+}
+
+#[test]
+fn the_final_app_still_gets_the_beta_pack() {
+    // what mods.json asks for now, and what a later one may ask for
+    for min in ["1.0.0-beta.4", "1.0.0"] {
+        let store = Store::new(temp("beta pack"));
+        let server = Server::new();
+        put_release(&server, Some("1.0.0"), None);
+        server.publish(&small_pack("6.5.0-beta.10"), 2, &format!(",\"minApp\":\"{min}\""));
+        let found = last(&run(&store, &server, "1.0.0", Some(1), false));
+        assert_eq!(
+            (found.state, found.version.as_deref()),
+            ("pack", Some("6.5.0-beta.10")),
+            "{min}: {found:?}"
+        );
+    }
+}

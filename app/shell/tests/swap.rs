@@ -98,6 +98,15 @@ fn case(tag: &str, expected: &str) {
         now == if tag == "ok" { bytes } else { original },
         "{tag}: the wrong program is in place"
     );
+    // an update leaves the old program beside the new one: it was still running when it was replaced
+    if tag == "ok" {
+        let old = std::fs::read_dir(&dir)
+            .unwrap()
+            .map(|e| e.unwrap().path())
+            .find(|p| p.extension().is_some_and(|x| x == "old"))
+            .expect("the old program");
+        assert!(std::fs::read(old).unwrap() == std::fs::read(&me).unwrap());
+    }
     // what an update leaves beside the program goes at the next start
     let leftovers = || {
         update::tidy(&update::Store::new(dir.join("store")), &program);
