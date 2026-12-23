@@ -11,7 +11,7 @@
 | `mods.json` | The list of the pack's files the app downloads, written by `dlp-ship` |
 | `release.json` | The app's newest version, written by `dlp-ship` |
 | `app.json` | The same program listed as 7.0.0-beta.4, which is how the 7.0.0-beta.3 app updates to it. Written by `dlp-ship` |
-| `pack.json` | The newest pack zip, read by the 7.0.0-beta.3 app |
+| `pack.json` | A pack zip for the 7.0.0-beta.3 app. Stays at 6.5.0, see [below](#packjson) |
 
 ## Publishing a change to the pack
 
@@ -19,18 +19,31 @@
 
 - A new version of a mod: drag the new `.vpk` onto `dlp-ship.exe`, pick the mod, say what changed, confirm.
 - A new mod, or a new choice for one: the same, then pick `n`, or `+` after the mod.
-- Edited configs (`gameinfo.gi`, `autoexec.cfg`, `video.txt`, `manifest.json`): save them in `pack/`, then double-click `dlp-ship.exe`.
+- Edited configs (`gameinfo.gi`, `autoexec.cfg`, `video.txt`, `manifest.json`): save them in `pack/`, then double-click `dlp-ship.exe` and say which number the pack gets.
 
-It checks the pack, commits it on a branch of its own, opens a pull request and waits for the checks, which take about ten minutes. The pull request merges by itself when they pass, and the app sees the change within about five minutes. If a check fails, `dlp-ship` names it and closes the pull request, and nothing goes out. `dlp-ship --help` lists the flags for scripts.
+It shows the pack's new number before you confirm. Then it checks the pack, commits it on a branch of its own, opens a pull request and waits for the checks, which take about ten minutes. The pull request merges by itself when they pass, and the app sees the change within about five minutes. `dlp-ship --help` lists the flags for scripts.
+
+### When a check fails
+
+`dlp-ship` names the check and leaves the pull request open. Nothing goes out, and your files stay as they were. Fix the cause, then run `dlp-ship` again for the same mod (or the same new mod, choice or configs): the fix is pushed to that pull request. Run it with nothing changed and the checks just run again, which is enough when GitHub itself had a problem.
+
+- Each push holds `main` as it is plus your change, so the numbers go up once however many tries it takes.
+- A fix someone else pushes to the pull request outside `pack/` stays. If they changed `pack/`, `dlp-ship` leaves the branch alone until you give it something new, which then takes that change's place.
+- The check for keys and passwords reads every commit on every branch. A real finding keeps failing, on other pull requests too, until it is added to `.secrets.baseline` (when it is harmless) or the branch is deleted (when it is not).
 
 ## Pack version numbers
 
+`dlp-ship` writes the number and the date into `pack/manifest.json` and `mods.json`, and adds your notes at the top of `pack/CHANGELOG.txt`.
+
 - A changed mod gets a new number of its own, and the pack's number goes up by a patch, for example from 6.5.0 to 6.5.1.
 - New mods or options raise the minor number, for example to 6.6.0.
-
-`dlp-ship` does not raise the pack's number by itself yet. Change `version` in `pack/manifest.json` and publish it as a config change.
+- Edited configs: you say which (`--bump patch` or `--bump minor` in a script). A number you set yourself in `manifest.json` is kept.
 
 A single changed mod reaches players through the app and needs no release page. A pack release on GitHub (tag `pack-<version>`, with the zip) is a normal release, not a pre-release, and is never marked "Latest". "Latest" stays on the app, which is where the download link in the README goes.
+
+## pack.json
+
+Only the 7.0.0-beta.3 app reads it, and only when it cannot update itself first: on every check it looks at `app.json`, and a newer app there is downloaded before it looks at any pack. So `pack.json` can stay at 6.5.0. Keep the file, and keep the `pack-6.5.0` release it points to.
 
 ## Releasing a new app
 
