@@ -1,6 +1,20 @@
+6.5.0 (23 Dec)
+- Headshot flash, 4:3 menu fixes, alive counter and No music are rebuilt for the new Deadlock builds, so the Christmas Broker's shop and messages show correctly
+- HUD++ is CompLock's new official version, and the game no longer stops at start with it on
+- Thicker outlines come in 1x, 1.5x or 2x. 1.5x stays the default
+- Graphics presets: Competitive (as in 6.4.0, the default), Balanced and Quality, or pick Textures, Filtering and Shader detail yourself
+- Project Sol: pick version 1.2 or 1.1, in Sol's own colours or more vibrant ones
+- New Hideout fix, on by default: normal lights, shadows, sky and fog in the first Hideout after launch. Turn it off if you lose FPS
+- An update keeps the graphics settings you changed in the game's menu, such as fog, shadows, render scale and upscaling
+
 6.5.0-beta.11 (23 Dec, beta)
 - Headshot-only hit flash updated for the new Deadlock build (6947), classic and whole-body.
 - It now includes the Christmas Broker's extra buy time in Street Brawl.
+  Exact changes (from the files):
+    ~ manifest: pak08_dir.vpk "flashClassicOld" changed (checksums)
+    ~ pack\addons\pak08_dir.vpk updated: 1 file(s) inside changed, 0 added, 0 removed
+    ~ pack\basecrc.txt (the game files the mods are checked against)
+    ~ pack\flash\pak08_classic.vpk updated: 1 file(s) inside changed, 0 added, 0 removed
 
 6.5.0-beta.10 (22 Dec, beta)
 - Four mods rebuilt for the new Deadlock build: headshot flash, 4:3 menu fixes, alive counter, No music.
