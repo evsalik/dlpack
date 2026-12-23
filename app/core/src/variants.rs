@@ -3,7 +3,7 @@
 use crate::addons::PackModPaths;
 use crate::maps::{add_map_mods, is_map_mod};
 use crate::model::ModEntry;
-use crate::ps::{self, eq_ci};
+use crate::ps::{self, CiMap, eq_ci};
 use crate::vpk;
 use serde_json::Value;
 use sha2::{Digest, Sha256};
@@ -150,25 +150,39 @@ pub fn flash_mod(manifest: &Value) -> Option<ModEntry> {
     find(manifest, |m| ps::truthy(ps::prop(&m.raw, "flashVariants")))
 }
 
-fn classic_src(m: &ModEntry) -> String {
-    ps::str_of(ps::prop(&m.raw, "flashVariants").and_then(|v| ps::prop(v, "classic")))
+/// The file a key of one of the variant tables names, "" without it.
+fn variant_src(m: &ModEntry, table: &str, key: &str) -> String {
+    ps::str_of(ps::prop(&m.raw, table).and_then(|v| ps::prop(v, key)))
 }
 
-/// `New-FlashModCopy` (L1268).
-pub fn flash_copy(m: &ModEntry) -> Result<ModEntry, String> {
-    let src = classic_src(m);
+/// The keys of one of the variant tables that name a file, in manifest order.
+pub fn variant_keys(m: &ModEntry, table: &str) -> Vec<String> {
+    ps::prop(&m.raw, table)
+        .and_then(Value::as_object)
+        .map(|o| {
+            o.iter()
+                .filter(|(_, v)| !ps::str_of(Some(v)).is_empty())
+                .map(|(k, _)| k.clone())
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+/// `New-FlashModCopy` (L1268): the flash mod's file for another mode than "full".
+pub fn flash_copy(m: &ModEntry, mode: &str) -> Result<ModEntry, String> {
+    let src = variant_src(m, "flashVariants", mode);
     if src.is_empty() {
-        return Err("The pack has no classic headshot flash file.".into());
+        return Err(format!("The pack has no {mode} headshot flash file."));
     }
     Ok(ModEntry {
         src: Some(src),
-        flash_mode: Some("classic".into()),
-        name: format!("{} (classic)", m.name),
+        flash_mode: Some(mode.into()),
+        name: format!("{} ({mode})", m.name),
         ..m.clone()
     })
 }
 
-/// `Get-ModFlashMode` (L1280): full | classic.
+/// `Get-ModFlashMode` (L1280): full, classic, or another key of `flashVariants`.
 pub fn flash_mode(m: &ModEntry) -> &str {
     m.flash_mode
         .as_deref()
@@ -197,21 +211,26 @@ fn hash_listed(file: &Path, list: &[&Value]) -> bool {
 }
 
 /// `Get-InstalledFlashMode` (L1287).
-pub fn installed_flash_mode(addons_dir: &Path, manifest: &Value, pack_dir: &Path) -> &'static str {
+pub fn installed_flash_mode(addons_dir: &Path, manifest: &Value, pack_dir: &Path) -> String {
     let Some(fm) = flash_mod(manifest) else {
-        return "full";
+        return "full".into();
     };
     let Some(have) = installed(addons_dir, &fm) else {
-        return "full";
+        return "full".into();
     };
-    if same_file(&ps::pj(pack_dir, &classic_src(&fm)), &have) {
-        return "classic";
+    for mode in variant_keys(&fm, "flashVariants") {
+        if same_file(
+            &ps::pj(pack_dir, &variant_src(&fm, "flashVariants", &mode)),
+            &have,
+        ) {
+            return mode;
+        }
     }
     // 6.5.0-beta.6 installed its own classic files when an outline colour was picked
     if hash_listed(&have, &ps::list(ps::prop(&fm.raw, "flashClassicOld"))) {
-        "classic"
+        "classic".into()
     } else {
-        "full"
+        "full".into()
     }
 }
 
@@ -251,21 +270,74 @@ pub fn mod_source(m: &ModEntry, pack_dir: &Path) -> PathBuf {
     }
 }
 
-/// `Get-InstalledVoicePct` (L1309): 100, 75, 50 or 25.
+/// The volumes the voice mod has a file for, loudest first.
+pub fn voice_pcts(m: &ModEntry) -> Vec<u32> {
+    let mut out: Vec<u32> = variant_keys(m, "variants")
+        .iter()
+        .filter_map(|k| k.parse().ok())
+        .filter(|n| *n < 100)
+        .collect();
+    out.sort_unstable_by(|a, b| b.cmp(a));
+    out
+}
+
+/// `Get-InstalledVoicePct` (L1309): 100, or a volume of the voice mod's `variants`.
 pub fn installed_voice_pct(addons_dir: &Path, manifest: &Value, pack_dir: &Path) -> u32 {
     let Some(vm) = voice_mod(manifest) else { return 100 };
     let Some(have) = installed(addons_dir, &vm) else {
         return 100;
     };
-    for pct in [75u32, 50, 25] {
-        let Some(src) = ps::prop(&vm.raw, "variants").and_then(|v| ps::prop(v, &pct.to_string())) else {
-            break;
-        };
-        if same_file(&ps::pj(pack_dir, &ps::str_of(Some(src))), &have) {
+    for pct in voice_pcts(&vm) {
+        if same_file(
+            &ps::pj(pack_dir, &variant_src(&vm, "variants", &pct.to_string())),
+            &have,
+        ) {
             return pct;
         }
     }
     100
+}
+
+/// The id a mod with `choiceVariants` gives its own file (`choice.base`).
+pub fn base_choice(m: &ModEntry) -> String {
+    Some(ps::str_of(
+        ps::prop(&m.raw, "choice").and_then(|c| ps::prop(c, "base")),
+    ))
+    .filter(|b| !b.is_empty())
+    .unwrap_or_else(|| "base".into())
+}
+
+/// The id recommended for such a mod (`choice.rec`): its own file's without one.
+pub fn recommended_choice(m: &ModEntry) -> String {
+    let rec = ps::str_of(ps::prop(&m.raw, "choice").and_then(|c| ps::prop(c, "rec")));
+    if variant_keys(m, "choiceVariants").iter().any(|k| eq_ci(k, &rec)) {
+        rec
+    } else {
+        base_choice(m)
+    }
+}
+
+/// The copy of a mod with `choiceVariants` for one of its ids; its own file for any other id.
+pub fn choice_copy(m: &ModEntry, id: &str) -> ModEntry {
+    let src = variant_src(m, "choiceVariants", id);
+    if src.is_empty() {
+        return m.clone();
+    }
+    ModEntry {
+        src: Some(src),
+        option: Some(id.into()),
+        name: format!("{} ({id})", m.name),
+        ..m.clone()
+    }
+}
+
+/// Which id of a mod with `choiceVariants` is installed, None when the mod is not.
+pub fn installed_choice(addons_dir: &Path, m: &ModEntry, pack_dir: &Path) -> Option<String> {
+    let have = installed(addons_dir, m)?;
+    let id = variant_keys(m, "choiceVariants")
+        .into_iter()
+        .find(|id| same_file(&ps::pj(pack_dir, &variant_src(m, "choiceVariants", id)), &have));
+    Some(id.unwrap_or_else(|| base_choice(m)))
 }
 
 /// The window's choices that change which mods are installed.
@@ -278,14 +350,22 @@ pub struct ModChoices<'a> {
     pub lighting: &'a str,
     /// none | ground | all
     pub snow_mode: &'a str,
-    /// full | classic
+    /// full, classic, or another key of `flashVariants`
     pub flash_mode: &'a str,
+    /// Mod file -> the picked id, for mods with `choiceVariants`.
+    pub options: &'a CiMap<String>,
 }
 
 /// The mod list `Get-UiState` hands to the plan (L5238, L5283-5332): the ticked mods, then the voice copy, the map
 /// mods, the snow copy and the flash copy.
 pub fn compose_mods(manifest: &Value, ticked: &[ModEntry], c: &ModChoices) -> Result<Vec<ModEntry>, String> {
-    let mut mods = ticked.to_vec();
+    let mut mods: Vec<ModEntry> = ticked
+        .iter()
+        .map(|m| match c.options.get(&m.file) {
+            Some(id) => choice_copy(m, id),
+            None => m.clone(),
+        })
+        .collect();
     if let Some(vm) = voice_mod(manifest)
         && c.voice_pct < 100
     {
@@ -303,13 +383,14 @@ pub fn compose_mods(manifest: &Value, ticked: &[ModEntry], c: &ModChoices) -> Re
         }
     }
     if let Some(fm) = flash_mod(manifest)
-        && eq_ci(c.flash_mode, "classic")
+        && !c.flash_mode.is_empty()
+        && !eq_ci(c.flash_mode, "full")
     {
         for m in mods
             .iter_mut()
-            .filter(|m| eq_ci(&m.file, &fm.file) && !eq_ci(flash_mode(m), "classic"))
+            .filter(|m| eq_ci(&m.file, &fm.file) && !eq_ci(flash_mode(m), c.flash_mode))
         {
-            *m = flash_copy(m)?;
+            *m = flash_copy(m, c.flash_mode)?;
         }
     }
     Ok(mods)
@@ -333,7 +414,9 @@ mod tests {
     fn composes_the_list_in_the_windows_order() {
         let m = manifest();
         let ticked = [ModEntry::all(&m)[0].clone()];
+        let none = CiMap::default();
         let c = ModChoices {
+            options: &none,
             voice_pct: 50,
             low_detail: true,
             lighting: "brighter",
@@ -349,6 +432,7 @@ mod tests {
         assert_eq!(snow_mode(&out[2]), "ground");
         assert!(is_built(&out[2]) && !is_built(&out[3]));
         let c = ModChoices {
+            options: &none,
             voice_pct: 100,
             low_detail: false,
             lighting: "sol",
@@ -379,7 +463,7 @@ mod tests {
                 installed_voice_pct(&addons, &m, &pack),
                 installed_flash_mode(&addons, &m, &pack)
             ),
-            (100, "full")
+            (100, "full".into())
         );
         std::fs::write(addons.join("pak28_dir.vpk"), "b").unwrap();
         std::fs::write(addons.join("pak08_dir.vpk"), "f").unwrap();
@@ -388,7 +472,7 @@ mod tests {
                 installed_voice_pct(&addons, &m, &pack),
                 installed_flash_mode(&addons, &m, &pack)
             ),
-            (50, "classic")
+            (50, "classic".into())
         );
         std::fs::remove_dir_all(root).unwrap();
     }
@@ -419,5 +503,35 @@ mod tests {
         );
         assert_eq!((width(&own), width(&two)), ("1.5x", "2x"));
         assert!(width_copy(&own, "3x").is_err());
+    }
+
+    #[test]
+    fn a_mod_with_choices_copies_and_recognises_each_one() {
+        let root = std::env::temp_dir().join(format!("dlpack-choices-{}", std::process::id()));
+        let (pack, addons) = (root.join("pack"), root.join("addons"));
+        for d in [&pack.join("addons"), &pack.join("opt"), &addons] {
+            std::fs::create_dir_all(d).unwrap();
+        }
+        std::fs::write(pack.join("addons/pak30_dir.vpk"), "own").unwrap();
+        std::fs::write(pack.join("opt/red.vpk"), "red").unwrap();
+        let m = json!({"mods": [{"file": "pak30_dir.vpk", "name": "Dot", "choiceVariants": {"red": "opt/red.vpk"},
+                                 "choice": {"base": "white", "rec": "red"}}]});
+        let dot = ModEntry::all(&m)[0].clone();
+        assert_eq!(
+            (base_choice(&dot), recommended_choice(&dot)),
+            ("white".into(), "red".into())
+        );
+        assert_eq!(installed_choice(&addons, &dot, &pack), None);
+        for (bytes, id) in [("red", "red"), ("own", "white"), ("older", "white")] {
+            std::fs::write(addons.join("pak30_dir.vpk"), bytes).unwrap();
+            assert_eq!(
+                installed_choice(&addons, &dot, &pack).as_deref(),
+                Some(id),
+                "{bytes}"
+            );
+        }
+        assert_eq!(choice_copy(&dot, "red").src.as_deref(), Some("opt/red.vpk"));
+        assert_eq!(choice_copy(&dot, "white"), dot);
+        let _ = std::fs::remove_dir_all(&root);
     }
 }

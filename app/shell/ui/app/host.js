@@ -5,7 +5,13 @@
   const esc = t => String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   // the design's own list and rows, to start from again on every read
   const designMods = P.mods.map(m => ({ ...m }));
-  const designOpts = Object.fromEntries(P.settings.map(d => [d.id, d.opts.slice()]));
+  const designRows = P.settings.map(d => ({ ...d, opts: d.opts.slice() }));
+  const designOpts = Object.fromEntries(designRows.map(d => [d.id, d.opts]));
+  const designEstimate = { ...P.estimate };
+  // text from the pack that goes into the page's HTML: no markup of its own
+  const plain = t => String(t).replace(/[<>"]/g, '');
+  // the map rows belong to a mod each, though they are choices of their own
+  let rowMod = { low: 'Low detail map', light: 'Brighter lighting', voice: 'Voice lines' };
   const YOURS_MIP = -1;   // the design holds mip bias as a number; -1 stands for a value the pack has no step for
   let found = null, sol = [], about = { version: '', appNews: [], updatedFrom: '', picks: null };
 
@@ -25,18 +31,59 @@
     d.opts.push({ id: value, label, tip: 'As you have it now.' });
   }
 
+  // The rows as the pack describes them. Without a description (an older pack) the design's stand.
+  function rows(r) {
+    P.settings.length = designRows.length;
+    for (const id of Object.keys(P.by)) if (!designOpts[id]) delete P.by[id];
+    designRows.forEach((d, i) => Object.assign(P.settings[i], d, { opts: d.opts.slice() }));
+
+    const named = m => designMods.find(x => x.name === m.name);
+    P.mods.splice(0, P.mods.length, ...r.mods.map(m => {
+      // a pack that says which tab a mod is in also says its group and its text
+      const d = m.tab === undefined && named(m);
+      return { name: m.name, group: d ? d.group : m.group, tip: d ? d.tip : m.tip, fps: plain(m.fps), old: r.old.includes(m.name), tab: m.tab || 'mods', on: m.on !== false };
+    }));
+
+    rowMod = { low: 'Low detail map', light: 'Brighter lighting', voice: 'Voice lines' };
+    for (const c of r.choiceMods || []) {
+      const num = c.id === 'voice';   // the voice volume is a number everywhere
+      const given = {
+        name: plain(c.name), about: c.about || '', rec: num ? +c.rec : c.rec,
+        opts: c.options.map(o => ({ id: num ? +o.id : plain(o.id), label: plain(o.label), tip: o.tip || '', fps: o.fps ? plain(o.fps) : undefined }))
+      };
+      let d = P.by[c.id];
+      if (!d) {
+        d = { id: plain(c.id), generic: true, topic: 'mods', group: 'qol', mod: c.mod };
+        P.settings.push(d);
+        P.by[d.id] = d;
+      }
+      Object.assign(d, given, { topic: c.tab || d.topic, group: c.group || d.group });
+      if (d.mod) d.mod = c.mod; else rowMod[c.id] = c.mod;
+    }
+    for (const name of Object.keys(P.asChoice)) delete P.asChoice[name];
+    for (const d of P.settings) if (d.mod) P.asChoice[d.mod] = d.id;
+
+    Object.assign(P.estimate, designEstimate, r.estimate);
+    if (r.mapFps) {
+      const light = P.by.light;
+      if (r.mapFps.light) light.opts = light.opts.map(o => o.id === 'brighter' ? { ...o, fps: plain(r.mapFps.light) } : o);
+      if (r.mapFps.low) P.by.low.fps = plain(r.mapFps.low);
+      P.by.low.old = r.old.includes(rowMod.low);
+    }
+  }
+
+  // Reads the setup. False when there is nothing to read yet: the mods are still to be downloaded.
   async function load() {
     const r = await invoke('setup');
-    for (const d of P.settings) d.opts = designOpts[d.id].slice();
-
-    P.mods.splice(0, P.mods.length, ...r.mods.map(m => {
-      const d = designMods.find(x => x.name === m.name);
-      return { name: m.name, group: d ? d.group : m.group, tip: d ? d.tip : m.tip, fps: m.fps, old: r.old.includes(m.name) };
-    }));
+    if (!r) return false;
+    rows(r);
     P.skins = r.skins;
     P.version = r.practice ? `${about.version} · Practice` : about.version;
     P.pack = r.pack;
     P.packInGame = r.packInGame;
+    P.newer = r.newer;
+    P.solStale = r.solStale;   // a Sol map in the game is for an older version of the game's map
+    P.whatsNew = r.whatsNew || [];
     P.updatedFrom = about.updatedFrom;
     P.NEWS = { app: about.appNews, pack: r.changelog.map(([v, points]) => [v.split(' ')[0], points]) };
     P.path = r.path;
@@ -57,7 +104,7 @@
     if (!r.sol) P.by.light.opts = P.by.light.opts.filter(o => o.id !== 'sol');
 
     found = null;
-    if (!r.found) return;
+    if (!r.found) return true;
     const c = r.choices;
     if (c.textures === 'yours') c.textures = YOURS_MIP;
     offer('textures', c.textures, r.yours.textures);
@@ -66,6 +113,7 @@
     offer('farz', c.farz, r.yours.farz);
     offer('ext', c.ext, r.yours.ext);
     found = c;
+    return true;
   }
 
   // the choices as the Rust side takes them
@@ -91,7 +139,7 @@
       look: [['Graphics', l('preset')], ['Mip bias', l('textures')], ['Filtering', l('filter')], ['Shader detail', l('shader')],
         ['Lighting', s.light === 'sol' ? `Project Sol ${s.solv}, ${P.by.solc.opts.length ? l('solc') : colours}` : l('light')],
         ['Snow', s.low === 'on' ? l('snow') : "The game's own"], ['Hideout fix', l('hide')]],
-      fight: [['Headshot flash', l('flash')], ['Outline width', l('thick')], ['IAD keybind', l('bind')]]
+      fight: [['Headshot flash', l('flash')], ['Outline width', l('thick')], ['IAD keybind', l('bind')], ...P.settings.filter(d => d.generic).map(d => [d.name, l(d.id)])]
     };
   };
 
@@ -115,12 +163,38 @@
     });
   }
 
+  // the first download's events are passed on in order; the window reads the setup when there is something to read
+  function fetchPack(on) {
+    const events = new window.__TAURI__.core.Channel();
+    let turn = Promise.resolve();
+    const pass = ev => {
+      turn = turn.then(async () => {
+        if (ev.state === 'view' || ev.state === 'ready') {
+          try {
+            if (!await load()) throw new Error('The downloaded mods could not be read.');
+          } catch (e) {
+            ev = { state: 'failed', why: String(e) };
+          }
+        }
+        on(ev);
+      }).catch(e => console.error(e));
+    };
+    events.onmessage = pass;
+    invoke('fetch', { events }).catch(e => pass({ state: 'failed', why: String(e) }));
+  }
+
   window.HOST = {
-    async check() {
+    empty: false,   // true at the start when no mods are on this PC yet
+    fetch: fetchPack,
+    rowMod: id => (P.by[id] && P.by[id].mod) || rowMod[id],
+    // `asked`: a press of the round arrow. It gets the newest lists, not the copies GitHub keeps for some minutes;
+    // the page's own checks (on start, after a download) leave it out.
+    async check(asked) {
+      const pressed = asked === true || window.event?.type === 'click';
       const events = new window.__TAURI__.core.Channel();
       events.onmessage = u => u.state === 'pack' ? takePack(u) : tell(u);
       try {
-        await invoke('check', { events });
+        await invoke('check', { events, asked: pressed });
       } catch (e) {
         tell({ state: 'failed', why: String(e) });
       }
@@ -168,13 +242,22 @@
     const channel = new window.__TAURI__.core.Channel();
     let share = 0;
     channel.onmessage = x => { share = Math.max(share, x.share); step(x.name, share, 300); };
+    P.gain = null;
     let r;
     try {
       r = await invoke('install', { choices: choices(setup), steps: channel });
     } catch (e) {
       return { ok: false, title: 'Nothing was changed', why: String(e) };
     }
-    if (!r.ok) return r;
+    if (!r.ok) {
+      // the saved mods may have turned out damaged and been thrown away: then they are fetched again first
+      try {
+        r.lost = !!r.refetch || !await invoke('setup');
+      } catch (e) {
+        console.error(e);
+      }
+      return r;
+    }
     // read what is in the game now: the own mods that are left may be named differently than before
     const practice = P.doneTitle;
     try {
@@ -186,6 +269,8 @@
       console.error(e);
     }
     P.doneTitle = practice;
+    // what the game gains now and what this install changed: CompLock's tests and the pack's estimate (see gain.rs)
+    P.gain = r.gain || null;
     P.doneText = r.notes.length ? `${r.notes.map(esc).join(' ')} <button class="link" data-act="backup">Your old files are in the backup</button>` : '';
     return r;
   }
@@ -198,7 +283,12 @@
     painted('page');
     try {
       about = await invoke('about');
-      await load();
+      if (!await load()) {
+        window.HOST.empty = true;
+        P.version = about.version;
+        P.updatedFrom = about.updatedFrom;
+        P.NEWS = { app: about.appNews, pack: [] };
+      }
     } catch (e) {
       document.querySelector('h1').textContent = 'The pack could not be read';
       document.querySelector('#sub').textContent = String(e);

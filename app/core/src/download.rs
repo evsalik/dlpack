@@ -54,15 +54,29 @@ impl Downloader for HttpDownloader {
             }
             text
         }
-        let client = reqwest::blocking::Client::builder()
-            .user_agent("DeadlockPack-Installer")
-            // as the script's: HTTP/2 would report a cut download in another way
-            .http1_only()
-            .connect_timeout(Duration::from_secs(30))
-            .timeout(Duration::from_secs(60))
-            .build()
-            .map_err(all)?;
+        // one client for every request: the mods are many small files, and a kept connection saves a new TLS
+        // handshake and another read of the certificate store for each
+        static CLIENT: std::sync::OnceLock<reqwest::blocking::Client> = std::sync::OnceLock::new();
+        let client = match CLIENT.get() {
+            Some(client) => client,
+            None => {
+                let built = reqwest::blocking::Client::builder()
+                    .user_agent("DeadlockPack-Installer")
+                    // as the script's: HTTP/2 would report a cut download in another way
+                    .http1_only()
+                    .connect_timeout(Duration::from_secs(30))
+                    .timeout(Duration::from_secs(60))
+                    // not so long that a server has dropped an idle one meanwhile
+                    .pool_idle_timeout(Duration::from_secs(15))
+                    .build()
+                    .map_err(all)?;
+                CLIENT.get_or_init(|| built)
+            }
+        };
         let mut request = client.get(url);
+        if let Some(kind) = accept(url) {
+            request = request.header(reqwest::header::ACCEPT, kind);
+        }
         if from > 0 {
             request = request.header(reqwest::header::RANGE, format!("bytes={from}-"));
         }
@@ -82,11 +96,28 @@ impl Downloader for HttpDownloader {
     }
 }
 
+/// What to ask an address for: GitHub's API answers with a file itself, not a description of it, when asked so.
+#[cfg(feature = "http")]
+fn accept(url: &str) -> Option<&'static str> {
+    url.starts_with("https://api.github.com/")
+        .then_some("application/vnd.github.raw+json")
+}
+
 #[cfg(all(test, feature = "http"))]
 mod tests {
     use super::*;
     use std::io::{BufRead, BufReader, Write};
     use std::net::TcpListener;
+
+    #[test]
+    fn only_github_s_api_is_asked_for_the_raw_file() {
+        let api = "https://api.github.com/repos/evsalik/dlpack/contents/mods.json";
+        assert_eq!(accept(api), Some("application/vnd.github.raw+json"));
+        assert_eq!(
+            accept("https://raw.githubusercontent.com/evsalik/dlpack/main/mods.json"),
+            None
+        );
+    }
 
     #[test]
     fn asks_for_a_range_and_follows_a_redirect() {

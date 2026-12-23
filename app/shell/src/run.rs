@@ -1,6 +1,8 @@
 //! One install, from the page's picks to what the page is told afterwards. The library does the work; here are
 //! the guards around it: one install at a time (also across two copies of the app), the PC read again right
 //! before, and a crash that still ends in a message naming the backup.
+use crate::fetch::{self, NotReady};
+use crate::gain::{self, Gain};
 use crate::setup::{Choices, Session};
 use dlpack_core::download::HttpDownloader;
 use dlpack_core::install::{self, Event, Options, Outcome, StopReason};
@@ -24,6 +26,12 @@ pub struct Reply {
     pub why: String,
     /// Things the player should know after an install that worked.
     pub notes: Vec<String>,
+    /// What the game gains now and what this install changed, after an install that worked.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub gain: Option<Box<Gain>>,
+    /// The saved mods were damaged: the page fetches them again.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub refetch: bool,
 }
 
 pub const LOG_NAME: &str = "install-log.txt";
@@ -37,6 +45,8 @@ fn refuse(title: &str, why: impl Into<String>) -> Reply {
         title: title.into(),
         why: why.into(),
         notes: Vec::new(),
+        gain: None,
+        refetch: false,
     }
 }
 
@@ -66,11 +76,28 @@ pub fn install(session: &mut Session, choices: &Choices, on: &mut dyn FnMut(Step
         Ok(file) => file,
         Err(reply) => return reply,
     };
+    match fetch::check_for_install(&session.pack.dir) {
+        Ok(()) => {}
+        Err(NotReady::Downloading) => {
+            return refuse("Nothing was changed", "The mods are still downloading.");
+        }
+        Err(NotReady::Damaged) => {
+            return Reply {
+                refetch: true,
+                ..refuse(
+                    "Nothing was changed",
+                    "The saved mods were damaged. They are fetched again.",
+                )
+            };
+        }
+    }
     // The PC may have changed since the window opened: the game may have rewritten its settings.
     session.reload();
-    let reply = attempt(session, choices, on);
+    let before = session.in_game(true);
+    let mut reply = attempt(session, choices, on);
     session.reload();
     if reply.ok {
+        reply.gain = Some(Box::new(gain::between(&before, &session.in_game(false))));
         session.remember();
     }
     reply
@@ -141,6 +168,8 @@ fn attempt(session: &Session, choices: &Choices, on: &mut dyn FnMut(Step)) -> Re
             title: String::new(),
             why: String::new(),
             notes: f.notes.iter().filter(|n| n.bad).map(|n| n.text.clone()).collect(),
+            gain: None,
+            refetch: false,
         },
     }
 }

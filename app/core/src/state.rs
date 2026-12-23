@@ -78,9 +78,11 @@ pub struct Window {
     pub hideout_fix: bool,
     /// "none", "ground" or "all".
     pub snow_mode: String,
-    /// "full" or "classic".
+    /// "full", "classic", or another key of the manifest's `flashVariants`.
     pub flash_mode: String,
-    /// Outline width: "1x", "1.5x" or "2x".
+    /// Mod file -> the picked id, for mods with `choiceVariants`.
+    pub options: CiMap<String>,
+    /// Outline width: "1.5x" or a key of the manifest's `widthVariants`.
     pub outline_width: String,
     /// Not used any more (the enemy outline colour of 6.5.0-beta.6 is gone): always "stock" and ignored by the
     /// plan. Kept so that a window written for it still builds; to be removed with it.
@@ -177,10 +179,7 @@ impl Window {
         let bind_line = str_of(prop(manifest, "bind").and_then(|b| prop(b, "line")));
         let bind_on = autoexec::has_line(ctx.user_autoexec.as_deref(), &bind_line);
 
-        let voice_pct = match variants::installed_voice_pct(&ctx.addons_dir, manifest, pack_dir) {
-            n @ (75 | 50 | 25) => n,
-            _ => 100,
-        };
+        let voice_pct = variants::installed_voice_pct(&ctx.addons_dir, manifest, pack_dir);
 
         let sol = maps::sol(manifest);
         let sol_versions = if sol.is_some() {
@@ -215,6 +214,15 @@ impl Window {
         } else {
             "brighter"
         };
+
+        let mut options = CiMap::default();
+        for m in &listed {
+            if !variants::variant_keys(m, "choiceVariants").is_empty() {
+                let id = variants::installed_choice(&ctx.addons_dir, m, pack_dir)
+                    .unwrap_or_else(|| variants::recommended_choice(m));
+                options.insert(&m.file, id);
+            }
+        }
 
         let rows = quality::personal_rows(ctx, manifest);
         let mut keep_mine = CiMap::default();
@@ -269,12 +277,10 @@ impl Window {
             hideout_fix: quality::hideout_fix_pick(Some(ctx)),
             snow_mode: variants::installed_snow_mode(&ctx.addons_dir, manifest, pack_dir, &ctx.pack_paths)
                 .into(),
-            flash_mode: variants::installed_flash_mode(&ctx.addons_dir, manifest, pack_dir).into(),
-            // the window has these three buttons; another recorded width reads as 1.5x
-            outline_width: match ps::lower_inv(&quality::width_pick(Some(ctx), manifest)).as_str() {
-                w @ ("1x" | "2x") => w.into(),
-                _ => "1.5x".into(),
-            },
+            flash_mode: variants::installed_flash_mode(&ctx.addons_dir, manifest, pack_dir),
+            options,
+            // a recorded width the pack has no file for reads as 1.5x
+            outline_width: ps::lower_inv(&quality::width_pick(Some(ctx), manifest)),
             outline: "stock".into(),
             quality: picks,
             quality_yours,
@@ -320,6 +326,7 @@ impl Window {
             lighting: &self.lighting,
             snow_mode: &self.snow_mode,
             flash_mode: &self.flash_mode,
+            options: &self.options,
         };
         let (res_mode, res_w, res_h) = self.resolution();
         Ok(State {

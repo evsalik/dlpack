@@ -696,6 +696,23 @@ pub fn installed_sol_version(states: &[(String, MapState)], default: &str) -> Op
     best
 }
 
+/// True when a Sol map that is in the game was not built for the game's current map: Deadlock changed that map
+/// since (its signature is not the manifest's). The installed version counts, else the pack's default one.
+pub fn installed_sol_stale(ctx: &MapContext) -> bool {
+    let state = ctx
+        .installed
+        .as_ref()
+        .and_then(|v| ctx.states.iter().find(|(x, _)| eq_ci(x, v)))
+        .map(|(_, s)| s)
+        .or(ctx.state.as_ref());
+    state.is_some_and(|s| {
+        s.maps
+            .iter()
+            // a map the game does not have at all says nothing about the Sol one
+            .any(|r| r.class.is_sol() && !r.valve_ok && !s.valve_missing.contains(&r.name))
+    })
+}
+
 /// What `Get-Context` learns about the maps (L2576-2594).
 #[derive(Clone, Debug, Default)]
 pub struct MapContext {

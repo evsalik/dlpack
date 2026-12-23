@@ -1,10 +1,14 @@
-//! New versions of the app and of the pack, from GitHub. The two have versions of their own.
+//! New versions of the app and of the mods, from GitHub. The two have versions of their own.
 //!
-//! A new pack is downloaded, checked and unpacked next to the old one; it gets into the game only when the player
+//! New mods are downloaded into a set of their own (see fetch.rs); they get into the game only when the player
 //! presses Install. A new app is downloaded and checked; it replaces the program on a restart, and goes back if
 //! the new one does not show its window. Nothing here needs a token or a signature: a file is used only when it
-//! comes from the project's releases and has the size and SHA256 the version file names.
-use crate::pack::{self, Pack};
+//! comes from the project's releases (the app) or its repository (the mods) and has the size and SHA256 the list
+//! names.
+//!
+//! The app's list is release.json. 7.0.0-beta.3, from before the app had numbers of its own, reads app.json and
+//! hands over to this app: see [`Store::drawn_answer`].
+use crate::{fetch, pack};
 use dlpack_core::download::Downloader;
 use semver::Version;
 use serde::{Deserialize, Serialize};
@@ -15,15 +19,22 @@ use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
+/// The repository's files: by branch or by commit.
+pub const REPO_RAW: &str = "https://raw.githubusercontent.com/evsalik/dlpack/";
 pub const RAW_BASE: &str = "https://raw.githubusercontent.com/evsalik/dlpack/main/";
 pub const RELEASE_BASE: &str = "https://github.com/evsalik/dlpack/releases/download/";
+/// GitHub's API for the main branch's files: current at once, where a raw file may be minutes old. 60 an hour
+/// without an account, so only a press of the check button uses it.
+pub const API_BASE: &str = "https://api.github.com/repos/evsalik/dlpack/contents/";
+
+/// The list of app versions. (app.json is what 7.0.0-beta.3 reads; this app never does.)
+pub const APP_LIST: &str = "release.json";
 
 /// The changelog of this build, so a new version can show what is new in it without asking anyone.
 pub const APP_CHANGELOG: &str = include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../CHANGELOG.txt"));
 
 const LIST_LIMIT: u64 = 64 * 1024;
 const APP_LIMIT: u64 = 200 * 1024 * 1024;
-const PACK_LIMIT: u64 = 500 * 1024 * 1024;
 
 /// What the page is told (APP.update). `state` is one of the design's: checking, current, downloading, restart,
 /// pack, offline, failed, closed.
@@ -38,6 +49,9 @@ pub struct Update {
     pub share: Option<f64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub why: Option<String>,
+    /// With "current": the player asked, but only a copy that may be some minutes old could be read.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub stale: Option<bool>,
 }
 
 impl Update {
@@ -72,12 +86,12 @@ pub struct Staged {
     pub sha256: String,
 }
 
-/// What the app remembers about updates, in updates.json.
+/// What the app remembers about updates, in memory.json.
 #[derive(Serialize, Deserialize, Debug, Clone, Default)]
 #[serde(default)]
 pub struct Memory {
-    /// The newest downloaded pack that loaded.
-    pub pack: Option<Staged>,
+    /// The folder under sets\ of the set in use.
+    pub set: Option<String>,
     /// A downloaded app version that is not in place yet.
     pub app: Option<Staged>,
     /// App versions that did not start: never tried again by itself.
@@ -86,6 +100,15 @@ pub struct Memory {
     pub seen: String,
     /// Something to report at the next check: a new version that did not start.
     pub report: Option<String>,
+}
+
+/// What this app reads of 7.0.0-beta.3's updates.json. It never writes that file, so going back to beta.3 finds it
+/// as it left it.
+#[derive(Deserialize, Default)]
+#[serde(default)]
+struct Beta3 {
+    app: Option<Staged>,
+    seen: String,
 }
 
 /// The app's own folder for downloads: %LOCALAPPDATA%\DeadlockPack, or the practice folder.
@@ -99,20 +122,26 @@ impl Store {
         Store { dir }
     }
 
-    /// Where packs are unpacked.
-    pub fn packs(&self) -> PathBuf {
-        self.dir.join("pack")
-    }
-
     fn file(&self) -> PathBuf {
-        self.dir.join("updates.json")
+        self.dir.join("memory.json")
     }
 
-    pub fn memory(&self) -> Memory {
-        std::fs::read(self.file())
+    fn beta3(&self) -> Beta3 {
+        std::fs::read(self.dir.join("updates.json"))
             .ok()
             .and_then(|b| serde_json::from_slice(&b).ok())
             .unwrap_or_default()
+    }
+
+    pub fn memory(&self) -> Memory {
+        match std::fs::read(self.file()) {
+            Ok(bytes) => serde_json::from_slice(&bytes).unwrap_or_default(),
+            // the first run after beta.3: only what it showed counts, not its downloads
+            Err(_) => Memory {
+                seen: self.beta3().seen,
+                ..Memory::default()
+            },
+        }
     }
 
     /// Changes what is remembered. Written to a new file and moved over the old one.
@@ -124,9 +153,21 @@ impl Store {
         edit(&mut memory);
         let text = serde_json::to_vec_pretty(&memory).map_err(|e| e.to_string())?;
         std::fs::create_dir_all(&self.dir).map_err(|e| e.to_string())?;
-        let new = self.dir.join("updates.json.new");
+        let new = self.dir.join("memory.json.new");
         std::fs::write(&new, text).map_err(|e| e.to_string())?;
         std::fs::rename(&new, self.file()).map_err(|e| e.to_string())
+    }
+
+    /// What to write to the --drawn file. 7.0.0-beta.3 waits for the number its list gave (a 7.x), not for this
+    /// app's own. Its file is named drawn-<id>; this app's updater names its own up-<id>.
+    pub fn drawn_answer(&self, file: &Path, current: &str) -> String {
+        let from_beta3 = file
+            .file_name()
+            .is_some_and(|n| n.to_string_lossy().starts_with("drawn-"));
+        match self.beta3().app {
+            Some(a) if from_beta3 && a.version.starts_with("7.") => a.version,
+            _ => current.to_string(),
+        }
     }
 
     /// A staged file that is still what was checked.
@@ -136,25 +177,11 @@ impl Store {
         (size == staged.size && sha.eq_ignore_ascii_case(&staged.sha256)).then_some(path)
     }
 
-    /// The downloaded pack, when it is newer than `than` and still loads. Else None: the pack inside the app is
-    /// the one to use.
-    pub fn newer_pack(&self, than: &str) -> Option<PathBuf> {
-        let staged = self.memory().pack?;
-        if !newer(&staged.version, than) {
-            return None;
-        }
-        let dir = self.dir.join(&staged.path);
-        Pack::load(&dir)
-            .ok()
-            .filter(|p| p.version == staged.version)
-            .map(|_| dir)
-    }
-
     /// The downloaded app that is newer than `current` and ready to take its place.
     pub fn staged_app(&self, current: &str) -> Option<(String, PathBuf)> {
         let memory = self.memory();
         let staged = memory.app?;
-        if !newer(&staged.version, current) || memory.bad.contains(&staged.version) {
+        if !newer_app(&staged.version, current) || memory.bad.contains(&staged.version) {
             return None;
         }
         let path = self.verified(&staged)?;
@@ -169,7 +196,7 @@ impl Store {
             let _ = self.change(|m| m.seen = current.to_string());
             return String::new();
         }
-        if newer(current, &seen) {
+        if newer_app(current, &seen) {
             seen
         } else {
             String::new()
@@ -204,6 +231,17 @@ pub fn newer(a: &str, b: &str) -> bool {
     }
 }
 
+/// [`newer`] for versions of the app, which has numbers of its own since 1.0.0: the 7.0.0-beta.N of its first
+/// releases are older than any of them.
+pub fn newer_app(a: &str, b: &str) -> bool {
+    let before = |v: &str| v.starts_with("7.0.0-beta.");
+    match (before(a), before(b)) {
+        (true, false) => false,
+        (false, true) => Version::parse(a).is_ok() && Version::parse(b).is_ok(),
+        _ => newer(a, b),
+    }
+}
+
 fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
@@ -231,8 +269,6 @@ pub struct Entry {
     pub url: String,
     pub size: u64,
     pub sha256: String,
-    #[serde(default, rename = "minApp")]
-    pub min_app: Option<String>,
 }
 
 /// Why a version file gave nothing.
@@ -244,9 +280,31 @@ pub enum NoList {
     Failed(String),
 }
 
-/// The newer of "stable" and "beta" in app.json or pack.json. Ok(None): the file lists nothing.
-pub fn read_list(net: &dyn Downloader, name: &str) -> Result<Option<Entry>, NoList> {
-    let response = net.get(&format!("{RAW_BASE}{name}"), 0).map_err(|e| {
+/// A list on the main branch, read whole.
+pub fn get_list(net: &dyn Downloader, name: &str, limit: u64) -> Result<Vec<u8>, NoList> {
+    get_text(net, &format!("{RAW_BASE}{name}"), limit)
+}
+
+/// A list and what it says. When the player asked, GitHub's API is read first; if that gives nothing usable (no
+/// answer, the hourly limit), the raw file is read and `stale` is set: it may be some minutes old.
+pub fn read_latest<T>(
+    net: &dyn Downloader,
+    name: &str,
+    limit: u64,
+    asked: bool,
+    stale: &mut bool,
+    parse: impl Fn(&[u8]) -> Result<T, NoList>,
+) -> Result<T, NoList> {
+    if asked && let Ok(found) = get_text(net, &format!("{API_BASE}{name}"), limit).and_then(|b| parse(&b)) {
+        return Ok(found);
+    }
+    let found = parse(&get_list(net, name, limit)?)?;
+    *stale |= asked;
+    Ok(found)
+}
+
+fn get_text(net: &dyn Downloader, url: &str, limit: u64) -> Result<Vec<u8>, NoList> {
+    let response = net.get(url, 0).map_err(|e| {
         // the downloader's message names the status, or has none when no server answered
         if e.contains("(404)") {
             NoList::Missing
@@ -259,10 +317,15 @@ pub fn read_list(net: &dyn Downloader, name: &str) -> Result<Option<Entry>, NoLi
     let mut bytes = Vec::new();
     response
         .body
-        .take(LIST_LIMIT)
+        .take(limit)
         .read_to_end(&mut bytes)
         .map_err(|_| NoList::Offline)?;
-    let text = bytes.strip_prefix(b"\xef\xbb\xbf").unwrap_or(&bytes);
+    Ok(bytes)
+}
+
+/// The newer of "stable" and "beta" in a list of app versions. Ok(None): it lists nothing.
+pub fn parse_list(bytes: &[u8]) -> Result<Option<Entry>, NoList> {
+    let text = bytes.strip_prefix(b"\xef\xbb\xbf").unwrap_or(bytes);
     let damaged = || NoList::Failed("The list of versions on GitHub is damaged.".into());
     let list: Value = serde_json::from_slice(text).map_err(|_| damaged())?;
     if list.get("schema").and_then(Value::as_u64) != Some(1) {
@@ -279,7 +342,10 @@ pub fn read_list(net: &dyn Downloader, name: &str) -> Result<Option<Entry>, NoLi
         if Version::parse(&entry.version).is_err() {
             return Err(damaged());
         }
-        if best.as_ref().is_none_or(|b| newer(&entry.version, &b.version)) {
+        if best
+            .as_ref()
+            .is_none_or(|b| newer_app(&entry.version, &b.version))
+        {
             best = Some(entry);
         }
     }
@@ -357,14 +423,27 @@ pub fn download(
 /// What this run of the app has, for a check to compare with.
 pub struct Have<'a> {
     pub app: &'a str,
-    pub pack: &'a str,
+    /// The serial of the set the window shows. None: the mods are not looked for (they are being fetched).
+    pub mods: Option<u64>,
     /// False for a build that must not replace itself (the practice builds).
     pub app_updates: bool,
 }
 
-/// Looks for a new app and a new pack and downloads what is newer. Every step is reported through `on`, the last
-/// call is the result. App and pack both new: the app first, the pack after the restart.
-pub fn check(store: &Store, net: &dyn Downloader, have: &Have, on: &mut dyn FnMut(Update)) {
+/// Looks for a new app and new mods and downloads what is newer. Every step is reported through `on`, the last
+/// call is the result. App and mods both new: the app first, the mods after the restart.
+pub fn check(store: &Store, net: &(dyn Downloader + Sync), have: &Have, on: &mut dyn FnMut(Update)) {
+    check_with(store, net, have, false, on);
+}
+
+/// [`check`], with `asked` when the player pressed the button: then the newest lists are asked for, not the copies
+/// GitHub keeps for some minutes. The check on start leaves it false.
+pub fn check_with(
+    store: &Store,
+    net: &(dyn Downloader + Sync),
+    have: &Have,
+    asked: bool,
+    on: &mut dyn FnMut(Update),
+) {
     on(Update::state("checking"));
     let report = store.memory().report;
     if report.is_some() {
@@ -372,9 +451,11 @@ pub fn check(store: &Store, net: &dyn Downloader, have: &Have, on: &mut dyn FnMu
     }
     let mut problem = report.map(Update::failed);
     let mut missing = 0;
+    // a list that was asked for and could only be read from the raw files
+    let mut stale = false;
 
     if have.app_updates {
-        match check_app(store, net, have.app, on) {
+        match check_app(store, net, have.app, asked, &mut stale, on) {
             Ok(Some(version)) => return on(Update::of("restart", "app", &version)),
             Ok(None) => {}
             Err(NoList::Missing) => missing += 1,
@@ -385,13 +466,25 @@ pub fn check(store: &Store, net: &dyn Downloader, have: &Have, on: &mut dyn FnMu
         missing += 1;
     }
 
-    let last = match check_pack(store, net, have, on) {
+    let found = match have.mods {
+        Some(serial) => check_mods(store, net, have.app, serial, asked, &mut stale, on),
+        None => Ok(None),
+    };
+    let current = || Update {
+        stale: stale.then_some(true),
+        ..Update::state("current")
+    };
+    let last = match found {
         Ok(Some(version)) => Update::of("pack", "pack", &version),
-        Ok(None) => problem.unwrap_or_else(|| Update::state("current")),
-        // no list of packs: closed when there is no list of app versions either, else there is nothing newer
-        Err(NoList::Missing) => {
-            problem.unwrap_or_else(|| Update::state(if missing > 0 { "closed" } else { "current" }))
-        }
+        Ok(None) => problem.unwrap_or_else(current),
+        // no list of mods: closed when there is no list of app versions either, else there is nothing newer
+        Err(NoList::Missing) => problem.unwrap_or_else(|| {
+            if missing > 0 {
+                Update::state("closed")
+            } else {
+                current()
+            }
+        }),
         Err(NoList::Offline) => problem.unwrap_or_else(|| Update::state("offline")),
         Err(NoList::Failed(why)) => problem.unwrap_or_else(|| Update::failed(why)),
     };
@@ -403,18 +496,20 @@ fn check_app(
     store: &Store,
     net: &dyn Downloader,
     current: &str,
+    asked: bool,
+    stale: &mut bool,
     on: &mut dyn FnMut(Update),
 ) -> Result<Option<String>, NoList> {
     let waiting = store.staged_app(current).map(|(v, _)| v);
-    let listed = match read_list(net, "app.json") {
+    let listed = match read_latest(net, APP_LIST, LIST_LIMIT, asked, stale, parse_list) {
         // without a connection, what was downloaded before can still be put in place
         Err(e) => return waiting.map(|v| Ok(Some(v))).unwrap_or(Err(e)),
         Ok(listed) => listed,
     };
     let Some(entry) = listed.filter(|e| {
-        newer(&e.version, current)
+        newer_app(&e.version, current)
             && !store.memory().bad.contains(&e.version)
-            && waiting.as_ref().is_none_or(|w| newer(&e.version, w))
+            && waiting.as_ref().is_none_or(|w| newer_app(&e.version, w))
     }) else {
         return Ok(waiting);
     };
@@ -438,63 +533,42 @@ fn check_app(
     Ok(Some(entry.version))
 }
 
-/// The new pack version that is now on this PC, if any.
-fn check_pack(
+/// The version of a set that is now on this PC and newer than the one shown, if any.
+fn check_mods(
     store: &Store,
-    net: &dyn Downloader,
-    have: &Have,
+    net: &(dyn Downloader + Sync),
+    app: &str,
+    shown: u64,
+    asked: bool,
+    stale: &mut bool,
     on: &mut dyn FnMut(Update),
 ) -> Result<Option<String>, NoList> {
-    // one that was downloaded earlier and is not in use yet
-    let ready = store.newer_pack(have.pack);
-    let ready_version = ready.and_then(|_| store.memory().pack).map(|p| p.version);
-    let listed = match read_list(net, "pack.json") {
-        Err(e) => return ready_version.map(|v| Ok(Some(v))).unwrap_or(Err(e)),
-        Ok(listed) => listed,
+    // one that was downloaded earlier and is not shown yet
+    let ready = fetch::current(store)
+        .filter(|(i, _)| i.serial > shown)
+        .map(|(i, _)| i.pack);
+    let index = match fetch::wanted_latest(store, net, app, asked, stale) {
+        Err(e) => return ready.map(|v| Ok(Some(v))).unwrap_or(Err(e)),
+        Ok(fetch::Wanted::NeedsApp(why)) => return Err(NoList::Failed(why)),
+        Ok(fetch::Wanted::Get(index)) if index.serial > shown => index,
+        Ok(_) => return Ok(ready),
     };
-    let have_version = ready_version.clone().unwrap_or_else(|| have.pack.to_string());
-    let Some(entry) = listed.filter(|e| newer(&e.version, &have_version)) else {
-        return Ok(ready_version);
-    };
-    let version = entry.version.clone();
-    let failed = |why: String| NoList::Failed(format!("Pack {version} was not downloaded. {why}"));
-    if let Some(min) = &entry.min_app
-        && newer(min, have.app)
-    {
-        return Err(NoList::Failed(format!(
-            "Pack {version} needs app {min} or newer. The pack on this PC stays."
-        )));
-    }
-    let zip = store.dir.join("downloads").join(format!("pack-{version}.zip"));
-    download(net, &entry, PACK_LIMIT, &zip, &mut |share| {
-        on(Update {
-            share: Some(share),
-            ..Update::of("downloading", "pack", &version)
-        })
+    let version = index.pack.clone();
+    let set = fetch::download(store, net, &index, Duration::ZERO, &mut |p| {
+        if let fetch::Progress::Getting { share, .. } = p {
+            on(Update {
+                share: Some(share),
+                ..Update::of("downloading", "pack", &version)
+            })
+        }
     })
-    .map_err(failed)?;
-    let unpacked = std::fs::read(&zip)
-        .map_err(|e| e.to_string())
-        .and_then(|bytes| pack::unpack_zip(&bytes, &store.packs()));
-    let _ = std::fs::remove_file(&zip);
-    let dir = unpacked.map_err(failed)?;
-    let loaded = Pack::load(&dir).map_err(failed)?;
-    let folder = dir.parent().and_then(Path::file_name);
-    if loaded.version != version || folder.is_none_or(|f| f.to_string_lossy() != version) {
-        return Err(failed("It is not the version the list names.".into()));
-    }
-    let path = dir
-        .strip_prefix(&store.dir)
-        .map_err(|_| failed("It was unpacked outside the app's folder.".into()))?
-        .to_string_lossy()
-        .into_owned();
-    let staged = Staged {
-        version: version.clone(),
-        path,
-        size: entry.size,
-        sha256: entry.sha256.clone(),
-    };
-    store.change(|m| m.pack = Some(staged)).map_err(failed)?;
+    .map_err(|f| {
+        NoList::Failed(format!(
+            "The new mods were not downloaded. {} Nothing changed.",
+            f.why
+        ))
+    })?;
+    fetch::use_set(store, &set).map_err(NoList::Failed)?;
     Ok(Some(version))
 }
 
@@ -655,26 +729,6 @@ pub fn tidy(store: &Store, current_exe: &Path) {
     let _ = std::fs::remove_dir_all(store.dir.join("downloads"));
 }
 
-/// Removes unpacked packs that are neither `in_use` nor the downloaded one. Call only while no install runs.
-pub fn tidy_packs(store: &Store, in_use: &Path) {
-    let top = |dir: &Path| {
-        let rest = dir.strip_prefix(store.packs()).ok()?;
-        rest.components().next().map(|c| c.as_os_str().to_os_string())
-    };
-    let downloaded = store.memory().pack.map(|p| store.dir.join(p.path));
-    // a pack from somewhere else is in use: nothing here can be judged
-    let Some(used) = top(in_use) else { return };
-    let keep = [Some(used), downloaded.as_deref().and_then(top)];
-    let Ok(entries) = std::fs::read_dir(store.packs()) else {
-        return;
-    };
-    for entry in entries.flatten() {
-        if !keep.contains(&Some(entry.file_name())) {
-            let _ = std::fs::remove_dir_all(entry.path());
-        }
-    }
-}
-
 /// Puts a downloaded app in place of `current_exe` and starts it. Ok: the new one is up, and this one should end.
 pub fn start_new(
     store: &Store,
@@ -685,7 +739,8 @@ pub fn start_new(
     let Some((version, new)) = store.staged_app(current) else {
         return Err(SwapError::Place("There is no downloaded version.".into()));
     };
-    let file = store.dir.join(format!("drawn-{}", std::process::id()));
+    // not drawn-<id>, as 7.0.0-beta.3 names it: see [`Store::drawn_answer`]
+    let file = store.dir.join(format!("up-{}", std::process::id()));
     let old_args: Vec<OsString> = std::env::args_os().skip(1).collect();
     let args = restart_args(&old_args, &file, at);
     match swap_and_start(current_exe, &new, &args, &file, &version, START_WAIT) {
@@ -721,7 +776,8 @@ pub fn news(log: Vec<(String, Vec<String>)>) -> Vec<(String, Vec<String>)> {
 #[cfg(any(not(window), feature = "test-server"))]
 pub struct Redirect<D> {
     pub inner: D,
-    /// "http://127.0.0.1:PORT/": version files under raw/, release files under releases/.
+    /// "http://127.0.0.1:PORT/": version files under raw/ (the API's under api/), the files of a commit under
+    /// commit/<commit>/, release files under releases/.
     pub server: String,
 }
 
@@ -730,11 +786,19 @@ impl<D: Downloader> Downloader for Redirect<D> {
     fn get(&self, url: &str, from: u64) -> Result<dlpack_core::download::Response<'_>, String> {
         let url = if let Some(rest) = url.strip_prefix(RAW_BASE) {
             format!("{}raw/{rest}", self.server)
+        } else if let Some(rest) = url.strip_prefix(API_BASE) {
+            format!("{}api/{rest}", self.server)
+        } else if let Some(rest) = url.strip_prefix(REPO_RAW) {
+            format!("{}commit/{rest}", self.server)
         } else if let Some(rest) = url.strip_prefix(RELEASE_BASE) {
             format!("{}releases/{rest}", self.server)
         } else {
             return Err("not an address of the project".into());
         };
         self.inner.get(&url, from)
+    }
+
+    fn pause(&self, _: Duration) {
+        std::thread::sleep(Duration::from_millis(50));
     }
 }

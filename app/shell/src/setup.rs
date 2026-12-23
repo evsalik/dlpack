@@ -1,14 +1,16 @@
 //! What the window shows and what it picks: this PC's setup as one flat set of choices (PACK.settings in the
 //! page's model), and the library's `Window` for any such set. Nothing here writes anywhere.
+use crate::gain::{Figure, InGame, Loaded};
 use crate::pack::{self, Pack};
 use crate::pc;
 use dlpack_core::addons::{Slot, SlotKind};
 use dlpack_core::context::{self, Context};
 use dlpack_core::env::Env;
+use dlpack_core::model::ModEntry;
 use dlpack_core::plan::{self, Plan};
 use dlpack_core::ps::{self, eq_ci, prop, str_of};
 use dlpack_core::state::{self, ResPick, SolOffer, Window};
-use dlpack_core::{quality, variants};
+use dlpack_core::{maps, quality, variants};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
@@ -156,24 +158,171 @@ impl Session {
         Ok(())
     }
 
-    /// Remembers what this pack offers, so that a later one's new mods can be told apart, and which version went
-    /// into the game. Best effort.
+    /// Remembers what this pack offers, so that a later one's new and changed mods can be told apart, which
+    /// version went into the game, and the choices that are told apart by their files. Call after an install, with
+    /// the PC read again. Best effort.
     pub fn remember(&self) {
         let Some(file) = self.state_file() else { return };
         let names: Vec<String> = state::listed_mods(&self.pack.manifest)
             .into_iter()
             .map(|m| m.name)
             .collect();
+        let versions: BTreeMap<String, u64> = ModEntry::all(&self.pack.manifest)
+            .into_iter()
+            .map(|m| (m.name.clone(), mod_version(&m)))
+            .collect();
         if let Some(dir) = file.parent() {
             let _ = std::fs::create_dir_all(dir);
         }
         let record = self.ctx.as_ref().map(record_id).unwrap_or_default();
-        let state = json!({ "mods": names, "pack": self.pack.version, "record": record });
+        // just written from these files, so they are recognised exactly
+        let variants = self.ctx.as_ref().map(|ctx| {
+            let c = self.found(ctx, false).1.picks;
+            json!({ "flash": c.flash, "voice": c.voice, "options": c.options })
+        });
+        let figures: BTreeMap<String, f64> = ModEntry::all(&self.pack.manifest)
+            .into_iter()
+            .filter_map(|m| Figure::of(&m).map(|f| (m.name, f.average)))
+            .collect();
+        let state = json!({ "mods": names, "pack": self.pack.version, "record": record,
+            "serial": self.pack.serial, "versions": versions, "figures": figures, "picks": variants });
         let _ = std::fs::write(file, state.to_string());
     }
 
-    /// The window as the player last left the game, on top of the script's own starting state.
-    fn found(&self, ctx: &Context) -> (Window, Picks) {
+    /// What of the pack the game loads, as last read. `noted`: the versions and figures the last install made with
+    /// this app noted count for what is still there from it. Without it, the pack in use is what is in the game.
+    pub(crate) fn in_game(&self, noted: bool) -> InGame {
+        let mut out = InGame::default();
+        // without the pack's lines in gameinfo.gi the game loads none of it, as after a game update
+        let Some(ctx) = self.ctx.as_ref().filter(|c| !c.gameinfo_is_stock) else {
+            return out;
+        };
+        if ctx.install_record.is_some() {
+            // no figure where the pack gives none
+            let estimate = prop(&self.pack.manifest, "estimate");
+            let share = |key: &str| estimate.and_then(|e| prop(e, key)).and_then(Value::as_f64);
+            let has = |name: &str, value: &str| ctx.user_gi.get(name).is_some_and(|v| v == value);
+            out.settings.push(("Settings", share("base")));
+            if has("r_farz", "6000") {
+                out.settings.push(("Draw distance", share("farz")));
+            }
+            if has("r_mapextents", "3500") {
+                out.settings.push(("Map extents", share("ext")));
+            }
+        }
+        let state = self.state();
+        let noted = noted && str_of(prop(&state, "record")) == record_id(ctx);
+        for m in ModEntry::all(&self.pack.manifest) {
+            let there = ctx.scan.slots.iter().any(|s| {
+                s.kind == SlotKind::Pack && s.pack_mod.as_deref().is_some_and(|f| eq_ci(f, &m.file))
+            });
+            if !there {
+                continue;
+            }
+            let mut version = mod_version(&m);
+            let mut figure = Figure::of(&m);
+            let had = prop(&state, "versions")
+                .and_then(|v| v.get(&m.name))
+                .and_then(Value::as_u64);
+            // An older version is in the game: its figure is the one noted when it went in. The same version
+            // keeps the pack's figure, so a corrected figure alone is not shown as a gain.
+            if noted && had.is_some_and(|v| v != version) {
+                version = had.unwrap_or(version);
+                if let Some(figures) = prop(&state, "figures") {
+                    figure = figures
+                        .get(&m.name)
+                        .and_then(Value::as_f64)
+                        .map(|average| Figure {
+                            average,
+                            ..Figure::default()
+                        });
+                }
+            }
+            out.mods.push(Loaded {
+                name: m.name,
+                version,
+                figure,
+            });
+        }
+        out
+    }
+
+    /// Whether the last install made with this app is what is in the game, and the pack now loaded has something
+    /// it did not.
+    fn newer(&self, ctx: &Context) -> bool {
+        let state = self.state();
+        let installed = self.pack_in_game(ctx);
+        if installed.is_empty() {
+            return false;
+        }
+        let serial = prop(&state, "serial").and_then(Value::as_u64);
+        // a state from before there were sets (beta.3) has no number: only versions can tell
+        crate::update::newer(&self.pack.version, &installed)
+            || serial.is_some_and(|s| s > 0 && self.pack.serial > s)
+            || !self.whats_new().is_empty()
+    }
+
+    /// The mods that are new or changed since the last install made with this app, with what changed.
+    fn whats_new(&self) -> Vec<News> {
+        let state = self.state();
+        if state.get("mods").is_none() {
+            return Vec::new();
+        }
+        let known = self.known_mods();
+        let versions = prop(&state, "versions");
+        // beta.3 noted only the pack's version: a pack no newer than that one has no newer mods
+        let same_as_beta3_had =
+            versions.is_none() && !crate::update::newer(&self.pack.version, &str_of(prop(&state, "pack")));
+        let mut out = Vec::new();
+        for m in ModEntry::all(&self.pack.manifest) {
+            let version = mod_version(&m);
+            let had = versions.and_then(|v| v.get(&m.name)).and_then(Value::as_u64);
+            let listed = variants::is_listed_mod(&m);
+            let new = had.is_none() && listed && !known.iter().any(|k| eq_ci(k, &m.name));
+            // a mod the state has no number for is as it first was
+            if !new && (same_as_beta3_had || version <= had.unwrap_or(1)) {
+                continue;
+            }
+            let since = if new { 0 } else { had.unwrap_or(1) };
+            let entries = ps::list(prop(&m.raw, "changes"));
+            let mut lines: Vec<String> = entries
+                .iter()
+                .filter(|e| {
+                    prop(e, "version")
+                        .and_then(Value::as_u64)
+                        .is_some_and(|v| v > since)
+                })
+                .flat_map(|e| ps::list(prop(e, "lines")))
+                .map(|l| str_of(Some(l)))
+                .collect();
+            if new {
+                // a new mod is introduced by its newest entry, not by its whole history
+                lines = entries
+                    .first()
+                    .map(|e| {
+                        ps::list(prop(e, "lines"))
+                            .into_iter()
+                            .map(|l| str_of(Some(l)))
+                            .collect()
+                    })
+                    .unwrap_or_default();
+            }
+            if lines.is_empty() {
+                lines.push(pack::short_text(&m));
+            }
+            out.push(News {
+                name: m.name,
+                version: version.to_string(),
+                lines,
+            });
+        }
+        out
+    }
+
+    /// The window as the player last left the game, on top of the script's own starting state. `recorded`: where
+    /// the install record is still the one this app left, the variants picked then count, also when the pack has
+    /// other files for them by now.
+    fn found(&self, ctx: &Context, recorded: bool) -> (Window, Picks) {
         let manifest = &self.pack.manifest;
         let w = Window::new(ctx, manifest, &self.env.pack_dir);
         let installed = !ctx.first_install;
@@ -205,6 +354,15 @@ impl Session {
         for (name, label) in skins(ctx) {
             let keep = w.keep_foreign.iter().any(|(k, v)| eq_ci(k, &name) && *v);
             c.picks.skins.insert(label.name, keep);
+        }
+        for m in &w.listed {
+            if let Some((_, id)) = w.options.iter().find(|(f, _)| eq_ci(f, &m.file))
+                && installed
+                && has(&m.file)
+                && !is_new(&m.name)
+            {
+                c.picks.options.insert(m.name.clone(), id.clone());
+            }
         }
         let p = &mut c.picks;
         p.flash = w.flash_mode.clone();
@@ -275,12 +433,40 @@ impl Session {
         if let Some(keep) = keeps_fps(&w) {
             p.own.insert("fps".into(), keep);
         }
+        let state = self.state();
+        if recorded
+            && installed
+            && str_of(prop(&state, "record")) == record_id(ctx)
+            && let Some(last) = prop(&state, "picks")
+        {
+            let flash = str_of(prop(last, "flash"));
+            if let Some(fm) = variants::flash_mod(manifest)
+                && has(&fm.file)
+                && (flash == "full" || variants::variant_keys(&fm, "flashVariants").contains(&flash))
+            {
+                p.flash = flash;
+            }
+            let voice = prop(last, "voice").and_then(Value::as_u64).map(|v| v as u32);
+            if let Some(vm) = variants::voice_mod(manifest)
+                && has(&vm.file)
+                && let Some(v) = voice.filter(|v| variants::voice_pcts(&vm).contains(v))
+            {
+                p.voice = v;
+            }
+            for m in &w.listed {
+                let id = str_of(prop(last, "options").and_then(|o| o.get(&m.name)));
+                if p.options.contains_key(&m.name) && choice_ids(m).contains(&id) {
+                    p.options.insert(m.name.clone(), id);
+                }
+            }
+        }
         (w, c)
     }
 
     /// Everything the page starts from. `version` is the app's own.
     pub fn setup(&self, version: &str) -> Setup {
         let mods = mod_list(&self.pack.manifest);
+        let choice_mods = choice_mods(&self.pack.manifest);
         let changelog = self.pack.changelog.iter().take(4).cloned().collect();
         let mut setup = Setup {
             found: false,
@@ -294,8 +480,9 @@ impl Session {
             backup: ps::show(&self.env.backup_root),
             fps_limit: None,
             sol: false,
+            sol_stale: false,
             sol_versions: Vec::new(),
-            sol_colors: dlpack_core::maps::sol_colors(&self.pack.manifest)
+            sol_colors: maps::sol_colors(&self.pack.manifest)
                 .iter()
                 .map(|c| (str_of(prop(c, "id")), str_of(prop(c, "name"))))
                 .collect(),
@@ -306,12 +493,22 @@ impl Session {
             old: Vec::new(),
             mods,
             changelog,
+            serial: self.pack.serial,
+            newer: false,
+            choice_mods,
+            map_fps: map_fps(&self.pack.manifest),
+            estimate: prop(&self.pack.manifest, "estimate")
+                .filter(|e| e.is_object())
+                .cloned()
+                .unwrap_or_default(),
+            whats_new: self.whats_new(),
         };
         let Some(ctx) = &self.ctx else { return setup };
         let manifest = &self.pack.manifest;
-        let (w, c) = self.found(ctx);
+        let (w, c) = self.found(ctx, true);
         setup.found = true;
         setup.pack_in_game = self.pack_in_game(ctx);
+        setup.newer = self.newer(ctx);
         setup.path = real_case(&ctx.game_path);
         let video = &ctx.user_video_values;
         setup.hz = video
@@ -330,6 +527,7 @@ impl Session {
             .as_ref()
             .map_or_else(|| "1920×1080".into(), |(x, y)| format!("{x}×{y}"));
         setup.sol = w.sol == SolOffer::Enabled;
+        setup.sol_stale = maps::installed_sol_stale(&ctx.maps);
         setup.sol_versions = w.sol_versions.clone();
         setup.resolutions = w.res_presets.iter().map(|(x, y)| format!("{x}x{y}")).collect();
         setup.fps_limit = w
@@ -386,6 +584,12 @@ impl Session {
                     .map(|m| m.name.clone())
             })
             .collect();
+        // the map mods are not rows of the mod list, but their rows can be behind the game as well
+        let map_mods = ModEntry::all(manifest)
+            .into_iter()
+            .filter(maps::is_map_mod)
+            .filter(|m| ctx.stale.contains(&m.file));
+        setup.old.extend(map_mods.map(|m| m.name));
 
         let mut choices = serde_json::to_value(&c.picks).unwrap_or_default();
         if let Some(map) = choices.as_object_mut() {
@@ -457,6 +661,8 @@ pub struct Choices {
     pub bind: String,
     /// Mod name -> ticked.
     pub mods: BTreeMap<String, bool>,
+    /// Mod name -> the picked id, for the mods with choices of their own (rows "opt:<name>").
+    pub options: BTreeMap<String, String>,
     /// The player's own mods, by the name shown -> kept.
     pub skins: BTreeMap<String, bool>,
     /// "fps": keep the player's own frame limit.
@@ -483,6 +689,45 @@ pub struct ModInfo {
     pub group: &'static str,
     pub tip: String,
     pub fps: String,
+    /// The tab the row is on: "mods", "map", "graphics" or "sound".
+    pub tab: &'static str,
+    /// Whether the pack recommends it.
+    pub on: bool,
+}
+
+/// A mod that is a row of choices, as the manifest's `choice` describes it.
+#[derive(Serialize, Debug, Clone)]
+pub struct ChoiceMod {
+    #[serde(rename = "mod")]
+    pub mod_name: String,
+    /// "flash", "thick", "voice" or "opt:<mod name>".
+    pub id: String,
+    pub name: String,
+    pub about: String,
+    pub tab: &'static str,
+    pub group: &'static str,
+    /// Numbers for "voice", as the page holds that choice.
+    pub rec: Value,
+    /// The id of the mod's own file.
+    pub base: Value,
+    /// Whether there is an "off" choice: the mod is not installed.
+    pub off: bool,
+    /// {id, label, tip, fps?}, "off" first.
+    pub options: Vec<Value>,
+}
+
+#[derive(Serialize, Debug, Clone)]
+pub struct MapFps {
+    pub low: String,
+    pub light: String,
+}
+
+/// A mod that is new or changed since the last install made with this app.
+#[derive(Serialize, Debug, Clone)]
+pub struct News {
+    pub name: String,
+    pub version: String,
+    pub lines: Vec<String>,
 }
 
 #[derive(Serialize, Debug, Clone)]
@@ -504,6 +749,8 @@ pub struct Setup {
     pub fps_limit: Option<String>,
     /// Whether Project Sol can be picked.
     pub sol: bool,
+    /// A Sol map in the game is for an older version of the game's map. It stays; nothing is preselected for it.
+    pub sol_stale: bool,
     /// The Project Sol releases the pack offers, and its colour choices as (id, name).
     pub sol_versions: Vec<String>,
     pub sol_colors: Vec<(String, String)>,
@@ -518,38 +765,182 @@ pub struct Setup {
     pub old: Vec<String>,
     pub mods: Vec<ModInfo>,
     pub changelog: Vec<(String, Vec<String>)>,
+    /// The number of the downloaded set in use, 0 without one.
+    pub serial: u64,
+    /// The pack in use has something the last install made with this app did not put into the game.
+    pub newer: bool,
+    pub choice_mods: Vec<ChoiceMod>,
+    pub map_fps: MapFps,
+    /// The manifest's FPS estimate of the settings, or null.
+    pub estimate: Value,
+    pub whats_new: Vec<News>,
 }
 
 /// The pack's mod list, as the page draws it.
 fn mod_list(manifest: &Value) -> Vec<ModInfo> {
     state::listed_mods(manifest)
         .into_iter()
-        .map(|m| {
-            let mut category = str_of(prop(&m.raw, "category"));
-            if category.is_empty() {
-                category = str_of(prop(&m.raw, "group"));
-            }
-            let group = match category.as_str() {
-                "fps" => "fps",
-                "fixes" | "fix" => "fix",
-                _ => "qol",
-            };
-            let gain = str_of(prop(&m.raw, "fps"));
-            let fps = if gain.trim_start_matches('~').trim_matches(['+', '%']) == "0" || gain.is_empty() {
-                String::new()
-            } else if eq_ci(&str_of(prop(&m.raw, "fpsKind")), "measured") || gain.starts_with('~') {
-                gain
-            } else {
-                format!("~{gain}")
-            };
-            ModInfo {
-                tip: pack::short_text(&m),
-                group,
-                fps,
-                name: m.name,
-            }
+        .map(|m| ModInfo {
+            tip: pack::short_text(&m),
+            group: group_of(&m),
+            fps: fps_of(&m),
+            tab: tab_of(&m, "mods"),
+            on: m.default,
+            name: m.name,
         })
         .collect()
+}
+
+/// Where the window lists a mod: `section`, else its category (which also orders the install).
+fn group_of(m: &ModEntry) -> &'static str {
+    let mut category = str_of(prop(&m.raw, "section"));
+    if category.is_empty() {
+        category = str_of(prop(&m.raw, "category"));
+    }
+    if category.is_empty() {
+        category = str_of(prop(&m.raw, "group"));
+    }
+    match category.as_str() {
+        "fps" => "fps",
+        "fixes" | "fix" => "fix",
+        _ => "qol",
+    }
+}
+
+fn tab_of(m: &ModEntry, default: &'static str) -> &'static str {
+    let tab = str_of(prop(&m.raw, "tab"));
+    ["mods", "map", "graphics", "sound"]
+        .into_iter()
+        .find(|t| *t == tab)
+        .unwrap_or(default)
+}
+
+/// The gain as a row shows it: "" for none, "~" in front of an estimate.
+fn fps_of(m: &ModEntry) -> String {
+    let gain = str_of(prop(&m.raw, "fps"));
+    if gain.trim_start_matches('~').trim_matches(['+', '%']) == "0" || gain.is_empty() {
+        String::new()
+    } else if eq_ci(&str_of(prop(&m.raw, "fpsKind")), "measured") || gain.starts_with('~') {
+        gain
+    } else {
+        format!("~{gain}")
+    }
+}
+
+fn map_fps(manifest: &Value) -> MapFps {
+    let fps = |m: Option<ModEntry>| m.map(|m| fps_of(&m)).unwrap_or_default();
+    MapFps {
+        low: fps(variants::snow_mod(manifest)),
+        light: fps(maps::lighting_mod(manifest)),
+    }
+}
+
+/// The ids a mod with `choiceVariants` can have.
+fn choice_ids(m: &ModEntry) -> Vec<String> {
+    let mut ids = variants::variant_keys(m, "choiceVariants");
+    if !ids.is_empty() {
+        ids.push(variants::base_choice(m));
+    }
+    ids
+}
+
+/// The rows of choices: a mod with a `choice` text and files to choose from.
+fn choice_mods(manifest: &Value) -> Vec<ChoiceMod> {
+    let mut mods = state::listed_mods(manifest);
+    mods.extend(variants::voice_mod(manifest));
+    mods.iter().filter_map(choice_mod).collect()
+}
+
+fn choice_mod(m: &ModEntry) -> Option<ChoiceMod> {
+    let choice = prop(&m.raw, "choice").filter(|c| c.is_object())?;
+    let keys = |table| variants::variant_keys(m, table);
+    let voice = variants::is_voice_mod(m);
+    // the id of the row, the ids that have a file, and the id of the mod's own file
+    let (id, mut ids, own): (String, Vec<String>, &str) = if voice {
+        let pcts = variants::voice_pcts(m).iter().map(u32::to_string).collect();
+        ("voice".into(), pcts, "100")
+    } else if !keys("flashVariants").is_empty() {
+        ("flash".into(), keys("flashVariants"), "full")
+    } else if !keys("widthVariants").is_empty() {
+        let widths = keys("widthVariants")
+            .iter()
+            .map(|k| k.trim_end_matches('x').to_string())
+            .collect();
+        ("thick".into(), widths, "1.5")
+    } else if !keys("choiceVariants").is_empty() {
+        (format!("opt:{}", m.name), keys("choiceVariants"), "base")
+    } else {
+        return None;
+    };
+    let base = Some(str_of(prop(choice, "base")))
+        .filter(|b| !b.is_empty())
+        .unwrap_or_else(|| own.to_string());
+    ids.push(base.clone());
+    let off = !voice && prop(choice, "off").is_some_and(|v| ps::truthy(Some(v)));
+
+    let mut options: Vec<Value> = ps::list(prop(choice, "options"))
+        .into_iter()
+        .filter(|o| {
+            let id = str_of(prop(o, "id"));
+            ids.contains(&id) || (off && id == "off")
+        })
+        .cloned()
+        .collect();
+    let has = |options: &[Value], id: &str| options.iter().any(|o| str_of(prop(o, "id")) == id);
+    // a file without a text of its own is still offered, under its id
+    let mut added = false;
+    for id in &ids {
+        if !has(&options, id) {
+            options.push(json!({ "id": id, "label": id, "tip": "" }));
+            added = true;
+        }
+    }
+    if off && !has(&options, "off") {
+        options.insert(0, json!({ "id": "off", "label": "Off", "tip": "" }));
+    }
+    let size = |o: &Value| number(&str_of(prop(o, "id"))).unwrap_or(-1.0);
+    // the voice slider goes from quiet to loud; an added outline width takes its place by size
+    if voice || (added && id == "thick") {
+        options.sort_by(|a, b| size(a).total_cmp(&size(b)));
+    }
+    // the page holds the voice volume as a number
+    let value = |id: &str| match id.parse::<u64>() {
+        Ok(n) if voice => json!(n),
+        _ => json!(id),
+    };
+    if voice {
+        for o in &mut options {
+            let number = value(&str_of(prop(o, "id")));
+            o["id"] = number;
+        }
+    }
+    let rec = str_of(prop(choice, "rec"));
+    let rec = if ids.contains(&rec) || (off && rec == "off") {
+        rec
+    } else {
+        base.clone()
+    };
+    Some(ChoiceMod {
+        id,
+        name: Some(str_of(prop(choice, "name")))
+            .filter(|n| !n.is_empty())
+            .unwrap_or_else(|| m.name.clone()),
+        about: Some(str_of(prop(choice, "about")))
+            .filter(|a| !a.is_empty())
+            .unwrap_or_else(|| pack::short_text(m)),
+        tab: tab_of(m, if voice { "sound" } else { "mods" }),
+        group: group_of(m),
+        rec: value(&rec),
+        base: value(&base),
+        off,
+        options,
+        mod_name: m.name.clone(),
+    })
+}
+
+/// The number of the mod's own version (`version` in the manifest), 1 without one.
+fn mod_version(m: &ModEntry) -> u64 {
+    prop(&m.raw, "version").and_then(Value::as_u64).unwrap_or(1)
 }
 
 /// The player's own mods with the names the page knows them by, which are made unique.
@@ -619,19 +1010,34 @@ pub fn apply(ctx: &Context, pack: &Pack, env: &Env, c: &Choices) -> Window {
     {
         w.keep_mine.insert(FPS_ROW, *keep);
     }
-    set(&mut w.flash_mode, &c.flash, &["classic", "full"]);
-    set(
-        &mut w.outline_width,
-        &format!("{}x", c.thick),
-        &["1x", "1.5x", "2x"],
-    );
+    let offered =
+        |m: Option<ModEntry>, table: &str| m.map(|m| variants::variant_keys(&m, table)).unwrap_or_default();
+    let flashes = offered(variants::flash_mod(manifest), "flashVariants");
+    if c.flash == "full" || flashes.contains(&c.flash) {
+        w.flash_mode = c.flash.clone();
+    }
+    let width = format!("{}x", c.thick);
+    if width == "1.5x" || offered(variants::width_mod(manifest), "widthVariants").contains(&width) {
+        w.outline_width = width;
+    }
+    let choices: Vec<(String, String)> = w
+        .listed
+        .iter()
+        .filter_map(|m| {
+            let id = c.options.get(&m.name).filter(|id| choice_ids(m).contains(id))?;
+            Some((m.file.clone(), id.clone()))
+        })
+        .collect();
+    for (file, id) in choices {
+        w.options.insert(&file, id);
+    }
     if c.light != "sol" || w.sol == SolOffer::Enabled {
         set(&mut w.lighting, &c.light, &["game", "brighter", "sol"]);
     }
     if w.sol_versions.contains(&c.solv) {
         w.sol_version = Some(c.solv.clone());
     }
-    if dlpack_core::maps::sol_colors(manifest)
+    if maps::sol_colors(manifest)
         .iter()
         .any(|x| str_of(prop(x, "id")) == c.solc)
     {
@@ -715,7 +1121,8 @@ pub fn apply(ctx: &Context, pack: &Pack, env: &Env, c: &Choices) -> Window {
             _ => {}
         }
     }
-    if [100, 75, 50, 25].contains(&c.voice) {
+    let pcts = variants::voice_mod(manifest).map(|m| variants::voice_pcts(&m));
+    if c.voice == 100 || pcts.is_some_and(|p| p.contains(&c.voice)) {
         w.voice_pct = c.voice;
     }
     w.bind_on = c.bind == "on";

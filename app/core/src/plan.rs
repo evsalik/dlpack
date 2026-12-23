@@ -666,6 +666,7 @@ pub fn build(ctx: &Context, manifest: &Value, state: &State, env: &Env) -> Plan 
         Some(m) if eq_ci(variants::flash_mode(m), "classic") => {
             "classic  (the game's orange burst at the hit spot, half size)".to_string()
         }
+        Some(m) if !eq_ci(variants::flash_mode(m), "full") => variants::flash_mode(m).to_string(),
         Some(_) => "full body  (yellow flash on the whole enemy for 0.3 s)".to_string(),
     });
     let auto = autoexec::merge(&pack_auto, user_auto.as_deref(), state.bind_on, &bind_line);

@@ -50,7 +50,8 @@ fn old_version(new: &Path) {
     } else {
         new.to_path_buf()
     };
-    let wait = Duration::from_secs(3);
+    // long enough for the first start of a fresh copy on a busy Windows PC
+    let wait = Duration::from_secs(10);
     let said = match update::swap_and_start(&exe, &new, &args, &drawn, "7.0.1", wait) {
         Ok(()) => "ok".to_string(),
         Err(SwapError::Start(w)) => format!("Start: {w}"),
@@ -98,13 +99,25 @@ fn case(tag: &str, expected: &str) {
         "{tag}: the wrong program is in place"
     );
     // what an update leaves beside the program goes at the next start
-    update::tidy(&update::Store::new(dir.join("store")), &program);
-    let mut left: Vec<String> = std::fs::read_dir(&dir)
-        .unwrap()
-        .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
-        .filter(|n| n.ends_with(".old") || n.ends_with(".new"))
-        .collect();
-    left.sort();
+    let leftovers = || {
+        update::tidy(&update::Store::new(dir.join("store")), &program);
+        let mut left: Vec<String> = std::fs::read_dir(&dir)
+            .unwrap()
+            .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+            .filter(|n| n.ends_with(".old") || n.ends_with(".new"))
+            .collect();
+        left.sort();
+        left
+    };
+    // Windows can hold on to a program for a moment after it has ended
+    let mut left = leftovers();
+    for _ in 0..50 {
+        if left.is_empty() {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(100));
+        left = leftovers();
+    }
     assert!(left.is_empty(), "{tag}: {left:?}");
     println!("swap {tag}: {said}");
     let _ = std::fs::remove_dir_all(&dir);

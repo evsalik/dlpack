@@ -20,56 +20,116 @@
       "file": "pak07_dir.vpk",
       "name": "4:3 menu fixes",
       "description": "4:3 fixes for the builds editor, item draft, profile, Watch page and post-game scoreboard.",
+      "short": "Builds editor, draft, profile, Watch page, scoreboard.",
       "default": true,
       "fps": "0",
       "fpsKind": "est",
       "fpsNote": "Menu layouts only.",
-      "category": "qol"
+      "category": "qol",
+      "version": 2,
+      "changes": [
+        {
+          "version": 2,
+          "lines": [
+            "Rebuilt for the new Deadlock build (6938): the Christmas Broker's shop and messages show correctly with it on."
+          ]
+        }
+      ]
     },
     {
       "file": "pak11_dir.vpk",
       "name": "No air move indicator",
       "description": "Hides the air jump and dash pips next to the stamina bar (added in build 6871).",
+      "short": "Hides the air jump and dash pips by the stamina bar.",
       "default": true,
       "fps": "0",
       "fpsKind": "est",
       "fpsNote": "Hides two small icons.",
-      "category": "qol"
+      "category": "qol",
+      "version": 1,
+      "changes": [
+        {
+          "version": 1,
+          "lines": [
+            "Hides the air jump and dash pips by the stamina bar."
+          ]
+        }
+      ]
     },
     {
       "file": "pak02_dir.vpk",
       "name": "HUD++",
       "description": "CompLock's faster HUD, with its own 4:3 fixes for the shop and health bar.",
+      "short": "CompLock's faster HUD, with 4:3 fixes.",
       "default": true,
       "fps": "+7.9%",
       "fpsKind": "measured",
       "fpsNote": "CompLock benchmark (build 6861, Ryzen 7 9800X3D, 1440p low, CPU-bound): +7.9% average, +8.1% 1% lows.",
-      "category": "qol"
+      "gain": {
+        "average": 7.9,
+        "low": 8.1,
+        "source": "CompLock benchmark, Ryzen 7 9800X3D, 1440p low, CPU-bound",
+        "build": 6861
+      },
+      "category": "qol",
+      "section": "fps",
+      "version": 2,
+      "changes": [
+        {
+          "version": 2,
+          "lines": [
+            "HUD++ updated to CompLock's official version for the new Deadlock build.",
+            "With HUD++ on, the game no longer stops at start on the new Deadlock build (6938).",
+            "HUD++ takes over the new parts of the game's HUD, including the fifth active item slot."
+          ]
+        }
+      ]
     },
     {
       "file": "pak06_dir.vpk",
       "name": "No camera shake",
       "description": "Removes screen shake from abilities, bosses and objectives.",
+      "short": "No screen shake from abilities, bosses and objectives.",
       "default": true,
       "fps": "0",
       "fpsKind": "est",
       "fpsNote": "Camera movement only.",
-      "category": "qol"
+      "category": "qol",
+      "version": 1,
+      "changes": [
+        {
+          "version": 1,
+          "lines": [
+            "No screen shake from abilities, bosses and objectives."
+          ]
+        }
+      ]
     },
     {
       "file": "pak97_dir.vpk",
       "name": "No UI blur",
       "description": "Sqooky's Blur Disabler: removes blur behind menus and HUD panels, which can cut stutter.",
+      "short": "No blur behind menus and HUD, which can cut stutter.",
       "default": true,
       "fps": "~0",
       "fpsKind": "est",
       "fpsNote": "No blur behind the shop and menus: smoother there, no change in fights (estimate).",
-      "category": "qol"
+      "category": "qol",
+      "version": 1,
+      "changes": [
+        {
+          "version": 1,
+          "lines": [
+            "No blur behind menus and HUD, which can cut stutter."
+          ]
+        }
+      ]
     },
     {
       "file": "pak08_dir.vpk",
       "name": "Headshot-only hit flash",
       "description": "No model flash on body hits. Headshots flash the enemy: a yellow flash over the whole body (from Pidjan's QoL Lock) or the classic orange burst at the hit spot, picked with the Headshot flash buttons.",
+      "short": "Body hits never flash, headshots do.",
       "default": true,
       "flashVariants": {
         "classic": "flash/pak08_classic.vpk"
@@ -82,52 +142,127 @@
       "fps": "~0",
       "fpsKind": "est",
       "fpsNote": "Fewer hit flashes drawn; too small to measure (estimate).",
-      "category": "qol"
+      "category": "qol",
+      "choice": {
+        "name": "Headshot-only hit flash",
+        "about": "Body hits never flash, headshots do.",
+        "rec": "full",
+        "base": "full",
+        "off": true,
+        "options": [
+          {
+            "id": "off",
+            "label": "Off",
+            "tip": "The game's own hit flashes."
+          },
+          {
+            "id": "full",
+            "label": "Whole body",
+            "tip": "A headshot turns the whole enemy yellow for 0.3 s."
+          },
+          {
+            "id": "classic",
+            "label": "Classic",
+            "tip": "A headshot gives the game's orange burst at the hit spot, at half size."
+          }
+        ]
+      },
+      "version": 2,
+      "changes": [
+        {
+          "version": 2,
+          "lines": [
+            "Rebuilt for the new Deadlock build (6938): the Christmas Broker's shop and messages show correctly with it on."
+          ]
+        }
+      ]
     },
     {
       "file": "pak10_dir.vpk",
       "name": "Flat HP bars",
       "description": "jcStani's HP bars (HP Bar Builder): flat hero bars, yellow for enemies, with a large HP number; no names, Assassinate text, stamina pips or kill streak flame. Troopers and bosses stay stock.",
+      "short": "Flat bars, yellow for enemies, with a large HP number.",
       "default": true,
       "fps": "~+1%",
       "fpsKind": "est",
       "fpsNote": "Simpler HP bars over every hero; probably under 1% (estimate, not measured).",
-      "category": "qol"
+      "category": "qol",
+      "section": "fps",
+      "version": 1,
+      "changes": [
+        {
+          "version": 1,
+          "lines": [
+            "Flat bars, yellow for enemies, with a large HP number."
+          ]
+        }
+      ]
     },
     {
       "file": "pak12_dir.vpk",
       "name": "Alive counter (R6 style)",
       "description": "Shows \"4 v 3\" (your team first) under the top bar clock for 4 s the moment a hero dies or respawns; each new death or respawn replays it with the new count. Event-driven, nothing runs between changes.",
+      "short": "Shows \"4 v 3\" for 4 s when a hero dies or respawns.",
       "default": true,
       "fps": "~0",
       "fpsKind": "est",
       "fpsNote": "Runs only when a hero dies or respawns (estimate).",
-      "category": "qol"
+      "category": "qol",
+      "version": 2,
+      "changes": [
+        {
+          "version": 2,
+          "lines": [
+            "Rebuilt for the new Deadlock build (6938): the Christmas Broker's shop and messages show correctly with it on."
+          ]
+        }
+      ]
     },
     {
       "file": "pak96_dir.vpk",
       "name": "No music, quieter guns",
       "description": "Music off, quieter death sounds, your own gun 5 dB quieter; objective stingers kept.",
+      "short": "No music, quieter deaths, your own gun 5 dB quieter.",
       "default": true,
       "fps": "~0",
       "fpsKind": "est",
       "fpsNote": "Fewer sounds playing; too small to measure (estimate).",
-      "category": "qol"
+      "category": "qol",
+      "version": 2,
+      "changes": [
+        {
+          "version": 2,
+          "lines": [
+            "Rebuilt for the new Deadlock build (6938): the Christmas Broker's shop and messages show correctly with it on."
+          ]
+        }
+      ]
     },
     {
       "file": "pak99_dir.vpk",
       "name": "Kill sounds",
       "description": "Quake kill sounds.",
+      "short": "Quake kill sounds.",
       "default": true,
       "fps": "0",
       "fpsKind": "est",
       "fpsNote": "Sound only.",
-      "category": "qol"
+      "category": "qol",
+      "version": 1,
+      "changes": [
+        {
+          "version": 1,
+          "lines": [
+            "Quake kill sounds."
+          ]
+        }
+      ]
     },
     {
       "file": "pak03_dir.vpk",
       "name": "Thicker outlines",
       "description": "Thicker outlines, 1x, 1.5x or 2x, picked with the Outline width buttons (DX11 only).",
+      "short": "Thicker outlines. DX11 only.",
       "default": true,
       "widthVariants": {
         "1x": "width/pak03_1x.vpk",
@@ -136,77 +271,197 @@
       "fps": "0",
       "fpsKind": "est",
       "fpsNote": "Outline width only.",
-      "category": "qol"
+      "category": "qol",
+      "choice": {
+        "name": "Outline width",
+        "about": "Colour: in the game, Accessibility > Custom UI colors.",
+        "rec": "1.5",
+        "base": "1.5",
+        "off": true,
+        "options": [
+          {
+            "id": "off",
+            "label": "Off",
+            "tip": "The game's own outlines."
+          },
+          {
+            "id": "1",
+            "label": "1x",
+            "tip": "About twice the game's own width. DX11 only."
+          },
+          {
+            "id": "1.5",
+            "label": "1.5x",
+            "tip": "Almost three times the game's own width. DX11 only."
+          },
+          {
+            "id": "2",
+            "label": "2x",
+            "tip": "About four times the game's own width, softer edges. DX11 only."
+          }
+        ]
+      },
+      "version": 1,
+      "changes": [
+        {
+          "version": 1,
+          "lines": [
+            "Thicker outlines. DX11 only."
+          ]
+        }
+      ]
     },
     {
       "file": "pak01_dir.vpk",
       "name": "Bigger damage numbers",
       "description": "Running damage totals one-third bigger (24 px, was 18 px) and about 32 px higher, clear of the crosshair and the HP bars.",
+      "short": "A third bigger, and clear of the crosshair and HP bars.",
       "default": true,
       "fps": "0",
       "fpsKind": "est",
       "fpsNote": "Only restyles the damage numbers.",
-      "category": "fixes"
+      "category": "fixes",
+      "version": 1,
+      "changes": [
+        {
+          "version": 1,
+          "lines": [
+            "A third bigger, and clear of the crosshair and HP bars."
+          ]
+        }
+      ]
     },
     {
       "file": "pak09_dir.vpk",
       "name": "Smooth soul orb glow",
       "description": "Soul orb glow that stays visible at high FPS and updates every frame (Particle Pruning holds it to 60 Hz). Particle Pruning's orb effect with the Highfps Souls Outline fix re-applied; it loads before Particle Pruning, so it keeps working when that is updated.",
+      "short": "The glow stays visible at high FPS.",
       "default": true,
       "fps": "~0",
       "fpsKind": "est",
       "fpsNote": "Updates the orb glow every frame instead of 60 times a second: a tiny extra cost, too small to measure (estimate).",
-      "category": "fixes"
+      "category": "fixes",
+      "version": 1,
+      "changes": [
+        {
+          "version": 1,
+          "lines": [
+            "The glow stays visible at high FPS."
+          ]
+        }
+      ]
     },
     {
       "file": "pak25_dir.vpk",
       "name": "Vindicta scope",
       "description": "Plain round Vindicta scope with thin crosshair lines; Assassinate's charge ring moves down-left off the crosshair.",
+      "short": "A plain round scope with thin crosshair lines.",
       "default": true,
       "fps": "0",
       "fpsKind": "est",
       "fpsNote": "Scope look only.",
-      "category": "fixes"
+      "category": "fixes",
+      "version": 1,
+      "changes": [
+        {
+          "version": 1,
+          "lines": [
+            "A plain round scope with thin crosshair lines."
+          ]
+        }
+      ]
     },
     {
       "file": "pak27_dir.vpk",
       "name": "Clean teleporter wall",
       "description": "Simpler teleporter model.",
+      "short": "A simpler teleporter model.",
       "default": true,
       "fps": "~0",
       "fpsKind": "est",
       "fpsNote": "Simpler model in one spot; too small to measure (estimate).",
-      "category": "fixes"
+      "category": "fixes",
+      "version": 1,
+      "changes": [
+        {
+          "version": 1,
+          "lines": [
+            "A simpler teleporter model."
+          ]
+        }
+      ]
     },
     {
       "file": "pak26_dir.vpk",
       "name": "Sinner's Sacrifice lights fix",
       "description": "Fixes the lights on Sinner's Sacrifice machines.",
+      "short": "Fixes the lights on Sinner's Sacrifice machines.",
       "default": true,
       "fps": "0",
       "fpsKind": "est",
       "fpsNote": "Lights only; no FPS change (checked by the pack author).",
-      "category": "fixes"
+      "category": "fixes",
+      "version": 1,
+      "changes": [
+        {
+          "version": 1,
+          "lines": [
+            "Fixes the lights on Sinner's Sacrifice machines."
+          ]
+        }
+      ]
     },
     {
       "file": "pak13_dir.vpk",
       "name": "Particle Pruning",
       "description": "CompLock's effect trimming: shapes and warnings stay, glow, smoke and sparks go (stock tracers and hits).",
+      "short": "Warnings stay; glow, smoke and sparks go.",
       "default": true,
       "fps": "+7.7%",
       "fpsKind": "measured",
       "fpsNote": "CompLock benchmark (build 6861, Ryzen 7 9800X3D, 1440p low, CPU-bound): +7.7% average, +5.1% 1% lows (stock tracers version, as in this pack).",
-      "category": "fps"
+      "gain": {
+        "average": 7.7,
+        "low": 5.1,
+        "source": "CompLock benchmark, Ryzen 7 9800X3D, 1440p low, CPU-bound",
+        "build": 6861
+      },
+      "category": "fps",
+      "version": 1,
+      "changes": [
+        {
+          "version": 1,
+          "lines": [
+            "Warnings stay; glow, smoke and sparks go."
+          ]
+        }
+      ]
     },
     {
       "file": "pak15_dir.vpk",
       "name": "Sound update cap",
       "description": "Positional sound updates less often, with no audible change.",
+      "short": "Updates positional sound less often. Not audible.",
       "default": true,
       "fps": "+9.7%",
       "fpsKind": "measured",
       "fpsNote": "CompLock benchmark (build 6861, Ryzen 7 9800X3D, 1440p low, CPU-bound): +9.7% average, +11.1% 1% lows.",
-      "category": "fps"
+      "gain": {
+        "average": 9.7,
+        "low": 11.1,
+        "source": "CompLock benchmark, Ryzen 7 9800X3D, 1440p low, CPU-bound",
+        "build": 6861
+      },
+      "category": "fps",
+      "version": 1,
+      "changes": [
+        {
+          "version": 1,
+          "lines": [
+            "Updates positional sound less often. Not audible."
+          ]
+        }
+      ]
     },
     {
       "file": "pak04_dir.vpk",
@@ -216,12 +471,27 @@
       "fps": "+1.4%",
       "fpsKind": "measured",
       "fpsNote": "CompLock benchmark (build 6861, Ryzen 7 9800X3D, 1440p low, CPU-bound): +1.4% average, +1.3% 1% lows. CompLock expects 5-10% more since its 11 Dec snow removal, not benchmarked yet.",
+      "gain": {
+        "average": 1.4,
+        "low": 1.3,
+        "source": "CompLock benchmark, Ryzen 7 9800X3D, 1440p low, CPU-bound",
+        "build": 6861
+      },
       "snowFiles": [
         "materials/dev/citadel_snowfall.vmat_c",
         "materials/snow/snowfall_flake_alpha_png_3eb29ea3.vtex_c"
       ],
       "groundSnow": "snow/pak04_ground.vpk",
-      "group": "map"
+      "group": "map",
+      "version": 1,
+      "changes": [
+        {
+          "version": 1,
+          "lines": [
+            "CompLock's lower-detail map: flat, simpler textures and materials for more FPS. Picked with Low detail on the Map card; works with Project Sol."
+          ]
+        }
+      ]
     },
     {
       "file": "pak05_dir.vpk",
@@ -231,8 +501,23 @@
       "fps": "+2.1%",
       "fpsKind": "measured",
       "fpsNote": "CompLock benchmark (build 6861, Ryzen 7 9800X3D, 1440p low, CPU-bound): +2.1% average, +1.2% 1% lows.",
+      "gain": {
+        "average": 2.1,
+        "low": 1.2,
+        "source": "CompLock benchmark, Ryzen 7 9800X3D, 1440p low, CPU-bound",
+        "build": 6861
+      },
       "group": "map",
-      "lighting": "brighter"
+      "lighting": "brighter",
+      "version": 1,
+      "changes": [
+        {
+          "version": 1,
+          "lines": [
+            "Brighter, clearer map lighting (CompLock). Picked with Lighting on the Map card; not used with Project Sol (both change the same 7 files)."
+          ]
+        }
+      ]
     },
     {
       "file": "pak28_dir.vpk",
@@ -241,13 +526,52 @@
       "default": false,
       "group": "voice",
       "variants": {
-        "75": "voice/pak28_75.vpk",
+        "25": "voice/pak28_25.vpk",
         "50": "voice/pak28_50.vpk",
-        "25": "voice/pak28_25.vpk"
+        "75": "voice/pak28_75.vpk"
       },
       "fps": "0",
       "fpsKind": "est",
-      "fpsNote": "Volume only; no FPS change."
+      "fpsNote": "Volume only; no FPS change.",
+      "tab": "sound",
+      "choice": {
+        "name": "Hero voices",
+        "about": "Voice lines and pain sounds. Pings stay as they are.",
+        "rec": "100",
+        "base": "100",
+        "off": false,
+        "options": [
+          {
+            "id": "25",
+            "label": "25%",
+            "tip": "Voice lines and pain sounds only. Pings stay as they are."
+          },
+          {
+            "id": "50",
+            "label": "50%",
+            "tip": "Voice lines and pain sounds only. Pings stay as they are."
+          },
+          {
+            "id": "75",
+            "label": "75%",
+            "tip": "Voice lines and pain sounds only. Pings stay as they are."
+          },
+          {
+            "id": "100",
+            "label": "100%",
+            "tip": "Valve's own volume."
+          }
+        ]
+      },
+      "version": 1,
+      "changes": [
+        {
+          "version": 1,
+          "lines": [
+            "Hero voice lines quieter: voice lines, pain and effort sounds and hero pick lines. Pings and the announcer stay as they are. Picked with the Voice lines buttons."
+          ]
+        }
+      ]
     }
   ],
   "sol": {
@@ -269,14 +593,31 @@
         "zipName": "Project.Sol.1.1.zip",
         "zipBytes": 1077948066,
         "maps": [
-          { "id": "dl_midtown", "md5": "C95FB9A074C03F2DC4C3B3B78442AFE7", "bytes": 1491859664 },
-          { "id": "dl_hideout", "md5": "667D25C79EEBFCF89B97F1AF3EDD63B8", "bytes": 584991555 }
+          {
+            "id": "dl_midtown",
+            "md5": "C95FB9A074C03F2DC4C3B3B78442AFE7",
+            "bytes": 1491859664
+          },
+          {
+            "id": "dl_hideout",
+            "md5": "667D25C79EEBFCF89B97F1AF3EDD63B8",
+            "bytes": 584991555
+          }
         ]
       }
     ],
     "colors": [
-      { "id": "today", "name": "Today", "tip": "Sol's own colours, as installed until now." },
-      { "id": "vibrant", "name": "Vibrant", "file": "maps/sol_vibrant.vpk", "tip": "Sol's post-processing with only its colour table changed: clearly more colour, dark greys a touch darker." }
+      {
+        "id": "today",
+        "name": "Today",
+        "tip": "Sol's own colours, as installed until now."
+      },
+      {
+        "id": "vibrant",
+        "name": "Vibrant",
+        "file": "maps/sol_vibrant.vpk",
+        "tip": "Sol's post-processing with only its colour table changed: clearly more colour, dark greys a touch darker."
+      }
     ],
     "lowDetail": "maps/sol_lowdetail.vpk",
     "sharedFiles": [
@@ -351,76 +692,253 @@
   "quality": {
     "controls": [
       {
-        "id": "textures", "name": "Textures", "default": "min", "needsCard": true,
+        "id": "textures",
+        "name": "Textures",
+        "default": "min",
+        "needsCard": true,
         "tip": "Texture detail (mip bias). Sharper needs more video memory, not more processor.",
-        "match": [ "setting.r_texture_stream_mip_bias" ],
+        "match": [
+          "setting.r_texture_stream_mip_bias"
+        ],
         "positions": [
-          { "id": "min", "label": "Minimum", "tip": "Today's pack. Soft heroes, props and signs. Least video memory.", "fps": "0",
-            "video": { "setting.r_texture_stream_mip_bias": "4" },
-            "gameinfo": { "r_texture_stream_mip_bias": "1", "r_texture_stream_max_resolution": "128", "r_texture_pool_size": "256" } },
-          { "id": "vlow", "label": "Very low", "tip": "A bit sharper than Minimum. Below the game's own Low.", "fps": "0",
-            "video": { "setting.r_texture_stream_mip_bias": "3" },
-            "gameinfo": { "r_texture_stream_mip_bias": "3", "r_texture_stream_max_resolution": "128", "r_texture_pool_size": "256" } },
-          { "id": "low", "label": "Low", "tip": "The game's Low. Skins and signs clearly sharper. More video memory.", "fps": "0",
-            "video": { "setting.r_texture_stream_mip_bias": "2" },
-            "gameinfo": { "r_texture_stream_mip_bias": "2", "r_texture_stream_max_resolution": null, "r_texture_pool_size": "1024" } },
-          { "id": "med", "label": "Medium", "tip": "The game's Med. Sharp skins and props. Much more video memory.", "fps": "0",
-            "video": { "setting.r_texture_stream_mip_bias": "1" },
-            "gameinfo": { "r_texture_stream_mip_bias": "1", "r_texture_stream_max_resolution": null, "r_texture_pool_size": "1600" } },
-          { "id": "high", "label": "High", "tip": "The game's High, the sharpest. On 8 GB cards players report FPS drops after about 20 minutes.", "fps": "0",
-            "video": { "setting.r_texture_stream_mip_bias": "0" },
-            "gameinfo": { "r_texture_stream_mip_bias": "0", "r_texture_stream_max_resolution": null, "r_texture_pool_size": "1600" } }
+          {
+            "id": "min",
+            "label": "Minimum",
+            "tip": "Today's pack. Soft heroes, props and signs. Least video memory.",
+            "fps": "0",
+            "video": {
+              "setting.r_texture_stream_mip_bias": "4"
+            },
+            "gameinfo": {
+              "r_texture_stream_mip_bias": "1",
+              "r_texture_stream_max_resolution": "128",
+              "r_texture_pool_size": "256"
+            }
+          },
+          {
+            "id": "vlow",
+            "label": "Very low",
+            "tip": "A bit sharper than Minimum. Below the game's own Low.",
+            "fps": "0",
+            "video": {
+              "setting.r_texture_stream_mip_bias": "3"
+            },
+            "gameinfo": {
+              "r_texture_stream_mip_bias": "3",
+              "r_texture_stream_max_resolution": "128",
+              "r_texture_pool_size": "256"
+            }
+          },
+          {
+            "id": "low",
+            "label": "Low",
+            "tip": "The game's Low. Skins and signs clearly sharper. More video memory.",
+            "fps": "0",
+            "video": {
+              "setting.r_texture_stream_mip_bias": "2"
+            },
+            "gameinfo": {
+              "r_texture_stream_mip_bias": "2",
+              "r_texture_stream_max_resolution": null,
+              "r_texture_pool_size": "1024"
+            }
+          },
+          {
+            "id": "med",
+            "label": "Medium",
+            "tip": "The game's Med. Sharp skins and props. Much more video memory.",
+            "fps": "0",
+            "video": {
+              "setting.r_texture_stream_mip_bias": "1"
+            },
+            "gameinfo": {
+              "r_texture_stream_mip_bias": "1",
+              "r_texture_stream_max_resolution": null,
+              "r_texture_pool_size": "1600"
+            }
+          },
+          {
+            "id": "high",
+            "label": "High",
+            "tip": "The game's High, the sharpest. On 8 GB cards players report FPS drops after about 20 minutes.",
+            "fps": "0",
+            "video": {
+              "setting.r_texture_stream_mip_bias": "0"
+            },
+            "gameinfo": {
+              "r_texture_stream_mip_bias": "0",
+              "r_texture_stream_max_resolution": null,
+              "r_texture_pool_size": "1600"
+            }
+          }
         ]
       },
       {
-        "id": "filter", "name": "Filtering", "default": "bi", "needsCard": true,
+        "id": "filter",
+        "name": "Filtering",
+        "default": "bi",
+        "needsCard": true,
         "tip": "Texture filtering: how sharp floors and walls stay at a distance.",
-        "match": [ "r_texturefilteringquality" ],
+        "match": [
+          "r_texturefilteringquality"
+        ],
         "positions": [
-          { "id": "bi", "label": "Bilinear", "tip": "Today's pack. Floors and walls blur far away or at an angle.", "fps": "0", "video": {}, "gameinfo": { "r_texturefilteringquality": "0" } },
-          { "id": "a4", "label": "4x", "tip": "Distant floors and walls stay sharper.", "fps": "0", "video": {}, "gameinfo": { "r_texturefilteringquality": "3" } },
-          { "id": "a16", "label": "16x", "tip": "Sharpest at an angle.", "fps": "-1", "video": {}, "gameinfo": { "r_texturefilteringquality": "5" } }
+          {
+            "id": "bi",
+            "label": "Bilinear",
+            "tip": "Today's pack. Floors and walls blur far away or at an angle.",
+            "fps": "0",
+            "video": {},
+            "gameinfo": {
+              "r_texturefilteringquality": "0"
+            }
+          },
+          {
+            "id": "a4",
+            "label": "4x",
+            "tip": "Distant floors and walls stay sharper.",
+            "fps": "0",
+            "video": {},
+            "gameinfo": {
+              "r_texturefilteringquality": "3"
+            }
+          },
+          {
+            "id": "a16",
+            "label": "16x",
+            "tip": "Sharpest at an angle.",
+            "fps": "-1",
+            "video": {},
+            "gameinfo": {
+              "r_texturefilteringquality": "5"
+            }
+          }
         ]
       },
       {
-        "id": "shader", "name": "Shader detail", "default": "low", "needsCard": true,
+        "id": "shader",
+        "name": "Shader detail",
+        "default": "low",
+        "needsCard": true,
         "tip": "Lighting and reflections on surfaces.",
-        "match": [ "setting.r_citadel_shader_quality" ],
+        "match": [
+          "setting.r_citadel_shader_quality"
+        ],
         "positions": [
-          { "id": "low", "label": "Low", "tip": "Today's pack. The simplest lighting on surfaces.", "fps": "0",
-            "video": { "setting.r_citadel_shader_quality": "0" }, "gameinfo": { "r_citadel_shader_quality": "0" } },
-          { "id": "med", "label": "Med", "tip": "Better lighting and reflections.", "fps": "-2",
-            "video": { "setting.r_citadel_shader_quality": "1" }, "gameinfo": { "r_citadel_shader_quality": "1" } },
-          { "id": "high", "label": "High", "tip": "Adds area lights and reflections on rough surfaces. Sol's warm reflections show more.", "fps": "-4",
-            "video": { "setting.r_citadel_shader_quality": "2" }, "gameinfo": { "r_citadel_shader_quality": "2" } }
+          {
+            "id": "low",
+            "label": "Low",
+            "tip": "Today's pack. The simplest lighting on surfaces.",
+            "fps": "0",
+            "video": {
+              "setting.r_citadel_shader_quality": "0"
+            },
+            "gameinfo": {
+              "r_citadel_shader_quality": "0"
+            }
+          },
+          {
+            "id": "med",
+            "label": "Med",
+            "tip": "Better lighting and reflections.",
+            "fps": "-2",
+            "video": {
+              "setting.r_citadel_shader_quality": "1"
+            },
+            "gameinfo": {
+              "r_citadel_shader_quality": "1"
+            }
+          },
+          {
+            "id": "high",
+            "label": "High",
+            "tip": "Adds area lights and reflections on rough surfaces. Sol's warm reflections show more.",
+            "fps": "-4",
+            "video": {
+              "setting.r_citadel_shader_quality": "2"
+            },
+            "gameinfo": {
+              "r_citadel_shader_quality": "2"
+            }
+          }
         ]
       }
     ],
     "presets": [
-      { "id": "comp", "name": "Competitive", "tip": "The pack as it has been: most FPS, least video memory.",
-        "picks": { "textures": "min", "filter": "bi", "shader": "low" } },
-      { "id": "bal", "name": "Balanced", "tip": "Sharper skins and distant floors. Little or no FPS cost.",
-        "picks": { "textures": "low", "filter": "a4", "shader": "low" } },
-      { "id": "qual", "name": "Quality", "tip": "Sharpest picture and richer lighting. Costs some FPS and video memory.",
-        "picks": { "textures": "high", "filter": "a16", "shader": "high" } }
+      {
+        "id": "comp",
+        "name": "Competitive",
+        "tip": "The pack as it has been: most FPS, least video memory.",
+        "picks": {
+          "textures": "min",
+          "filter": "bi",
+          "shader": "low"
+        }
+      },
+      {
+        "id": "bal",
+        "name": "Balanced",
+        "tip": "Sharper skins and distant floors. Little or no FPS cost.",
+        "picks": {
+          "textures": "low",
+          "filter": "a4",
+          "shader": "low"
+        }
+      },
+      {
+        "id": "qual",
+        "name": "Quality",
+        "tip": "Sharpest picture and richer lighting. Costs some FPS and video memory.",
+        "picks": {
+          "textures": "high",
+          "filter": "a16",
+          "shader": "high"
+        }
+      }
     ]
   },
   "hideoutFix": {
     "text": "Normal lights, shadows, sky and fog in the first Hideout after launch. No FPS difference seen on one PC; turn it off if you lose FPS.",
     "tip": "Fixes the Hideout being lit wrongly on the first load. It switches off 33 gameinfo.gi lines and 2 autoexec.cfg lines that the game only obeys until you first join a game, and turns shadows and live lights on in video.txt. Off puts every line back as 6.4.0 has it.",
     "gameinfoOff": [
-      "r_directlighting", "lb_enable_sunlight", "lb_enable_lights", "lb_enable_dynamic_lights", "lb_enable_stationary_lights",
-      "lb_max_visible_barn_lights_override", "lb_max_visible_envmaps_override", "sc_disable_spotlight_shadows",
-      "r_environment_map_roughness_range", "r_shadows", "r_citadel_gpu_culling_shadows",
-      "r_citadel_distancefield_farfield_enable", "r_citadel_distancefield_blur", "r_citadel_distancefield_down_sample",
-      "r_citadel_distancefield_occlusion_length", "r_citadel_distancefield_ray_origin_bias_max",
-      "r_citadel_distancefield_ray_origin_bias_min", "r_citadel_distancefield_max_distance", "lb_enable_baked_shadows",
-      "lb_cull_onscreen_bounce_light_shadows", "lb_cull_offscreen_bounce_light_shadows", "lb_shadow_map_culling",
-      "lb_mixed_shadows", "lb_enable_fog_mixed_shadows", "lb_shadow_map_cull_empty_mixed", "csm_max_shadow_dist_override",
-      "r_texture_lod_scale", "r_fallback_texture_lod_scale", "r_drawskybox", "r_enable_volume_fog",
-      "r_enable_gradient_fog", "r_enable_cubemap_fog", "r_postprocess_enable"
+      "r_directlighting",
+      "lb_enable_sunlight",
+      "lb_enable_lights",
+      "lb_enable_dynamic_lights",
+      "lb_enable_stationary_lights",
+      "lb_max_visible_barn_lights_override",
+      "lb_max_visible_envmaps_override",
+      "sc_disable_spotlight_shadows",
+      "r_environment_map_roughness_range",
+      "r_shadows",
+      "r_citadel_gpu_culling_shadows",
+      "r_citadel_distancefield_farfield_enable",
+      "r_citadel_distancefield_blur",
+      "r_citadel_distancefield_down_sample",
+      "r_citadel_distancefield_occlusion_length",
+      "r_citadel_distancefield_ray_origin_bias_max",
+      "r_citadel_distancefield_ray_origin_bias_min",
+      "r_citadel_distancefield_max_distance",
+      "lb_enable_baked_shadows",
+      "lb_cull_onscreen_bounce_light_shadows",
+      "lb_cull_offscreen_bounce_light_shadows",
+      "lb_shadow_map_culling",
+      "lb_mixed_shadows",
+      "lb_enable_fog_mixed_shadows",
+      "lb_shadow_map_cull_empty_mixed",
+      "csm_max_shadow_dist_override",
+      "r_texture_lod_scale",
+      "r_fallback_texture_lod_scale",
+      "r_drawskybox",
+      "r_enable_volume_fog",
+      "r_enable_gradient_fog",
+      "r_enable_cubemap_fog",
+      "r_postprocess_enable"
     ],
-    "autoexecOff": [ "r_directlighting", "r_shadows" ],
+    "autoexecOff": [
+      "r_directlighting",
+      "r_shadows"
+    ],
     "video": {
       "setting.r_shadows": "1",
       "setting.lb_enable_stationary_lights": "true",
@@ -485,5 +1003,10 @@
   "bind": {
     "label": "Mouse wheel down: instant air dash + bhop",
     "line": "bind mwheeldown \"+in_innate1; +in_mantle; -in_innate1; -in_mantle\""
+  },
+  "estimate": {
+    "base": 12,
+    "farz": 2,
+    "ext": 1
   }
 }

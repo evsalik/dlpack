@@ -1,6 +1,8 @@
 //! The window: one Tauri 2 webview with the page in ui/, and the commands the page calls.
 use crate::Args;
 use dlpack_core::download::{Downloader, HttpDownloader};
+use dlpack_shell::Mods;
+use dlpack_shell::fetch::{self, Fetch};
 use dlpack_shell::run::{self, Reply, Step};
 use dlpack_shell::setup::{Choices, Session, Setup};
 use dlpack_shell::update::{self, Store, SwapError, Update};
@@ -26,18 +28,16 @@ const APP_UPDATES: bool = !run::PRACTICE_ONLY || cfg!(feature = "test-server");
 const WIDTH: f64 = 560.0;
 const START_HEIGHT: f64 = 176.0;
 
-/// What the commands share. The session is made on the first request.
+/// What the commands share. The session is made once there is a pack to read.
 #[derive(Clone)]
 struct Shared {
-    session: Arc<Mutex<Option<Session>>>,
+    mods: Arc<Mods>,
     installing: Arc<AtomicBool>,
     checking: Arc<AtomicBool>,
 }
 
 /// The command line, as far as the window needs it.
 struct Start {
-    options: dlpack_shell::setup::Options,
-    pack: Option<PathBuf>,
     open: Option<String>,
     /// Draws the window as at a larger Windows scaling, to try the layout there.
     scale: f64,
@@ -45,6 +45,8 @@ struct Start {
     store: Option<Store>,
     /// Set in a new version: the old one waits for this file.
     drawn: Option<PathBuf>,
+    /// That file was written.
+    told: AtomicBool,
     at: Option<(i32, i32)>,
 }
 
@@ -55,15 +57,7 @@ struct Bench {
     page_ms: AtomicU64,
 }
 
-/// The pack on the command line, else the newest of the one inside the program and the downloaded one.
-fn pack_dir(start: &Start) -> Result<PathBuf, String> {
-    match &start.pack {
-        Some(dir) => Ok(dir.clone()),
-        None => dlpack_shell::pack_dir(start.store.as_ref()),
-    }
-}
-
-fn network() -> Box<dyn Downloader + Send> {
+fn network() -> Box<dyn Downloader + Send + Sync> {
     #[cfg(feature = "test-server")]
     if let Ok(server) = std::env::var("DLP_UPDATE_SERVER") {
         return Box::new(Redirected(update::Redirect {
@@ -81,6 +75,10 @@ struct Redirected(update::Redirect<HttpDownloader>);
 impl Downloader for Redirected {
     fn get(&self, url: &str, from: u64) -> Result<dlpack_core::download::Response<'_>, String> {
         self.0.get(url, from)
+    }
+
+    fn pause(&self, time: Duration) {
+        self.0.pause(time);
     }
 }
 
@@ -122,12 +120,13 @@ fn seen(start: StartState<'_>) {
     }
 }
 
-/// Looks for a new app and a new pack, and downloads them.
+/// Looks for a new app and new mods, and downloads them. `asked`: the player pressed the button.
 #[tauri::command]
 async fn check(
     shared: tauri::State<'_, Shared>,
     start: StartState<'_>,
     events: Channel<Update>,
+    asked: Option<bool>,
 ) -> Result<(), String> {
     let Some(store) = start.store.clone() else {
         return Ok(());
@@ -135,39 +134,44 @@ async fn check(
     if shared.checking.swap(true, Ordering::SeqCst) {
         return Ok(());
     }
-    let pack = blocking(&shared, start.inner().clone(), |s| s.pack.version.clone()).await;
-    let done = match pack {
-        Ok(pack) => tauri::async_runtime::spawn_blocking(move || {
-            let have = update::Have {
-                app: VERSION,
-                pack: &pack,
-                app_updates: APP_UPDATES,
-            };
-            update::check(&store, network().as_ref(), &have, &mut |u| {
-                let _ = events.send(u);
-            });
-        })
-        .await
-        .map_err(|e| e.to_string()),
-        Err(e) => Err(e),
-    };
+    let mods = shared.mods.clone();
+    let done = tauri::async_runtime::spawn_blocking(move || {
+        let have = update::Have {
+            app: VERSION,
+            mods: mods.shown_serial(),
+            app_updates: APP_UPDATES,
+        };
+        let asked = asked.unwrap_or(false);
+        update::check_with(&store, network().as_ref(), &have, asked, &mut |u| {
+            let _ = events.send(u);
+        });
+    })
+    .await
+    .map_err(|e| e.to_string());
     shared.checking.store(false, Ordering::SeqCst);
     done
 }
 
-/// Switches to the downloaded pack. The page reads the setup again afterwards.
+/// Fetches the mods on a PC that has none that work.
 #[tauri::command]
-async fn use_pack(shared: tauri::State<'_, Shared>, start: StartState<'_>) -> Result<(), String> {
-    let Some(store) = start.store.clone() else {
-        return Ok(());
-    };
-    blocking(&shared, start.inner().clone(), move |s| {
-        match store.newer_pack(&s.pack.version) {
-            Some(dir) => s.use_pack(&dir),
-            None => Ok(()),
-        }
+async fn fetch(shared: tauri::State<'_, Shared>, events: Channel<Fetch>) -> Result<(), String> {
+    let mods = shared.mods.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        mods.fetch(network().as_ref(), VERSION, Duration::ZERO, &mut |e| {
+            let _ = events.send(e);
+        });
     })
-    .await?
+    .await
+    .map_err(|e| e.to_string())
+}
+
+/// Switches to the downloaded mods. The page reads the setup again afterwards.
+#[tauri::command]
+async fn use_pack(shared: tauri::State<'_, Shared>) -> Result<(), String> {
+    let mods = shared.mods.clone();
+    tauri::async_runtime::spawn_blocking(move || mods.use_newer())
+        .await
+        .map_err(|e| e.to_string())?
 }
 
 /// Puts the downloaded version in place and starts it; this one ends once the new window is up.
@@ -241,33 +245,23 @@ fn start_waiting_update(start: &Start) -> bool {
     }
 }
 
-/// Runs `work` off the window's thread: it reads and hashes files.
+/// Runs `work` off the window's thread: it reads and hashes files. None: there is no pack to read yet.
 async fn blocking<T: Send + 'static>(
     shared: &Shared,
-    start: Arc<Start>,
     work: impl FnOnce(&mut Session) -> T + Send + 'static,
-) -> Result<T, String> {
-    let session = shared.session.clone();
-    tauri::async_runtime::spawn_blocking(move || {
-        let mut held = session.lock().unwrap_or_else(|p| p.into_inner());
-        if held.is_none() {
-            *held = Some(Session::new(start.options.clone(), pack_dir(&start)?)?);
-        }
-        match held.as_mut() {
-            Some(session) => Ok(work(session)),
-            None => Err("The pack is not loaded.".to_string()),
-        }
-    })
-    .await
-    .map_err(|e| e.to_string())?
+) -> Result<Option<T>, String> {
+    let mods = shared.mods.clone();
+    tauri::async_runtime::spawn_blocking(move || mods.with(work))
+        .await
+        .map_err(|e| e.to_string())?
 }
 
 type StartState<'a> = tauri::State<'a, Arc<Start>>;
 
+/// Null on a PC that has nothing to read yet: the page then calls `fetch`.
 #[tauri::command]
-async fn setup(shared: tauri::State<'_, Shared>, start: StartState<'_>) -> Result<Setup, String> {
-    let start = start.inner().clone();
-    blocking(&shared, start, |s| s.setup(env!("CARGO_PKG_VERSION"))).await
+async fn setup(shared: tauri::State<'_, Shared>) -> Result<Option<Setup>, String> {
+    blocking(&shared, |s| s.setup(VERSION)).await
 }
 
 /// The panel named on the command line, if any.
@@ -279,7 +273,6 @@ fn opening(start: StartState<'_>) -> Option<String> {
 #[tauri::command]
 async fn install(
     shared: tauri::State<'_, Shared>,
-    start: StartState<'_>,
     choices: Choices,
     steps: Channel<Step>,
 ) -> Result<Reply, String> {
@@ -287,45 +280,40 @@ async fn install(
     if shared.installing.swap(true, Ordering::SeqCst) {
         return Err("An install is already running.".into());
     }
-    let start = start.inner().clone();
-    let reply = blocking(&shared, start, move |s| {
+    let reply = blocking(&shared, move |s| {
         run::install(s, &choices, &mut |step| {
             let _ = steps.send(step);
         })
     })
     .await;
     shared.installing.store(false, Ordering::SeqCst);
-    reply
+    reply?.ok_or_else(|| "The mods are not here yet.".to_string())
 }
 
 /// Shows the folder picker and reads the picked folder. False when it was closed without a pick.
 #[tauri::command]
-async fn choose_folder(
-    window: WebviewWindow,
-    shared: tauri::State<'_, Shared>,
-    start: StartState<'_>,
-) -> Result<bool, String> {
+async fn choose_folder(window: WebviewWindow, shared: tauri::State<'_, Shared>) -> Result<bool, String> {
     if shared.installing.load(Ordering::SeqCst) {
         return Ok(false);
     }
-    let start = start.inner().clone();
-    let from = blocking(&shared, start.clone(), |s| s.game.clone()).await?;
+    let Some(from) = blocking(&shared, |s| s.game.clone()).await? else {
+        return Ok(false);
+    };
     let Some(picked) = pick_folder(window, from).await else {
         return Ok(false);
     };
-    blocking(&shared, start, move |s| s.choose(&picked)).await??;
+    blocking(&shared, move |s| s.choose(&picked))
+        .await?
+        .unwrap_or(Ok(()))?;
     Ok(true)
 }
 
 /// Opens the backup folder or the install log, whichever the finished screen links to.
 #[tauri::command]
-async fn open_path(
-    shared: tauri::State<'_, Shared>,
-    start: StartState<'_>,
-    which: String,
-) -> Result<(), String> {
-    let start = start.inner().clone();
-    let backup = blocking(&shared, start, |s| s.env.backup_root.clone()).await?;
+async fn open_path(shared: tauri::State<'_, Shared>, which: String) -> Result<(), String> {
+    let Some(backup) = blocking(&shared, |s| s.env.backup_root.clone()).await? else {
+        return Ok(());
+    };
     let path = match which.as_str() {
         "backup" => backup,
         "log" => backup.join(run::LOG_NAME),
@@ -461,15 +449,28 @@ fn since_start(started: Instant) -> Duration {
 
 /// The page reports that it has painted: "page" before it has data, "ready" with the whole window drawn.
 #[tauri::command]
-fn painted(app: AppHandle, bench: tauri::State<'_, Bench>, start: StartState<'_>, stage: String) {
-    if stage == "ready" {
-        if let Some(file) = &start.drawn {
-            update::drawn(file, VERSION);
-        }
-        // nothing is installing this early, so old packs can go
-        if let (Some(store), Ok(_lock), Ok(used)) = (&start.store, run::lock(), pack_dir(&start)) {
-            update::tidy_packs(store, &used);
-        }
+fn painted(
+    app: AppHandle,
+    bench: tauri::State<'_, Bench>,
+    shared: tauri::State<'_, Shared>,
+    start: StartState<'_>,
+    stage: String,
+) {
+    // A new version tells the old one that its window is up. With no mods on this PC yet (the first start after
+    // 7.0.0-beta.3) that is as soon as the page is there: the download must not be what the old one waits for.
+    let up = stage == "ready" || (stage == "page" && shared.mods.nothing_to_read());
+    if up
+        && let Some(file) = &start.drawn
+        && !start.told.swap(true, Ordering::SeqCst)
+    {
+        let answer = start.store.as_ref().map(|s| s.drawn_answer(file, VERSION));
+        update::drawn(file, answer.as_deref().unwrap_or(VERSION));
+    }
+    // nothing is installing this early, so old sets can go
+    if stage == "ready"
+        && let (Some(store), Ok(_lock)) = (&start.store, run::lock())
+    {
+        fetch::tidy(store, shared.mods.in_use().as_deref());
     }
     let Some(file) = &bench.file else { return };
     let ms = since_start(bench.started).as_millis() as u64;
@@ -499,6 +500,35 @@ fn fail(bench: Option<&Path>, text: &str) -> ! {
             .set_description(text)
             .show();
         eprintln!("{text}");
+    }
+    std::process::exit(1);
+}
+
+/// Microsoft's page for the runtime the window is drawn with.
+#[cfg(windows)]
+const WEBVIEW2_PAGE: &str = "https://developer.microsoft.com/microsoft-edge/webview2/";
+
+/// A PC without WebView2: a question instead of an address to type off.
+#[cfg(windows)]
+fn no_webview(bench: Option<&Path>) -> ! {
+    let text = "This app needs Microsoft Edge WebView2, which is missing on this PC. \
+                Open Microsoft's download page?";
+    if let Some(file) = bench {
+        let _ = std::fs::write(file, format!("failed={text}\n"));
+    } else {
+        let answer = rfd::MessageDialog::new()
+            .set_title(TITLE)
+            .set_level(rfd::MessageLevel::Error)
+            .set_description(text)
+            .set_buttons(rfd::MessageButtons::YesNo)
+            .show();
+        if answer == rfd::MessageDialogResult::Yes {
+            // Explorer hands an address to the default browser.
+            let system = PathBuf::from(std::env::var_os("SystemRoot").unwrap_or_default());
+            let _ = std::process::Command::new(system.join("explorer.exe"))
+                .arg(WEBVIEW2_PAGE)
+                .spawn();
+        }
     }
     std::process::exit(1);
 }
@@ -540,13 +570,10 @@ fn open_window(
 }
 
 pub fn run(args: Args, started: Instant) {
-    // Without the WebView2 runtime there can be no window: say so instead of closing without a word.
+    // Without the WebView2 runtime there can be no window: say so, and offer Microsoft's download page.
     #[cfg(windows)]
     if tauri::webview_version().is_err() {
-        fail(
-            args.bench.as_deref(),
-            "This app needs the Microsoft Edge WebView2 Runtime, which this PC does not have.\n\nInstall it from\nhttps://developer.microsoft.com/microsoft-edge/webview2/\n(\"Evergreen Bootstrapper\"), then start the app again.",
-        );
+        no_webview(args.bench.as_deref());
     }
     if let Some(file) = args.bench.clone() {
         std::thread::spawn(move || {
@@ -561,21 +588,16 @@ pub fn run(args: Args, started: Instant) {
     let bench_file = args.bench.clone();
     let scale = args.scale;
     let shared = Shared {
-        session: Arc::default(),
+        mods: Arc::new(Mods::new(args.options, args.pack)),
         installing: Arc::default(),
         checking: Arc::default(),
     };
-    let store = match &args.pack {
-        Some(_) => None,
-        None => dlpack_shell::store(args.options.sandbox.as_deref()),
-    };
     let start = Arc::new(Start {
-        options: args.options,
-        pack: args.pack,
         open: args.open,
         scale,
-        store,
+        store: shared.mods.store.clone(),
         drawn: args.drawn,
+        told: AtomicBool::new(false),
         at: args.at,
     });
     if args.bench.is_none() && start_waiting_update(&start) {
@@ -598,6 +620,7 @@ pub fn run(args: Args, started: Instant) {
             about,
             seen,
             check,
+            fetch,
             use_pack,
             restart,
             install,

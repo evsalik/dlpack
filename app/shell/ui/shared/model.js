@@ -1,5 +1,7 @@
-// Every choice of DeadlockPack 6.5.0-beta.7 in one place: what it is called, its one-line explanation and what the pack recommends.
+// Every choice of DeadlockPack in one place: what it is called, its one-line explanation and what the pack recommends.
 // Nothing about any player or PC is in here: version, folders, skins, the setup and the plan come from host.js.
+// The rows that belong to a mod come from the pack (host.js puts its names, texts and choices here); what is written
+// below is what the window starts from, and what it uses when the pack says nothing.
 // fps = the gain or cost; '~' in front marks an estimate and is shown as "about".
 // about = the line shown for the whole row; each option's own tip is shown when that option is pointed at.
 // rec = the pack's recommended pick. A setting that differs from it is one of "your changes".
@@ -78,7 +80,10 @@ window.PACK = (() => {
   const groups = { fps: 'More FPS', fix: 'Must-have fixes', qol: 'Quality of life' };
   
   const by = Object.fromEntries(settings.map(s => [s.id, s]));
-  const rec = () => ({ ...Object.fromEntries(settings.map(s => [s.id, s.rec])), mods: Object.fromEntries(mods.map(m => [m.name, true])) });
+  // a row the pack adds (generic) keeps its pick in s.options, under its mod's name
+  const rec = () => ({ ...Object.fromEntries(settings.filter(s => !s.generic).map(s => [s.id, s.rec])),
+    mods: Object.fromEntries([...mods.map(m => [m.name, m.on !== false]), ...settings.filter(s => s.generic).map(s => [s.mod, s.rec !== 'off'])]),
+    options: Object.fromEntries(settings.filter(s => s.generic && s.rec !== 'off').map(s => [s.mod, s.rec])) });
   // the recommended setup on its own, for a PC where nothing could be read. The keys below the first line are what host.js fills in:
   // now and hz = how the game runs today, own = settings of the player's own, skins = their own mods (name: keep it), cw and ch = the custom size,
   // fresh = the pack was never installed here, so there is nothing of its own to compare with
@@ -86,7 +91,9 @@ window.PACK = (() => {
   const presetOf = s => Object.keys(PRESETS).find(k => Object.entries(PRESETS[k]).every(([a, b]) => s[a] === b)) || 'mix';
   const usable = (s, id) => shown(s, id) && (by[id].needs !== 'low' || s.low === 'on');
   const shown = (s, id) => { const d = by[id]; return !(d.only && s[d.only[0]] !== d.only[1]); };
-  const value = (s, id) => { const d = by[id]; return id === 'preset' ? presetOf(s) : !d.mod ? s[id] : !s.mods[d.mod] ? d.opts[0].id : id === 'thick' ? s.thick || d.rec : s[id]; };
+  const value = (s, id) => { const d = by[id];
+    if (d.generic) return !s.mods[d.mod] && d.opts.some(o => o.id === 'off') ? 'off' : (s.options || {})[d.mod] || d.rec;
+    return id === 'preset' ? presetOf(s) : !d.mod ? s[id] : !s.mods[d.mod] ? d.opts[0].id : id === 'thick' ? s.thick || d.rec : s[id]; };
   const changed = (s, id) => usable(s, id) && (id === 'res' ? label(s, 'res') !== s.now : value(s, id) !== by[id].rec);
   const topicOf = { map: 'Map', graphics: 'Graphics', sound: 'Sound and keys', mods: 'Mods', yours: 'Your mods' };
   // the changes a person made, in the order they matter. Textures, filtering and shader count as one when a preset covers them
@@ -100,24 +107,25 @@ window.PACK = (() => {
     return out;
   }
   const asChoice = Object.fromEntries(settings.filter(d => d.mod).map(d => [d.mod, d.id]));
-  const off = s => mods.filter(m => !s.mods[m.name] && !asChoice[m.name]);
+  // switched off though recommended, and the other way round
+  const off = s => mods.filter(m => m.on !== false && !s.mods[m.name] && !asChoice[m.name]);
+  const added = s => mods.filter(m => m.on === false && s.mods[m.name] && !asChoice[m.name]);
   const label = (s, id) => { const d = by[id], v = value(s, id); if (id === 'fov') return String(+s.fov.toFixed(2)); if (id === 'res') return s.res === 'keep' ? s.now : s.res === 'custom' ? `${s.cw}×${s.ch}` : s.res.replace('x', '×');
     return id === 'preset' && v === 'mix' ? 'Your own mix' : (d.opts.find(o => String(o.id) === String(v)) || {}).label || String(v); };
   const recLabel = id => id === 'fov' ? String(by.fov.rec) : by[id].opts.find(o => o.id === by[id].rec).label;
-  function put(s, id, v) { const d = by[id]; if (id === 'preset') Object.assign(s, PRESETS[v]); else if (d.mod) { s.mods[d.mod] = v !== d.opts[0].id; if (v !== d.opts[0].id) s[id] = v; } else s[id] = v; return s; }
-  function reset(s) { const k = rec(); for (const d of settings) if (d.id !== 'preset') s[d.id] = d.rec; s.mods = k.mods; return s; }
+  function put(s, id, v) { const d = by[id];
+    if (d.generic) { s.mods[d.mod] = v !== 'off'; if (v !== 'off') s.options = { ...s.options, [d.mod]: v }; }
+    else if (id === 'preset') Object.assign(s, PRESETS[v]); else if (d.mod) { s.mods[d.mod] = v !== d.opts[0].id; if (v !== d.opts[0].id) s[id] = v; } else s[id] = v; return s; }
+  function reset(s) { const k = rec(); for (const d of settings) if (d.id !== 'preset' && !d.generic) s[d.id] = d.rec; s.mods = k.mods; s.options = k.options; return s; }
   // PROVISIONAL, waiting for the app thread's check: 90° across at 4:3, widened by the game's r_aspectratio
   const degrees = v => Math.round(2 * Math.atan(v * 3 / 4) * 180 / Math.PI);
-  // the pack's own estimate for its settings: 12, plus 2 for draw distance and 1 for map extents
-  const configFps = s => 12 + (s.farz === '6000' ? 2 : 0) + (s.ext === '3500' ? 1 : 0);
-
-  // what the finished screen shows: every gain with a figure from CompLock's tests that is part of this setup, largest first
-  const gains = s => [...mods.filter(m => s.mods[m.name] && m.fps && !m.fps.startsWith('~')).map(m => [m.name, m.fps]), ...(s.light === 'brighter' ? [['Brighter lighting', by.light.opts.find(o => o.id === 'brighter').fps]] : []), ...(s.low === 'on' ? [['Low detail map', by.low.fps]] : [])]
-    .map(([name, fps]) => ({ name, fps, n: parseFloat(fps) })).sort((a, b) => b.n - a.n);
+  // the pack's own estimate for its settings: so much, plus so much for draw distance and map extents
+  const estimate = { base: 12, farz: 2, ext: 1 };
+  const configFps = s => estimate.base + (s.farz === '6000' ? estimate.farz : 0) + (s.ext === '3500' ? estimate.ext : 0);
 
   // the steps of an install and roughly how long each takes in ms, for a pretend run
   const steps = s => [['Backing up your files', 700], ['Adding mods', 1500], ['Writing settings', 1000], ...(s.light === 'sol' ? [['Placing the Project Sol maps', 1500]] : []), ['Checking every file', 900]];
 
-  return { settings, by, mods, groups, PRESETS, empty, topicOf, asChoice, presetOf, usable, shown, value, changed, changes, off, label, recLabel, put, reset, degrees, configFps, gains, steps,
+  return { settings, by, mods, groups, PRESETS, empty, topicOf, asChoice, estimate, presetOf, usable, shown, value, changed, changes, off, added, label, recLabel, put, reset, degrees, configFps, steps,
     version: '', path: '', backup: '', skins: [], LOG: { items: [], older: [] }, plan: () => ({ on: [], extra: [], kept: [], gone: [], count: 0, screen: [], look: [], fight: [] }) };   // from host.js
 })();

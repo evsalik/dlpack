@@ -1,0 +1,477 @@
+//! dlp-ship from end to end: a small made-up pack in a clone with a remote on this PC. All of it with --no-push:
+//! publishing through a pull request is tested inside the program (ship_tests.rs), with a stand-in for GitHub.
+use serde_json::{Value, json};
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+struct Repo {
+    root: PathBuf,
+    dir: PathBuf,
+}
+
+impl Drop for Repo {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.root);
+    }
+}
+
+/// A VPK with one file in it.
+fn vpk(path: &str, data: &[u8]) -> Vec<u8> {
+    let (dir, file) = path.rsplit_once('/').unwrap();
+    let (name, ext) = file.rsplit_once('.').unwrap();
+    let mut tree = Vec::new();
+    for s in [ext, dir, name] {
+        tree.extend(s.bytes());
+        tree.push(0);
+    }
+    tree.extend([1, 2, 3, 4]);
+    tree.extend(0u16.to_le_bytes());
+    tree.extend(0x7FFFu16.to_le_bytes());
+    tree.extend(0u32.to_le_bytes());
+    tree.extend((data.len() as u32).to_le_bytes());
+    tree.extend(0xFFFFu16.to_le_bytes());
+    tree.extend([0, 0, 0]);
+    let mut out = 0x55AA_1234u32.to_le_bytes().to_vec();
+    out.extend(1u32.to_le_bytes());
+    out.extend((tree.len() as u32).to_le_bytes());
+    out.extend(tree);
+    out.extend(data);
+    out
+}
+
+fn git(dir: &Path, args: &[&str]) -> String {
+    let out = Command::new("git")
+        .arg("-C")
+        .arg(dir)
+        .args(args)
+        .output()
+        .unwrap();
+    assert!(
+        out.status.success(),
+        "git {args:?}: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    String::from_utf8_lossy(&out.stdout).trim().to_string()
+}
+
+impl Repo {
+    fn new(name: &str) -> Repo {
+        let root = std::env::temp_dir().join(format!("dlp ship {name} {}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let (remote, dir) = (root.join("remote.git"), root.join("my clone"));
+        std::fs::create_dir_all(&remote).unwrap();
+        git(&remote, &["init", "-q", "--bare", "-b", "main"]);
+        std::fs::create_dir_all(&dir).unwrap();
+        git(&dir, &["init", "-q", "-b", "main"]);
+        git(&dir, &["config", "user.name", "tester"]);
+        git(&dir, &["config", "user.email", "tester@example.invalid"]);
+        let repo = Repo { root, dir };
+        repo.write(".gitattributes", "* -text\n");
+        let manifest = json!({ "version": "1.0 (1 Jan)", "categories": [{ "id": "qol", "name": "QoL" }], "mods": [
+            { "file": "pak01_dir.vpk", "name": "Orbs", "description": "Orbs glow.", "default": true,
+              "category": "qol", "version": 1 },
+            { "file": "pak03_dir.vpk", "name": "Outlines", "description": "Thick.", "default": true,
+              "category": "qol", "version": 1, "widthVariants": { "2x": "width/pak03_2x.vpk" },
+              "choice": { "name": "Outline width", "about": "a", "rec": "1.5", "base": "1.5", "off": true, "options": [
+                  { "id": "off", "label": "Off", "tip": "" }, { "id": "1.5", "label": "1.5x", "tip": "" },
+                  { "id": "2", "label": "2x", "tip": "" } ] } } ] });
+        repo.write(
+            "pack/manifest.json",
+            &serde_json::to_string_pretty(&manifest).unwrap(),
+        );
+        for f in ["gameinfo.gi", "video.txt", "autoexec.cfg", "basecrc.txt"] {
+            repo.write(&format!("pack/{f}"), "text\r\n");
+        }
+        repo.write("pack/CHANGELOG.txt", "1.0 (1 Jan)\n- first\n");
+        std::fs::create_dir_all(repo.dir.join("pack/addons")).unwrap();
+        std::fs::create_dir_all(repo.dir.join("pack/width")).unwrap();
+        std::fs::write(
+            repo.dir.join("pack/addons/pak01_dir.vpk"),
+            vpk("a/orb.txt", b"one"),
+        )
+        .unwrap();
+        std::fs::write(
+            repo.dir.join("pack/addons/pak03_dir.vpk"),
+            vpk("a/line.txt", b"1.5"),
+        )
+        .unwrap();
+        std::fs::write(
+            repo.dir.join("pack/width/pak03_2x.vpk"),
+            vpk("a/line.txt", b"2.0"),
+        )
+        .unwrap();
+        assert!(repo.ship(&["--compress"]).0);
+        git(&repo.dir, &["add", "-A"]);
+        git(&repo.dir, &["commit", "-qm", "pack"]);
+        git(&repo.dir, &["remote", "add", "origin", remote.to_str().unwrap()]);
+        git(&repo.dir, &["push", "-q", "-u", "origin", "main"]);
+        repo.ok(&["--reindex"]);
+        repo
+    }
+
+    fn write(&self, path: &str, text: &str) {
+        let file = self.dir.join(path);
+        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+        std::fs::write(file, text).unwrap();
+    }
+
+    /// A new .vpk in a folder with a space and a quote in its name, as a dragged file may be.
+    fn new_file(&self, name: &str, data: &[u8]) -> String {
+        let dir = self.root.join("Player's new mods");
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join(name);
+        std::fs::write(&file, vpk("a/new.txt", data)).unwrap();
+        file.to_str().unwrap().to_string()
+    }
+
+    fn ship(&self, args: &[&str]) -> (bool, String) {
+        let out = Command::new(env!("CARGO_BIN_EXE_dlp-ship"))
+            .arg("--repo")
+            .arg(&self.dir)
+            .arg("--no-push")
+            .args(args)
+            .output()
+            .unwrap();
+        let said = String::from_utf8_lossy(&out.stdout) + String::from_utf8_lossy(&out.stderr);
+        (out.status.success(), said.into_owned())
+    }
+
+    fn ok(&self, args: &[&str]) -> String {
+        let (ok, said) = self.ship(args);
+        assert!(ok, "{args:?}: {said}");
+        said
+    }
+
+    /// Refused, with nothing committed, nothing left changed and nothing pushed.
+    fn refused(&self, args: &[&str], why: &str) {
+        let before = (
+            self.head(),
+            self.published_head(),
+            git(&self.dir, &["status", "--porcelain"]),
+        );
+        let (ok, said) = self.ship(args);
+        assert!(!ok && said.contains(why), "{args:?} should say {why:?}: {said}");
+        let after = (
+            self.head(),
+            self.published_head(),
+            git(&self.dir, &["status", "--porcelain"]),
+        );
+        assert_eq!(before, after, "{args:?}");
+    }
+
+    fn head(&self) -> String {
+        git(&self.dir, &["rev-parse", "HEAD"])
+    }
+
+    fn published_head(&self) -> String {
+        git(&self.root.join("remote.git"), &["rev-parse", "main"])
+    }
+
+    /// mods.json as committed.
+    fn index(&self) -> Value {
+        serde_json::from_str(&git(&self.dir, &["show", "HEAD:mods.json"])).unwrap()
+    }
+
+    fn manifest(&self) -> Value {
+        serde_json::from_slice(&std::fs::read(self.dir.join("pack/manifest.json")).unwrap()).unwrap()
+    }
+
+    /// The committed index lists this path, from a commit that has it.
+    fn listed(&self, path: &str) -> Value {
+        let index = self.index();
+        let entry = index["files"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|f| f["path"] == path)
+            .unwrap_or_else(|| panic!("{path} is not in {index}"))
+            .clone();
+        let stored = if entry.get("gz").is_some() {
+            format!("{path}.gz")
+        } else {
+            path.to_string()
+        };
+        let commit = index["commit"].as_str().unwrap();
+        git(&self.dir, &["cat-file", "-e", &format!("{commit}:pack/{stored}")]);
+        entry
+    }
+}
+
+#[test]
+fn publishing_a_mod_a_choice_and_a_config() {
+    let repo = Repo::new("publish");
+    assert_eq!(repo.index()["serial"], 1);
+    repo.ok(&["--check"]);
+
+    // a new mod, big enough to get its list of contents
+    let big = repo.new_file(
+        "big \"new\" one.vpk".replace('"', "'").as_str(),
+        &vec![5u8; 300 * 1024],
+    );
+    repo.ok(&[
+        "--new",
+        "Big one",
+        "--category",
+        "qol",
+        "--short",
+        "Is big.",
+        "--file",
+        &big,
+        "--note",
+        "New",
+    ]);
+    let entry = repo.listed("addons/pak14_dir.vpk");
+    assert!(entry["tree"]["size"].as_u64().unwrap() < 100);
+    // the app reads what is in the mod from the list alone, before the file is there
+    let list = repo.root.join("list.vpk");
+    let gz = std::fs::File::open(repo.dir.join("pack/addons/pak14_dir.vpk.tree.gz")).unwrap();
+    std::io::copy(
+        &mut flate2::read::GzDecoder::new(gz),
+        &mut std::fs::File::create(&list).unwrap(),
+    )
+    .unwrap();
+    let inside = dlpack_core::vpk::read(&list, None).unwrap();
+    assert!(inside.keys().any(|p| p == "a/new.txt"));
+    assert_eq!(repo.index()["serial"], 2);
+    assert_eq!(repo.manifest()["mods"][2]["version"], 1);
+
+    // a changed mod
+    let orb = repo.new_file("orb.vpk", b"two");
+    repo.ok(&[
+        "--mod",
+        "orbs",
+        "--file",
+        &orb,
+        "--note",
+        "Brighter",
+        "--note",
+        "- Smoother",
+    ]);
+    let m = repo.manifest();
+    assert_eq!(m["mods"][0]["version"], 2);
+    assert_eq!(
+        m["mods"][0]["changes"][0]["lines"],
+        json!(["Brighter", "Smoother"])
+    );
+    repo.listed("addons/pak01_dir.vpk");
+
+    // with a measured figure; the next publish without one keeps it
+    for (bytes, figure) in [
+        (
+            b"3rd",
+            &[
+                "--fps",
+                "+7.9%",
+                "--fps-low",
+                "8.1",
+                "--fps-source",
+                "Theirs",
+                "--fps-build",
+                "6938",
+            ][..],
+        ),
+        (b"4th", &[][..]),
+    ] {
+        let orb = repo.new_file("orb.vpk", bytes);
+        let mut args = vec!["--mod", "Orbs", "--file", &orb, "--note", "Faster"];
+        args.extend_from_slice(figure);
+        repo.ok(&args);
+        let m = repo.manifest();
+        assert_eq!(
+            m["mods"][0]["gain"],
+            json!({"average": 7.9, "low": 8.1, "source": "Theirs", "build": 6938})
+        );
+        assert_eq!(m["mods"][0]["fps"], "+7.9%");
+    }
+
+    // a new choice
+    let width = repo.new_file("wide.vpk", b"3.0");
+    repo.ok(&[
+        "--mod",
+        "Outlines",
+        "--variant",
+        "3x",
+        "--label",
+        "3x",
+        "--tip",
+        "Wide.",
+        "--file",
+        &width,
+        "--note",
+        "3x",
+    ]);
+    repo.listed("width/pak03_3x.vpk");
+    assert_eq!(repo.manifest()["mods"][1]["choice"]["options"][3]["id"], "3");
+
+    // edited configs
+    repo.write("pack/video.txt", "new text\r\n");
+    let before = repo.listed("video.txt");
+    repo.ok(&["--config", "--note", "Other video settings"]);
+    assert_ne!(repo.listed("video.txt"), before);
+    let log = std::fs::read_to_string(repo.dir.join("pack/CHANGELOG.txt")).unwrap();
+    assert!(
+        log.starts_with("1.0 (1 Jan)\n- Other video settings\n- first\n"),
+        "{log}"
+    );
+    assert_eq!(repo.index()["serial"], 7);
+    repo.ok(&["--check"]);
+}
+
+#[test]
+fn refusals_leave_everything_as_it_was() {
+    let repo = Repo::new("refuse");
+    let orb = repo.new_file("orb.vpk", b"two");
+    repo.refused(&["--mod", "Orbs", "--file", &orb], "Say what changed");
+    repo.refused(
+        &["--mod", "Orbs", "--file", &orb, "--note", "  "],
+        "Say what changed",
+    );
+    repo.refused(
+        &["--mod", "No such", "--file", &orb, "--note", "x"],
+        "no mod called",
+    );
+    let same = repo.new_file("same.vpk", b"ignored");
+    std::fs::write(&same, vpk("a/orb.txt", b"one")).unwrap();
+    repo.refused(&["--mod", "Orbs", "--file", &same, "--note", "x"], "the same as");
+    std::fs::write(&same, b"not a pak").unwrap();
+    repo.refused(&["--mod", "Orbs", "--file", &same, "--note", "x"], "not a VPK");
+    repo.refused(&["--config", "--note", "x"], "Nothing in pack/ has changed");
+    // a choice that cannot be: found after the manifest was read
+    repo.refused(
+        &[
+            "--mod",
+            "Outlines",
+            "--variant",
+            "9",
+            "--file",
+            &orb,
+            "--note",
+            "x",
+        ],
+        "needs a name",
+    );
+    repo.write("pack/autoexec.cfg", "edited by hand\r\n");
+    repo.refused(&["--mod", "Orbs", "--file", &orb, "--note", "x"], "made by hand");
+    // a config change that breaks the pack is taken back, and the edit stays
+    repo.write("pack/manifest.json", "{ \"version\": \"1.0\", \"mods\": [] }");
+    repo.refused(&["--config", "--note", "x"], "lists no mods");
+}
+
+#[test]
+fn check_catches_what_was_not_published_with_it() {
+    let repo = Repo::new("check");
+    repo.write("pack/video.txt", "by hand\r\n");
+    git(&repo.dir, &["commit", "-qam", "by hand"]);
+    let (ok, said) = repo.ship(&["--check"]);
+    assert!(
+        !ok && said.contains("pack/ changed after mods.json was written"),
+        "{said}"
+    );
+    repo.ok(&["--reindex"]);
+    repo.ok(&["--check"]);
+
+    // an index edited by hand
+    let mut index = repo.index();
+    index["files"][1]["size"] = json!(1);
+    repo.write("mods.json", &index.to_string());
+    git(&repo.dir, &["commit", "-qam", "hand edited index"]);
+    let (ok, said) = repo.ship(&["--check"]);
+    assert!(!ok && said.contains("does not match the files"), "{said}");
+
+    // taking a publish back must not take the number back: apps ignore a lower one
+    repo.ok(&["--reindex"]);
+    let serial = repo.index()["serial"].as_u64().unwrap();
+    git(&repo.dir, &["revert", "--no-edit", "HEAD"]);
+    let (ok, said) = repo.ship(&["--check"]);
+    assert!(!ok && said.contains("serial"), "{said}");
+    repo.ok(&["--reindex"]);
+    assert_eq!(repo.index()["serial"].as_u64().unwrap(), serial + 1);
+    repo.ok(&["--check"]);
+
+    // nor does squashing every commit into one
+    git(&repo.dir, &["checkout", "-q", "--orphan", "squashed"]);
+    git(&repo.dir, &["commit", "-qm", "all"]);
+    git(&repo.dir, &["branch", "-q", "-M", "main"]);
+    repo.ok(&["--reindex"]);
+    let text = git(&repo.dir, &["show", "HEAD:mods.json"]);
+    let index: Value = serde_json::from_str(&text).unwrap();
+    assert_eq!(index["serial"].as_u64().unwrap(), serial + 2);
+}
+
+#[test]
+fn a_dropped_file_is_asked_about() {
+    use std::io::Write;
+    let repo = Repo::new("asked");
+    let orb = repo.new_file("orb.vpk", b"two");
+    let mut child = Command::new(env!("CARGO_BIN_EXE_dlp-ship"))
+        .arg("--repo")
+        .arg(&repo.dir)
+        .arg("--no-push")
+        .arg(&orb)
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
+        .spawn()
+        .unwrap();
+    // mod 1, its own file, a new figure (a typo first), its 1% low, source and build, one line of changes, yes,
+    // close
+    child
+        .stdin
+        .take()
+        .unwrap()
+        .write_all(b"1\n\nfast\n+2.5%\n\nTheirs\n6938\nBetter orbs\n\ny\n\n")
+        .unwrap();
+    let out = child.wait_with_output().unwrap();
+    let said = String::from_utf8_lossy(&out.stdout);
+    assert!(
+        out.status.success() && said.contains("Committed, not pushed."),
+        "{said}"
+    );
+    assert_eq!(
+        repo.manifest()["mods"][0]["changes"][0]["lines"],
+        json!(["Better orbs"])
+    );
+    assert_eq!(
+        repo.manifest()["mods"][0]["gain"],
+        json!({"average": 2.5, "source": "Theirs", "build": 6938})
+    );
+}
+
+#[test]
+fn a_built_app_is_announced_in_both_lists() {
+    let repo = Repo::new("release");
+    let changelog = "1.0.0-beta.4 (22 Dec)\n- Its own numbers.\n\n7.0.0-beta.3 (22 Dec)\n- First.\n";
+    repo.write("app/CHANGELOG.txt", changelog);
+    repo.write(
+        "app/shell/Cargo.toml",
+        "[package]\nname = \"dlpack-shell\"\nversion = \"1.0.0-beta.4\"\n",
+    );
+    let exe = repo.root.join("DeadlockPack.exe");
+    // a build of something else
+    std::fs::write(&exe, "MZ 7.0.0-beta.3").unwrap();
+    let (ok, said) = repo.ship(&["--release", exe.to_str().unwrap()]);
+    assert!(
+        !ok && said.contains("not the app built from this folder"),
+        "{said}"
+    );
+    assert!(!repo.dir.join("release.json").exists() && !repo.dir.join("app.json").exists());
+
+    let bytes = format!("MZ code {changelog} more code").into_bytes();
+    std::fs::write(&exe, &bytes).unwrap();
+    let head = repo.head();
+    repo.ok(&["--release", exe.to_str().unwrap()]);
+    assert_eq!(repo.head(), head, "nothing is committed");
+    let read = |name: &str| -> Value {
+        serde_json::from_slice(&std::fs::read(repo.dir.join(name)).unwrap()).unwrap()
+    };
+    let url = "https://github.com/evsalik/dlpack/releases/download/app-v1.0.0-beta.4/DeadlockPack.exe";
+    let (app, release) = (read("app.json"), read("release.json"));
+    for (list, version) in [(&app, "7.0.0-beta.4"), (&release, "1.0.0-beta.4")] {
+        assert_eq!(list["schema"], 1);
+        assert_eq!(list["stable"], Value::Null);
+        assert_eq!(list["beta"]["version"], version);
+        assert_eq!(list["beta"]["url"], url);
+        assert_eq!(list["beta"]["size"], bytes.len());
+        assert_eq!(list["beta"]["sha256"].as_str().unwrap().len(), 64);
+        assert_eq!(list["beta"]["date"].as_str().unwrap().len(), 10);
+    }
+}
