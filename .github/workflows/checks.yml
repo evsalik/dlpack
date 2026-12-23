@@ -1,11 +1,18 @@
 # Runs on every pull request, and once more on main after the merge. main only takes pull requests on which both
 # jobs are green. It requires them by their names, so do not rename them, and never skip a whole job.
+#
+# A change to the pack compiles nothing: it runs the test programs and dlp-ship that a run on main saved for exactly
+# this app/. Only runs on main save anything, so nothing a pull request builds reaches another run.
 name: checks
 
 on:
   pull_request:
   push:
     branches: [main]
+  # GitHub drops a cache nobody has used for a week, and a new Rust on the runners makes the old ones useless:
+  # this fills them again
+  schedule:
+    - cron: '23 4 */3 * *'
 
 permissions:
   contents: read
@@ -34,10 +41,15 @@ jobs:
     name: app lint and tests
     # Windows: the app is built for it, and it needs no extra packages there
     runs-on: windows-latest
+    timeout-minutes: 30
     env:
-      # these builds are only tested, never handed out: without link-time optimisation they take far less time
+      # these builds are only tested, never handed out: without link-time optimisation and with little optimisation
+      # they take far less time, and the tests run no slower
       CARGO_PROFILE_RELEASE_LTO: 'false'
       CARGO_PROFILE_RELEASE_CODEGEN_UNITS: '16'
+      CARGO_PROFILE_RELEASE_OPT_LEVEL: '1'
+      CARGO_PROFILE_DEV_DEBUG: '0'
+      CARGO_INCREMENTAL: '0'
     defaults:
       run:
         working-directory: app
@@ -47,29 +59,84 @@ jobs:
           # all of it: dlp-ship --check looks for the commit mods.json names
           fetch-depth: 0
           persist-credentials: false
-      # A change to the mods alone cannot change the code, so then only the app's tests with the pack run.
-      # HEAD is a merge (the pull request's test merge, or the merge on main) and HEAD^1 is main before it.
-      - name: what changed
-        id: change
+      # app: everything. mods: only the pack changed. lists: only the release lists and texts.
+      - name: what this change needs
+        id: plan
+        run: python ../.github/ci.py plan
+
+      - name: saved test programs
+        id: programs
+        if: steps.plan.outputs.mode != 'lists'
+        uses: actions/cache/restore@v6
+        with:
+          path: app/target/ci-programs
+          key: ${{ steps.plan.outputs.programs }}
+      - name: whether to compile
+        id: need
         shell: bash
-        run: |
-          files=$(git diff --name-only HEAD^1 HEAD)
-          if [ -n "$files" ] && ! grep -qvE '^(pack/|pack\.json$|mods\.json$|\.secrets\.baseline$)' <<< "$files"; then
-            echo "only=mods" >> "$GITHUB_OUTPUT"
-            echo "Only the mods changed."
-          fi
-      # test-server: the update tests play GitHub on this PC
-      - if: steps.change.outputs.only == 'mods'
-        run: cargo test --release -p dlpack-shell --features test-server --no-fail-fast
-      - if: steps.change.outputs.only != 'mods'
+        run: echo "compile=${{ steps.plan.outputs.mode == 'app' || (steps.plan.outputs.mode == 'mods' && steps.programs.outputs.cache-hit != 'true') }}" >> "$GITHUB_OUTPUT"
+      - name: saved dependencies
+        id: deps
+        if: steps.need.outputs.compile == 'true'
+        uses: actions/cache/restore@v6
+        with:
+          path: |
+            app/target
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+          key: ${{ steps.plan.outputs.deps }}
+          restore-keys: ${{ steps.plan.outputs.deps-prefix }}
+
+      - if: steps.plan.outputs.mode == 'app'
         run: cargo fmt --all --check
-      - if: steps.change.outputs.only != 'mods'
+      - if: steps.plan.outputs.mode == 'app'
         run: cargo clippy --workspace --all-targets --features dlpack-shell/test-server -- -D warnings
-      - if: steps.change.outputs.only != 'mods'
-        run: cargo test --release --workspace --features dlpack-shell/test-server --no-fail-fast
-      # these two also after a failed step, so that one run shows everything that fails
-      - if: ${{ !cancelled() && steps.change.outputs.only != 'mods' }}
+      - name: compile the test programs
+        id: build
+        if: steps.need.outputs.compile == 'true'
+        run: python ../.github/ci.py build
+      - name: tests
+        if: steps.plan.outputs.mode == 'app'
+        run: python ../.github/ci.py run
+      - name: tests with the pack
+        if: steps.plan.outputs.mode == 'mods'
+        run: python ../.github/ci.py run --package shell
+      - name: examples in the comments
+        if: steps.plan.outputs.mode == 'app'
+        run: cargo test --release --workspace --features dlpack-shell/test-server --doc
+      # the rest also after a failed step, so that one run shows everything that fails
+      - if: ${{ !cancelled() && steps.plan.outputs.mode == 'app' }}
         run: npx --yes eslint@9 shell/ui
       # mods.json lists exactly the files in pack/, and the commit it names holds them
-      - if: ${{ !cancelled() }}
-        run: cargo run --release -p dlp-plan --bin dlp-ship -- --check --repo ..
+      - name: dlp-ship --check
+        if: ${{ !cancelled() && steps.plan.outputs.mode != 'lists' && steps.build.outcome != 'failure' }}
+        shell: bash
+        run: target/ci-programs/dlp-ship --check --repo ..
+      - name: the release lists match the released program
+        if: ${{ !cancelled() && steps.plan.outputs.lists == 'true' }}
+        run: python ../.github/ci.py lists
+
+      # kept for later runs: only from main, and only when everything above passed
+      - name: save the test programs
+        if: success() && github.ref == 'refs/heads/main' && steps.need.outputs.compile == 'true' && steps.programs.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: app/target/ci-programs
+          key: ${{ steps.plan.outputs.programs }}
+      - name: leave only the dependencies
+        id: trim
+        if: success() && github.ref == 'refs/heads/main' && steps.plan.outputs.mode == 'app' && steps.deps.outputs.cache-hit != 'true'
+        shell: bash
+        run: |
+          cargo clean -p dlpack-core -p dlpack-shell -p dlp-plan
+          cargo clean --release -p dlpack-core -p dlpack-shell -p dlp-plan
+          rm -rf target/ci-programs
+      - name: save the dependencies
+        if: success() && steps.trim.outcome == 'success'
+        uses: actions/cache/save@v6
+        with:
+          path: |
+            app/target
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+          key: ${{ steps.plan.outputs.deps }}

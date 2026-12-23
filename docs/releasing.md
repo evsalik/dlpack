@@ -21,7 +21,21 @@
 - A new mod, or a new choice for one: the same, then pick `n`, or `+` after the mod.
 - Edited configs (`gameinfo.gi`, `autoexec.cfg`, `video.txt`, `manifest.json`): save them in `pack/`, then double-click `dlp-ship.exe` and say which number the pack gets.
 
-It shows the pack's new number before you confirm. Then it checks the pack, commits it on a branch of its own, opens a pull request and waits for the checks, which take about ten minutes. The pull request merges by itself when they pass, and the app sees the change within about five minutes. `dlp-ship --help` lists the flags for scripts.
+It shows the pack's new number before you confirm. Then it checks the pack, commits it on a branch of its own, opens a pull request and waits for the checks, which usually take two to three minutes for a change to the pack ([why](#what-the-checks-run)). The pull request merges by itself when they pass, and the app sees the change within about five minutes. `dlp-ship --help` lists the flags for scripts.
+
+### What the checks run
+
+The job "app lint and tests" looks at what the pull request changes (`.github/ci.py`):
+
+| Changed | What runs | About |
+|---|---|---|
+| `pack/`, `mods.json` | The test programs and `dlp-ship --check` that `main` last saved for this `app/`. Nothing is compiled. | 2 to 3 minutes |
+| Only `release.json`, `app.json`, `docs/`, `README.md` | The two lists are checked against the program on the release page. | 1 minute |
+| Anything else | fmt, clippy, all tests, eslint, `dlp-ship --check` | 5 to 8 minutes |
+
+The keys-and-passwords job runs beside it every time.
+
+A run on `main` saves what it built, and a run every three days fills that again. If there is nothing saved (just after the app changed, while `main` is still running), a change to the pack compiles first and takes about five minutes.
 
 ### When a check fails
 

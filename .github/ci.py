@@ -1,0 +1,243 @@
+#!/usr/bin/env python3
+"""What the job "app lint and tests" does besides cargo's and npm's own commands.
+
+  ci.py plan             what this change needs, and the names of the caches (written to $GITHUB_OUTPUT)
+  ci.py build            compiles the test programs and dlp-ship and puts them in app/target/ci-programs
+  ci.py run [--package]  runs those test programs side by side
+  ci.py lists            checks release.json and app.json against the program on the release page
+"""
+import argparse
+import concurrent.futures
+import hashlib
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+import urllib.request
+from pathlib import Path
+
+REPO = Path(__file__).resolve().parent.parent
+APP = REPO / 'app'
+PROGRAMS = APP / 'target' / 'ci-programs'
+
+# The two release lists and the texts. No test reads any of them, and the program is not built from them.
+LISTS = re.compile(r'release\.json$|app\.json$|docs/|README\.md$')
+# The pack. The app is not built from it: the test programs read it when they run.
+PACK = re.compile(r'pack/|pack\.json$|mods\.json$|\.secrets\.baseline$')
+
+# Test programs whose tests take turns (installs share one lock file in the temp folder), run in this many parts,
+# each with a temp folder of its own.
+PARTS = {'session': 3}
+# Started first: they take longest.
+SLOW = ['session', 'step', 'ship', 'fetch']
+
+
+def git(*args):
+    return subprocess.run(['git', '-C', str(REPO), *args], check=True, capture_output=True).stdout.decode()
+
+
+def dependencies():
+    """Cargo.lock without our own version numbers: a new app version alone brings no new dependency."""
+    lock = (APP / 'Cargo.lock').read_bytes().replace(b'\r\n', b'\n')
+    return re.sub(rb'(name = "(?:dlpack-core|dlpack-shell|dlp-plan)"\nversion = )"[^"]*"', rb'\1""', lock)
+
+
+def short(data, length=12):
+    return hashlib.sha256(data).hexdigest()[:length]
+
+
+def mode_of(files, event):
+    """'lists', 'mods' or 'app'. Anything not known to be harmless is 'app', which checks everything."""
+    # the run on a timer keeps the caches filled, so it goes the whole way
+    if event == 'schedule' or not files:
+        return 'app'
+    if all(LISTS.match(f) for f in files):
+        return 'lists'
+    if all(LISTS.match(f) or PACK.match(f) for f in files):
+        return 'mods'
+    return 'app'
+
+
+def plan(_):
+    # HEAD is a merge (the pull request's test merge, or the merge on main) and HEAD^1 is main before it.
+    # --no-renames: a file moved out of app/ must count as a change in app/.
+    files = [f for f in git('diff', '--name-only', '--no-renames', '-z', 'HEAD^1', 'HEAD').split('\0') if f]
+    mode = mode_of(files, os.environ.get('GITHUB_EVENT_NAME', ''))
+    rustc = short(subprocess.run(['rustc', '-vV'], check=True, capture_output=True).stdout)
+    # .github too: the build settings and this file
+    ci = git('rev-parse', 'HEAD:.github').strip()[:12]
+    base = f'{os.environ.get("ImageOS", sys.platform)}-{rustc}-{ci}'
+    out = {
+        'mode': mode,
+        'lists': 'true' if mode == 'lists' or {'release.json', 'app.json'} & set(files) else 'false',
+        # the programs hold the folder they were built in, to find pack/ there
+        'programs': f'programs-{base}-{short(str(REPO).encode(), 8)}-{git("rev-parse", "HEAD:app").strip()}',
+        'deps-prefix': f'deps-{base}-',
+        'deps': f'deps-{base}-{short(dependencies(), 16)}',
+    }
+    print(f'{len(files)} changed file(s), so: {mode}')
+    with open(os.environ.get('GITHUB_OUTPUT', os.devnull), 'a', encoding='utf-8') as f:
+        for key, value in out.items():
+            print(f'  {key}={value}')
+            f.write(f'{key}={value}\n')
+
+
+def build(_):
+    shutil.rmtree(PROGRAMS, ignore_errors=True)
+    # test-server: the update tests play GitHub on this PC
+    command = ['cargo', 'test', '--release', '--workspace', '--features', 'dlpack-shell/test-server', '--no-run',
+               '--message-format=json-render-diagnostics']
+    done = subprocess.run(command, cwd=APP, stdout=subprocess.PIPE)
+    if done.returncode:
+        sys.exit(done.returncode)
+    PROGRAMS.mkdir(parents=True)
+    tests, tool = [], None
+    for line in done.stdout.decode('utf-8', 'replace').splitlines():
+        if not line.startswith('{'):
+            continue
+        said = json.loads(line)
+        if said.get('reason') != 'compiler-artifact' or not said.get('executable'):
+            continue
+        exe, target = Path(said['executable']), said['target']
+        if said['profile']['test']:
+            package = Path(said['manifest_path']).parent.name
+            tests.append({'file': exe.name, 'name': target['name'], 'package': package})
+        elif target['name'] == 'dlp-ship':
+            tool = 'dlp-ship' + exe.suffix
+            shutil.copy2(exe, PROGRAMS / tool)
+            continue
+        else:
+            continue
+        shutil.copy2(exe, PROGRAMS / exe.name)
+    if not tests or not tool:
+        sys.exit('cargo built no test programs, or no dlp-ship')
+    # cargo would have them on the PATH for its tests; beside the programs Windows finds them by itself
+    for library in (APP / 'target' / 'release').glob('*.dll'):
+        shutil.copy2(library, PROGRAMS / library.name)
+    (PROGRAMS / 'programs.json').write_text(json.dumps(tests, indent=1), encoding='utf-8')
+    print(f'{len(tests)} test programs and {tool} are in {PROGRAMS}')
+
+
+def jobs_of(program):
+    """The runs of one test program: (label, arguments, how many tests must report, or None)."""
+    name = program['name']
+    parts = PARTS.get(name, 1)
+    if parts == 1:
+        return [(f'{program["package"]} {name}', [], None)]
+    listed = subprocess.run([str(PROGRAMS / program['file']), '--list', '--format', 'terse'], check=True,
+                            capture_output=True).stdout.decode()
+    names = [line[:-len(': test')] for line in listed.splitlines() if line.endswith(': test')]
+    if not names:
+        sys.exit(f'{name} lists no tests')
+    return [(f'{program["package"]} {name} {i + 1}/{parts}', ['--exact', *names[i::parts]], len(names[i::parts]))
+            for i in range(min(parts, len(names)))]
+
+
+def one(program, label, arguments, expected, temp):
+    temp.mkdir()
+    env = dict(os.environ, TMP=str(temp), TEMP=str(temp), TMPDIR=str(temp))
+    started = time.monotonic()
+    done = subprocess.run([str(PROGRAMS / program['file']), *arguments], cwd=APP / program['package'], env=env,
+                          stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+    said = done.stdout.decode('utf-8', 'replace')
+    ok = done.returncode == 0
+    if ok and expected is not None:
+        counted = re.findall(r'^test result: ok\. (\d+) passed; 0 failed; (\d+) ignored', said, re.M)
+        if sum(int(n) for pair in counted[-1:] for n in pair) != expected:
+            ok, said = False, said + f'\nexpected {expected} tests to report\n'
+    return label, ok, done.returncode, time.monotonic() - started, said
+
+
+def run(args):
+    listed = json.loads((PROGRAMS / 'programs.json').read_text(encoding='utf-8'))
+    chosen = [p for p in listed if not args.package or p['package'] == args.package]
+    if not chosen:
+        sys.exit('no test programs to run')
+    chosen.sort(key=lambda p: SLOW.index(p['name']) if p['name'] in SLOW else len(SLOW))
+    jobs = [(p, *job) for p in chosen for job in jobs_of(p)]
+    failed = []
+    started = time.monotonic()
+    with tempfile.TemporaryDirectory(prefix='dlp-ci-', ignore_cleanup_errors=True) as base:
+        with concurrent.futures.ThreadPoolExecutor(max_workers=os.cpu_count() or 4) as pool:
+            waiting = [pool.submit(one, *job, Path(base) / str(i)) for i, job in enumerate(jobs)]
+            for finished in concurrent.futures.as_completed(waiting):
+                label, ok, code, seconds, said = finished.result()
+                print(f'::group::{"ok    " if ok else "FAILED"} {label} ({seconds:.0f} s)')
+                print(said.rstrip())
+                print('::endgroup::', flush=True)
+                if not ok:
+                    failed.append((label, code, said))
+    # outside the folded groups, where it is seen
+    for label, code, said in failed:
+        print(f'\n===== FAILED: {label} (exit {code})')
+        print(said.rstrip())
+    print(f'\n{len(jobs) - len(failed)} of {len(jobs)} test runs passed in {time.monotonic() - started:.0f} s')
+    sys.exit(1 if failed else 0)
+
+
+RELEASES = 'https://github.com/evsalik/dlpack/releases/download/'
+
+
+def download(url):
+    for attempt in range(1, 4):
+        try:
+            with urllib.request.urlopen(url, timeout=60) as answer:
+                return answer.read(200 * 1024 * 1024 + 1)
+        except OSError as error:
+            if attempt == 3:
+                sys.exit(f'{url} could not be downloaded: {error}')
+            time.sleep(5 * attempt)
+
+
+def lists(_):
+    """An app must never be told about a program that is not there, or is not the one the list describes."""
+    fetched, problems = {}, []
+    for name in ('release.json', 'app.json'):
+        data = json.loads((REPO / name).read_text(encoding='utf-8-sig'))
+        entries = [(key, data[key]) for key in ('stable', 'beta') if data.get(key) is not None]
+        if data.get('schema') != 1 or not entries:
+            problems.append(f'{name}: not schema 1, or it names no program')
+            continue
+        for key, entry in entries:
+            where = f'{name}, {key}'
+            url, size, sha = entry.get('url'), entry.get('size'), entry.get('sha256')
+            # release.json names the program by its own number, app.json by the one beta.3 takes
+            number = re.escape(str(entry.get('version'))) if name == 'release.json' else r'[0-9A-Za-z.-]+'
+            address = re.escape(RELEASES) + 'app-v' + number + r'/DeadlockPack\.exe'
+            if entry.get('file') != 'DeadlockPack.exe' or not re.fullmatch(address, str(url)):
+                problems.append(f'{where}: the file or address is not a release of this repository')
+                continue
+            if not isinstance(entry.get('version'), str) or not isinstance(entry.get('date'), str):
+                problems.append(f'{where}: version or date is missing')
+                continue
+            if url not in fetched:
+                fetched[url] = download(url)
+            program = fetched[url]
+            if len(program) != size or hashlib.sha256(program).hexdigest() != sha:
+                problems.append(f'{where}: size or SHA256 is not that of the program at {url}')
+            else:
+                print(f'{where}: {entry["version"]}, {size} bytes, matches the release')
+    if problems:
+        sys.exit('\n'.join(problems))
+
+
+def main():
+    # a test can print what the runner's own character set has no place for
+    sys.stdout.reconfigure(encoding='utf-8', errors='replace')
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    sub = parser.add_subparsers(required=True)
+    for command in (plan, build, run, lists):
+        p = sub.add_parser(command.__name__)
+        p.set_defaults(command=command)
+        if command is run:
+            p.add_argument('--package', help='only this folder of app/')
+    args = parser.parse_args()
+    args.command(args)
+
+
+if __name__ == '__main__':
+    main()
