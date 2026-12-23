@@ -1,5 +1,14 @@
+1.2.0 (23 Dec)
+- The mod categories are tabs, with a dot where something is new
+- "Full list" is a tab: what an install changes, what stays
+- "Changes from recommended" shows only those changes
+- Earlier versions scroll in the list, the window keeps its height
+- The window opens a bit higher on the screen
+- The window has round corners on Windows 11
+- No white outline any more when you press a key after a click
+
 1.1.1 (23 Dec)
-- While "What they do" opens or closes, the line at the foot of the window is no longer cut off for a moment
+- While "What they do" opens, the line at the foot of the window is no longer cut off for a moment
 - On a PC where Microsoft Edge WebView2 is missing or broken, the app now says so and offers the download page, instead of closing without a word
 
 1.1.0 (23 Dec)
