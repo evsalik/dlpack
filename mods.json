@@ -1,0 +1,357 @@
+{
+  "schema": 1,
+  "serial": 1,
+  "minApp": "1.0.0-beta.4",
+  "commit": "00430e4586d6e580f2ad81ff1cbb203e1809b7f6",
+  "pack": "6.5.0-beta.10",
+  "files": [
+    {
+      "path": "manifest.json",
+      "size": 32855,
+      "sha256": "64652ad128f0d47c29cd8df1bb8ec6df75536cb25782f7d7d0f055486483f8f3"
+    },
+    {
+      "path": "CHANGELOG.txt",
+      "size": 76109,
+      "sha256": "de6cbfed5bf3f8c1a20f0a42fa8e2a96820062f6b752bf50f14ccaa4b36f25e3"
+    },
+    {
+      "path": "addons/pak01_dir.vpk",
+      "size": 24234,
+      "sha256": "ac9097250e1a852fbc515356e90a1a827da2d51715bc9f4de950f9f97a4d1aed",
+      "gz": {
+        "size": 4093,
+        "sha256": "cc8a16392fb7e183c92594aad4b3dc77371cb716ebc3ded25bab46780d7af4d5"
+      }
+    },
+    {
+      "path": "addons/pak02_dir.vpk",
+      "size": 5919237,
+      "sha256": "d99201ba27f256f150a873d8152cda173486a35f9c2c9dcbccf672b594c976a4",
+      "gz": {
+        "size": 858534,
+        "sha256": "7741aea8e74b4568f8f8a7026bdfa554e211228c10114fd700cea9ce260d0d91"
+      },
+      "tree": {
+        "size": 9481,
+        "sha256": "54df28bedc0ee4b4bdf9ebafc9b76e0d68933f124c989dfbb2f348139185157a",
+        "gz": {
+          "size": 4299,
+          "sha256": "bb7ed728507c0fdc8f3495ef5b9c90ee8dba1d379f303cdd5351bccb74d22c67"
+        }
+      }
+    },
+    {
+      "path": "addons/pak03_dir.vpk",
+      "size": 5029,
+      "sha256": "f51a0774f9690cd5c0f2c62aa415fd0c95f807e10a7178d7caef331afc82030b",
+      "gz": {
+        "size": 4534,
+        "sha256": "ae7246b40697309b095758cb7c623b2ec7db2b13b74396fc754bc7de387740ab"
+      }
+    },
+    {
+      "path": "addons/pak04_dir.vpk",
+      "size": 35674148,
+      "sha256": "0cf44eaf2435a397e91dc3231c62e7c1e54d2917ad3188091a53aa8316c4d4b0",
+      "gz": {
+        "size": 13345356,
+        "sha256": "7d0024c73890b47569979bdc8cd647f262ceb71cf1c09d94141b1e0b63644f5e"
+      },
+      "tree": {
+        "size": 59572,
+        "sha256": "e6633b539299bb454bb6132a26cfec68f5a468dfdf97c148045f77c388247068",
+        "gz": {
+          "size": 22604,
+          "sha256": "b096d41abfd58164c1fde514c27fa9b1609d4151b4e122bf0d4e566165531044"
+        }
+      }
+    },
+    {
+      "path": "addons/pak05_dir.vpk",
+      "size": 107862,
+      "sha256": "24063f386e5ac8fa77cc2484125c66482d38cd10738e88accebaa6c17917e9bf",
+      "gz": {
+        "size": 32542,
+        "sha256": "e3588adf7a757d4f660c576b693550846b0cd45679f0b27727fc493d89318fae"
+      }
+    },
+    {
+      "path": "addons/pak06_dir.vpk",
+      "size": 3033,
+      "sha256": "174b8ef77ba87853648639b396a9d1784edef3a0b95f4588a7e9e775ba34e84e",
+      "gz": {
+        "size": 1280,
+        "sha256": "d9d9c472fc828db51e1b99f61fb7c6bc3cff15611100791ba3505e3940a18cfc"
+      }
+    },
+    {
+      "path": "addons/pak07_dir.vpk",
+      "size": 148308,
+      "sha256": "9230e3b04827ae9bb6b8290460d56b21394904bcb47e8cf90d036412e83ef111",
+      "gz": {
+        "size": 58262,
+        "sha256": "18e29fac9e13ac3a05526187b5a5e6d626c34c22b9f4ecfcc7e32c6ffcb85a87"
+      }
+    },
+    {
+      "path": "addons/pak08_dir.vpk",
+      "size": 31091,
+      "sha256": "0e1308f55cc1d5d1252ac24a72b12be7c0ec4919a65731839b10ea70f717cfce",
+      "gz": {
+        "size": 10194,
+        "sha256": "8bf6e90c0f498de27e1a876e8ecb282a2639ce3c064c5e766e8e884f626612a0"
+      }
+    },
+    {
+      "path": "addons/pak09_dir.vpk",
+      "size": 5648,
+      "sha256": "2c20cbeb527fee98053f912079f534ffb1ccd69fc1b9d96c54e7917f2c0a3267",
+      "gz": {
+        "size": 4225,
+        "sha256": "eb6fc3f7ee3e646645da2ebaf6edbd52e85562309da139112deb1aa1d61be944"
+      }
+    },
+    {
+      "path": "addons/pak10_dir.vpk",
+      "size": 33977,
+      "sha256": "32338fadcebdae9bbfd44aa6d95e4d446df32b3220d57cd0f3e27ef6372576f9",
+      "gz": {
+        "size": 6622,
+        "sha256": "1dfb2594938e3006466ee473511d6eff043205d7d2816f77e418699e7687f329"
+      }
+    },
+    {
+      "path": "addons/pak11_dir.vpk",
+      "size": 4991,
+      "sha256": "efb013270cad662d4df9f29d4b1aa4a00eb20514e80b09abb77259683483e936",
+      "gz": {
+        "size": 1805,
+        "sha256": "329f5890bf7919e87c5ef27ce55613a4552e7e8defce9499c42b791c8aa8a2a9"
+      }
+    },
+    {
+      "path": "addons/pak12_dir.vpk",
+      "size": 22174,
+      "sha256": "0012dbcb57d3bb08c7e0aab791da084aaede302a8865d268395d997c41fbd9e4",
+      "gz": {
+        "size": 6196,
+        "sha256": "f9f337fd3a88d39f9129e0ed5d668b19132871c47b054c9385ba5a2f8947c684"
+      }
+    },
+    {
+      "path": "addons/pak13_dir.vpk",
+      "size": 12363979,
+      "sha256": "40d41819b0b17349bd5d10909f32b4dea8aedb2c66e03ca9a20205f735ea860e",
+      "gz": {
+        "size": 2821637,
+        "sha256": "718f7fbe148ffc34115435e80805b41435c7042361c747b3daa19ae2e1916546"
+      },
+      "tree": {
+        "size": 300253,
+        "sha256": "2e5653ef9faae106da309d9e6697280f746b3647f83df91a08b278d9db6dc3a1",
+        "gz": {
+          "size": 109947,
+          "sha256": "47f1f5211b29597ba1f20a7424196869f8363be85354ae7f9659b1e2dc4ce476"
+        }
+      }
+    },
+    {
+      "path": "addons/pak15_dir.vpk",
+      "size": 24989,
+      "sha256": "af99a150bd456254ebb4edff9540a01033abc52325fba093d44224972d2b7936",
+      "gz": {
+        "size": 7633,
+        "sha256": "cb6bf5d28deebd0a9cc5bf967a4998290b0dc1f9f6673f9c254dd61ad2b49130"
+      }
+    },
+    {
+      "path": "addons/pak25_dir.vpk",
+      "size": 89049,
+      "sha256": "83e62068bf9f619d1c8873930162d3851343f591c1ce464e77bcb714a88cbc0b",
+      "gz": {
+        "size": 84372,
+        "sha256": "6d4c2b3db3b776a93627ea498bd9106026e1a3bb57d598a2fe6325912eff11a6"
+      }
+    },
+    {
+      "path": "addons/pak26_dir.vpk",
+      "size": 1175954,
+      "sha256": "98f0f8eb81a2e143d547e0fe29e35127104006f75e26378dad1ef294722fc7b7",
+      "gz": {
+        "size": 589424,
+        "sha256": "b5c5694150258201e9fed254402d8b331d77b52a80857fe31953bf08185f428e"
+      },
+      "tree": {
+        "size": 257,
+        "sha256": "617030ecf5a5c874df0f435ad0ae99bcefde9caf038aac949d025f0bb6689fbd",
+        "gz": {
+          "size": 189,
+          "sha256": "b651fe27df001d335d2005c7a3f33d1f7d4b7e617bc74622ff406539150837f2"
+        }
+      }
+    },
+    {
+      "path": "addons/pak27_dir.vpk",
+      "size": 972620,
+      "sha256": "75f0c43730afe7a7965cd5d61894b73bdd75616c34aa800f538ff824fa8367e2",
+      "gz": {
+        "size": 562959,
+        "sha256": "c2e42f425a3b80694f8634547aae2586b6902ad18f4862c112f40e48fccfbea5"
+      },
+      "tree": {
+        "size": 95,
+        "sha256": "ba1d235d6e575d3d33ec9fdcd56c79d0024ceed73423d6b57ab476f93d060e30",
+        "gz": {
+          "size": 103,
+          "sha256": "ca488baf920490574460ad7e0904ca492082d84547b08cd4d35e4d748db16952"
+        }
+      }
+    },
+    {
+      "path": "addons/pak28_dir.vpk",
+      "size": 4074,
+      "sha256": "94780a53904e8d647a74f53b9510200c2672479293d34841d7026570ea18c78e",
+      "gz": {
+        "size": 2931,
+        "sha256": "e1eaee4581542da4af72e94937b82db21270666f3e932944f700d822095b4d39"
+      }
+    },
+    {
+      "path": "addons/pak96_dir.vpk",
+      "size": 825372,
+      "sha256": "03f4910ee592f7a3976c4bf1931e314f0bafe48cffa2ec2861750e102af1cc8b",
+      "gz": {
+        "size": 36919,
+        "sha256": "073476ee6c5ff2af20b2197433f6dbc1523ed561fda8d58a523d2c7e0ae6488a"
+      },
+      "tree": {
+        "size": 2053,
+        "sha256": "dd28706b989f88ae53d833f9a0867107ecb39045e8d4fdde056feeb9980f9448",
+        "gz": {
+          "size": 702,
+          "sha256": "948f267f372f4bb36ac8caa39f179097bc23baf28b2f7f656ade9548a30bd6cc"
+        }
+      }
+    },
+    {
+      "path": "addons/pak97_dir.vpk",
+      "size": 197811,
+      "sha256": "cca61aeea0162a150a9c5b99854de58969c07420196e9b6cc320318e953e5f09",
+      "gz": {
+        "size": 73045,
+        "sha256": "154542246e7e67d6f7d64f9e799782762c0cdb036d6f499ed8cab1efdf51fd74"
+      }
+    },
+    {
+      "path": "addons/pak99_dir.vpk",
+      "size": 133071,
+      "sha256": "19bd733c85d64841ea9e9278511dfbbd9b08cf6fda1b9c4618ad4fa8c459b8ff",
+      "gz": {
+        "size": 117732,
+        "sha256": "5720937c3963e4e023fc9d4bb08f1bedf947c2d9d8e7c19f6d4b5b68f178645a"
+      }
+    },
+    {
+      "path": "autoexec.cfg",
+      "size": 3544,
+      "sha256": "123f783694d23db96db3b90c19c850c74531ee94f4ed0012841031f72dbdf3cf"
+    },
+    {
+      "path": "basecrc.txt",
+      "size": 625490,
+      "sha256": "2fb00c68cbfebf5eb6592ee4cc5ff513f124ee501987ec055d176bdaa71661f2"
+    },
+    {
+      "path": "flash/pak08_classic.vpk",
+      "size": 31246,
+      "sha256": "212df5d7d9bb3ce8153208f28c88b56c2e4f27b23fa97e5709690f552d5449da",
+      "gz": {
+        "size": 10236,
+        "sha256": "ac17e465e30de759e949b115fcafa95cb4955ed9bbbd406dae32c74a6588060a"
+      }
+    },
+    {
+      "path": "gameinfo.gi",
+      "size": 52299,
+      "sha256": "3d87474e3d3eac6f705eb74226a0a743616a85c73009488edaf4a26d9d1a65cb"
+    },
+    {
+      "path": "maps/sol_lowdetail.vpk",
+      "size": 123622,
+      "sha256": "e6d70ab87a6839064115b4dd1fe594fc4317332c4e3737af3939d6033392046c",
+      "gz": {
+        "size": 16294,
+        "sha256": "56c1817ab902b4cd25e5b8953ca590fb6a7d24e8331360a9fff9264be6e0cc57"
+      }
+    },
+    {
+      "path": "maps/sol_vibrant.vpk",
+      "size": 107882,
+      "sha256": "33c1f1b2ae222a63db28bcf2f30bd499a753e3dcdd77950a9e29e084169a6e37",
+      "gz": {
+        "size": 107608,
+        "sha256": "103a22fcc54926767bdf2d4556830bdc58c25e1b7d86b2d3da71001e0b2ca3e5"
+      }
+    },
+    {
+      "path": "snow/pak04_ground.vpk",
+      "size": 4671,
+      "sha256": "25a66dea0e0ae2a07dac09c942255791addd9244987084c90c7cf5d17255f099",
+      "gz": {
+        "size": 3000,
+        "sha256": "b8671a753ce83e2561d86ed927fee51a9e2861a9770985d471fc885525745670"
+      }
+    },
+    {
+      "path": "video.txt",
+      "size": 2430,
+      "sha256": "f00a6904df033f1b7877b9b9c81adb6bab991c8e461ba2ffa7ed4fefdd317392"
+    },
+    {
+      "path": "voice/pak28_25.vpk",
+      "size": 4071,
+      "sha256": "8401d914c76056dc6a0b61b2465385ba15e82f207cc0635c5c422ed898b9181b",
+      "gz": {
+        "size": 2930,
+        "sha256": "e7f2fbcdfb1ae901b506d8a56c33240362fde34ffe5098dddcccec8c988042b9"
+      }
+    },
+    {
+      "path": "voice/pak28_50.vpk",
+      "size": 4074,
+      "sha256": "94780a53904e8d647a74f53b9510200c2672479293d34841d7026570ea18c78e",
+      "gz": {
+        "size": 2931,
+        "sha256": "e1eaee4581542da4af72e94937b82db21270666f3e932944f700d822095b4d39"
+      }
+    },
+    {
+      "path": "voice/pak28_75.vpk",
+      "size": 4054,
+      "sha256": "4cfe7d07805aa8b17cb9d34a225a2f2b8e7f9ea81e91dad4e688ad3f1df22c21",
+      "gz": {
+        "size": 2906,
+        "sha256": "4d8bc3dd11658b924434f449c86670d2479b9449f1fdbfbc2b97ccfa73aec1bf"
+      }
+    },
+    {
+      "path": "width/pak03_1x.vpk",
+      "size": 5029,
+      "sha256": "9778c8893855d51cd1fca32cebf03609c22459a707f357c23c109e375f498aee",
+      "gz": {
+        "size": 4529,
+        "sha256": "1714c43d01c2fe0f40377c035c522831748be4d312a38547356990529bff549e"
+      }
+    },
+    {
+      "path": "width/pak03_2x.vpk",
+      "size": 5029,
+      "sha256": "ac78a0b0b9effae019ef8223644fa27a285a8ac75b3edcfc3165e62fad1717f8",
+      "gz": {
+        "size": 4531,
+        "sha256": "672241aced376a1815b33360ce7345ee4484e7e83b135af31a089db9d53691e4"
+      }
+    }
+  ]
+}
