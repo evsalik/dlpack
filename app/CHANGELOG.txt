@@ -1,3 +1,7 @@
+1.1.1 (23 Dec)
+- While "What they do" opens or closes, the line at the foot of the window is no longer cut off for a moment
+- On a PC where Microsoft Edge WebView2 is missing or broken, the app now says so and offers the download page, instead of closing without a word
+
 1.1.0 (23 Dec)
 - "What they do" on the Mods page explains every mod
 - See what an install will change before you press Install

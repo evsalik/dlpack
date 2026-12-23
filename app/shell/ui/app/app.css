@@ -14,7 +14,9 @@
 html,body{height:100%;overflow:hidden}
 body{display:flex;flex-direction:column;background:var(--base);color:var(--ink);font:400 15px/22px Archivo,'Segoe UI',sans-serif;-webkit-user-select:none;user-select:none}
 /* the window has no frame of its own, so the page draws its edge */
-body::after{content:'';position:fixed;inset:0;border:1px solid var(--fill);pointer-events:none;z-index:9}
+body::after{content:'';position:fixed;inset:0;border:1px solid var(--fill);pointer-events:none;z-index:9;transition:border-color var(--hover)}
+/* while rows move, the window's foot is some px below the page's: a line there would show it */
+body:has(.rolling)::after{border-bottom-color:#0000;transition:none}
 button,input{font:inherit;color:inherit;background:none;border:0;padding:0}
 button{cursor:pointer;text-align:left;-webkit-tap-highlight-color:transparent}
 svg{fill:none;stroke:currentColor;stroke-width:1.2;stroke-linecap:round;stroke-linejoin:round;display:block;width:10px}
@@ -124,7 +126,7 @@ em{font-style:normal;font-size:13px}
 .size{position:relative;order:1;margin:9px 0 3px auto;display:flex;align-items:center;padding:0 6px;border-radius:8px;background:var(--well);color:var(--mid)}.size .box{width:52px;background:none;color:var(--ink)}
 .size:focus-within{outline:2px solid var(--ink)}.size .box:focus{outline:0}
 
-#hint{font-size:13px;line-height:18px;min-height:32px;padding:2px 0 12px;color:var(--mid)}
+#hint{font-size:13px;line-height:18px;min-height:32px;padding:2px 0 12px;color:var(--mid)}#hint.soon{visibility:hidden}
 
 /* the lists behind the small print: what will be installed, and about */
 .say{flex:1 1 100%;display:grid;grid-template-columns:104px 1fr;gap:0 16px;padding:5px 0;font-size:13px;line-height:20px}

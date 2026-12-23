@@ -539,6 +539,24 @@ fn no_webview(bench: Option<&Path>) -> ! {
     std::process::exit(1);
 }
 
+/// The folders Windows lists for the runtime, as the loader reads them: for all users (in the 32-bit part of the
+/// registry), then for this one.
+#[cfg(windows)]
+fn registered_webview() -> [Option<String>; 2] {
+    use windows_registry::{CURRENT_USER, LOCAL_MACHINE};
+    // the number is WebView2 itself, the released channel
+    const APP: &str = r"Microsoft\EdgeUpdate\ClientState\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}";
+    [
+        (LOCAL_MACHINE, r"SOFTWARE\WOW6432Node"),
+        (CURRENT_USER, "SOFTWARE"),
+    ]
+    .map(|(hive, software)| {
+        hive.open(format!(r"{software}\{APP}"))
+            .and_then(|key| key.get_string("EBWebView"))
+            .ok()
+    })
+}
+
 /// The colour behind the page.
 fn background() -> Color {
     let [r, g, b] = window::BACKGROUND;
@@ -554,6 +572,7 @@ fn open_window(
     app: &tauri::App,
     scale: f64,
     at: Option<(i32, i32)>,
+    #[cfg_attr(not(windows), allow(unused_variables))] bench: Option<&Path>,
 ) -> Result<(), Box<dyn std::error::Error>> {
     let builder = WebviewWindowBuilder::new(app, "main", WebviewUrl::App("app/index.html".into()))
         .title(TITLE)
@@ -574,6 +593,13 @@ fn open_window(
         // Only the app's own page, and no other windows.
         .on_navigation(|url| url.scheme() == "tauri" || url.host_str() == Some("tauri.localhost"))
         .on_new_window(|_, _| NewWindowResponse::Deny);
+    // whatever stops the webview here, the player can only mend it through WebView2
+    #[cfg(windows)]
+    let window = builder.build().unwrap_or_else(|e| {
+        eprintln!("{e}");
+        no_webview(bench)
+    });
+    #[cfg(not(windows))]
     let window = builder.build()?;
     // after an update: where the old window is
     if let Some((x, y)) = at {
@@ -588,8 +614,9 @@ fn open_window(
 
 pub fn run(args: Args, started: Instant) {
     // Without the WebView2 runtime there can be no window: say so, and offer Microsoft's download page.
+    // The order matters: with nothing registered, the loader behind webview_version() must not be called at all.
     #[cfg(windows)]
-    if tauri::webview_version().is_err() {
+    if !dlpack_shell::webview2::usable(registered_webview()) || tauri::webview_version().is_err() {
         no_webview(args.bench.as_deref());
     }
     if let Some(file) = args.bench.clone() {
@@ -657,7 +684,7 @@ pub fn run(args: Args, started: Instant) {
             }
         })
         .setup(move |app| {
-            if let Err(e) = open_window(app, scale, at) {
+            if let Err(e) = open_window(app, scale, at, bench_file.as_deref()) {
                 fail(
                     bench_file.as_deref(),
                     &format!("The window could not be opened: {e}"),

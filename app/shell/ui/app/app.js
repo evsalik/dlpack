@@ -229,18 +229,26 @@ function tell() {
   if (!roll) {
     const l = $$('#rows>[data-in]:not([hidden])'), look = on => { rows.classList.toggle('told', on); return [...l.map(r => r.offsetTop), rows.offsetHeight]; }, shut = look(false), open = look(true), lines = [];
     l.forEach((r, i) => { let q = lines[lines.length - 1]; if (!q || q.top !== open[i]) lines.push(q = { top: open[i], push: open[i] - shut[i], rows: [], p: telling ? 0 : 1, v: 0, to: telling ? 0 : 1 }); const w = r.querySelector('.what'); q.rows.push({ r, w, n: r.matches('.half') ? r.querySelector('small') : null, h: w ? w.offsetHeight : 0 }); });
-    lines.forEach((q, i) => { q.room = (lines[i + 1] ? lines[i + 1].push : open[l.length] - shut[l.length]) - q.push; }); rows.classList.add('rolling'); roll = { lines, t: performance.now(), rest: 0, id: 0 };
+    lines.forEach((q, i) => { q.room = (lines[i + 1] ? lines[i + 1].push : open[l.length] - shut[l.length]) - q.push; }); rows.classList.add('rolling'); roll = { lines, t: performance.now(), rest: 0, id: 0, late: 0, full: panel.offsetTop + 14 + rows.offsetHeight + hint.offsetHeight };
   }
-  const now = performance.now(); roll.lines.forEach((q, i) => { q.at = now + i * NEXT; }); cancelAnimationFrame(roll.id); unroll(now); sync(); tip($('#groups [data-act=what]'));
+  const now = performance.now(); roll.lines.forEach((q, i) => { q.at = now + i * NEXT; }); cancelAnimationFrame(roll.id); unroll(now, true); sync(); tip($('#groups [data-act=what]'));
 }
-function unroll(t) {
-  const dt = Math.min(.034, Math.max(0, t - roll.t) / 1000), w = telling ? OPEN : SHUT, to = telling ? 1 : 0; roll.t = Math.max(t, roll.t); let rest = 0, over = true;
+const spring = ({ p, v }, to, ms) => { const w = telling ? OPEN : SHUT, dt = ms / 1000, e = p - to, c = v + w * e, k = Math.exp(-w * dt); return { p: Math.min(1, Math.max(0, to + (e + c * dt) * k)), v: (v - w * c * dt) * k }; };
+// how much is still shut `ms` from now. A line whose turn has not come goes on as it was until then
+const shutIn = ms => roll.lines.reduce((n, q) => { const to = telling ? 1 : 0, wait = q.to === to ? 0 : Math.min(ms, Math.max(0, q.at - roll.t)); return n + q.room * (1 - spring(spring(q, q.to, wait), to, ms - wait).p); }, 0);
+// WebView2 needs about 9 ms to make the page taller, and shows that with a whole frame. So the window is asked for the height the page will have by then
+const EARLY = 9;
+function unroll(t, click) {
+  const to = telling ? 1 : 0, frame = Math.min(34, Math.max(0, t - roll.t)), early = frame ? Math.ceil(EARLY / frame) * frame : 2 * EARLY; let dt = frame, rest = 0, over = true;
+  // on a slower PC the rows wait for the window, or they would push the last line out of it. Not for long: it may be as tall as it gets
+  while (dt && roll.late < 400 && Math.min(screenful(), roll.full - shutIn(dt)) > innerHeight + 2) { const less = dt > 1 ? dt / 2 : 0; roll.late += dt - less; dt = less; }
+  roll.t = Math.max(t, roll.t);
   for (const q of roll.lines) {
-    if (t >= q.at) q.to = to; const e = q.p - q.to, c = q.v + w * e, k = Math.exp(-w * dt); q.p = Math.min(1, Math.max(0, q.to + (e + c * dt) * k)); q.v = (q.v - w * c * dt) * k; if (q.to !== to || Math.abs(q.p - to) > .002) over = false;
+    if (t >= q.at) q.to = to; Object.assign(q, spring(q, q.to, dt)); if (q.to !== to || Math.abs(q.p - to) > .002) over = false;
     for (const { r, w, n, h } of q.rows) { r.style.translate = `0 ${-rest}px`; if (w) { const edge = q.p * h + q.p ** 6 * SOFT; w.style.maskImage = `linear-gradient(#000 ${edge - SOFT}px,#0000 ${edge}px)`; w.style.opacity = q.p; w.style.translate = `0 ${(q.p - 1) * 6}px`; } if (n) n.style.translate = `0 ${(q.p - 1) * h}px`; }
     rest += q.room * (1 - q.p);
   }
-  roll.rest = rest; hint.style.translate = `0 ${-rest}px`; if (over) { unrolled(); return fit(); } fit(); roll.id = requestAnimationFrame(unroll);
+  roll.rest = Math.min(rest, ...[.25, .5, .75, 1].map(k => shutIn(k * early))); hint.style.translate = `0 ${-rest}px`; if (over) { unrolled(); return fit(!click); } fit(!click); roll.id = requestAnimationFrame(unroll);
 }
 // it is over, or something else was opened meanwhile: everything is where it belongs
 function unrolled() {
@@ -248,12 +256,14 @@ function unrolled() {
   hint.style.translate = ''; roll = null; rows.classList.remove('rolling'); rows.classList.toggle('told', telling);
 }
 const end = e => e.offsetTop + e.offsetHeight;
-let settle = 0;
-function fit() {
-  const high = Math.ceil(Math.min(screen.availHeight - 48, open ? panel.offsetTop + 14 + rows.offsetHeight + hint.offsetHeight - (roll ? roll.rest : 0) : nav.offsetHeight ? end(nav) + 8 : end($('main')) + 28));
-  if (!roll || roll.high !== high) HOST.height(high); if (roll) roll.high = high;   // while rows move this runs every frame: the window is only asked when it has to change
-  clearTimeout(settle); settle = setTimeout(() => panel.classList.toggle('scroll', panel.scrollHeight > panel.clientHeight + 2), 450);   // only on a screen too low for the whole panel
+let settle = 0, tall = 0; const screenful = () => screen.availHeight - 48;
+function fit(drawn) {
+  tall = Math.ceil(Math.min(screenful(), open ? panel.offsetTop + 14 + rows.offsetHeight + hint.offsetHeight - (roll ? roll.rest : 0) : nav.offsetHeight ? end(nav) + 8 : end($('main')) + 28));
+  if (!roll || roll.high !== tall) HOST.height(tall, drawn); if (roll) roll.high = tall; soon();   // while rows move this runs every frame: the window is only asked when it has to change
+  clearTimeout(settle); settle = setTimeout(() => { soon(true); panel.classList.toggle('scroll', panel.scrollHeight > panel.clientHeight + 2); }, 450);   // only on a screen too low for the whole panel
 }
+// a taller page is there before its window is: the last line comes when there is room for all of it
+const soon = over => hint.classList.toggle('soon', !over && !roll && tall > innerHeight + 2);
 function enter(dir, list) {
   rows.style.setProperty('--dx', dir * 10 + 'px'); rows.style.setProperty('--dy', dir ? '0px' : '-4px'); rows.classList.remove('in'); $$('.come', rows).forEach(r => r.classList.remove('come')); list().forEach((r, i) => { r.classList.add('come'); r.style.setProperty('--n', dir ? 0 : Math.min(i, 5)); }); rows.offsetWidth; if (!byKey.contains('keys')) rows.classList.add('in');
 }
@@ -429,7 +439,7 @@ document.addEventListener('keydown', e => {
   const r = e.target.closest('[role=radio]'); if (!r || !/^Arrow/.test(e.key)) return; e.preventDefault();
   const l = $$('[role=radio]', r.parentNode), n = l[(l.indexOf(r) + (/Right|Down/.test(e.key) ? 1 : l.length - 1)) % l.length]; n.focus(); if (n.dataset.v !== 'custom') return n.click(); s.res = 'custom'; sync(); tip(n);
 });
-let wide = innerWidth; addEventListener('resize', () => { if (innerWidth !== wide) { wide = innerWidth; sync(true); } });
+let wide = innerWidth; addEventListener('resize', () => { soon(); if (innerWidth !== wide) { wide = innerWidth; sync(true); } });
 document.fonts.ready.then(() => sync(true)); body.dataset.state = state; sync(true);
 window.APP = { update, sync }; if (first) { $('#about span').textContent = P.version; fetchMods(); } else { welcome(); if (!HOST.scenes) HOST.check(); }   // the check on every launch, once the window is there
 
