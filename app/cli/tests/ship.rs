@@ -475,3 +475,45 @@ fn a_built_app_is_announced_in_both_lists() {
         assert_eq!(list["beta"]["date"].as_str().unwrap().len(), 10);
     }
 }
+
+#[test]
+fn the_first_final_app_takes_the_betas_place_and_beta_3_still_gets_there() {
+    let repo = Repo::new("final");
+    let exe = repo.root.join("DeadlockPack.exe");
+    let build = |version: &str| {
+        let changelog = format!("{version} (23 Dec)\n- Something.\n");
+        repo.write("app/CHANGELOG.txt", &changelog);
+        repo.write(
+            "app/shell/Cargo.toml",
+            &format!("[package]\nname = \"dlpack-shell\"\nversion = \"{version}\"\n"),
+        );
+        std::fs::write(&exe, format!("MZ code {changelog} more code")).unwrap();
+        repo.ok(&["--release", exe.to_str().unwrap()]);
+    };
+    let read = |name: &str| -> Value {
+        serde_json::from_slice(&std::fs::read(repo.dir.join(name)).unwrap()).unwrap()
+    };
+    let url = |version: &str| {
+        format!("https://github.com/evsalik/dlpack/releases/download/app-v{version}/DeadlockPack.exe")
+    };
+
+    // as main stands: a beta and no stable version
+    build("1.0.0-beta.4");
+    build("1.0.0");
+    let release = read("release.json");
+    assert_eq!(release["stable"]["version"], "1.0.0");
+    assert_eq!(release["stable"]["url"], url("1.0.0"));
+    assert_eq!(release["beta"], Value::Null);
+    // 7.0.0-beta.3 takes the higher SemVer number, so the list it reads never says 1.0.0
+    let bridge = read("app.json");
+    assert_eq!(bridge["stable"], Value::Null);
+    assert_eq!(bridge["beta"]["version"], "7.0.0-beta.4");
+    assert_eq!(bridge["beta"]["url"], url("1.0.0"));
+    assert_eq!(bridge["beta"]["sha256"], release["stable"]["sha256"]);
+
+    // the next beta goes beside the final version
+    build("1.1.0-beta.1");
+    let release = read("release.json");
+    assert_eq!(release["stable"]["version"], "1.0.0");
+    assert_eq!(release["beta"]["version"], "1.1.0-beta.1");
+}

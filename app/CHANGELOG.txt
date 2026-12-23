@@ -1,3 +1,8 @@
+1.0.0 (23 Dec)
+- The first final version of the app
+- The title bar no longer cuts off the line about being up to date
+- A switch you changed says only once what is recommended
+
 1.0.0-beta.4 (23 Dec)
 - The app now has version numbers of its own, starting at 1.0.0: 7.0.0-beta.3 and older were its earlier numbers. The packs keep theirs
 - The app is much smaller: the mods are no longer inside it, it fetches them from GitHub

@@ -102,8 +102,8 @@ function tip(e) {
   const o = e.closest('[data-id]'), f = e.closest('.flip'), r = e.closest('[data-row]'); let t = '';
   const small = e.closest('.nm small'); if (small && small.textContent.includes(OLD)) t = BEHIND;
   else if (o) { const d = P.by[o.dataset.id], v = o.dataset.v; t = (v === 'keep' ? `As you play now${s.hz ? `, at ${s.hz} Hz` : ''}.` : opt(d, v).tip) + mark(d.id, v); }
-  else if (r) { const d = P.by[r.dataset.row]; t = d.id === 'fov' ? `${P.label(s, 'fov')} is about ${P.degrees(s.fov)}° wide. ${d.about}` : d.about; t += P.usable(s, d.id) ? r.matches('.coming') ? LATE : about(d.id) : ` It is part of ${P.by[d.needs].name}, which is off.`; }
-  else if (f && f.dataset.mod) { const m = P.mods.find(m => m.name === f.dataset.mod), on = m.on !== false; t = m.tip + (f.closest('.coming') ? LATE : isNew(m.name) ? NEW : s.mods[m.name] !== on ? ` Recommended ${on ? 'on' : 'off'}.` : was && was.mods[m.name] === on ? SAME : ' As recommended.'); }
+  else if (r) { const d = P.by[r.dataset.row]; t = d.id === 'fov' ? `${P.label(s, 'fov')} is about ${P.degrees(s.fov)}° wide. ${d.about}` : d.about; t += P.usable(s, d.id) ? r.matches('.coming') ? LATE : f && !isNew(d.id) && P.changed(s, d.id) ? '' : about(d.id) : ` It is part of ${P.by[d.needs].name}, which is off.`; }
+  else if (f && f.dataset.mod) { const m = P.mods.find(m => m.name === f.dataset.mod), on = m.on !== false; t = m.tip + (f.closest('.coming') ? LATE : isNew(m.name) ? NEW : s.mods[m.name] !== on ? '' : was && was.mods[m.name] === on ? SAME : ' As recommended.'); }
   else if (f && f.dataset.skin) { const k = P.skins.find(k => k.name === f.dataset.skin); t = s.skins[k.name] ? k.note || 'Stays as it is.' : 'Moves to the backup.'; }
   else if (f && f.dataset.own) t = 'The pack itself sets no limit.'; else if (e.closest('#more')) t = 'Six more settings, for when the preset is not enough.'; else if (e.closest('[data-act=group]')) t = 'Switches this whole group.'; else return;
   aimed = true; if (hint.textContent !== t) { hint.textContent = t; fit(); }
@@ -197,7 +197,7 @@ function build(t) {
   rows.innerHTML = t ? PANELS[t]() : ''; sync(true); enter(dir, () => $$('#rows>:not([hidden])'));
 }
 function toggle(t) { if (state === 'installing') return; older = false; if (!['lost', 'getting', 'nonet'].includes(state)) state = body.dataset.state = 'ready'; build(open === t ? null : t); }   // the title opens "about" at any time, but never interrupts an install
-function become(n) { state = body.dataset.state = n; now.innerHTML = told(); run++; cancelAnimationFrame(raf); go.firstElementChild.style.removeProperty('--p'); build(n === 'done' ? 'done' : null); }
+function become(n) { state = body.dataset.state = n; bar(told()); run++; cancelAnimationFrame(raf); go.firstElementChild.style.removeProperty('--p'); build(n === 'done' ? 'done' : null); }
 
 /* ---------- the first start: the mods are downloaded while the window is already there ---------- */
 const percent = v => Math.round(v * 100) + '%';
@@ -293,6 +293,8 @@ const status = () => (({ checking: 'Checking now.', current: up.stale ? `GitHub 
 const told = () => ({ checking: 'Checking', current: state === 'installing' ? '' : up.stale ? seen ? `Last checked at ${esc(seen)}` : 'Try again in 5 minutes' : !newer() ? `You have the latest, ${esc(P.pack)}` : P.pack !== P.packInGame ? `${esc(P.pack)} is the latest` : 'The latest is downloaded',
   downloading: `${up.what === 'app' ? 'New app version' : up.what === 'mods' ? 'Mods' : up.version && up.version !== P.pack ? 'Pack ' + esc(up.version) : 'New mods'} <span aria-hidden="true">${share(up)}</span>`, restart: link('restart', 'Restart to update'),
   pack: state === 'ready' ? `${esc(arrival()[0])} downloaded` : newer() ? link('again', esc(arrival().join(' ')) + ' ready') : '', offline: 'No connection', failed: link('about', 'Update failed'), closed: 'Updates are off' }[up.state] || '');
+// beside a long version number (a beta, a practice copy) "You have the latest" doesn't fit: then it says the same in fewer words. Every other line keeps its link and its share
+function bar(t) { now.innerHTML = t; if (t.startsWith('You have the latest,') && now.scrollWidth > now.clientWidth) now.textContent = now.textContent.replace('You have the latest,', 'Up to date,'); }
 // a pack has been downloaded while the window is open, also one that takes the place of another that was waiting: the heading comes up in mustard and cools down
 const arrived = h => h.animate([{ transform: 'translateY(8px)', opacity: 0, color: '#c08f1f', easing: 'cubic-bezier(.22,1,.36,1)' }, { transform: 'none', opacity: 1, color: '#c08f1f', offset: .16 }, { color: '#c08f1f', offset: .6 }, {}], 1800);
 function update(u) {   // the arrow always finishes its turn, so a quick answer doesn't flicker
@@ -303,7 +305,7 @@ function report(u) {
   const same = up.state === u.state && up.what === u.what; up = u; if (u.state === 'current' && !u.stale || u.state === 'pack') seen = u.at; body.dataset.up = u.state; $('#check').style.setProperty('--p', u.share || 0); clearTimeout(bye); now.classList.remove('bye');
   if (u.state === 'pack') { s = full(s); const n = P.settings.length + P.mods.length; if (n !== known) { known = n; led = false; if (open && open !== 'news') build(open); } else if (open === 'changes') rows.innerHTML = PANELS.changes(); }   // picks stay; what the new pack adds starts as recommended and is marked "New"
   const alone = u.state === 'restart' && idle && !open && (state === 'ready' || !!first && state !== 'installing'), t = alone ? 'Restarting' : told();
-  if (same && now.querySelector('span')) now.querySelector('span').textContent = share(u); else { now.innerHTML = t; if (t) move(now, { opacity: 0 }); }
+  if (same && now.querySelector('span')) now.querySelector('span').textContent = share(u); else { bar(t); if (t) move(now, { opacity: 0 }); }
   if (/current|closed/.test(u.state) || u.state === 'pack' && state === 'ready') bye = setTimeout(() => now.classList.add('bye'), u.state === 'pack' ? 6000 : 3000);
   if ($('#upd')) $('#upd').innerHTML = status(); const h = $('h1'), was = h.textContent; words(); if (u.state === 'pack' && state === 'ready' && newer()) arrived(h); else if (h.textContent !== was) move(h, { opacity: 0, transform: 'translateY(4px)' });
   if (alone) HOST.restart(copy(s)); else fit();

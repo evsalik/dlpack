@@ -98,12 +98,17 @@ fn beta_3_takes_the_new_app_and_it_starts_clean() {
         "the new app is not in place"
     );
 
-    // the changelog since beta.3 is shown once: the app's own entry, not beta.3's
+    // the changelog since beta.3 is shown once: the app's own entries, not beta.3's
     let from = store.updated_from(APP);
     assert_eq!(from, "7.0.0-beta.3");
     let news = update::app_news();
     assert_eq!(news[0].0, APP);
-    assert_eq!(news.iter().position(|(v, _)| *v == from), Some(1));
+    let since: Vec<&str> = news
+        .iter()
+        .map(|(v, _)| v.as_str())
+        .take_while(|v| *v != from)
+        .collect();
+    assert_eq!(since, ["1.0.0", "1.0.0-beta.4"]);
     store.seen(APP);
     assert_eq!(store.updated_from(APP), "");
     // beta.3's file is as beta.3 left it, for going back to it
