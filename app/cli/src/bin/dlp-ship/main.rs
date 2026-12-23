@@ -39,7 +39,7 @@ Also: --note can be given more than once. --tab map|graphics|sound  --tip \"...\
 --base-label \"...\"  --min-app 1.1.0  --repo <folder>  --no-push (commit only, no pull request)
 --check (mods.json matches pack/)  --reindex (new mods.json for the committed pack)  --compress
 
-A change goes to GitHub as a pull request and is live once its checks pass (about 10 minutes). That needs
+A change goes to GitHub as a pull request and is live once its checks pass (usually a few minutes). That needs
 gh, signed in (gh auth login). If a check fails, the pull request stays open: run dlp-ship again for the same
 mod and the fix goes into it.
 

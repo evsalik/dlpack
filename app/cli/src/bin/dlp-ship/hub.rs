@@ -174,7 +174,7 @@ impl Hub for Gh {
     }
 
     fn pause(&self) {
-        std::thread::sleep(std::time::Duration::from_secs(20));
+        std::thread::sleep(std::time::Duration::from_secs(5));
     }
 }
 

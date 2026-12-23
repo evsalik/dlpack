@@ -3,7 +3,7 @@ use crate::edit::{Bump, Label, NewMod};
 use crate::git::Git;
 use crate::pack;
 use crate::publish::{self, Change, Job};
-use crate::ship::{Hub, LOOKS, Pr, State, Status};
+use crate::ship::{Hub, Pr, State, Status};
 use serde_json::{Value, json};
 use std::cell::{Cell, RefCell};
 use std::collections::BTreeSet;
@@ -48,6 +48,8 @@ fn vpk(data: &[u8]) -> Vec<u8> {
     out.extend(data);
     out
 }
+
+const PATIENCE: u32 = 20;
 
 /// What the checks on GitHub say.
 #[derive(Clone, Copy, PartialEq)]
@@ -180,6 +182,11 @@ impl Hub for FakeHub {
 
     fn pause(&self) {
         self.looks.set(self.looks.get() + 1);
+    }
+
+    // every look runs git, so a test that waits until dlp-ship gives up takes only a few
+    fn patience(&self) -> u32 {
+        PATIENCE
     }
 }
 
@@ -468,7 +475,7 @@ fn the_same_command_picks_up_the_pull_request_it_left() {
         said.contains("NOT live yet") && said.contains("same command"),
         "{said}"
     );
-    assert_eq!(repo.hub.looks.get(), LOOKS);
+    assert_eq!(repo.hub.looks.get(), PATIENCE);
     repo.in_order();
 
     repo.hub.checks.set(Checks::Pass);

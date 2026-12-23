@@ -47,10 +47,14 @@ pub trait Hub {
     fn status(&self, number: u64) -> Result<Status, String>;
     /// Between two looks.
     fn pause(&self);
+    /// How many looks before giving up.
+    fn patience(&self) -> u32 {
+        LOOKS
+    }
 }
 
-/// How many looks before giving up: 30 minutes, at 20 seconds apart.
-pub const LOOKS: u32 = 90;
+/// How many looks before giving up: 30 minutes, at 5 seconds apart.
+pub const LOOKS: u32 = 360;
 
 pub enum What<'a> {
     /// The job and its notes, tidied.
@@ -396,9 +400,11 @@ struct Waiting<'a> {
 }
 
 fn wait(at: &Waiting) -> Result<(), Stop> {
-    println!("Waiting for GitHub's checks. They take about 10 minutes.");
+    println!(
+        "Waiting for GitHub's checks. A change to the pack takes a few minutes, a change to the app up to 10."
+    );
     let mut before = at.before.map(str::to_string);
-    for look in 1..=LOOKS {
+    for look in 1..=at.hub.patience() {
         at.hub.pause();
         match at.hub.status(at.number) {
             Err(e) => println!("  GitHub did not answer: {e}"),
@@ -423,8 +429,8 @@ fn wait(at: &Waiting) -> Result<(), Stop> {
                 }
             }
         }
-        if look % 6 == 0 {
-            println!("  still waiting ({} min)", look / 3);
+        if look % 12 == 0 {
+            println!("  still waiting ({} min)", look / 12);
         }
     }
     Err(Stop::TimeUp)
