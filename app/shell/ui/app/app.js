@@ -285,7 +285,7 @@ function unroll(t, click) {
 }
 // it is over, or something else was opened meanwhile: everything is where it belongs
 function unrolled() {
-  if (!roll) return; cancelAnimationFrame(roll.id); for (const q of roll.lines) for (const { r, w, n } of q.rows) for (const e of [r, w, n]) if (e) e.removeAttribute('style');
+  if (!roll) return; cancelAnimationFrame(roll.id); for (const q of roll.lines) for (const { r, w, n } of q.rows) for (const e of [r, w, n]) if (e?.hasAttribute('style')) e.removeAttribute('style');   // asked first: without that Chrome can leave an empty style="" behind
   hint.style.translate = ''; roll = null; rows.classList.remove('rolling'); rows.classList.toggle('told', telling);
 }
 const end = e => e.offsetTop + e.offsetHeight;
