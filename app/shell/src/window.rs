@@ -4,6 +4,9 @@
 /// It is the colour of the panel (--panel in app.css), which is what stands at the window's foot as it grows.
 pub const BACKGROUND: [u8; 3] = [0x23, 0x23, 0x23];
 
+/// The thin line around the window where Windows draws it: the colour the page has for its own (--fill in app.css).
+pub const EDGE: [u8; 3] = [0x3b, 0x3b, 0x3b];
+
 /// The design's width, and its height before anything is opened.
 pub const WIDTH: f64 = 560.0;
 pub const START_HEIGHT: f64 = 176.0;

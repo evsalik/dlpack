@@ -314,6 +314,7 @@
     painted('page');
     try {
       about = await invoke('about');
+      if (about.framed) document.body.dataset.framed = '';   // Windows draws the window's edge
       if (!await load()) {
         window.HOST.empty = true;
         P.version = about.version;

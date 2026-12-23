@@ -47,6 +47,8 @@ struct Start {
     /// That file was written.
     told: AtomicBool,
     at: Option<(i32, i32)>,
+    /// Windows rounds the window and draws its edge.
+    framed: AtomicBool,
 }
 
 struct Bench {
@@ -90,6 +92,8 @@ struct About {
     updated_from: String,
     /// What was picked when the app restarted into this version.
     picks: Option<Value>,
+    /// Windows draws the window's edge: the page leaves its own out.
+    framed: bool,
 }
 
 /// What the page needs about the app itself, once, before it draws.
@@ -109,6 +113,7 @@ fn about(start: StartState<'_>) -> About {
                 .filter(|_| start.drawn.is_some())
                 .and_then(|b| serde_json::from_slice(&b).ok())
         }),
+        framed: start.framed.load(Ordering::SeqCst),
     }
 }
 
@@ -566,6 +571,39 @@ fn background() -> Color {
     Color(r, g, b, 255)
 }
 
+/// Asks Windows 11 for its round corners and gives the edge it draws along them the page's colour. Windows does both
+/// itself, at any scaling and at every height, so the page is not asked for anything while the window grows. The
+/// shadow every round window has there comes with it. False on Windows 10: the window is square there and the page
+/// draws the edge.
+#[cfg(windows)]
+fn round_corners(window: &WebviewWindow) -> bool {
+    #[link(name = "dwmapi")]
+    unsafe extern "system" {
+        fn DwmSetWindowAttribute(window: isize, attribute: u32, value: *const u32, size: u32) -> i32;
+    }
+    const CORNER_PREFERENCE: u32 = 33;
+    const ROUND: u32 = 2;
+    const BORDER_COLOR: u32 = 34;
+    // a build for checking can leave the window square, to compare the two
+    #[cfg(feature = "practice-only")]
+    if std::env::var_os("DLP_SQUARE").is_some() {
+        return false;
+    }
+    let Ok(handle) = window.hwnd() else { return false };
+    // SAFETY: the window is this program's own, and both attributes are read from a u32.
+    let set = |attribute, value: u32| unsafe {
+        DwmSetWindowAttribute(handle.0 as isize, attribute, &value, size_of::<u32>() as u32) >= 0
+    };
+    let [r, g, b] = window::EDGE;
+    // Windows has the colour's bytes the other way round: 0x00BBGGRR
+    set(CORNER_PREFERENCE, ROUND) && set(BORDER_COLOR, u32::from_le_bytes([r, g, b, 0]))
+}
+
+#[cfg(not(windows))]
+fn round_corners(_: &WebviewWindow) -> bool {
+    false
+}
+
 fn open_window(
     app: &tauri::App,
     scale: f64,
@@ -605,6 +643,8 @@ fn open_window(
         .shadow(false)
         .resizable(false)
         .maximizable(false)
+        // until its corners are round and it is in its place, so that it isn't seen without either first
+        .visible(false)
         .theme(Some(Theme::Dark))
         .background_color(background())
         // The app's own folder for what WebView2 keeps: %LOCALAPPDATA%\DeadlockPack\webview
@@ -615,11 +655,10 @@ fn open_window(
         // Only the app's own page, and no other windows.
         .on_navigation(|url| url.scheme() == "tauri" || url.host_str() == Some("tauri.localhost"))
         .on_new_window(|_, _| NewWindowResponse::Deny);
-    // it is made in its place, so that it isn't seen anywhere else first
     let builder = match place {
         Some((at, zoom)) => {
             let at = PhysicalPosition::<i32>::from(at).to_logical::<f64>(zoom);
-            builder.position(at.x, at.y).visible(old.is_none())
+            builder.position(at.x, at.y)
         }
         None => builder.center(),
     };
@@ -631,10 +670,15 @@ fn open_window(
     });
     #[cfg(not(windows))]
     let window = builder.build()?;
+    // the page asks for this with `about`, which waits for the window's thread
+    let framed = round_corners(&window);
+    app.state::<Arc<Start>>().framed.store(framed, Ordering::SeqCst);
     // The builder can miss the old window's place by a screen, or when it is partly off the screen.
     if let Some((at, _)) = old {
         window.set_position(PhysicalPosition::<i32>::from(at))?;
-        window.show()?;
+    }
+    window.show()?;
+    if old.is_some() {
         let _ = window.set_focus();
     }
     if scale != 1.0 {
@@ -674,6 +718,7 @@ pub fn run(args: Args, started: Instant) {
         drawn: args.drawn,
         told: AtomicBool::new(false),
         at: args.at,
+        framed: AtomicBool::new(false),
     });
     if args.bench.is_none() && start_waiting_update(&start) {
         return;

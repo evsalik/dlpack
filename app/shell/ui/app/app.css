@@ -13,8 +13,8 @@
 [hidden]{display:none!important}
 html,body{height:100%;overflow:hidden}
 body{display:flex;flex-direction:column;background:var(--base);color:var(--ink);font:400 15px/22px Archivo,'Segoe UI',sans-serif;-webkit-user-select:none;user-select:none}
-/* the window has no frame of its own, so the page draws its edge */
-body::after{content:'';position:fixed;inset:0;border:1px solid var(--fill);pointer-events:none;z-index:9;transition:border-color var(--hover)}
+/* the window has no frame of its own, so the page draws its edge. On Windows 11 Windows does (data-framed): along the round corners, and never a frame behind the window's height */
+body:not([data-framed])::after{content:'';position:fixed;inset:0;border:1px solid var(--fill);pointer-events:none;z-index:9;transition:border-color var(--hover)}
 /* while rows move, the window's foot is some px below the page's: a line there would show it */
 body:has(.rolling)::after{border-bottom-color:#0000;transition:none}
 button,input{font:inherit;color:inherit;background:none;border:0;padding:0}

@@ -1,6 +1,8 @@
-//! Where the window opens, where it goes while the page asks for one height after another, and the colour behind the
-//! page.
-use dlpack_shell::window::{BACKGROUND, Moved, OPEN_HEIGHT, Screen, WIDTH, opening_place, overlaps, top_for};
+//! Where the window opens, where it goes while the page asks for one height after another, and the colours of its
+//! background and its edge.
+use dlpack_shell::window::{
+    BACKGROUND, EDGE, Moved, OPEN_HEIGHT, Screen, WIDTH, opening_place, overlaps, top_for,
+};
 
 const TOP: i32 = 0;
 const BOTTOM: i32 = 1040;
@@ -50,6 +52,26 @@ fn the_colour_behind_the_page_is_the_panels() {
     let [r, g, b] = BACKGROUND;
     let panel = format!("--panel:#{r:02x}{g:02x}{b:02x};");
     assert!(css.contains(&panel), "app.css has no {panel}");
+}
+
+#[test]
+fn the_edge_windows_draws_has_the_colour_of_the_pages() {
+    let css = include_str!("../ui/app/app.css");
+    let [r, g, b] = EDGE;
+    let fill = format!("--fill:#{r:02x}{g:02x}{b:02x};");
+    assert!(css.contains(&fill), "app.css has no {fill}");
+    let rule = css
+        .lines()
+        .find(|l| l.contains("::after{content:'';position:fixed;inset:0;"));
+    let rule = rule.expect("the page's own edge");
+    assert!(
+        rule.starts_with("body:not([data-framed])::after"),
+        "it stays when Windows draws one: {rule}"
+    );
+    assert!(
+        rule.contains("border:1px solid var(--fill)"),
+        "another colour or width: {rule}"
+    );
 }
 
 const fn screen(x: i32, y: i32, width: i32, height: i32) -> Screen {
