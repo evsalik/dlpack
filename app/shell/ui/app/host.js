@@ -145,6 +145,21 @@
 
   const call = (name, args) => invoke(name, args).catch(e => console.error(e));
 
+  // The window follows the page, and while rows open it is asked once a frame. One call is under way at a time: what
+  // is wanted meanwhile goes when it returns, and only the newest height counts, so the window never falls behind.
+  let wanted = 0, sizing = false;
+  async function height(px) {
+    wanted = px;
+    if (sizing) return;
+    sizing = true;
+    let sent;
+    do {
+      sent = wanted;
+      await call('fit_height', { height: sent });
+    } while (wanted !== sent);
+    sizing = false;
+  }
+
   /* ---------- updates: Rust looks, downloads and checks; this passes on what it says ---------- */
   const clock = () => new Date().toTimeString().slice(0, 5);
   const tell = u => window.APP.update({ at: clock(), ...u });
@@ -211,7 +226,7 @@
     seen: () => { call('seen'); },
 
     read: () => found && JSON.parse(JSON.stringify(found)),
-    height: px => { call('fit_height', { height: px }); },
+    height,
     minimise: () => { call('minimise'); },
     close: () => { call('close'); },
     open: what => { call('open_path', { which: what }); },
