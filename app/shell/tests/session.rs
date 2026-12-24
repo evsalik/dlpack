@@ -264,14 +264,8 @@ fn first_install_setup() {
         s.choices
     );
     assert_eq!(
-        (
-            c.voice,
-            c.bind.as_str(),
-            c.cpu.as_str(),
-            c.farz.as_str(),
-            c.ext.as_str()
-        ),
-        (100, "off", "auto", "6000", "3500")
+        (c.voice, c.bind.as_str(), c.cpu.as_str(), c.farz.as_str()),
+        (100, "off", "auto", "6000")
     );
     assert!(
         s.skins.is_empty() && !s.sol_versions.is_empty() && !s.resolutions.is_empty(),
@@ -404,7 +398,6 @@ mod installs {
             c.fov = 2.2;
             c.cpu = "0".into();
             c.farz = "default".into();
-            c.ext = "default".into();
             c.textures = json!(2);
             c.filter = "a4".into();
             c.shader = "med".into();
@@ -680,10 +673,7 @@ mod installs {
             "{}",
             s.choices
         );
-        assert_eq!(
-            (got.farz.as_str(), got.ext.as_str(), got.cpu.as_str()),
-            ("6000", "3500", "auto")
-        );
+        assert_eq!((got.farz.as_str(), got.cpu.as_str()), ("6000", "auto"));
     }
 }
 
@@ -1434,15 +1424,11 @@ fn each_install_shows_what_it_changed() {
     assert_eq!((g.total, g.change), (0.4866, -0.0206));
     assert_eq!(rows(&g), ["off Brighter lighting -0.0206"]);
 
-    // settings only, each under its own name
+    // settings only, under the name of their row
     c.farz = "default".into();
-    c.ext = "default".into();
     let g = gain(&mut session, &c);
     assert_eq!((g.total, g.change), (0.4478, -0.0261));
-    assert_eq!(
-        rows(&g),
-        ["settings Draw distance -0.0174", "settings Map extents -0.0087"]
-    );
+    assert_eq!(rows(&g), ["settings Draw distance -0.0261"]);
 
     // updates that bring no new figure: no number, no gain
     let second = measured_pack("gain-b", 2, |m| {
@@ -1498,7 +1484,6 @@ fn a_setting_the_pack_gives_no_figure_for_counts_nothing() {
     let mut session = pc.session_with(set.pack());
     let mut c = choices(&session.setup("test"));
     c.farz = "default".into();
-    c.ext = "default".into();
     let gain = |session: &mut Session, c: &Choices| *install(session, c).gain.unwrap();
     let total = gain(&mut session, &c).total;
 
@@ -1506,6 +1491,171 @@ fn a_setting_the_pack_gives_no_figure_for_counts_nothing() {
     let g = gain(&mut session, &c);
     assert_eq!((g.total, g.change), (total, 0.0));
     assert_eq!(rows(&g), ["settings Draw distance -"]);
+}
+
+/// The pack with two switches of its own, whatever the one under test has.
+#[cfg(not(feature = "practice-only"))]
+fn switch_pack(tag: &str) -> Set {
+    let switch = |id: &str, name: &str, line: &str, off: &str, on: &str| {
+        json!({ "id": id, "name": name, "default": "off", "switch": true, "tip": "What it is.", "match": [line],
+            "positions": [
+                { "id": "off", "label": "Off", "tip": "Not drawn.", "video": {}, "gameinfo": { line: off } },
+                { "id": "on", "label": "On", "tip": "Drawn.", "video": {}, "gameinfo": { line: on } },
+            ] })
+    };
+    let mut far = switch("far", "Small things", "r_size_cull_threshold", "1.6", "0.8");
+    far["positions"][1]["fps"] = json!("-6");
+    let props = switch("props", "Loose props", "r_propsmaxdist", "600", "1200");
+    measured_pack(tag, 1, move |m| {
+        let controls = m["quality"]["controls"].as_array_mut().unwrap();
+        controls.retain(|c| c["switch"] != json!(true));
+        controls.extend([far, props]);
+    })
+}
+
+#[cfg(not(feature = "practice-only"))]
+#[test]
+fn a_switch_shows_again_what_the_pack_hides() {
+    need_pack!();
+    let _turn = turn();
+    let pc = Pc::new("switches");
+    let with = switch_pack("switches");
+    let without = measured_pack("no-switches", 1, |m| {
+        let controls = m["quality"]["controls"].as_array_mut().unwrap();
+        controls.retain(|c| c["switch"] != json!(true));
+    });
+    let game = || std::fs::read_to_string(pc.citadel().join("gameinfo.gi")).unwrap();
+    let see = |s: &Setup| choices(s).see;
+    let picks = |far: &str, props: &str| {
+        BTreeMap::from([
+            ("far".to_string(), far.to_string()),
+            ("props".into(), props.into()),
+        ])
+    };
+
+    // a pack without any has no rows, and the files are the same as with all of them off
+    let mut session = pc.session_with(without.pack());
+    let s = session.setup("test");
+    assert!(s.switches.is_empty() && see(&s).is_empty());
+    installed(&mut session, &choices(&s));
+    let default = game();
+    let mut session = pc.session_with(with.pack());
+    let s = session.setup("test");
+    let rows_of: Vec<_> = s.switches.iter().map(|x| (x.id.as_str(), x.fps)).collect();
+    assert_eq!(rows_of, [("far", Some(-6.0)), ("props", None)]);
+    assert_eq!(
+        (s.switches[0].off.as_str(), s.switches[0].on.as_str()),
+        ("Not drawn.", "Drawn.")
+    );
+    assert_eq!(see(&s), picks("off", "off"));
+    installed(&mut session, &choices(&s));
+    assert_eq!(game(), default);
+
+    // on: only its own line, and the finished screen names what it costs
+    let mut c = choices(&session.setup("test"));
+    c.see = picks("on", "off");
+    let g = *install(&mut session, &c).gain.unwrap();
+    assert_eq!(rows(&g), ["settings Small things -0.0522"]);
+    let line = "r_size_cull_threshold \"";
+    let on = default.replace(&format!("{line}1.6\""), &format!("{line}0.8\""));
+    assert_ne!(on, default);
+    assert_eq!(game(), on);
+    let s = session.setup("test");
+    assert_eq!(see(&s), picks("on", "off"));
+
+    // a page that says nothing of them, or something that is no pick, leaves them as they are
+    for odd in [
+        BTreeMap::new(),
+        picks("yours", "maybe"),
+        BTreeMap::from([("else".into(), "on".into())]),
+    ] {
+        c.see = odd;
+        installed(&mut session, &c);
+        assert_eq!(game(), on);
+    }
+
+    // a game update puts Valve's file back: they are remembered
+    put(&pc.citadel().join("gameinfo.gi"), STOCK_GI);
+    session.reload();
+    let s = session.setup("test");
+    assert_eq!(see(&s), picks("on", "off"));
+    installed(&mut session, &choices(&s));
+    assert_eq!(game(), on);
+
+    // one without a figure is named without one
+    c.see = picks("off", "on");
+    let g = *install(&mut session, &c).gain.unwrap();
+    assert_eq!(
+        rows(&g),
+        ["settings Small things 0.055", "settings Loose props -"]
+    );
+    c.see = picks("off", "off");
+    installed(&mut session, &c);
+    assert_eq!(game(), default);
+
+    // a value of the player's own is neither, and stays until something is picked
+    let own = default.replace(&format!("{line}1.6\""), &format!("{line}0.9\""));
+    put(&pc.citadel().join("gameinfo.gi"), &own);
+    session.reload();
+    let s = session.setup("test");
+    assert_eq!(see(&s), picks("yours", "off"));
+    installed(&mut session, &choices(&s));
+    assert_eq!(game(), own);
+    installed(&mut session, &c);
+    assert_eq!(game(), default);
+}
+
+/// Without r_farz the game takes the distance from r_mapextents, so one row moves both lines.
+#[cfg(not(feature = "practice-only"))]
+#[test]
+fn the_draw_distance_moves_both_of_its_lines() {
+    need_pack!();
+    let _turn = turn();
+    let pc = Pc::new("distance");
+    let mut session = pc.session();
+    let mut c = choices(&session.setup("test"));
+    let path = pc.citadel().join("gameinfo.gi");
+    let lines = || {
+        let entries = gameinfo::entries(&std::fs::read_to_string(&path).unwrap());
+        ["r_farz", "r_mapextents"].map(|name| {
+            let found = gameinfo::select(&entries, name);
+            found
+                .iter()
+                .find(|e| !e.commented)
+                .map(|e| e.value.clone())
+                .unwrap_or_default()
+        })
+    };
+    installed(&mut session, &c);
+    let default = std::fs::read_to_string(&path).unwrap();
+    assert_eq!(lines(), ["6000", "3500"]);
+    c.farz = "default".into();
+    assert_eq!(choices(&installed(&mut session, &c)).farz, "default");
+    assert_eq!(lines(), ["", ""]);
+    c.farz = "6000".into();
+    installed(&mut session, &c);
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), default);
+
+    // from an app that moved them one by one: "Game's own" means both now
+    put(&path, default.replace("r_farz \"6000\"", "// r_farz \"6000\""));
+    session.reload();
+    let s = session.setup("test");
+    assert_eq!(choices(&s).farz, "default");
+    installed(&mut session, &choices(&s));
+    assert_eq!(lines(), ["", ""]);
+
+    // values of the player's own stay, both of them
+    for (distance, extents) in [("9000", "3500"), ("9000", "5000")] {
+        let own = default
+            .replace("r_farz \"6000\"", &format!("r_farz \"{distance}\""))
+            .replace("r_mapextents \"3500\"", &format!("r_mapextents \"{extents}\""));
+        put(&path, own);
+        session.reload();
+        let s = session.setup("test");
+        assert_eq!(choices(&s).farz, "keep");
+        installed(&mut session, &choices(&s));
+        assert_eq!(lines(), [distance, extents]);
+    }
 }
 
 /// The figures in the repository's own manifest are numbers the app reads, and agree with the old texts.

@@ -52,7 +52,7 @@ pub struct Loaded {
 pub struct InGame {
     /// The settings in gameinfo.gi with their share of the estimate, percent: "Settings" (the pack's own lines)
     /// first, then the opt-ins that are on. Empty without the pack's lines.
-    pub settings: Vec<(&'static str, Option<f64>)>,
+    pub settings: Vec<(String, Option<f64>)>,
     pub mods: Vec<Loaded>,
 }
 
@@ -125,13 +125,13 @@ pub fn between(before: &InGame, after: &InGame) -> Gain {
             .any(|s| s.1.is_some());
         row("Settings", "settings", known.then(|| step(was, is)));
     } else {
-        let has = |list: &InGame, name| list.settings.iter().any(|s| s.0 == name);
-        for &(name, share) in &after.settings {
+        let has = |list: &InGame, name: &str| list.settings.iter().any(|s| s.0 == name);
+        for (name, share) in &after.settings {
             if !has(before, name) {
                 row(name, "settings", share.map(|x| x / (100.0 + was)));
             }
         }
-        for &(name, share) in &before.settings {
+        for (name, share) in &before.settings {
             if !has(after, name) {
                 row(name, "settings", share.map(|x| -x / (100.0 + was)));
             }

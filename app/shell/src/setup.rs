@@ -201,13 +201,18 @@ impl Session {
             // no figure where the pack gives none
             let estimate = prop(&self.pack.manifest, "estimate");
             let share = |key: &str| estimate.and_then(|e| prop(e, key)).and_then(Value::as_f64);
-            let has = |name: &str, value: &str| ctx.user_gi.get(name).is_some_and(|v| v == value);
-            out.settings.push(("Settings", share("base")));
-            if has("r_farz", "6000") {
-                out.settings.push(("Draw distance", share("farz")));
+            out.settings.push(("Settings".into(), share("base")));
+            if ctx.user_gi.get("r_farz").is_some_and(|v| v == FAR) {
+                // one row moves both lines, so it has both figures
+                let both = [share("farz"), share("ext")];
+                let known = both.iter().any(Option::is_some);
+                let sum = both.into_iter().flatten().sum();
+                out.settings.push(("Draw distance".into(), known.then_some(sum)));
             }
-            if has("r_mapextents", "3500") {
-                out.settings.push(("Map extents", share("ext")));
+            for control in switches(&self.pack.manifest) {
+                if let Some(on) = position(control, "on").filter(|p| written(ctx, p)) {
+                    out.settings.push((quality::text(control, "name"), cost(on)));
+                }
             }
         }
         let state = self.state();
@@ -418,16 +423,19 @@ impl Session {
             }
             _ => "auto".into(),
         };
-        let distance = |name: &str, recommended: &str| -> String {
-            match ctx.user_gi.get(name) {
-                _ if !lines => recommended.into(),
-                None => "default".into(),
-                Some(v) if v == recommended => recommended.into(),
-                Some(_) => "keep".into(),
-            }
-        };
-        p.farz = distance("r_farz", "6000");
-        p.ext = distance("r_mapextents", "3500");
+        // without r_farz the game takes the distance from r_mapextents, so the row stands for both lines
+        p.farz = match ctx.user_gi.get("r_farz").map(String::as_str) {
+            Some(FAR) => FAR,
+            _ if !lines => FAR,
+            None => "default",
+            Some(_) => "keep",
+        }
+        .into();
+        for control in switches(manifest) {
+            let id = quality::text(control, "id");
+            let pick = pick_of(&w, &id).to_string();
+            p.see.insert(id, pick);
+        }
         p.voice = w.voice_pct;
         p.bind = on_off(w.bind_on);
         if let Some(keep) = keeps_fps(&w) {
@@ -502,6 +510,7 @@ impl Session {
             newer: false,
             choice_mods,
             map_mods: map_mods(&self.pack.manifest),
+            switches: switch_rows(&self.pack.manifest),
             rows: prop(&self.pack.manifest, "rows")
                 .filter(|r| r.is_object())
                 .cloned()
@@ -560,10 +569,8 @@ impl Session {
             });
             setup.yours.insert(id, mine.unwrap_or_else(|| "own".into()));
         }
-        for (name, recommended) in [("farz", "r_farz"), ("ext", "r_mapextents")] {
-            if let Some(v) = ctx.user_gi.get(recommended) {
-                setup.yours.entry(name.into()).or_insert_with(|| v.clone());
-            }
+        if let Some(v) = ctx.user_gi.get("r_farz") {
+            setup.yours.entry("farz".into()).or_insert_with(|| v.clone());
         }
         setup.skins = skins(ctx)
             .into_iter()
@@ -640,6 +647,8 @@ impl Session {
 }
 
 const FPS_ROW: &str = "video|setting.fps_max";
+/// The pack's draw distance, r_farz.
+const FAR: &str = "6000";
 const MIP: [(&str, u64); 5] = [("min", 4), ("vlow", 3), ("low", 2), ("med", 1), ("high", 0)];
 
 /// The choices, under the names the page uses.
@@ -665,7 +674,8 @@ pub struct Choices {
     pub fov: f64,
     pub cpu: String,
     pub farz: String,
-    pub ext: String,
+    /// Switch id -> "off", "on" or "yours": what the pack hides and can show again.
+    pub see: BTreeMap<String, String>,
     pub voice: u32,
     pub bind: String,
     /// Mod name -> ticked.
@@ -750,6 +760,19 @@ pub struct MapMods {
     pub light: MapMod,
 }
 
+/// A switch the pack describes in `quality.controls`: off is what the pack does, on is the game's own.
+#[derive(Serialize, Debug, Clone)]
+pub struct Switch {
+    pub id: String,
+    pub name: String,
+    pub tip: String,
+    /// What each of the two means right now.
+    pub off: String,
+    pub on: String,
+    /// What "on" costs, percent. None: nobody has measured it.
+    pub fps: Option<f64>,
+}
+
 #[derive(Serialize, Debug, Clone)]
 pub struct SolColor {
     pub id: String,
@@ -808,6 +831,8 @@ pub struct Setup {
     pub newer: bool,
     pub choice_mods: Vec<ChoiceMod>,
     pub map_mods: MapMods,
+    /// In the pack's order. Empty for a pack without any.
+    pub switches: Vec<Switch>,
     /// The manifest's `rows`: what the pack recommends in the rows that are no mod, or null. The page takes what it
     /// knows of it.
     pub rows: Value,
@@ -1021,6 +1046,56 @@ fn choice_mod(manifest: &Value, m: &ModEntry) -> Option<ChoiceMod> {
     })
 }
 
+/// The graphics controls the window shows as a switch. One without both positions is left out.
+fn switches(manifest: &Value) -> Vec<&Value> {
+    quality::controls(manifest)
+        .into_iter()
+        .filter(|c| prop(c, "switch").and_then(Value::as_bool) == Some(true))
+        .filter(|c| position(c, "off").is_some() && position(c, "on").is_some())
+        .collect()
+}
+
+fn position<'a>(control: &'a Value, id: &str) -> Option<&'a Value> {
+    quality::positions(control)
+        .into_iter()
+        .find(|p| quality::text(p, "id") == id)
+}
+
+fn cost(position: &Value) -> Option<f64> {
+    number(&quality::text(position, "fps")).filter(|v| *v != 0.0)
+}
+
+fn switch_rows(manifest: &Value) -> Vec<Switch> {
+    let tip =
+        |control: &Value, id| position(control, id).map_or_else(String::new, |p| quality::text(p, "tip"));
+    switches(manifest)
+        .into_iter()
+        .map(|c| Switch {
+            id: quality::text(c, "id"),
+            name: quality::text(c, "name"),
+            tip: quality::text(c, "tip"),
+            off: tip(c, "off"),
+            on: tip(c, "on"),
+            fps: position(c, "on").and_then(cost),
+        })
+        .collect()
+}
+
+/// Whether gameinfo.gi in the game has every line of this position.
+fn written(ctx: &Context, position: &Value) -> bool {
+    let lines = prop(position, "gameinfo").and_then(Value::as_object);
+    lines.is_some_and(|lines| {
+        !lines.is_empty()
+            && lines.iter().all(|(name, value)| {
+                let there = ctx.user_gi.get(name);
+                match value {
+                    Value::Null => there.is_none(),
+                    _ => there.is_some_and(|v| ps::same_value(v, &str_of(Some(value)))),
+                }
+            })
+    })
+}
+
 /// The number of the mod's own version (`version` in the manifest), 1 without one.
 fn mod_version(m: &ModEntry) -> u64 {
     prop(&m.raw, "version").and_then(Value::as_u64).unwrap_or(1)
@@ -1139,11 +1214,18 @@ pub fn apply(ctx: &Context, pack: &Pack, env: &Env, c: &Choices) -> Window {
         .iter()
         .find(|m| c.textures.as_u64() == Some(m.1))
         .map_or("yours", |m| m.0);
-    for (control, position) in [
-        ("textures", textures),
-        ("filter", c.filter.as_str()),
-        ("shader", c.shader.as_str()),
-    ] {
+    // a switch the page says nothing about stays as found
+    let see = switches(manifest).into_iter().filter_map(|x| {
+        let id = quality::text(x, "id");
+        let pick = c.see.get(&id)?;
+        Some((id, pick.as_str()))
+    });
+    let named = [
+        ("textures".to_string(), textures),
+        ("filter".to_string(), c.filter.as_str()),
+        ("shader".to_string(), c.shader.as_str()),
+    ];
+    for (control, position) in named.into_iter().chain(see) {
         let offered = quality::controls(manifest)
             .into_iter()
             .filter(|x| str_of(prop(x, "id")) == control)
@@ -1152,9 +1234,9 @@ pub fn apply(ctx: &Context, pack: &Pack, env: &Env, c: &Choices) -> Window {
                     .iter()
                     .any(|p| str_of(prop(p, "id")) == position)
             })
-            || (position == "yours" && w.quality_yours.iter().any(|y| y == control));
+            || (position == "yours" && w.quality_yours.contains(&control));
         if offered {
-            w.quality.insert(control, position.to_string());
+            w.quality.insert(&control, position.to_string());
         }
     }
 
@@ -1193,16 +1275,20 @@ pub fn apply(ctx: &Context, pack: &Pack, env: &Env, c: &Choices) -> Window {
         }
     }
     set(&mut w.tp_mode, &c.cpu, &["auto", "-1", "0", "4"]);
-    for (target, keep, value, recommended) in [
-        (&mut w.farz_mode, w.farz_keep.is_some(), &c.farz, "6000"),
-        (&mut w.mapext_mode, w.mapext_keep.is_some(), &c.ext, "3500"),
-    ] {
-        match value.as_str() {
-            "default" => *target = "off".into(),
-            "keep" if keep => *target = "keep".into(),
-            v if v == recommended => *target = "rec".into(),
-            _ => {}
+    // The line for the map's extents goes with the distance: without r_farz the game takes the distance from it,
+    // and the pack's 3500 would then draw less than 6000 does.
+    let modes = match c.farz.as_str() {
+        "default" => Some(("off", "off")),
+        "keep" if w.farz_keep.is_some() => {
+            let same = w.mapext_keep.is_none() && ctx.user_gi.contains("r_mapextents");
+            Some(("keep", if same { "rec" } else { "keep" }))
         }
+        FAR => Some(("rec", "rec")),
+        _ => None,
+    };
+    if let Some((distance, extents)) = modes {
+        w.farz_mode = distance.into();
+        w.mapext_mode = extents.into();
     }
     let pcts = variants::voice_mod(manifest).map(|m| variants::voice_pcts(&m));
     if c.voice == 100 || pcts.is_some_and(|p| p.contains(&c.voice)) {

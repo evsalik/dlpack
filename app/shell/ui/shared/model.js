@@ -45,9 +45,7 @@ window.PACK = (() => {
     { id: 'cpu', topic: 'graphics', name: 'Processor type', about: 'Not a thread count. Effect unproven: keep Auto.', rec: 'auto', fine: true, opts: [
       opt('auto', 'Auto', 'Picks the right one for the processor in this PC.'), opt('-1', 'Older Intel', 'thread_pool_option -1. For Intel before the 12th gen.'), opt('0', 'Newer Intel', 'thread_pool_option 0. For Intel 12th to 14th gen and Core Ultra.'), opt('4', 'AMD', 'thread_pool_option 4. For AMD processors.')] },
     { id: 'farz', topic: 'graphics', name: 'Draw distance', about: 'How far away the game still draws.', rec: '6000', fine: true, opts: [
-      opt('6000', '6000', 'Far Z 6000: the far skyline is not drawn.', '~+2%'), opt('default', "Game's own", 'Everything is drawn, however far.')] },
-    { id: 'ext', topic: 'graphics', name: 'Map extents', about: 'The area the game handles for shadows and culling.', rec: '3500', fine: true, opts: [
-      opt('3500', '3500', 'A smaller area for shadows and culling.', '~+1%'), opt('default', "Game's own", "The game's own area for shadows and culling.")] },
+      opt('6000', '6000', 'Far Z 6000: the far skyline is not drawn.', '~+3%'), opt('default', "Game's own", 'Everything is drawn, however far.')] },
 
     { id: 'voice', topic: 'sound', name: 'Hero voices', about: 'Voice lines and pain sounds. Pings stay as they are.', start: 100, opts: [
       opt(25, '25%', 'Voice lines and pain sounds only. Pings stay as they are.'), opt(50, '50%', 'Voice lines and pain sounds only. Pings stay as they are.'),
@@ -55,6 +53,7 @@ window.PACK = (() => {
     { id: 'bind', topic: 'sound', name: 'IAD (instant air dash) keybind', about: 'Mouse wheel down does an instant air dash and bhop.', start: 'off', toggle: true, opts: [
       opt('on', 'On', 'One notch down on the mouse wheel does an instant air dash and bhop.'), opt('off', 'Off', 'Your mouse wheel stays as you have it.')] }
   ].map(d => 'start' in d ? d : { ...d, start: d.rec });
+  // What the pack hides for FPS and a switch shows again. Only the pack names them: host.js puts one row for each here, behind the draw distance. see = its id, the pick is in s.see
   const PRESETS = { comp: { textures: 4, filter: 'bi', shader: 'low' }, bal: { textures: 2, filter: 'a4', shader: 'low' }, qual: { textures: 0, filter: 'a16', shader: 'high' } };
 
   // group: fps = named FPS gain, fix = must-have fixes, qol = quality of life. old = files the game has updated since.
@@ -86,7 +85,7 @@ window.PACK = (() => {
   // The keys from `fresh` on are what host.js fills in: now and hz = how the game runs today, own = settings of the player's own, skins = their own mods
   // (name: keep it), cw and ch = the custom size, fresh = the pack was never installed here, so there is nothing of its own to compare with.
   // touched = the mods with `at` that were switched by hand
-  const empty = x => { const s = { ...Object.fromEntries(settings.filter(d => !d.generic).map(d => [d.id, d.start])),
+  const empty = x => { const s = { ...Object.fromEntries(settings.filter(d => !d.generic && !d.see).map(d => [d.id, d.start])), see: Object.fromEntries(settings.filter(d => d.see).map(d => [d.see, d.start])),
     options: Object.fromEntries(settings.filter(d => d.generic && d.start !== 'off').map(d => [d.mod, d.start])), fresh: true, now: '1920×1080', hz: 0, own: {}, skins: {}, cw: '1920', ch: '1080', touched: {}, ...x };
     s.mods = Object.fromEntries([...mods.map(m => [m.name, m.start && fits(s, m)]), ...settings.filter(d => d.generic).map(d => [d.mod, d.start !== 'off'])]); return s; };
   // whether the picture the game will run at has one of the mod's shapes. 1360×1024 and 1776×1332 are not quite 4:3
@@ -99,7 +98,7 @@ window.PACK = (() => {
   const presetOf = s => Object.keys(PRESETS).find(k => Object.entries(PRESETS[k]).every(([a, b]) => s[a] === b)) || 'mix';
   const usable = (s, id) => shown(s, id) && (by[id].needs !== 'low' || s.low === 'on');
   const shown = (s, id) => { const d = by[id]; return !(d.only && s[d.only[0]] !== d.only[1]); };
-  const value = (s, id) => { const d = by[id];
+  const value = (s, id) => { const d = by[id]; if (d.see) return (s.see || {})[d.see] || d.start;
     if (d.generic) return !s.mods[d.mod] && d.opts.some(o => o.id === 'off') ? 'off' : (s.options || {})[d.mod] || d.start;
     return id === 'preset' ? presetOf(s) : !d.mod ? s[id] : !s.mods[d.mod] ? d.opts[0].id : id === 'thick' ? s.thick || d.start : s[id]; };
   const changed = (s, id) => usable(s, id) && !good(by[id], value(s, id));
@@ -122,15 +121,16 @@ window.PACK = (() => {
     return id === 'preset' && v === 'mix' ? 'Your own mix' : (d.opts.find(o => String(o.id) === String(v)) || {}).label || String(v); };
   const recLabel = id => { const r = by[id].rec; return Array.isArray(r) ? r.join(' to ') : String((by[id].opts.find(o => o.id === r) || { label: r }).label); };
   function put(s, id, v) { const d = by[id];
-    if (d.generic) { s.mods[d.mod] = v !== 'off'; if (v !== 'off') s.options = { ...s.options, [d.mod]: v }; }
+    if (d.see) s.see = { ...s.see, [d.see]: v };
+    else if (d.generic) { s.mods[d.mod] = v !== 'off'; if (v !== 'off') s.options = { ...s.options, [d.mod]: v }; }
     else if (id === 'preset') Object.assign(s, PRESETS[v]); else if (d.mod) { s.mods[d.mod] = v !== d.opts[0].id; if (v !== d.opts[0].id) s[id] = v; } else s[id] = v; return s; }
   function reset(s) { for (const d of settings) if (d.id !== 'preset' && !good(d, value(s, d.id))) put(s, d.id, Array.isArray(d.rec) ? Math.min(d.rec[1], Math.max(d.rec[0], d.start)) : d.rec);
     for (const m of mods) if (!asChoice[m.name] && advice(s, m) !== undefined) s.mods[m.name] = advice(s, m); return s; }
   // PROVISIONAL, waiting for the app thread's check: 90° across at 4:3, widened by the game's r_aspectratio
   const degrees = v => Math.round(2 * Math.atan(v * 3 / 4) * 180 / Math.PI);
-  // the pack's own estimate for its settings: so much, plus so much for draw distance and map extents
+  // the pack's own estimate for its settings: so much, plus so much for the draw distance (two lines in the game, farz and ext), less what a switch costs
   const estimate = { base: 12, farz: 2, ext: 1 };
-  const configFps = s => estimate.base + (s.farz === '6000' ? estimate.farz : 0) + (s.ext === '3500' ? estimate.ext : 0);
+  const configFps = s => estimate.base + (s.farz === '6000' ? estimate.farz + estimate.ext : 0) + settings.reduce((n, d) => n + (d.see && value(s, d.id) === 'on' ? d.cost || 0 : 0), 0);
 
   // the steps of an install and roughly how long each takes in ms, for a pretend run
   const steps = s => [['Backing up your files', 700], ['Adding mods', 1500], ['Writing settings', 1000], ...(s.light === 'sol' ? [['Placing the Project Sol maps', 1500]] : []), ['Checking every file', 900]];

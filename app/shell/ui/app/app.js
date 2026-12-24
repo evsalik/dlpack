@@ -9,7 +9,7 @@ const byKey = document.documentElement.classList; for (const [n, on] of [['keydo
 // the ring around what has the focus is for people who walk through the window with keys. Chrome also shows it after a mouse click as soon as any key is pressed, Shift for a screenshot is enough
 for (const n of ['keydown', 'pointerdown']) addEventListener(n, e => { if (n === 'pointerdown') byKey.remove('walk'); else if (/^(Tab|Arrow|Home|End|Page)/.test(e.key)) byKey.add('walk'); }, true);
 const move = (e, from, ms = 180) => byKey.contains('keys') || e.animate([from, {}], { duration: ms, easing: 'cubic-bezier(.22,1,.36,1)' });
-const FINE = ['textures', 'filter', 'shader', 'cpu', 'farz', 'ext'];   // behind "Fine-tune"
+const FINE = ['textures', 'filter', 'shader', 'cpu', 'farz'], isFine = id => FINE.includes(id) || !!P.by[id].see;   // behind "Fine-tune", with the switches for what the pack hides
 let s, was, aside = null, state, open = null, older = 0, fine = false, group = 'fps', led = false, why = '', ended = '', noLog = false, run = 0, raf = 0;
 // the first start, until the mods are on this PC: share of the download, the mods still coming, whether the setup can be read already, what went wrong
 const nothing = () => ({ view: false, share: 0, pending: [], size: 0, problem: null });
@@ -18,13 +18,15 @@ const LIMITS = { fov: [1.6, 3], res: [480, 16384] }, limits = id => `${LIMITS[id
 let turned = null;   // what the last install changed, for the finished screen
 let first = HOST.empty ? nothing() : null, trying = 0, tries = 0, brought = '';   // trying: when Try again was pressed. brought: what the last install put in the game
 // `x` is the setup as read from the game. A key it leaves out is something this player's pack didn't have yet: that starts as on a first install and is marked "New"
-const full = x => { const { now, res, cw, ch } = { ...P.empty(), ...x }, r = P.empty({ now, res, cw, ch }); return { ...r, ...x, fresh: !!x.fresh, mods: { ...r.mods, ...x.mods }, options: { ...r.options, ...x.options } }; };
+const full = x => { const { now, res, cw, ch } = { ...P.empty(), ...x }, r = P.empty({ now, res, cw, ch }); return { ...r, ...x, fresh: !!x.fresh, mods: { ...r.mods, ...x.mods }, see: { ...r.see, ...x.see }, options: { ...r.options, ...x.options } }; };
 const take = x => { s = full(x); was = x.fresh ? null : copy(x); aside = null; };
 const notes = (...l) => l.filter(Boolean).map(t => `<span>${t}</span>`).join('');
-const isNew = id => { const d = P.by[id]; return !!was && (!d ? !(id in was.mods) : d.mod ? !(d.mod in was.mods) : !d.only && id !== 'preset' && !(id in was)); };
+const isNew = id => { const d = P.by[id]; return !!was && !(d && d.see) && (!d ? !(id in was.mods) : d.mod ? !(d.mod in was.mods) : !d.only && id !== 'preset' && !(id in was)); };
 const inGame = id => was && !isNew(id) && P.usable(was, id) ? String(P.value(was, id)) : null;   // the choice that is in the game now
+// picks from before the pack had a switch: that one stands as it is in the game
+const seeing = x => ({ ...x, see: { ...(HOST.read() || {}).see, ...x.see } });
 let kept = null;   // what was picked before the app restarted into this version
-const begin = () => { const found = HOST.read(); kept = HOST.picks(); take(found || P.empty()); if (kept) s = full(kept); state = first ? 'getting' : found ? 'ready' : 'lost'; }; begin();
+const begin = () => { const found = HOST.read(); kept = HOST.picks(); take(found || P.empty()); if (kept) s = full(seeing(kept)); state = first ? 'getting' : found ? 'ready' : 'lost'; }; begin();
 
 /* ---------- what differs from the recommended setup ---------- */
 const skinsOff = (x = s) => kinds(Object.keys(x.skins).filter(k => !x.skins[k]));
@@ -64,11 +66,13 @@ const shared = note => { const n = Math.max(0, ...(note.match(/\d+(?= shared)/g)
 const picks = t => P.settings.filter(d => d.mod && d.topic === t).map(d => seg(d.id)).join('');
 const flips = t => P.mods.filter(m => !P.asChoice[m.name] && tabOf(m) === t).map(m => only(flip(`data-mod="${esc(m.name)}"`, m.name, m.fps, m.old && OLD, t === 'mods' && m.tip), t === 'mods' ? `data-in="${m.group}"` : '', t === 'mods' && m.group !== 'fps' ? 'half' : '')).join('');
 
+const sees = () => { const l = P.settings.filter(d => d.see); return l.length ? only('Show more (costs FPS)', 'id="seen"', 'part') + l.map(d => d.toggle ? tog(d.id) : seg(d.id)).join('') : ''; };
+
 const PANELS = {
   map: () => seg('light') + (P.solStale ? only("Project Sol isn't updated for this Deadlock build yet. Online matches are untested.", 'id="solnote"', 'aside') : '') + seg('solv') + seg('solc') + tog('low') + seg('snow') + tog('hide') + picks('map') + flips('map'),
   graphics: () => row(P.by.res, head(P.by.res) + choices(P.by.res) + `<div class="size"><small class="only"></small>${box('data-size="cw"', 'Width')}×${box('data-size="ch"', 'Height')}</div>`)
     + row(P.by.fov, `${head(P.by.fov)}<div class="sl">${track('<input type="range" min="1.6" max="3" step=".05" data-fov aria-labelledby="n-fov">')}${box('id="fov"', 'Field of view')}</div>`)
-    + (s.own.fps === undefined ? '' : only(flip('data-own="fps"', `Keep your FPS limit of ${P.fpsLimit || 240}`))) + seg('preset') + only(link('fine', 'Fine-tune'), 'id="more"') + FINE.map(seg).join('') + picks('graphics') + flips('graphics'),
+    + (s.own.fps === undefined ? '' : only(flip('data-own="fps"', `Keep your FPS limit of ${P.fpsLimit || 240}`))) + seg('preset') + only(link('fine', 'Fine-tune'), 'id="more"') + FINE.map(seg).join('') + sees() + picks('graphics') + flips('graphics'),
   sound: () => row(P.by.voice, `${head(P.by.voice)}<div class="sl">${track(`<input type="range" min="0" max="${P.by.voice.opts.length - 1}" data-slide="voice" aria-labelledby="n-voice">`)}<output></output></div>`) + tog('bind') + picks('sound') + flips('sound'),
   mods: () => only(`<div class="tabs" role="tablist" aria-label="Kind of mod"><i></i>${Object.entries(P.groups).map(([g, t]) => `<button role="tab" data-group="${g}">${t}</button>`).join('')}</div>${link('what', 'What they do')}${link('group', '')}`, 'id="groups"')
     + picks('mods') + flips('mods'),
@@ -78,7 +82,7 @@ const PANELS = {
   // everything an install puts into the game: first what it changes in there, then what stays, sorted like the tabs. Nothing stands in both
   full: () => { const t = turns(), changes = t ? installs(t) : '', kv = l => l.map(([a, b]) => `<span class="kv">${esc(a)} <b>${esc(b)}</b></span>`).join(' '), line = (name, t) => t ? say(name, t) : '', here = id => !t || !t.ids.has(id);
     const mods = (tab, g) => [...P.settings.filter(d => d.mod && d.topic === tab && (!g || d.group === g) && here(d.id) && P.value(s, d.id) !== d.opts[0].id).map(d => { const l = P.label(s, d.id); return `${d.name} (${l[0].toLowerCase() + l.slice(1)})`; }), ...P.mods.filter(m => tabOf(m) === tab && (!g || m.group === g) && !P.asChoice[m.name] && s.mods[m.name] && here(m.name)).map(m => m.name)].map(esc).join(', ');
-    const sets = tab => { const mix = P.presetOf(s) === 'mix', l = P.settings.filter(d => !d.mod && d.topic === tab && P.usable(s, d.id) && here(d.id) && !(d.toggle && s[d.id] === 'off') && (mix ? d.id !== 'preset' : !PARTS.includes(d.id))).map(d => [d.name, P.label(s, d.id) + (d.id === 'res' && !was && s.res === 'keep' ? ', kept' : '')]);
+    const sets = tab => { const mix = P.presetOf(s) === 'mix', l = P.settings.filter(d => !d.mod && d.topic === tab && P.usable(s, d.id) && here(d.id) && !(d.toggle && P.value(s, d.id) === 'off') && (mix ? d.id !== 'preset' : !PARTS.includes(d.id))).map(d => [d.name, P.label(s, d.id) + (d.id === 'res' && !was && s.res === 'keep' ? ', kept' : '')]);
       if (tab === 'graphics' && s.hz) l.splice(1, 0, ['Refresh rate', `${s.hz} Hz${was ? '' : ', kept'}`]); if (tab === 'graphics' && s.own.fps) l.push(['Your FPS limit', String(P.fpsLimit || 240)]); const m = mods(tab); return kv(l) + (m ? `<span class="kv line"><b>${m}</b></span>` : ''); };
     const skins = kinds(P.skins.filter(k => s.skins[k.name]).map(k => k.name)).map(esc).join(', '), gone = was ? '' : skinsOff().map(esc).join(', ');
     return (!was ? '' : changes ? `<p class="lead">This install changes</p>${changes}<p class="lead">The rest stays as it is</p>` : '<p class="lead">Your game already has all of this</p>')
@@ -109,7 +113,7 @@ function turns() {
     const id = d.id, now = P.label(s, id); if (!P.usable(s, id) || (whole ? PARTS.includes(id) : id === 'preset')) continue;
     if (isNew(id)) { if (now !== 'Off') { t.ids.add(id); t.fresh.push(d.toggle ? d.name : `${d.name} ${low(now)}`); } continue; }
     const old = P.label(was, id); if (!P.usable(was, id) || old === now) continue; t.ids.add(id);
-    if (d.toggle) t[s[id]].push(d.name); else t.from.push([d.name, low(old), low(now), id]);
+    if (d.toggle) t[P.value(s, id)].push(d.name); else t.from.push([d.name, low(old), low(now), id]);
   }
   for (const m of P.mods) if (!P.asChoice[m.name]) { const on = s.mods[m.name]; if (isNew(m.name)) { if (on) { t.ids.add(m.name); t.fresh.push(m.name); } } else if (on !== was.mods[m.name]) { t.ids.add(m.name); t[on ? 'on' : 'off'].push(m.name); } }
   if (was.own.fps && !s.own.fps) t.off.push('Your FPS limit'); return t;
@@ -171,11 +175,11 @@ function explain(e) {
   const o = e.closest('[data-id]'), f = e.closest('.flip'), r = e.closest('[data-row]'), small = e.closest('.nm small');
   if (small && small.textContent.includes(OLD)) return [BEHIND];
   if (o) { const d = P.by[o.dataset.id], v = o.dataset.v, best = o.matches('.rec'); return [v === 'keep' ? `As you play now${s.hz ? `, at ${s.hz} Hz` : ''}.` : opt(d, v).tip, best ? ' Recommended.' : v !== 'keep' && v === inGame(d.id) ? ' In your game now.' : '', best ? [] : [' In your game now.']]; }
-  if (r) { const d = P.by[r.dataset.row], best = d.rec === undefined ? '' : ` Recommended ${low(P.recLabel(d.id))}.`, t = d.id === 'fov' ? `${P.label(s, 'fov')} is about ${P.degrees(s.fov)}° wide. ${d.about}` : d.more || (d.explained || said(r) && tellOf(d) === d.about ? '' : d.about);
+  if (r) { const d = P.by[r.dataset.row]; if (d.see) { const now = o => ` ${o.label}: ${o.tip}`; return [d.about, now(opt(d, P.value(s, d.id))), d.opts.map(now)]; } const best = d.rec === undefined ? '' : ` Recommended ${low(P.recLabel(d.id))}.`, t = d.id === 'fov' ? `${P.label(s, 'fov')} is about ${P.degrees(s.fov)}° wide. ${d.about}` : d.more || (d.explained || said(r) && tellOf(d) === d.about ? '' : d.about);
     return [t, d.needs && !P.usable(s, d.id) ? ` It is part of ${P.by[d.needs].name}, which is off.` : r.matches('.coming') ? LATE : isNew(d.id) ? NEW : P.changed(s, d.id) && !f ? best : '', [best]]; }
   if (f && f.dataset.mod) { const m = P.mods.find(m => m.name === f.dataset.mod); return [m.about || (said(f) ? '' : m.tip), f.closest('.coming') ? LATE : isNew(m.name) ? NEW : '']; }
   if (f && f.dataset.skin) { const k = P.skins.find(k => k.name === f.dataset.skin); return [s.skins[k.name] ? k.note || 'Stays as it is.' : 'Moves to the backup.']; }
-  if (f && f.dataset.own) return ['The pack itself sets no limit.']; if (e.closest('#more')) return ['Six more settings, for when the preset is not enough.']; if (e.closest('[data-act=group]')) return ['Switches this whole group.']; if (e.closest('[data-act=what]')) return [telling ? 'Hides the explanations.' : 'Explains every mod under its name.'];
+  if (f && f.dataset.own) return ['The pack itself sets no limit.']; if (e.closest('#more')) return [`${P.settings.some(d => d.see) ? 'More settings, and switches for what the pack hides' : 'Five more settings, for when the preset is not enough'}.`]; if (e.closest('[data-act=group]')) return ['Switches this whole group.']; if (e.closest('[data-act=what]')) return [telling ? 'Hides the explanations.' : 'Explains every mod under its name.'];
 }
 function tip(e) {
   const l = explain(e); if (!l) return; const t = (l[0] + (l[1] || '')).trim(); aimed = true; if (hint.textContent !== t) { hint.textContent = t; fit(); } if (!t) legend();
@@ -183,7 +187,7 @@ function tip(e) {
 // the foot has room for the longest text of what is listed above it, whatever is pointed at: the window keeps its height while the mouse goes down the list
 let roomFor = '';
 function room() {
-  const l = $$('[data-row],[data-mod]', rows).filter(e => (e.closest('[data-in]') || { dataset: { in: group } }).dataset.in === group).flatMap(e => [e, ...$$('[data-id]', e)]).map(explain).flatMap(([t, now = '', add = []]) => [now, ...add].map(x => t + x));
+  const l = $$('[data-row],[data-mod]', rows).filter(e => fine || !e.dataset.row || !isFine(e.dataset.row)).filter(e => (e.closest('[data-in]') || { dataset: { in: group } }).dataset.in === group).flatMap(e => [e, ...$$('[data-id]', e)]).map(explain).flatMap(([t, now = '', add = []]) => [now, ...add].map(x => t + x));
   const p = document.createElement('div'); p.className = 'gauge'; p.style.width = hint.clientWidth + 'px'; p.innerHTML = l.map(t => `<p>${esc(t)}</p>`).join(''); panel.append(p);
   const high = Math.max(18, ...$$('p', p).map(x => x.offsetHeight)); p.remove(); hint.style.minHeight = l.length ? high + 14 + 'px' : '';
 }
@@ -226,21 +230,21 @@ function sync(first) {
   $('#about').setAttribute('aria-expanded', String(open === 'about' || open === 'news')); words(); panel.classList.toggle('text', /plan|full|about|changes|done/.test(open)); if (/plan|full/.test(open)) rows.innerHTML = PANELS[open]();
   for (const r of $$('[data-in]', rows)) r.hidden = r.dataset.in !== group;
   for (const r of $$('[data-row]', rows)) { const id = r.dataset.row, d = P.by[id];
-    if (d.topic !== 'mods') show(r, P.shown(s, id) && (fine || !FINE.includes(id)), first); if (r.hidden) continue;
+    if (d.topic !== 'mods') show(r, P.shown(s, id) && (fine || !isFine(id)), first); if (r.hidden) continue;
     const f = r.querySelector('.flip'), g = r.querySelector('.seg'), i = r.querySelector('[data-slide]'), z = r.querySelector('.size'), can = P.usable(s, id);
     r.classList.toggle('waits', !can); if (g) g.inert = !can;   // what needs another switch keeps its place while that is off, so nothing below it moves
-    const here = inGame(id), v = String(P.value(s, id)); note(r, notes(isNew(id) && '<b>New</b>', id === 'fov' && refused === id && `<i class="only">${limits(id)}</i>`, !can && 'needs ' + P.by[d.needs].name, f && (P.changed(s, id) ? 'recommended ' + low(P.recLabel(id)) : d.old && s[id] === 'on' && OLD))); if (f) check(f, s[id] === 'on'); if (g) { pickIn(g, b => b.dataset.v === v); for (const b of $$('[role=radio]', g)) { const n = b.dataset.v === here; b.classList.toggle('now', n && here !== v); b.setAttribute('aria-description', [b.matches('.rec') ? 'recommended' : '', n ? 'in your game now' : ''].filter(Boolean).join(', ')); } } if (z) { const was = z.hidden; z.hidden = s.res !== 'custom'; z.firstElementChild.textContent = refused === id ? limits(id) : ''; if (was && !z.hidden && !first) move(z, { opacity: 0, transform: 'translateY(-4px)' }, 200); }
+    const here = inGame(id), v = String(P.value(s, id)); note(r, notes(isNew(id) && '<b>New</b>', id === 'fov' && refused === id && `<i class="only">${limits(id)}</i>`, !can && 'needs ' + P.by[d.needs].name, f && (P.changed(s, id) ? 'recommended ' + low(P.recLabel(id)) : d.old && v === 'on' && OLD))); if (f) check(f, v === 'on'); if (g) { pickIn(g, b => b.dataset.v === v); for (const b of $$('[role=radio]', g)) { const n = b.dataset.v === here; b.classList.toggle('now', n && here !== v); b.setAttribute('aria-description', [b.matches('.rec') ? 'recommended' : '', n ? 'in your game now' : ''].filter(Boolean).join(', ')); } } if (z) { const was = z.hidden; z.hidden = s.res !== 'custom'; z.firstElementChild.textContent = refused === id ? limits(id) : ''; if (was && !z.hidden && !first) move(z, { opacity: 0, transform: 'translateY(-4px)' }, 200); }
     const at = x => id === 'fov' ? Math.min(1, Math.max(0, (x - 1.6) / 1.4)) : d.opts.findIndex(o => String(o.id) === String(x)) / (d.opts.length - 1), ring = r.querySelector('.ring');
     if (ring) { const b = r.querySelector('.best'), range = Array.isArray(d.rec), [from, to] = range ? d.rec : [d.rec]; b.hidden = from === undefined; b.classList.toggle('range', range); b.classList.toggle('off', v === String(from) && !range); b.style.setProperty('--x', at(from)); if (range) b.style.setProperty('--to', at(to)); ring.classList.toggle('off', here === null || here === v); if (here !== null) ring.style.setProperty('--x', at(here)); }
     if (i) { const n = d.opts.findIndex(o => o.id === s[id]); i.value = n; slide(i, n / (d.opts.length - 1)); i.setAttribute('aria-valuetext', d.opts[n].label); r.querySelector('output').textContent = d.opts[n].label; }
     if (id === 'fov') { const f = r.querySelector('[data-fov]'), n = $('#fov'); f.value = s.fov; if (d.rec !== undefined) for (const i of [f, n]) i.setAttribute('aria-description', 'recommended ' + P.recLabel(id)); slide(f, (s.fov - 1.6) / 1.4); if (document.activeElement !== n) n.value = P.label(s, 'fov'); }
   }
-  if ($('#more')) show($('#more'), !fine, first); if ($('#solnote')) show($('#solnote'), s.light === 'sol', first);
+  if ($('#more')) show($('#more'), !fine, first); if ($('#seen')) show($('#seen'), fine, first); if ($('#solnote')) show($('#solnote'), s.light === 'sol', first);
   if (open === 'mods') { pickIn($('#groups .tabs'), b => b.dataset.group === group); for (const b of $$('#groups [role=tab]')) { const n = news('mods', b.dataset.group); b.classList.toggle('fresh', n.length > 0); b.title = n.map(x => 'New: ' + x).join('\n'); } $('#groups [data-act=group]').textContent = groupOn() ? 'All off' : 'All on'; $('#groups [data-act=what]').setAttribute('aria-expanded', String(telling)); }
   for (const f of $$('[data-mod]', rows)) { const on = s.mods[f.dataset.mod], m = P.mods.find(m => m.name === f.dataset.mod), best = P.advice(s, m); check(f, on); note(f, notes(isNew(m.name) && '<b>New</b>', on ? best === false ? 'recommended off' : m.old && OLD : best && 'recommended on')); }
   for (const f of $$('[data-skin]', rows)) check(f, s.skins[f.dataset.skin]); for (const f of $$('[data-own]', rows)) check(f, s.own[f.dataset.own]);
   for (const i of $$('[data-size]', rows)) if (document.activeElement !== i) i.value = s[i.dataset.size];
-  marks(); edges(); const where = [open, group, innerWidth].join(); if (first || where !== roomFor) { roomFor = where; room(); } if (first) { rows.offsetWidth; rows.classList.remove('still'); } if (!aimed) legend(); fit();
+  marks(); edges(); const where = [open, group, fine, innerWidth].join(); if (first || where !== roomFor) { roomFor = where; room(); } if (first) { rows.offsetWidth; rows.classList.remove('still'); } if (!aimed) legend(); fit();
 }
 const inGroup = () => P.mods.filter(m => m.group === group && tabOf(m) === 'mods'), groupOn = () => inGroup().every(m => s.mods[m.name]);
 let counted = null;
@@ -312,7 +316,7 @@ function enter(dir, list) {
   rows.style.setProperty('--dx', dir * 10 + 'px'); rows.style.setProperty('--dy', dir ? '0px' : '-4px'); rows.classList.remove('in'); $$('.come', rows).forEach(r => r.classList.remove('come')); list().forEach((r, i) => { r.classList.add('come'); r.style.setProperty('--n', dir ? 0 : Math.min(i, 5)); }); rows.offsetWidth; if (!byKey.contains('keys')) rows.classList.add('in');
 }
 function build(t) {
-  meet(); const order = [...Object.keys(P.topicOf), 'full'], dir = order.includes(open) && order.includes(t) ? Math.sign(order.indexOf(t) - order.indexOf(open)) : 0; open = t; refused = ''; panel.hidden = !t; panel.scrollTop = 0; panel.classList.remove('scroll'); hint.textContent = ''; aimed = false; if (t === 'graphics') fine = FINE.some(id => P.changed(s, id));
+  meet(); const order = [...Object.keys(P.topicOf), 'full'], dir = order.includes(open) && order.includes(t) ? Math.sign(order.indexOf(t) - order.indexOf(open)) : 0; open = t; refused = ''; panel.hidden = !t; panel.scrollTop = 0; panel.classList.remove('scroll'); hint.textContent = ''; aimed = false; if (t === 'graphics') fine = P.settings.some(d => isFine(d.id) && P.changed(s, d.id));
   if (t === 'mods' && !led) { const n = P.mods.find(m => isNew(m.name)); led = true; if (n) group = n.group; }   // the first time, it opens where the new one is
   unrolled(); rows.classList.toggle('told', telling && t === 'mods'); rows.innerHTML = t ? PANELS[t]() : ''; sync(true); enter(dir, () => $$('#rows>:not([hidden])'));
 }
@@ -434,11 +438,11 @@ function update(u) {   // the arrow always finishes its turn, so a quick answer 
 }
 function report(u) {
   const same = up.state === u.state && up.what === u.what; up = u; if (u.state === 'current' && !u.stale || u.state === 'pack') seen = u.at; body.dataset.up = u.state; $('#check').style.setProperty('--p', u.share || 0); clearTimeout(bye); now.classList.remove('bye');
-  if (u.state === 'pack') { s = full(s); const n = P.settings.length + P.mods.length; if (n !== known) { known = n; led = false; if (open && open !== 'news') build(open); } else if (open === 'changes') rows.innerHTML = PANELS.changes(); }   // picks stay; what the new pack adds starts as on a first install and is marked "New"
+  if (u.state === 'pack') { s = full(seeing(s)); if (was) was = seeing(was); const n = P.settings.length + P.mods.length; if (n !== known) { known = n; led = false; if (open && open !== 'news') build(open); } else if (open === 'changes') rows.innerHTML = PANELS.changes(); }   // picks stay; what the new pack adds starts as on a first install and is marked "New"
   const alone = u.state === 'restart' && idle && !open && (state === 'ready' || !!first && state !== 'installing'), t = alone ? 'Restarting' : told();
   if (same && now.querySelector('span')) now.querySelector('span').textContent = share(u); else { bar(t); if (t) move(now, { opacity: 0 }); }
   if (/current|closed/.test(u.state) || u.state === 'pack' && state === 'ready') bye = setTimeout(() => now.classList.add('bye'), u.state === 'pack' ? 6000 : 3000);
-  if ($('#upd')) $('#upd').innerHTML = status(); const h = $('h1'), was = h.textContent; words(); if (u.state === 'pack' && state === 'ready' && newer()) arrived(h); else if (h.textContent !== was) move(h, { opacity: 0, transform: 'translateY(4px)' });
+  if ($('#upd')) $('#upd').innerHTML = status(); const h = $('h1'), old = h.textContent; words(); if (u.state === 'pack' && state === 'ready' && newer()) arrived(h); else if (h.textContent !== old) move(h, { opacity: 0, transform: 'translateY(4px)' });
   if (alone) HOST.restart(copy(s)); else fit();
 }
 // the first start of a new version: its number rolls over in the title bar and its changelog is open, this one time
@@ -469,7 +473,7 @@ document.addEventListener('click', e => {
   if (b === go) { if (first && first.problem && state === 'ready') return fetchMods(); return { ready: install, failed: install, done: () => HOST.close(), lost: ACTS.folder, getting: () => {}, nonet: fetchMods }[state](); }
   if (d.group) { meet(); const l = Object.keys(P.groups), dir = Math.sign(l.indexOf(d.group) - l.indexOf(group)); group = d.group; unrolled(); hint.textContent = ''; aimed = false; sync(); return dir && enter(dir, () => $$('#rows>[data-in]:not([hidden])')); }
   if (d.id && d.id === refused) refused = '';
-  if (d.id) P.put(s, d.id, typed(P.by[d.id], d.v)); else if (d.tog) s[d.tog] = s[d.tog] === 'on' ? 'off' : 'on'; else if (d.mod) { s.mods[d.mod] = !s.mods[d.mod]; s.touched[d.mod] = true; } else if (d.skin) s.skins[d.skin] = !s.skins[d.skin]; else if (d.own) s.own[d.own] = !s.own[d.own];
+  if (d.id) P.put(s, d.id, typed(P.by[d.id], d.v)); else if (d.tog) P.put(s, d.tog, P.value(s, d.tog) === 'on' ? 'off' : 'on'); else if (d.mod) { s.mods[d.mod] = !s.mods[d.mod]; s.touched[d.mod] = true; } else if (d.skin) s.skins[d.skin] = !s.skins[d.skin]; else if (d.own) s.own[d.own] = !s.own[d.own];
   sync(); tip(b); if (d.v === 'custom') { const w = $('[data-size=cw]'); w.focus(); w.select(); }
 });
 for (const n of ['pointerover', 'focusin']) rows.addEventListener(n, e => e.pointerType !== 'touch' && tip(e.target));

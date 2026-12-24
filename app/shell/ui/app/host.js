@@ -33,9 +33,15 @@
 
   // The rows as the pack describes them. Without a description (an older pack) the design's stand.
   function rows(r) {
-    P.settings.length = designRows.length;
     for (const id of Object.keys(P.by)) if (!designOpts[id]) delete P.by[id];
-    designRows.forEach((d, i) => Object.assign(P.settings[i], d, { opts: d.opts.slice() }));
+    P.settings.splice(0, P.settings.length, ...designRows.map(d => Object.assign(P.by[d.id], d, { opts: d.opts.slice() })));
+    // what the pack hides for FPS, a switch each, behind the draw distance
+    const switches = (r.switches || []).map(x => ({
+      id: `see-${plain(x.id)}`, see: x.id, topic: 'graphics', name: plain(x.name), about: x.tip, start: 'off', rec: 'off', toggle: true, cost: x.fps || 0,
+      fps: x.fps ? `${x.fps > 0 ? '+' : ''}${x.fps}%` : undefined, opts: [{ id: 'off', label: 'Off', tip: x.off }, { id: 'on', label: 'On', tip: x.on }]
+    }));
+    for (const d of switches) P.by[d.id] = d;
+    P.settings.splice(P.settings.indexOf(P.by.farz) + 1, 0, ...switches);
 
     const named = m => designMods.find(x => x.name === m.name);
     P.mods.splice(0, P.mods.length, ...r.mods.map(m => {
@@ -122,7 +128,8 @@
     offer('filter', c.filter, r.yours.filter);
     offer('shader', c.shader, r.yours.shader);
     offer('farz', c.farz, r.yours.farz);
-    offer('ext', c.ext, r.yours.ext);
+    // lines of the player's own are neither off nor on: such a switch is a row of choices until one is picked
+    for (const d of P.settings) if (d.see && c.see[d.see] === 'yours') { offer(d.id, 'yours'); d.toggle = false; }
     found = c;
     return true;
   }
@@ -142,14 +149,14 @@
     if (s.voice < 100) extra.push(`Hero voices at ${s.voice}%`);
     const colours = (sol.find(c => c.id === s.solc) || { name: '' }).name;
     const screen = [['Resolution', l('res') + (s.res === 'keep' ? ', kept' : '')], ...(s.hz ? [['Refresh rate', `${s.hz} Hz, kept`]] : []), ['Field of view', l('fov')],
-      ['Processor type', l('cpu')], ['Draw distance', l('farz')], ['Map extents', l('ext')],
+      ['Processor type', l('cpu')], ['Draw distance', l('farz')],
       ...(s.own.fps === undefined ? [] : [['FPS limit', s.own.fps ? `${P.fpsLimit}, yours` : 'none']])];
     return {
       on, extra, kept: P.skins.filter(k => s.skins[k.name]), gone: P.skins.filter(k => s.skins[k.name] === false), count: on.length + extra.length,
       screen,
       look: [['Graphics', l('preset')], ['Mip bias', l('textures')], ['Filtering', l('filter')], ['Shader detail', l('shader')],
         ['Lighting', s.light === 'sol' ? `Project Sol ${s.solv}, ${P.by.solc.opts.length ? l('solc') : colours}` : l('light')],
-        ['Snow', s.low === 'on' ? l('snow') : "The game's own"], ['Hideout fix', l('hide')]],
+        ['Snow', s.low === 'on' ? l('snow') : "The game's own"], ['Hideout fix', l('hide')], ...P.settings.filter(d => d.see && P.value(s, d.id) !== 'off').map(d => [d.name, l(d.id)])],
       fight: [['Headshot flash', l('flash')], ['Outline width', l('thick')], ['IAD keybind', l('bind')], ...P.settings.filter(d => d.generic).map(d => [d.name, l(d.id)])]
     };
   };

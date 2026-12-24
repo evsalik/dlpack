@@ -81,6 +81,8 @@ em{font-style:normal;font-size:13px}
 .rolling>[data-in],.rolling+#hint{will-change:translate}
 /* one line that belongs to the pick above it */
 .aside{min-height:0;padding:0 0 9px;font-size:13px;line-height:18px;color:var(--mid)}
+/* what the switches under it have in common */
+.part{min-height:0;padding:12px 0 2px;font-size:13px;line-height:18px;color:var(--mid)}
 
 /* two marks: a mustard line along the foot of what the pack recommends, and once something else is picked, an outline around what is in the game now.
    On a slider they are a mustard circle and a ring on the track, and a line under it for a range. The foot line says what they mean */
