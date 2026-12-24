@@ -155,7 +155,9 @@ The six rules of the kit hold (`kit/README.md`). Besides:
   (`scroll.rs`), as on the 1.3.x page: the title bar, the head and the tabs stay. The wheel, the keys and the
   bar in the right margin follow the rules of the list of versions (`dlpack_text::scroll`), and the bar has
   its look. Another panel begins at its top. A screen states its panel's whole height as always and knows
-  nothing of this; a list of its own inside the panel keeps the wheel to itself.
+  nothing of this; a list of its own inside the panel keeps the wheel to itself. What the Tab key comes
+  to is brought into sight, as a browser does: the panel moves just as far as it takes, once per stop (the
+  kit says where the focus ring was drawn, `rings_watched` and `Kit::ring_drawn`).
 - On Windows a new height and, if needed, a new place are one call that does not take the focus, and the
   picture is drawn before the call returns. The window goes up only as far as it must to stay on the screen
   and comes back as it gets shorter, unless the player moved it meanwhile. Windows' own frame lies behind the
@@ -254,7 +256,6 @@ repository.
 
 ## Not in it yet
 
-- In a panel that scrolls, Tab can reach a row that is out of sight: the panel does not follow the focus yet.
 - The program has no manifest and no icon of its own yet: without the manifest Windows stretches it at 150 %.
 - The folder picker cannot start in the game's folder (`Ask::PickFolder` names it; GPUI's own picker takes
   no start folder).

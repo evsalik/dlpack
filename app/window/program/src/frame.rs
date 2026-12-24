@@ -14,7 +14,7 @@ use dlpack_kit::gpui::{
     MouseMoveEvent, MouseUpEvent, PathPromptOptions, Render, ScrollDelta, ScrollEvent, Task, WeakEntity,
     Window, canvas, div, prelude::*, px, size,
 };
-use dlpack_kit::{BASE, Dot, Key, Kit, MID, PANEL, Tab, Tabs, Touch, col, root, z, zoom};
+use dlpack_kit::{BASE, Dot, Key, Kit, MID, PANEL, Tab, Tabs, Touch, col, rings_watched, root, z, zoom};
 use dlpack_lists::{PasteAnywhere, clipboard_text};
 use dlpack_model::action::{Cue, Focus};
 use dlpack_model::flow::Act;
@@ -76,6 +76,8 @@ pub struct Frame {
     scroll: Scrolled,
     /// `--test`: the lines that come in from outside and the answers they wait for.
     pipe: Option<Pipe>,
+    /// The stop in the panel whose focus ring the panel was last moved for.
+    ringed: Option<Key>,
 }
 
 impl Frame {
@@ -146,6 +148,7 @@ impl Frame {
             asked: None,
             scroll: Scrolled::default(),
             pipe,
+            ringed: None,
             desk,
         };
         if !args.play.is_empty() {
@@ -789,6 +792,17 @@ impl Render for Frame {
                 }
                 // on a screen too low for all of it the panel scrolls, as on the 1.3.x page
                 let now = kit.now();
+                // and what the Tab key comes to comes into sight, as in a browser: once per stop, so
+                // that the wheel may go on from there
+                match kit.ring_drawn() {
+                    Some((stop, ring)) if self.ringed != Some(stop) => {
+                        self.ringed = Some(stop);
+                        let under = |y: gpui::Pixels| (f32::from(y) + down as f32 / scale) / zoom();
+                        self.scroll.show(under(ring.top()), under(ring.bottom()), now);
+                    }
+                    Some(_) => {}
+                    None => self.ringed = None,
+                }
                 let cut = room(self.tallest(window, cx), top, panel.height);
                 let shown = cut.unwrap_or(panel.height);
                 let at = self.scroll.place(top, cut, panel.height, now);
@@ -810,7 +824,7 @@ impl Render for Frame {
                     .h(z(shown))
                     .bg(col(PANEL))
                     .overflow_hidden()
-                    .child(whole);
+                    .child(rings_watched(whole));
                 if cut.is_some() {
                     place = place
                         .on_scroll(cx.listener(|frame, wheel: &ScrollEvent, _, cx| frame.wheel(wheel, cx)));
