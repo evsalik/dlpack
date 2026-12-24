@@ -19,6 +19,7 @@
 //! | `--views <file>` | writes every view that is drawn into this file, a line of JSON each |
 //! | `--virtual` | the clock stands still, only `adv` moves it |
 //! | `--play "<steps>"` | does things by itself, steps apart by `;`: `act:<an Action as JSON>`, `adv:<ms>`, `wait:<ms>`, `quit` |
+//! | `--test` | driven from outside: lines of JSON on the standard input, answers on the standard output (`pipe.rs`) |
 
 use std::path::PathBuf;
 
@@ -63,6 +64,8 @@ pub struct Args {
     pub views: Option<PathBuf>,
     pub stopped_clock: bool,
     pub play: Vec<Step>,
+    /// Lines on the standard input say what to do.
+    pub test: bool,
 }
 
 impl Args {
@@ -73,6 +76,10 @@ impl Args {
             let Some(name) = arg.to_str() else { continue };
             if name == "--virtual" {
                 a.stopped_clock = true;
+                continue;
+            }
+            if name == "--test" {
+                a.test = true;
                 continue;
             }
             let known = [
@@ -147,6 +154,14 @@ mod tests {
     fn a_word_of_another_version_is_passed_over() {
         let a = read(&["--later", "--drawn", "d", "--bench"]);
         assert_eq!(a.start.drawn, Some("d".into()));
+    }
+
+    #[test]
+    fn the_pipe_for_tests_takes_no_value() {
+        let a = read(&["--test", "--sandbox", "s", "--virtual"]);
+        assert!(a.test && a.stopped_clock);
+        assert_eq!(a.start.options.sandbox, Some("s".into()));
+        assert!(!read(&["--sandbox", "s"]).test);
     }
 
     #[test]
