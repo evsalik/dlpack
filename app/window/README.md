@@ -64,7 +64,10 @@ forks on GitHub, also pinned by commit there: `async-task`, `font-kit`, `xim-rs`
    is refused.
 4. `cargo test`, the gallery's pictures, and the window test on a real Windows PC (text, the window's edge
    while it grows, processor use at rest) before any release.
-5. Keep a copy of the new source, and write commit, date and checksum into the table above.
+5. `program/src/no_window.rs` knows GPUI's words for a window that cannot open, and the name of its thread that
+   waits for the screen: look whether they are still the same (`connect_initially`, `check_can_show_windows` and
+   `begin_vsync_thread` in GPUI's Windows `platform.rs`).
+6. Keep a copy of the new source, and write commit, date and checksum into the table above.
 
 ## Build
 
