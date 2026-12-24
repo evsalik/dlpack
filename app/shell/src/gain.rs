@@ -60,7 +60,8 @@ pub struct Loaded {
 #[derive(Debug, Clone, Default)]
 pub struct InGame {
     /// The settings with their figure, percent: "Settings" (the pack's own lines) first, then the draw distance,
-    /// the switches that are on and the choices with a figure other than 0. Empty without the pack's lines.
+    /// the switches that are on, the choices with a figure other than 0, and what the pack's config gained since
+    /// (`configGains`) unless the old line is still in the game. Empty without the pack's lines.
     pub settings: Vec<(String, Option<f64>)>,
     /// What the pack's settings give the 1% lows, percent. None as well when a setting is not as the pack has it:
     /// that has only a figure for the average.
