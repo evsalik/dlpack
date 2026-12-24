@@ -1,0 +1,24 @@
+[package]
+name = "dlpack-window"
+version = "0.1.0"
+edition.workspace = true
+publish.workspace = true
+description = "The Deadlock Pack window: opens it, owns the desk, draws what the model shows"
+
+[lib]
+name = "dlpack_window"
+path = "src/lib.rs"
+
+[dependencies]
+dlpack-kit = { path = "../kit" }
+dlpack-engine = { path = "../../engine" }
+dlpack-model = { path = "../../model" }
+async-channel = "2"
+serde_json = { version = "1", features = ["preserve_order"] }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+gpui_platform = { workspace = true, features = ["x11"] }
+
+# Without "windows-manifest": the app's own manifest is the only one in the exe.
+[target.'cfg(windows)'.dependencies]
+gpui_platform_windows = { workspace = true, features = ["d3d11"] }
