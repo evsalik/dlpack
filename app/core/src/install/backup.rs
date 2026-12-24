@@ -1,6 +1,6 @@
 //! New-Backup (L3695), with HOW TO RESTORE.txt, and Restore-Backup (L3823).
 use super::Run;
-use super::fsops;
+use super::{fsops, journal};
 use crate::addons::Move;
 use crate::maps::MapAction;
 use crate::ps::{self, CiSet, pj};
@@ -23,6 +23,30 @@ pub struct Record {
     pub map_temps: Vec<PathBuf>,
     pub maps_dir_empty: Option<PathBuf>,
     pub count: usize,
+    /// The backup folder made before this one.
+    pub prev: String,
+    /// Folders the install will make.
+    pub made: Vec<PathBuf>,
+}
+
+impl Record {
+    /// Every file the install may have changed, once, with its copy.
+    pub fn touched(&self) -> Vec<(PathBuf, Option<PathBuf>)> {
+        let copied = self.addon_files.iter().map(|(p, c)| (p.clone(), Some(c.clone())));
+        let new = self.created.iter().chain(self.moves.iter().map(|m| &m.to));
+        let mut seen = CiSet::new();
+        let mut out = Vec::new();
+        for (path, copy) in copied
+            .chain(self.files.iter().cloned())
+            .chain(new.map(|p| (p.clone(), None)))
+        {
+            if !seen.contains(&ps::show(&path)) {
+                seen.insert(ps::show(&path), ());
+                out.push((path, copy));
+            }
+        }
+        out
+    }
 }
 
 /// `Copy-ToBackup` (L3682): copies one file into the backup folder and checks the copy.
@@ -48,19 +72,55 @@ fn leaf(path: &Path) -> String {
 }
 
 /// The account folder of ...\userdata\<id>\1422450\local\cfg\<file>.
-fn account(path: &Path) -> String {
+pub fn account(path: &Path) -> String {
     path.ancestors().nth(4).map(leaf).unwrap_or_default()
 }
 
 /// Copies everything the install will change into `<backup_root>\<date_time>`.
 pub fn new_backup(run: &mut Run) -> Result<Record, String> {
-    let (ctx, plan) = (run.ctx, run.plan);
-    let dir = pj(&run.env.backup_root, &super::clock::stamp());
-    fsops::make_dir(&dir)?;
+    let (dir, prev) = journal::new_folder(&run.env.backup_root)?;
     let mut record = Record {
         dir: dir.clone(),
+        prev,
         ..Default::default()
     };
+    // (when this fails, nothing has changed, and the install before this one can still be undone)
+    copy_all(run, &mut record)?;
+    journal::copied(&dir)?;
+    Ok(record)
+}
+
+/// The install of this backup has changed nothing.
+pub fn close_failed(run: &Run, record: &Record) {
+    let note = journal::Journal::bare("failed", record.prev.clone());
+    if let Err(e) = note.write(&record.dir, journal::UNDONE) {
+        run.log_error("Noting the failed install", &e);
+    }
+}
+
+/// The folders on the way to these files that are not there.
+fn missing_dirs(files: &[PathBuf]) -> Vec<PathBuf> {
+    let mut out: Vec<PathBuf> = Vec::new();
+    for dir in files.iter().flat_map(|f| f.ancestors().skip(1)) {
+        if !dir.as_os_str().is_empty() && !dir.exists() && !out.iter().any(|d| d == dir) {
+            out.push(dir.to_path_buf());
+        }
+    }
+    out
+}
+
+fn copy_all(run: &Run, record: &mut Record) -> Result<(), String> {
+    let (ctx, plan) = (run.ctx, run.plan);
+    let dir = record.dir.clone();
+    let maps = plan.map.maps.iter().map(|m| m.row.target.clone());
+    record.made = missing_dirs(
+        &[ctx.addons_dir.join("a"), ctx.video_path.clone()]
+            .into_iter()
+            .chain(maps.filter(|_| plan.map.bytes > 0))
+            .chain(plan.video_targets.iter().cloned())
+            .chain(plan.carry.iter().map(|c| c.target.clone()))
+            .collect::<Vec<_>>(),
+    );
 
     // addons: files that are removed or replaced, and the player's mods that move to another number
     let mut sources: Vec<PathBuf> = plan.addons.remove.clone();
@@ -105,6 +165,10 @@ pub fn new_backup(run: &mut Run) -> Result<Record, String> {
         crate::maps::map_record_path(&ctx.citadel),
         "game\\citadel\\deadlockpack_maps.json".into(),
     ));
+    singles.push((
+        ctx.citadel.join("deadlockpack_install.json"),
+        "game\\citadel\\deadlockpack_install.json".into(),
+    ));
     if let Some(own) = &plan.map.own_record {
         singles.push((own.clone(), "game\\citadel\\project_sol_install.json".into()));
     }
@@ -124,77 +188,76 @@ pub fn new_backup(run: &mut Run) -> Result<Record, String> {
         record.count += 1;
     }
 
-    if let Err(e) = write_how_to(run, &record) {
+    if let Err(e) = how_to(run, record) {
         run.log_error("Writing HOW TO RESTORE.txt", &e);
     }
-    Ok(record)
+    Ok(())
 }
 
 /// A note for putting things back by hand: an install that is cut off cannot restore itself.
-fn write_how_to(run: &Run, record: &Record) -> Result<(), String> {
+fn how_to(run: &Run, record: &Record) -> Result<(), String> {
     let (ctx, plan) = (run.ctx, run.plan);
-    let inside = |p: &Path| {
-        p.strip_prefix(&record.dir)
-            .map(ps::show)
-            .unwrap_or_else(|_| ps::show(p))
-    };
     let (mut put, mut del, mut maps) = (Vec::new(), Vec::new(), Vec::new());
     let mut had = CiSet::new();
-    for (original, copy) in &record.addon_files {
-        had.insert(ps::show(original), ());
-        put.push(format!("   {}  ->  {}", inside(copy), original.display()));
-    }
-    for (original, copy) in &record.files {
+    let addons = record.addon_files.iter().map(|(p, c)| (p, Some(c)));
+    for (original, copy) in addons.chain(record.files.iter().map(|(p, c)| (p, c.as_ref()))) {
         match copy {
             Some(copy) => {
                 had.insert(ps::show(original), ());
-                put.push(format!("   {}  ->  {}", inside(copy), original.display()));
+                put.push((copy.clone(), original.clone()));
             }
-            None => del.push(format!("   {}", original.display())),
+            None => del.push(original.clone()),
         }
     }
-    for m in &plan.mods {
-        let t = pj(&ctx.addons_dir, &m.file);
-        if !had.contains(&ps::show(&t)) {
-            del.push(format!("   {}", t.display()));
-        }
-    }
-    for mv in &plan.addons.moves {
-        if !had.contains(&ps::show(&mv.to)) {
-            del.push(format!("   {}", mv.to.display()));
-        }
-    }
+    let new = plan.mods.iter().map(|m| pj(&ctx.addons_dir, &m.file));
+    del.extend(
+        new.chain(plan.addons.moves.iter().map(|mv| mv.to.clone()))
+            .filter(|p| !had.contains(&ps::show(p))),
+    );
     if plan.map.changes {
         for x in &plan.map.maps {
             if !matches!(x.action, MapAction::Zip | MapAction::Rebuild | MapAction::Remove) {
                 continue;
             }
-            let t = &x.row.target;
-            let line = format!("   {}", t.display());
-            if t.is_file() {
-                maps.push(line)
-            } else {
-                del.push(line)
-            }
+            let t = x.row.target.clone();
+            if t.is_file() { maps.push(t) } else { del.push(t) }
         }
     }
+    write_how_to(&record.dir, "an install", &put, &del, &maps)
+}
+
+/// HOW TO RESTORE.txt: `put` are copies and where they were, `del` was not there, `maps` were there and are not
+/// copied.
+pub fn write_how_to(
+    dir: &Path,
+    what: &str,
+    put: &[(PathBuf, PathBuf)],
+    del: &[PathBuf],
+    maps: &[PathBuf],
+) -> Result<(), String> {
+    let line = |p: &PathBuf| format!("   {}", p.display());
     let mut text: Vec<String> = vec![
-        "How to put things back by hand: only needed if an install was cut off or could not restore everything.".into(),
+        format!(
+            "How to put things back by hand: only needed if {what} was cut off or could not restore everything."
+        ),
         "Close Deadlock first. Do step 1, then step 2.".into(),
         String::new(),
         "1. Copy these from this folder back to where they were (replace what is there):".into(),
     ];
-    text.extend(put);
+    text.extend(
+        put.iter()
+            .map(|(copy, original)| format!("   {}  ->  {}", journal::inside(dir, copy), original.display())),
+    );
     text.push(String::new());
     text.push("2. Delete these if they are there (they were not there before):".into());
-    text.extend(del);
+    text.extend(del.iter().map(line));
     if !maps.is_empty() {
         text.push(String::new());
         text.push("3. These map files were there before. If a file with .dlp_old added to the name is next to one, delete the new".into());
         text.push("   file and remove .dlp_old from the old one. A copy may also be in game\\citadel\\addons\\maps in this folder.".into());
-        text.extend(maps);
+        text.extend(maps.iter().map(line));
     }
-    let path = record.dir.join("HOW TO RESTORE.txt");
+    let path = dir.join(journal::HOW_TO);
     fsops::step("write", &path)?;
     std::fs::write(&path, text.join("\r\n") + "\r\n").map_err(|e| fsops::explain(&path, e))
 }

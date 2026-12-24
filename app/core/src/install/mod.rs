@@ -5,12 +5,16 @@
 //! `install` blocks until it is done: a window calls it on a worker thread, must not close while it runs, and reads
 //! the game folder again (`context::read`) afterwards.
 
+pub mod back;
 mod backup;
 mod clock;
 mod digest;
 mod fsops;
+pub mod journal;
+mod mapback;
 mod psjson;
 mod sol;
+mod swap;
 mod time_left;
 
 use crate::context::Context;
@@ -177,7 +181,7 @@ pub fn game_running() -> bool {
 }
 
 /// Failure injection for the tests. Not part of a release build.
-#[cfg(feature = "test-hooks")]
+#[cfg(any(test, feature = "test-hooks"))]
 pub mod hooks {
     use std::cell::{Cell, RefCell};
     use std::path::Path;
@@ -225,7 +229,7 @@ pub mod hooks {
 /// Whether to do as the script does in PowerShell 7. Never in a release build: the app follows Windows PowerShell
 /// 5.1, which the script is installed with.
 fn powershell7() -> bool {
-    #[cfg(feature = "test-hooks")]
+    #[cfg(any(test, feature = "test-hooks"))]
     if hooks::powershell7() {
         return true;
     }
@@ -275,6 +279,24 @@ impl Bar {
     }
 }
 
+/// `Write-Log`: a line in the log file; a log that cannot be written is no reason to stop.
+fn log_line(options: &Options, text: &str) {
+    use std::io::Write;
+    let Some(path) = &options.log_path else {
+        return;
+    };
+    let line = format!("{}  {text}\r\n", clock::log_time());
+    let _ = std::fs::OpenOptions::new()
+        .append(true)
+        .create(true)
+        .open(path)
+        .and_then(|mut f| f.write_all(line.as_bytes()));
+}
+
+fn log_error(options: &Options, what: &str, message: &str) {
+    log_line(options, &format!("ERROR in {what}: {message}"));
+}
+
 /// One `install` while it runs.
 struct Run<'a> {
     ctx: &'a Context,
@@ -290,22 +312,12 @@ struct Run<'a> {
 }
 
 impl Run<'_> {
-    /// `Write-Log`: a line in the log file; a log that cannot be written is no reason to stop.
     fn log(&self, text: &str) {
-        use std::io::Write;
-        let Some(path) = &self.options.log_path else {
-            return;
-        };
-        let line = format!("{}  {text}\r\n", clock::log_time());
-        let _ = std::fs::OpenOptions::new()
-            .append(true)
-            .create(true)
-            .open(path)
-            .and_then(|mut f| f.write_all(line.as_bytes()));
+        log_line(self.options, text);
     }
 
     fn log_error(&self, what: &str, message: &str) {
-        self.log(&format!("ERROR in {what}: {message}"));
+        log_error(self.options, what, message);
     }
 
     fn status(&mut self, text: &str) {
@@ -536,6 +548,50 @@ impl Run<'_> {
         fsops::write(&path, &self.ctx.encode(&path, &text))
     }
 
+    /// What the maps were that this install replaced or took out. They still wait as .dlp_old.
+    fn map_notes(&self, record: &Record) -> Vec<mapback::MapNote> {
+        let before: Option<Value> = ps::read_text(&pj(&record.dir, "game\\citadel\\deadlockpack_maps.json"))
+            .and_then(|t| serde_json::from_str(&t).ok());
+        let changed = |a| matches!(a, MapAction::Zip | MapAction::Rebuild | MapAction::Remove);
+        let steps = self.plan.map.maps.iter().filter(|m| changed(m.action));
+        steps
+            .map(|m| {
+                let target = &m.row.target;
+                let old = record.map_old.iter().find(|(t, _)| t == target);
+                mapback::MapNote {
+                    path: target.clone(),
+                    was: old.map(|(_, old)| {
+                        mapback::keep(&record.dir, &m.row, old, before.as_ref()).unwrap_or_else(|e| {
+                            self.log_error("Keeping what the map had", &e);
+                            mapback::MapWas::lost()
+                        })
+                    }),
+                    long: old.and_then(|(_, old)| fsops::length(old).ok()),
+                    now: fsops::length(target).ok(),
+                }
+            })
+            .collect()
+    }
+
+    /// Writes down what this install changed, so that it can be undone.
+    fn note_undo(&self, record: &Record, maps: Vec<mapback::MapNote>) -> Result<(), String> {
+        let ctx = self.ctx;
+        let mut note = journal::Journal {
+            what: "install".into(),
+            pack: ps::str_of(ps::prop(self.manifest, "version")),
+            first: ctx.first_install,
+            game: ps::show(&ctx.game_path),
+            prev: record.prev.clone(),
+            files: Vec::new(),
+            maps,
+            made: record.made.clone(),
+        };
+        for (path, copy) in record.touched() {
+            note.note(&record.dir, &path, back::kind_of(ctx, &path), copy.as_deref())?;
+        }
+        note.write(&record.dir, journal::UNDO)
+    }
+
     /// `Install-Pack`. An error means nothing was changed.
     fn install_pack(&mut self) -> Result<Finished, String> {
         if (self.options.game_running)() {
@@ -573,11 +629,18 @@ impl Run<'_> {
             self.progress("Putting your files back...", 50.0);
             restore_problems = backup::restore(&record);
             restored = restore_problems.is_empty();
+            if restored {
+                backup::close_failed(self, &record);
+            }
         } else {
             self.progress("Cleaning up...", 70.0);
+            let maps = self.map_notes(&record);
             sol::complete_maps(self, &record);
             if let Err(e) = self.write_install_record() {
                 self.log_error("Remembering the picks for the next install", &e);
+            }
+            if let Err(e) = self.note_undo(&record, maps) {
+                self.log_error("Noting how to undo this install", &e);
             }
         }
         self.advance(100.0);
@@ -802,3 +865,6 @@ mod tests {
         assert_eq!(sol::grouped(1_234_567.25, 1), "1,234,567.3");
     }
 }
+
+#[cfg(test)]
+mod back_tests;

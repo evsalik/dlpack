@@ -1,0 +1,940 @@
+//! Undo, removal and the clearing of backups on made-up game folders, after real installs of a made-up pack.
+use super::*;
+use crate::context;
+use crate::download::{Downloader, Response};
+use crate::state::Window;
+use crate::valve;
+use std::cell::{Cell, RefCell};
+use std::collections::BTreeMap;
+use std::rc::Rc;
+
+type Files = BTreeMap<String, Vec<u8>>;
+
+const VIDEO: &str = "\"video.cfg\"\r\n{\r\n\t\"Version\"\t\t\"15\"\r\n\t\"VendorID\"\t\t\"4318\"\r\n\t\"DeviceID\"\t\t\"1\"\r\n\t\"setting.defaultres\"\t\t\"2560\"\r\n\t\"setting.defaultresheight\"\t\t\"1440\"\r\n\t\"setting.shadows\"\t\t\"9\"\r\n}\r\n";
+const PACK_VIDEO: &str = "\"video.cfg\"\r\n{\r\n\t\"Version\"\t\t\"15\"\r\n\t\"VendorID\"\t\t\"0\"\r\n\t\"DeviceID\"\t\t\"0\"\r\n\t\"setting.defaultres\"\t\t\"1920\"\r\n\t\"setting.defaultresheight\"\t\t\"1080\"\r\n\t\"setting.shadows\"\t\t\"0\"\r\n}\r\n";
+/// Not as the installer writes it: one line end, tabs, no line end at the end.
+const AUTOEXEC: &str = "// mine\nfps_max 0\n\n\n\tmine 1";
+
+/// A version 1 VPK with its data in the file itself, as the game's maps are.
+fn vpk(files: &[(&str, &[u8])]) -> Vec<u8> {
+    let (mut tree, mut data) = (Vec::new(), Vec::new());
+    for (path, body) in files {
+        let (dir, file) = path.rsplit_once('/').unwrap();
+        let (name, ext) = file.rsplit_once('.').unwrap();
+        for s in [ext, dir, name] {
+            tree.extend_from_slice(s.as_bytes());
+            tree.push(0);
+        }
+        tree.extend_from_slice(&crc32fast::hash(body).to_le_bytes());
+        tree.extend_from_slice(&0u16.to_le_bytes());
+        tree.extend_from_slice(&0x7fffu16.to_le_bytes());
+        tree.extend_from_slice(&(data.len() as u32).to_le_bytes());
+        tree.extend_from_slice(&(body.len() as u32).to_le_bytes());
+        tree.extend_from_slice(&0xffffu16.to_le_bytes());
+        tree.extend_from_slice(&[0, 0]);
+        data.extend_from_slice(body);
+    }
+    tree.push(0);
+    let mut out = Vec::new();
+    for n in [0x55aa_1234u32, 1, tree.len() as u32] {
+        out.extend_from_slice(&n.to_le_bytes());
+    }
+    [out, tree, data].concat()
+}
+
+fn put(path: &Path, bytes: impl AsRef<[u8]>) {
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    std::fs::write(path, bytes).unwrap();
+}
+
+struct Nowhere;
+
+impl Downloader for Nowhere {
+    fn get(&self, _: &str, _: u64) -> Result<Response<'_>, String> {
+        Err("no server".into())
+    }
+    fn pause(&self, _: std::time::Duration) {}
+}
+
+struct Pc {
+    root: PathBuf,
+    manifest: Value,
+    env: Env,
+    game_runs: Cell<bool>,
+}
+
+impl Drop for Pc {
+    fn drop(&mut self) {
+        hooks::clear();
+        let _ = std::fs::remove_dir_all(&self.root);
+    }
+}
+
+fn sol_map() -> Vec<u8> {
+    vpk(&[
+        ("a/look.vpost_c", b"sols own look"),
+        ("a/walls.vmdl_c", &[7; 5000]),
+    ])
+}
+
+impl Pc {
+    /// A player's PC before the pack: Valve's gameinfo.gi, own settings, a skin on a number the pack uses.
+    fn new(tag: &str) -> Pc {
+        let root = std::env::temp_dir().join(format!("dlp-back-{}-{tag}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let pack = root.join("pack");
+        put(
+            &pack.join("addons/pak01_dir.vpk"),
+            vpk(&[("panorama/one.vxml_c", b"1"), ("panorama/uno.vxml_c", b"1")]),
+        );
+        put(
+            &pack.join("addons/pak02_dir.vpk"),
+            vpk(&[("particles/two.vpcf_c", b"2")]),
+        );
+        put(
+            &pack.join("maps/red.vpk"),
+            vpk(&[("a/look.vpost_c", b"red, and a good deal longer")]),
+        );
+        put(&pack.join("maps/low.vpk"), vpk(&[("a/walls.vmdl_c", b"low")]));
+        let gameinfo = valve::with_addons(&ps::decode(valve::GAMEINFO)).unwrap();
+        put(
+            &pack.join("gameinfo.gi"),
+            gameinfo.replace("// added by", "// for"),
+        );
+        put(&pack.join("video.txt"), PACK_VIDEO);
+        put(&pack.join("autoexec.cfg"), "fps_max 0\r\npack 1\r\n");
+        let citadel = root.join("game/game/citadel");
+        put(&citadel.join("maps/dl_midtown.vpk"), b"valve's midtown");
+        let zip_path = root.join("cache/sol.zip");
+        std::fs::create_dir_all(root.join("cache")).unwrap();
+        let md5 = digest::hex(&<md5::Md5 as sha2::Digest>::digest(sol_map()));
+        let mut zip = zip::ZipWriter::new(std::fs::File::create(&zip_path).unwrap());
+        let plain = zip::write::SimpleFileOptions::default();
+        for (name, bytes) in [
+            ("Sol/files/m.vpk", sol_map()),
+            (
+                "Sol/files/info.json",
+                json!({"build_name": "1.2", "md5": md5}).to_string().into_bytes(),
+            ),
+        ] {
+            use std::io::Write;
+            zip.start_file(name, plain).unwrap();
+            zip.write_all(&bytes).unwrap();
+        }
+        zip.finish().unwrap();
+        let signature = maps::map_signature(&citadel.join("maps/dl_midtown.vpk")).unwrap();
+        let manifest = json!({
+            "title": "Deadlock Pack", "version": "7.0.0",
+            "mods": [
+                {"file": "pak01_dir.vpk", "name": "One", "default": true},
+                {"file": "pak02_dir.vpk", "name": "Two", "default": true},
+            ],
+            "videoAlwaysKept": ["Version", "VendorID", "DeviceID"], "videoHardwareKeys": ["VendorID", "DeviceID"],
+            "sol": {
+                "version": "1.2", "build": "1.2", "zipName": "sol.zip", "zipBytes": zip_path.metadata().unwrap().len(),
+                "lowDetail": "maps/low.vpk",
+                "maps": [{"id": "dl_midtown", "name": "Midtown", "zipPath": "Sol/files/m.vpk", "buildInfo": "Sol/files/info.json",
+                    "md5": md5, "bytes": sol_map().len(), "signature": signature}],
+                "colors": [{"id": "today", "name": "Own"}, {"id": "red", "name": "Red", "file": "maps/red.vpk"}],
+            },
+        });
+        let env = Env {
+            pack_dir: pack,
+            backup_root: root.join("backup"),
+            steam_path: Some(root.join("steam")),
+            sol_cache_dirs: vec![root.join("cache")],
+            temp_dir: root.join("temp"),
+            ..Default::default()
+        };
+        let pc = Pc {
+            root,
+            manifest,
+            env,
+            game_runs: Cell::new(false),
+        };
+        put(&pc.citadel("gameinfo.gi"), valve::GAMEINFO);
+        put(&pc.citadel("cfg/autoexec.cfg"), AUTOEXEC);
+        put(&pc.citadel("cfg/user_keys_0_slot0.vcfg"), "keys");
+        put(&pc.citadel("addons/pak01_dir.vpk"), skin("abrams"));
+        put(&pc.citadel("addons/readme.txt"), "not a mod");
+        put(&pc.video(), VIDEO);
+        pc
+    }
+    fn citadel(&self, name: &str) -> PathBuf {
+        self.root.join("game/game/citadel").join(name)
+    }
+    fn video(&self) -> PathBuf {
+        self.root.join("steam/userdata/1001/1422450/local/cfg/video.txt")
+    }
+    fn map(&self) -> PathBuf {
+        self.citadel("addons/maps/dl_midtown.vpk")
+    }
+    fn ctx(&self) -> Context {
+        context::read(&self.root.join("game"), &self.manifest, &self.env)
+    }
+    /// Every file and empty folder of the game and Steam.
+    fn files(&self) -> Files {
+        fn walk(root: &Path, dir: &Path, out: &mut Files) {
+            let mut empty = true;
+            for e in std::fs::read_dir(dir).into_iter().flatten().flatten() {
+                empty = false;
+                if e.path().is_dir() {
+                    walk(root, &e.path(), out);
+                } else {
+                    let name = ps::show(e.path().strip_prefix(root).unwrap());
+                    out.insert(name, std::fs::read(e.path()).unwrap());
+                }
+            }
+            if empty {
+                out.insert(ps::show(dir.strip_prefix(root).unwrap()) + "/", Vec::new());
+            }
+        }
+        let mut out = Files::new();
+        walk(&self.root, &self.root.join("game"), &mut out);
+        walk(&self.root, &self.root.join("steam"), &mut out);
+        out
+    }
+    fn with<T>(&self, run: impl FnOnce(&Options) -> T) -> T {
+        run(&Options {
+            downloader: &Nowhere,
+            game_running: &|| self.game_runs.get(),
+            log_path: Some(self.root.join("log.txt")),
+        })
+    }
+    fn try_install(&self, pick: impl FnOnce(&mut Window)) -> Outcome {
+        let ctx = self.ctx();
+        let mut window = Window::new(&ctx, &self.manifest, &self.env.pack_dir);
+        window.lighting = "game".into();
+        pick(&mut window);
+        let state = window.state(&self.manifest).unwrap();
+        let plan = crate::plan::build(&ctx, &self.manifest, &state, &self.env);
+        self.with(|o| install(&ctx, &self.manifest, &plan, &self.env, o, &mut |_| {}))
+    }
+    fn install(&self, pick: impl FnOnce(&mut Window)) {
+        match self.try_install(pick) {
+            Outcome::Finished(f) if !f.failed => {}
+            other => panic!("{other:?}"),
+        }
+    }
+    fn undo(&self) -> back::Went {
+        let ctx = self.ctx();
+        self.with(|o| {
+            let steps = RefCell::new(Vec::new());
+            let went = back::undo(&ctx, &self.manifest, &self.env, o, &mut |e| {
+                if let Event::Progress { text, percent } = e {
+                    steps.borrow_mut().push((text.to_string(), percent));
+                }
+            });
+            let steps = steps.into_inner();
+            assert!(steps.windows(2).all(|w| w[0].1 <= w[1].1), "{steps:?}");
+            assert!(steps.iter().all(|s| !s.0.contains(|c: char| c.is_ascii_digit())));
+            went
+        })
+    }
+    fn remove(&self, keep_own: bool) -> back::Went {
+        let ctx = self.ctx();
+        self.with(|o| back::remove(&ctx, &self.manifest, &self.env, keep_own, o, &mut |_| {}))
+    }
+    fn ways(&self) -> back::Ways {
+        back::ways(Some(&self.ctx()), &self.manifest, &self.env)
+    }
+    fn undo_way(&self) -> back::UndoWay {
+        self.ways().undo.expect("something to undo")
+    }
+    fn backups(&self) -> Vec<String> {
+        journal::folders(&self.env.backup_root)
+    }
+}
+
+fn skin(hero: &str) -> Vec<u8> {
+    vpk(&[(&format!("models/heroes_wip/{hero}/a.vmdl_c"), b"skin")])
+}
+
+fn ok(went: back::Went) -> back::Went {
+    assert!(went.ok, "{}", went.why);
+    went
+}
+
+fn sol(color: &str) -> impl FnOnce(&mut Window) {
+    let color = color.to_string();
+    move |w| {
+        w.lighting = "sol".into();
+        w.sol_color = Some(color);
+    }
+}
+
+fn differ(a: &Files, b: &Files) -> Vec<String> {
+    let names: std::collections::BTreeSet<&String> = a.keys().chain(b.keys()).collect();
+    names
+        .into_iter()
+        .filter(|n| a.get(*n) != b.get(*n))
+        .cloned()
+        .collect()
+}
+
+#[track_caller]
+fn same(a: &Files, b: &Files) {
+    assert_eq!(differ(a, b), Vec::<String>::new());
+}
+
+#[test]
+fn undo_puts_back_exactly_what_was_there() {
+    let pc = Pc::new("undo");
+    let before = pc.files();
+    pc.install(|_| {});
+    let installed = differ(&before, &pc.files());
+    assert!(installed.len() > 7, "{installed:?}");
+    let way = pc.undo_way();
+    assert_eq!(
+        (way.what.as_str(), way.pack.as_str(), way.first),
+        ("install", "7.0.0", true)
+    );
+    assert_eq!(
+        (way.changed, way.stays, way.blocked),
+        (vec![], vec![], String::new())
+    );
+    let went = ok(pc.undo());
+    assert_eq!(went.notes, Vec::<String>::new());
+    same(&pc.files(), &before);
+    assert!(pc.ctx().first_install);
+    assert!(pc.ways().undo.is_none() && pc.ways().remove.is_none());
+    let again = pc.undo();
+    assert!(!again.ok && again.untouched);
+}
+
+#[test]
+fn each_undo_goes_one_install_further_back() {
+    let pc = Pc::new("chain");
+    let states: Vec<Files> = (0..3)
+        .map(|i| {
+            let now = pc.files();
+            pc.install(|w| {
+                if i == 1 {
+                    w.ticked = Default::default();
+                }
+            });
+            now
+        })
+        .collect();
+    // the same picks once more change nothing: there is nothing to undo in that one
+    pc.install(|_| {});
+    for (i, state) in states.iter().enumerate().rev() {
+        assert_eq!(pc.undo_way().first, i == 0);
+        ok(pc.undo());
+        same(&pc.files(), state);
+    }
+    assert!(pc.ways().undo.is_none());
+    // and an install after that can be undone again
+    pc.install(|_| {});
+    ok(pc.undo());
+    same(&pc.files(), &states[0]);
+    assert!(pc.ways().undo.is_none());
+}
+
+#[test]
+fn what_changed_since_is_copied_and_goes_back_too() {
+    let pc = Pc::new("changed");
+    let before = pc.files();
+    pc.install(|_| {});
+    put(&pc.video(), "in the game's menu");
+    put(&pc.citadel("cfg/autoexec.cfg"), "by hand");
+    let way = pc.undo_way();
+    assert_eq!(way.changed, ["autoexec.cfg", "video.txt"]);
+    ok(pc.undo());
+    same(&pc.files(), &before);
+    let copies = pc.env.backup_root.join(pc.backups().last().unwrap());
+    assert_eq!(
+        std::fs::read_to_string(copies.join("userdata/1001/video.txt")).unwrap(),
+        "in the game's menu"
+    );
+    assert_eq!(
+        std::fs::read_to_string(copies.join("game/citadel/cfg/autoexec.cfg")).unwrap(),
+        "by hand"
+    );
+    assert!(copies.join(journal::HOW_TO).is_file());
+    // the folder of the undo does not hide what came before it
+    assert!(pc.ways().undo.is_none());
+    pc.install(|_| {});
+    ok(pc.undo());
+    same(&pc.files(), &before);
+}
+
+#[test]
+fn a_game_update_in_between_keeps_valves_new_file() {
+    let pc = Pc::new("update");
+    let first = pc.files();
+    pc.install(|_| {});
+    let newer = ps::decode(valve::GAMEINFO).replace("\"citadel\"", "\"citadel\" // newer");
+    put(&pc.citadel("gameinfo.gi"), &newer);
+    let way = pc.undo_way();
+    assert_eq!(way.changed, Vec::<String>::new());
+    assert_eq!(
+        way.stays,
+        ["A game update has put Valve's own gameinfo.gi back. It stays."]
+    );
+    let went = ok(pc.undo());
+    assert_eq!(went.notes, way.stays);
+    assert_eq!(differ(&pc.files(), &first), ["game/game/citadel/gameinfo.gi"]);
+    assert_eq!(std::fs::read_to_string(pc.citadel("gameinfo.gi")).unwrap(), newer);
+}
+
+#[test]
+fn keybinds_changed_since_stay() {
+    let pc = Pc::new("keys");
+    let before = pc.files();
+    pc.install(|_| {});
+    let keys = pc.video().with_file_name("user_keys_0_slot0.vcfg");
+    assert_eq!(std::fs::read_to_string(&keys).unwrap(), "keys");
+    put(&keys, "new keys");
+    assert_eq!(
+        pc.undo_way().stays,
+        ["Keybinds you have changed since then stay."]
+    );
+    ok(pc.undo());
+    assert_eq!(differ(&pc.files(), &before).len(), 1);
+    assert_eq!(std::fs::read_to_string(&keys).unwrap(), "new keys");
+}
+
+#[test]
+fn an_install_that_can_not_be_undone_whole_is_not_touched() {
+    let pc = Pc::new("blocked");
+    pc.install(|_| {});
+    let dir = pc.env.backup_root.join(&pc.backups()[0]);
+    // another program has put its own file there
+    let mine = std::fs::read(pc.citadel("addons/pak02_dir.vpk")).unwrap();
+    put(&pc.citadel("addons/pak02_dir.vpk"), skin("haze"));
+    let now = pc.files();
+    let blocked = pc.undo_way().blocked;
+    assert_eq!(
+        blocked,
+        "pak02_dir.vpk was changed by something else since then, so this can't be undone."
+    );
+    let went = pc.undo();
+    assert!(!went.ok && went.untouched && went.why == blocked, "{went:?}");
+    same(&pc.files(), &now);
+    put(&pc.citadel("addons/pak02_dir.vpk"), mine);
+    // a copy is damaged: noticed before anything changes
+    let copy = dir.join("game/citadel/gameinfo.gi");
+    let good = std::fs::read(&copy).unwrap();
+    put(&copy, "damaged");
+    let now = pc.files();
+    let went = pc.undo();
+    assert!(
+        !went.ok && went.untouched && went.why.ends_with("gameinfo.gi is damaged."),
+        "{went:?}"
+    );
+    same(&pc.files(), &now);
+    // a copy is gone
+    std::fs::remove_file(&copy).unwrap();
+    assert_eq!(
+        pc.undo_way().blocked,
+        "The backup from then is incomplete: gameinfo.gi is missing."
+    );
+    assert!(!pc.undo().ok);
+    same(&pc.files(), &now);
+    // the whole backup is gone
+    put(&copy, good);
+    std::fs::rename(&dir, pc.root.join("elsewhere")).unwrap();
+    assert!(pc.ways().undo.is_none());
+    assert!(!pc.undo().ok);
+    same(&pc.files(), &now);
+    // the pack can still be taken out
+    ok(pc.remove(true));
+    assert!(pc.ctx().first_install);
+}
+
+#[test]
+fn nothing_happens_while_the_game_runs() {
+    let pc = Pc::new("running");
+    pc.install(|_| {});
+    let now = pc.files();
+    pc.game_runs.set(true);
+    for went in [pc.undo(), pc.remove(true)] {
+        assert!(went.running && went.untouched && !went.ok);
+    }
+    same(&pc.files(), &now);
+}
+
+#[test]
+fn a_failed_install_does_not_hide_the_one_before() {
+    let pc = Pc::new("failed");
+    let before = pc.files();
+    pc.install(|_| {});
+    let installed = pc.files();
+    hooks::set(|what, _| {
+        if what == "verify" {
+            Err("no".into())
+        } else {
+            Ok(())
+        }
+    });
+    let Outcome::Finished(f) = pc.try_install(|w| w.ticked = Default::default()) else {
+        panic!()
+    };
+    hooks::clear();
+    assert!(f.failed && f.restored);
+    same(&pc.files(), &installed);
+    // the backup itself fails
+    hooks::set(|what, p| {
+        if what == "copy" && p.ends_with("video.txt") {
+            Err("no".into())
+        } else {
+            Ok(())
+        }
+    });
+    assert!(matches!(pc.try_install(|_| {}), Outcome::Stopped(_)));
+    hooks::clear();
+    ok(pc.undo());
+    same(&pc.files(), &before);
+}
+
+#[test]
+fn an_install_that_was_cut_off_ends_what_can_be_undone() {
+    let pc = Pc::new("cut");
+    pc.install(|_| {});
+    hooks::set(|what, _| {
+        if what == "verify" {
+            panic!("the program ends")
+        } else {
+            Ok(())
+        }
+    });
+    let run = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| pc.try_install(|_| {})));
+    hooks::clear();
+    assert!(run.is_err());
+    assert!(pc.ways().undo.is_none());
+}
+
+/// Lets a run fail, or the program end, at every step in turn. The game must be fully as before or fully done.
+fn at_every_step(tag: &str, prepare: impl Fn(&Pc), run: impl Fn(&Pc) -> back::Went) {
+    let done = {
+        let pc = Pc::new(tag);
+        prepare(&pc);
+        ok(run(&pc));
+        pc.files()
+    };
+    for end in [false, true] {
+        let (mut before_count, mut after_count) = (0, 0);
+        for n in 1.. {
+            let pc = Pc::new(tag);
+            prepare(&pc);
+            let before = pc.files();
+            let steps = Rc::new(Cell::new(0));
+            let count = steps.clone();
+            hooks::set(move |what, path| {
+                count.set(count.get() + 1);
+                if count.get() != n {
+                    return Ok(());
+                }
+                assert!(!end, "the program ends");
+                Err(format!("{what} {}", path.display()))
+            });
+            let went = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| run(&pc)));
+            hooks::clear();
+            if steps.get() < n {
+                break;
+            }
+            assert_eq!(went.is_err(), end);
+            back::recover(&pc.env).unwrap();
+            let mut now = pc.files();
+            // what was written beside the files before anything changed is no trouble: the next run replaces it
+            // An empty folder may be left too.
+            now.retain(|p, _| !p.ends_with(".dlp_new"));
+            let differ = |a: &Files, b: &Files| {
+                let mut names = differ(a, b);
+                names.retain(|p| !p.ends_with('/'));
+                names
+            };
+            if differ(&now, &before).is_empty() {
+                before_count += 1;
+                if let Ok(went) = went {
+                    assert!(!went.ok && went.untouched, "step {n}: {went:?}");
+                }
+            } else {
+                assert_eq!(differ(&now, &done), Vec::<String>::new(), "step {n}");
+                after_count += 1;
+                if let Ok(went) = went {
+                    assert!(went.ok, "step {n}: {went:?}");
+                }
+            }
+            if before_count > 0 && after_count == 0 {
+                ok(run(&pc));
+                same(&pc.files(), &done);
+            }
+        }
+        assert!(
+            before_count > 10 && after_count > 1,
+            "{before_count} {after_count}"
+        );
+    }
+}
+
+#[test]
+fn an_undo_that_fails_or_is_cut_off_leaves_all_or_nothing() {
+    at_every_step(
+        "undo-steps",
+        |pc| {
+            pc.install(sol("red"));
+            put(&pc.video(), "changed since");
+        },
+        Pc::undo,
+    );
+}
+
+#[test]
+fn a_removal_that_fails_or_is_cut_off_leaves_all_or_nothing() {
+    at_every_step("remove-steps", |pc| pc.install(sol("red")), |pc| pc.remove(true));
+}
+
+#[test]
+fn removing_leaves_the_game_as_it_was_before_the_pack() {
+    let pc = Pc::new("remove");
+    std::fs::remove_file(pc.citadel("addons/pak01_dir.vpk")).unwrap();
+    std::fs::remove_file(pc.citadel("addons/readme.txt")).unwrap();
+    std::fs::remove_dir(pc.citadel("addons")).unwrap();
+    let before = pc.files();
+    pc.install(|_| {});
+    pc.install(sol("red"));
+    put(&pc.video(), VIDEO.replace("1440", "1200"));
+    let way = pc.ways().remove.unwrap();
+    assert_eq!((way.mods, way.own, way.sol_back), (2, 0, true));
+    assert_eq!(way.sol, pc.map().metadata().unwrap().len());
+    let installed = pc.files();
+    assert_eq!(ok(pc.remove(true)).notes, Vec::<String>::new());
+    // only the keybinds that the pack carried over are still there
+    let keys = "steam/userdata/1001/1422450/local/cfg/user_keys_0_slot0.vcfg";
+    assert_eq!(differ(&pc.files(), &before), [keys]);
+    let ctx = pc.ctx();
+    assert!(ctx.first_install && ctx.gameinfo_is_stock);
+    assert!(pc.ways().remove.is_none());
+    assert_eq!(pc.undo_way().what, "removal");
+    ok(pc.undo());
+    same(&pc.files(), &installed);
+    // and the installs before it can still be undone
+    assert_eq!(pc.undo_way().what, "install");
+}
+
+#[test]
+fn own_mods_stay_and_keep_loading_or_go_to_the_backup() {
+    let pc = Pc::new("own");
+    pc.install(|_| {});
+    let installed = pc.files();
+    // the pack moved the player's skin to a free number
+    let moved = pc
+        .ctx()
+        .scan
+        .slots
+        .iter()
+        .find(|s| s.kind == crate::addons::SlotKind::Foreign)
+        .unwrap()
+        .name
+        .clone();
+    assert_eq!(pc.ways().remove.unwrap().own, 1);
+    ok(pc.remove(true));
+    assert_eq!(
+        std::fs::read(pc.citadel("addons").join(&moved)).unwrap(),
+        skin("abrams")
+    );
+    let text = std::fs::read_to_string(pc.citadel("gameinfo.gi")).unwrap();
+    assert_eq!(valve::without_addons(&text).as_bytes(), valve::GAMEINFO);
+    assert!(text.contains("citadel/addons"));
+    // to the app the pack was never here
+    let ctx = pc.ctx();
+    assert!(ctx.first_install && ctx.gameinfo_is_stock && !ctx.settings_in_game_folder);
+    ok(pc.undo());
+    same(&pc.files(), &installed);
+    ok(pc.remove(false));
+    assert!(!pc.citadel("addons").join(&moved).exists());
+    assert!(pc.citadel("addons/readme.txt").is_file());
+    assert_eq!(std::fs::read(pc.citadel("gameinfo.gi")).unwrap(), valve::GAMEINFO);
+    ok(pc.undo());
+    same(&pc.files(), &installed);
+    // an install on top of a removal starts from Valve's file again, also in the next removal
+    ok(pc.remove(true));
+    pc.install(|_| {});
+    ok(pc.remove(false));
+    assert_eq!(std::fs::read(pc.citadel("gameinfo.gi")).unwrap(), valve::GAMEINFO);
+}
+
+#[test]
+fn removing_without_any_backup_gives_valves_files() {
+    let pc = Pc::new("nobackup");
+    pc.install(|_| {});
+    std::fs::remove_dir_all(&pc.env.backup_root).unwrap();
+    let went = ok(pc.remove(false));
+    assert_eq!(went.notes.len(), 1, "{:?}", went.notes);
+    assert_eq!(std::fs::read(pc.citadel("gameinfo.gi")).unwrap(), valve::GAMEINFO);
+    assert!(!pc.video().exists() && !pc.citadel("cfg/video.txt").exists());
+    // fps_max 0 was in the pack's block: without a backup nobody knows that it was the player's too
+    assert_eq!(
+        std::fs::read_to_string(pc.citadel("cfg/autoexec.cfg")).unwrap(),
+        "// mine\r\n\r\n\tmine 1\r\n"
+    );
+}
+
+#[test]
+fn removing_after_a_game_update_keeps_valves_new_file() {
+    let pc = Pc::new("dropped");
+    pc.install(|_| {});
+    let newer = ps::decode(valve::GAMEINFO) + "// newer\r\n";
+    put(&pc.citadel("gameinfo.gi"), &newer);
+    ok(pc.remove(false));
+    assert_eq!(std::fs::read_to_string(pc.citadel("gameinfo.gi")).unwrap(), newer);
+    ok(pc.undo());
+    assert_eq!(std::fs::read_to_string(pc.citadel("gameinfo.gi")).unwrap(), newer);
+}
+
+#[test]
+fn the_players_new_lines_and_new_graphics_card_are_kept() {
+    let pc = Pc::new("card");
+    pc.install(|_| {});
+    let auto = pc.citadel("cfg/autoexec.cfg");
+    put(&auto, std::fs::read_to_string(&auto).unwrap() + "mine 2\r\n");
+    let video = std::fs::read_to_string(pc.video()).unwrap();
+    put(
+        &pc.video(),
+        video.replace("\"DeviceID\"\t\t\"1\"", "\"DeviceID\"\t\t\"77\""),
+    );
+    ok(pc.remove(true));
+    assert_eq!(
+        std::fs::read_to_string(&auto).unwrap(),
+        "fps_max 0\r\n// mine\r\n\r\n\tmine 1\r\nmine 2\r\n"
+    );
+    let want = VIDEO.replace("\"DeviceID\"\t\t\"1\"", "\"DeviceID\"\t\t\"77\"");
+    assert_eq!(std::fs::read_to_string(pc.video()).unwrap(), want);
+}
+
+#[test]
+fn a_write_protected_file_stays_so() {
+    let pc = Pc::new("readonly");
+    fsops::set_read_only(&pc.video(), true).unwrap();
+    let before = pc.files();
+    pc.install(|_| {});
+    ok(pc.undo());
+    same(&pc.files(), &before);
+    assert!(fsops::read_only(&pc.video()));
+}
+
+#[test]
+fn project_sols_maps_come_back() {
+    let pc = Pc::new("sol");
+    let plain = pc.files();
+    pc.install(sol("today"));
+    let own = pc.files();
+    pc.install(sol("red"));
+    let red = pc.files();
+    assert_ne!(own[&key(&pc)], red[&key(&pc)]);
+    // another colour, made from the map in the game: the download is not needed
+    std::fs::rename(pc.root.join("cache/sol.zip"), pc.root.join("sol.zip")).unwrap();
+    pc.install(sol("today"));
+    ok(pc.undo());
+    same(&pc.files(), &red);
+    pc.install(|_| {});
+    let without = pc.files();
+    // taken out, and the download is gone: nothing else has changed, so there is nothing to undo
+    let gone = "Project Sol's maps don't come back. Their download is not saved any more.";
+    assert_eq!(pc.undo_way().blocked, gone);
+    assert!(!pc.undo().ok);
+    same(&pc.files(), &without);
+    // the rest comes back without them
+    std::fs::rename(pc.root.join("sol.zip"), pc.root.join("cache/sol.zip")).unwrap();
+    pc.install(sol("red"));
+    std::fs::rename(pc.root.join("cache/sol.zip"), pc.root.join("sol.zip")).unwrap();
+    pc.install(|w| w.ticked = Default::default());
+    assert_eq!(pc.undo_way().stays, [gone]);
+    ok(pc.undo());
+    assert!(!pc.map().exists() && !pc.citadel("deadlockpack_maps.json").exists());
+    assert!(pc.citadel("addons/pak02_dir.vpk").is_file());
+    // with the download
+    std::fs::rename(pc.root.join("sol.zip"), pc.root.join("cache/sol.zip")).unwrap();
+    pc.install(sol("red"));
+    let red = pc.files();
+    pc.install(|_| {});
+    ok(pc.undo());
+    same(&pc.files(), &red);
+    // a map that was not there before goes
+    let clean = Pc::new("sol-clean");
+    clean.install(sol("red"));
+    ok(clean.undo());
+    same(&clean.files(), &plain);
+}
+
+fn key(pc: &Pc) -> String {
+    ps::show(pc.map().strip_prefix(&pc.root).unwrap())
+}
+
+#[test]
+fn maps_that_valve_has_changed_since_do_not_come_back() {
+    let pc = Pc::new("sol-old");
+    pc.install(sol("red"));
+    ok(pc.remove(true));
+    put(&pc.citadel("maps/dl_midtown.vpk"), b"valve's new midtown");
+    let way = pc.undo_way();
+    assert_eq!(
+        way.stays,
+        ["Project Sol's maps don't come back. A game update has changed these maps since then."]
+    );
+    ok(pc.undo());
+    assert!(!pc.map().exists() && pc.citadel("addons/pak02_dir.vpk").is_file());
+    assert_eq!(pc.ctx().maps.error, None);
+}
+
+#[test]
+fn another_mods_map_comes_back_from_its_copy() {
+    let pc = Pc::new("foreign");
+    put(&pc.map(), "another mod's map");
+    let before = pc.files();
+    pc.install(sol("red"));
+    ok(pc.undo());
+    same(&pc.files(), &before);
+}
+
+#[test]
+fn only_the_apps_own_old_backups_are_deleted() {
+    let pc = Pc::new("clean");
+    let root = pc.env.backup_root.clone();
+    // eight older ones, as an app before this one left them; the third is the last from before the pack
+    for i in 1..=8 {
+        let dir = root.join(format!("2026-01-0{i}_10-00-00"));
+        put(&dir.join(journal::HOW_TO), "how");
+        put(&dir.join("userdata/1001/video.txt"), "0123456789");
+        let mark = if i > 3 { autoexec_start() } else { "mine".into() };
+        put(&dir.join("game/citadel/cfg/autoexec.cfg"), mark);
+        let gi = ps::decode(valve::GAMEINFO);
+        put(
+            &dir.join("game/citadel/gameinfo.gi"),
+            if i > 3 {
+                valve::with_addons(&gi).unwrap().replace("// added by", "// ")
+            } else {
+                gi
+            },
+        );
+    }
+    // none of these is the app's own
+    let others = [
+        root.join("2026-01-01_10-00-01/a file of the player's.txt"),
+        root.join("My screenshots/1.png"),
+        root.join("2026-01-01/HOW TO RESTORE.txt"),
+        root.join("install-log.txt"),
+    ];
+    for p in &others {
+        put(p, "keep");
+    }
+    put(&others[0].with_file_name(journal::HOW_TO), "how");
+    let list = |pc: &Pc| journal::backups(&root, Some(&pc.root.join("game")));
+    let have = list(&pc);
+    assert_eq!(have.count, 8);
+    let old = have.old.unwrap();
+    assert_eq!(old.names, ["2026-01-02_10-00-00"]);
+    // names that were not offered are never deleted, whatever asks for it
+    let all: Vec<String> = [
+        "2026-01-02_10-00-00",
+        "2026-01-08_10-00-00",
+        "My screenshots",
+        "..",
+        "2026-01-01_10-00-01",
+    ]
+    .map(String::from)
+    .into();
+    let done = back::clean(Some(&pc.ctx()), &pc.env, &all);
+    assert_eq!((done.removed, done.freed, done.left), (1, old.bytes, 4));
+    assert!(others.iter().all(|p| p.is_file()));
+    assert_eq!((list(&pc).count, list(&pc).old), (7, None));
+}
+
+fn autoexec_start() -> String {
+    format!(
+        "{}\r\nx\r\n{}\r\n",
+        crate::autoexec::AUTO_START,
+        crate::autoexec::AUTO_END
+    )
+}
+
+#[test]
+fn a_backup_that_could_not_be_deleted_whole_can_be_tried_again() {
+    let pc = Pc::new("clean-fails");
+    for i in 0..9 {
+        pc.install(|w| {
+            if i % 2 == 1 {
+                w.ticked = Default::default();
+            }
+        });
+    }
+    let old = pc.ways().backups.old.unwrap();
+    assert_eq!(old.names.len(), 3);
+    hooks::set(|what, p| {
+        if what == "remove" && p.ends_with("gameinfo.gi") {
+            Err("held".into())
+        } else {
+            Ok(())
+        }
+    });
+    let done = back::clean(Some(&pc.ctx()), &pc.env, &old.names);
+    hooks::clear();
+    assert_eq!((done.removed, done.left, done.why.as_str()), (0, 3, "held"));
+    assert_eq!(pc.ways().backups.old.unwrap().names, old.names);
+    assert_eq!(back::clean(Some(&pc.ctx()), &pc.env, &old.names).removed, 3);
+    // the newest ones can still be undone, one after the other
+    for _ in 0..5 {
+        ok(pc.undo());
+    }
+    assert!(pc.ways().undo.is_none());
+    // and the first one is still there for a removal
+    ok(pc.remove(true));
+    assert_eq!(
+        std::fs::read(pc.citadel("cfg/autoexec.cfg")).unwrap(),
+        AUTOEXEC.as_bytes()
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn links_are_never_followed() {
+    let pc = Pc::new("links");
+    let root = &pc.env.backup_root;
+    put(&pc.root.join("private/1.txt"), "mine");
+    for i in 1..=9 {
+        put(
+            &root.join(format!("2026-01-0{i}_10-00-00")).join(journal::HOW_TO),
+            "how",
+        );
+    }
+    std::os::unix::fs::symlink(pc.root.join("private"), root.join("2026-01-02_10-00-00/game")).unwrap();
+    std::fs::remove_dir_all(root.join("2026-01-03_10-00-00")).unwrap();
+    std::os::unix::fs::symlink(pc.root.join("private"), root.join("2026-01-03_10-00-00")).unwrap();
+    let old = journal::backups(root, None).old.unwrap();
+    assert_eq!(old.names, ["2026-01-04_10-00-00"]);
+    let all: Vec<String> = pc.backups();
+    assert_eq!(journal::clean(root, None, &all).removed, 1);
+    assert_eq!(
+        std::fs::read_to_string(pc.root.join("private/1.txt")).unwrap(),
+        "mine"
+    );
+}
+
+#[test]
+fn a_removal_cut_off_while_copying_does_not_hide_the_install() {
+    for (step, name) in [
+        ("copy", "video.txt"),
+        ("write", journal::UNDO),
+        ("remove", journal::UNDONE),
+    ] {
+        let pc = Pc::new("copying");
+        let before = pc.files();
+        pc.install(|_| {});
+        hooks::set(move |what, p| {
+            if what == step && p.ends_with(name) {
+                panic!("the program ends")
+            } else {
+                Ok(())
+            }
+        });
+        let run = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| pc.remove(true)));
+        hooks::clear();
+        assert!(run.is_err());
+        assert!(!back::recover(&pc.env).unwrap());
+        assert_eq!(pc.undo_way().what, "install", "{step} {name}");
+        ok(pc.undo());
+        same(&pc.files(), &before);
+    }
+}

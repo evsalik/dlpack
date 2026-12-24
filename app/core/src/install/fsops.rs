@@ -28,16 +28,16 @@ pub fn explain(path: &Path, e: io::Error) -> String {
 
 /// Called before every step that changes the disk. Does nothing unless the library is built for the tests.
 pub fn step(_what: &str, _path: &Path) -> Result<(), String> {
-    #[cfg(feature = "test-hooks")]
+    #[cfg(any(test, feature = "test-hooks"))]
     super::hooks::run(_what, _path)?;
     Ok(())
 }
 
-fn read_only(path: &Path) -> bool {
+pub fn read_only(path: &Path) -> bool {
     fs::metadata(path).is_ok_and(|m| m.permissions().readonly())
 }
 
-fn set_read_only(path: &Path, on: bool) -> io::Result<()> {
+pub fn set_read_only(path: &Path, on: bool) -> io::Result<()> {
     let mut p = fs::metadata(path)?.permissions();
     #[cfg(unix)]
     {

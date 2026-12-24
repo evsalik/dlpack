@@ -15,6 +15,7 @@ pub mod plan;
 pub mod ps;
 pub mod quality;
 pub mod state;
+pub mod valve;
 pub mod variants;
 pub mod video;
 pub mod vpk;
