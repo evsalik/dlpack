@@ -13,7 +13,8 @@ mod work;
 
 use crate::Engine;
 use dlpack_core::install::log_time;
-use dlpack_model::flow::Act;
+use dlpack_model::flow::{Act, Link};
+use dlpack_model::view::Panel;
 use dlpack_model::{Action, Effect, Model, View};
 use keep::Unkept;
 use later::Later;
@@ -53,6 +54,19 @@ impl Post {
     fn act(&self, act: Act) {
         self.action(Action::Flow(act));
     }
+}
+
+/// What --open presses. A word of another version of the app presses nothing.
+fn press(what: &str) -> Option<Action> {
+    Some(match what {
+        "install" => Action::Flow(Act::Go),
+        "plan" => Action::Flow(Act::Link(Link::Plan)),
+        "about" => Action::Flow(Act::Link(Link::About)),
+        tab => {
+            let tab = serde_json::from_value(tab.into()).ok();
+            Action::Toggle(tab.filter(|t| Panel::TABS.contains(t))?)
+        }
+    })
 }
 
 /// The desk's clock: ms from any fixed moment.
@@ -134,6 +148,9 @@ impl Desk {
                 state: engine.start_menu().unwrap_or_default(),
                 refused: false,
             });
+            if let Some(press) = engine.open.as_deref().and_then(press) {
+                post.action(press);
+            }
         });
     }
 

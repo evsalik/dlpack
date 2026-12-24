@@ -34,11 +34,14 @@ pub struct Start {
     pub pack: Option<PathBuf>,
     /// --drawn: the old version, which started this one, waits for this file.
     pub drawn: Option<PathBuf>,
+    /// --open: what is pressed as soon as the window is up, "install", "plan", "about" or a tab.
+    pub open: Option<String>,
 }
 
 pub struct Engine {
     mods: Mods,
     drawn: Option<PathBuf>,
+    open: Option<String>,
     /// None where this start of the app leaves the Start menu alone.
     menu: Option<StartMenu>,
     /// Is Deadlock running?
@@ -60,6 +63,7 @@ impl Engine {
         Engine {
             mods,
             drawn: start.drawn,
+            open: start.open,
             menu,
             running: Box::new(wait::game_running),
             changing: AtomicBool::new(false),

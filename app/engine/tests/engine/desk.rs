@@ -1,7 +1,7 @@
 use crate::common::server::Server;
 use crate::common::{self, need_pack};
 use crate::mods::pack;
-use crate::pc::{Pc, put};
+use crate::pc::{Pc, pack_dir, put};
 use crate::update::app;
 use dlpack_engine::{Ask, Desk, Engine, Start, VERSION};
 use dlpack_model::flow::back::Known;
@@ -294,4 +294,26 @@ fn the_window_stays_while_something_waits_to_be_deleted() {
     drop(go);
     window.until("the answer", |d| d.view().main.state == State::Ready);
     assert!(window.desk.may_close() && !window.desk.asks().contains(&Ask::Close));
+}
+
+#[test]
+fn the_app_can_start_with_something_open() {
+    need_pack!();
+    let open = |what: &str| {
+        let pc = Pc::new(what);
+        let start = Start {
+            pack: Some(pack_dir()),
+            open: Some(what.into()),
+            ..pc.start()
+        };
+        let mut window = Window::started(Engine::new(start).with_game(|| true));
+        window.until(what, |d| {
+            d.model().ui.open.is_some() || d.view().main.state != State::Ready
+        });
+        let model = window.desk.model();
+        (model.ui.open, model.flow.state)
+    };
+    assert_eq!(open("graphics"), (Some(Panel::Graphics), State::Ready));
+    assert_eq!(open("about"), (Some(Panel::About), State::Ready));
+    assert_eq!(open("install").1, State::Installing);
 }
