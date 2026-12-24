@@ -1396,6 +1396,7 @@ dependencies = [
  "gpui_platform_windows",
  "log",
  "raw-window-handle",
+ "rfd",
  "serde",
  "serde_json",
 ]

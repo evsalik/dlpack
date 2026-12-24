@@ -36,6 +36,8 @@ gpui_platform = { workspace = true, features = ["x11"] }
 [target.'cfg(windows)'.dependencies]
 gpui_platform_windows = { workspace = true, features = ["d3d11"] }
 raw-window-handle = "0.6"
+# Windows' window for picking a folder, as the shell of app 1.3.x opens it
+rfd = { version = "0.18", default-features = false }
 
 # for examples/practice.rs: a server and a game of its own
 [dev-dependencies]

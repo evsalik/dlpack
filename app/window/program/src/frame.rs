@@ -11,8 +11,8 @@ use std::time::{Duration, Instant};
 use dlpack_engine::{Ask, Desk, Engine};
 use dlpack_kit::gpui::{
     self, App, ClipboardItem, ClipboardKind, Context, ElementId, KeyDownEvent, MouseButton, MouseDownEvent,
-    MouseMoveEvent, MouseUpEvent, PathPromptOptions, Render, ScrollDelta, ScrollEvent, Task, WeakEntity,
-    Window, canvas, div, prelude::*, px, size,
+    MouseMoveEvent, MouseUpEvent, Render, ScrollDelta, ScrollEvent, Task, WeakEntity, Window, canvas, div,
+    prelude::*, px, size,
 };
 use dlpack_kit::{BASE, Dot, Key, Kit, MID, PANEL, Tab, Tabs, Touch, col, rings_watched, root, z, zoom};
 use dlpack_lists::{PasteAnywhere, clipboard_text};
@@ -29,7 +29,7 @@ use crate::screen::{Coming, Send};
 use crate::screens::{Screens, open_panel};
 use crate::scroll::{Scrolled, room};
 use crate::title::{self, Title};
-use crate::{WIDTH, open, win};
+use crate::{WIDTH, open, picker, win};
 use dlpack_shell::window::Moved;
 
 const TITLE: f32 = title::HEIGHT;
@@ -240,17 +240,10 @@ impl Frame {
                 // always an answer, also an empty one: the panel then says that no setup is in the clipboard
                 desk.act(Action::Flow(Act::Paste(Some(clipboard_text(cx)))));
             }
-            Ask::PickFolder(_from) => {
-                let options = PathPromptOptions {
-                    files: false,
-                    directories: true,
-                    multiple: false,
-                    prompt: None,
-                };
-                let picked = cx.prompt_for_paths(options);
+            Ask::PickFolder(from) => {
+                let picked = picker::folder(self.hwnd, from, cx);
                 cx.spawn(async move |frame, cx| {
-                    let folder = picked.await.ok().and_then(Result::ok).flatten();
-                    let folder = folder.and_then(|mut folders| folders.pop());
+                    let folder = picked.await;
                     let _ = frame.update(cx, |frame, cx| {
                         if let Some(desk) = &mut frame.desk {
                             desk.picked(folder);

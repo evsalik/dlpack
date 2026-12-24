@@ -4,6 +4,7 @@
 pub mod args;
 mod frame;
 mod no_window;
+mod picker;
 pub mod pipe;
 pub mod screen;
 pub mod screens;
