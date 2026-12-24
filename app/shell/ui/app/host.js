@@ -28,7 +28,7 @@
     let label = raw === undefined || raw === 'own' ? 'Yours' : String(raw);
     if (id === 'filter' && /^\d+$/.test(label)) label += 'x';
     if (label !== 'Yours') label = `Yours: ${esc(label)}`;
-    d.opts.push({ id: value, label, tip: 'As you have it now.' });
+    d.opts.push({ id: value, label, tip: d.see ? 'as you have it now.' : 'As you have it now.' });
   }
 
   // The rows as the pack describes them. Without a description (an older pack) the design's stand.

@@ -195,11 +195,11 @@ rows.addEventListener('scroll', edges, true);
 const since = (list, v) => list.slice(0, Math.max(1, list.findIndex(x => x[0] === v)));
 
 // the foot of the panel explains the choice pointed at, or the row around it: [the text, what is added right now, what a pick can add]
-const NEW = ' New in the pack.', LATE = ' Still downloading.', low = t => /^O(n|ff)$/.test(t) ? t.toLowerCase() : t;
+const NEW = ' New in the pack.', LATE = ' Still downloading.', low = t => /^O(n|ff)$/.test(t) ? t.toLowerCase() : t, capital = t => t.charAt(0).toUpperCase() + t.slice(1);   // capital: a switch's texts (`see`) start small, because they mostly stand behind "On: "
 function explain(e) {
   const o = e.closest('[data-id]'), f = e.closest('.flip'), r = e.closest('[data-row]'), small = e.closest('.nm small');
   if (small && small.textContent.includes(OLD)) return [BEHIND];
-  if (o) { const d = P.by[o.dataset.id], v = o.dataset.v, best = o.matches('.rec'); return [v === 'keep' ? `As you play now${s.hz ? `, at ${s.hz} Hz` : ''}.` : opt(d, v).tip, best ? ' Recommended.' : v !== 'keep' && v === inGame(d.id) ? ' In your game now.' : '', best ? [] : [' In your game now.']]; }
+  if (o) { const d = P.by[o.dataset.id], v = o.dataset.v, best = o.matches('.rec'); return [v === 'keep' ? `As you play now${s.hz ? `, at ${s.hz} Hz` : ''}.` : d.see ? capital(opt(d, v).tip) : opt(d, v).tip, best ? ' Recommended.' : v !== 'keep' && v === inGame(d.id) ? ' In your game now.' : '', best ? [] : [' In your game now.']]; }
   if (r) { const d = P.by[r.dataset.row]; if (d.see) { const now = o => ` ${o.label}: ${o.tip}`; return [d.about, now(opt(d, P.value(s, d.id))), d.opts.map(now)]; } const best = d.rec === undefined ? '' : ` Recommended ${low(P.recLabel(d.id))}.`, t = d.id === 'fov' ? `${P.label(s, 'fov')} is about ${P.degrees(s.fov)}° wide. ${d.about}` : d.more || (d.explained || said(r) && tellOf(d) === d.about ? '' : d.about);
     return [t, d.needs && !P.usable(s, d.id) ? ` It is part of ${P.by[d.needs].name}, which is off.` : r.matches('.coming') ? LATE : isNew(d.id) ? NEW : P.changed(s, d.id) && !f ? best : '', [best]]; }
   if (f && f.dataset.mod) { const m = P.mods.find(m => m.name === f.dataset.mod); return [m.about || (said(f) ? '' : m.tip), f.closest('.coming') ? LATE : isNew(m.name) ? NEW : '']; }
