@@ -754,14 +754,13 @@ mod tests {
         std::thread::sleep(Duration::from_millis(15));
         assert_eq!(kit.now(), stood);
         kit.advance(120.0);
-        assert_eq!(kit.now(), stood + 120.0);
+        // it moves in steps of 4 ms, whose sum is off by a last digit now and then
+        let moved = kit.now();
+        assert!((moved - stood - 120.0).abs() < 1e-6, "{moved} after {stood}");
         kit.run();
         assert!(!kit.stopped());
         let now = kit.now();
-        assert!(
-            now >= stood + 120.0 && now < stood + 4000.0,
-            "{now} after {stood}"
-        );
+        assert!(now >= moved && now < stood + 4000.0, "{now} after {stood}");
         // running already: nothing happens
         kit.run();
         assert!(kit.now() >= now);
