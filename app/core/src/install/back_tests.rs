@@ -1197,12 +1197,39 @@ fn an_older_versions_gameinfo_is_never_called_valves_own() {
 
 #[test]
 fn the_built_in_gameinfo_is_valves_own_for_its_version_only() {
-    for (version, check) in [("6950", false), ("6953", false), ("6951", true), ("", true)] {
+    for (version, check) in [
+        ("6950", false),
+        ("6953", false),
+        ("6954", false),
+        ("6951", true),
+        ("", true),
+    ] {
         let pc = Pc::new("built-in");
         pc.install(|_| {});
         std::fs::remove_dir_all(&pc.env.backup_root).unwrap();
         pc.update(version);
         assert_eq!(ok(pc.remove(true)).check, check, "{version}");
+    }
+}
+
+/// A game update that leaves gameinfo.gi alone needs no new app: Steam's list has the built-in file's hash.
+#[test]
+fn the_built_in_gameinfo_is_valves_own_on_any_version_whose_list_has_it() {
+    for version in ["6955", "7100", ""] {
+        let pc = Pc::new("any-build");
+        pc.install(|_| {});
+        std::fs::remove_dir_all(&pc.env.backup_root).unwrap();
+        pc.update(version);
+        pc.steam_lists(valve::GAMEINFO);
+        assert!(!ok(pc.remove(false)).check, "{version}");
+        assert_eq!(gameinfo(&pc), valve::GAMEINFO);
+        // the list has another one: a build that is known doesn't make it right
+        let pc = Pc::new("any-build-changed");
+        pc.install(|_| {});
+        std::fs::remove_dir_all(&pc.env.backup_root).unwrap();
+        pc.update("6954");
+        pc.steam_lists(b"a new gameinfo.gi");
+        assert!(ok(pc.remove(false)).check);
     }
 }
 

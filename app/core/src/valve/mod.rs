@@ -6,11 +6,13 @@ use std::sync::LazyLock;
 
 pub mod steam;
 
-/// As build 6950 (23 Dec 2026) ships it, byte for byte: the SHA-1 is the one in Steam's list of the game's files.
+/// As build 6950 (23 Dec 2026) and those after it ship it, byte for byte: the SHA-1 is the one in Steam's list of the
+/// game's files. As long as that list has it, it is the right one, whatever the build (see `steam::Lists`).
 pub const GAMEINFO: &[u8] = include_bytes!("gameinfo.gi");
 
-/// The versions in steam.inf that ship this file.
-pub const GAMEINFO_BUILDS: [&str; 2] = ["6950", "6953"];
+/// The versions in steam.inf that are known to ship this file. Only asked when Steam's list can't be read, so a game
+/// update that leaves the file alone needs no new app.
+pub const GAMEINFO_BUILDS: [&str; 3] = ["6950", "6953", "6954"];
 
 /// Ends every line `with_addons` adds.
 const MARK: &str = "// added by Deadlock Pack so that your own mods load";
