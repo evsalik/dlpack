@@ -3,11 +3,13 @@
 use std::rc::Rc;
 
 use gpui::{
-    AnyElement, App, ElementId, IntoElement, RenderOnce, Rgba, SharedString, Window, div, prelude::*,
+    AnyElement, App, ElementId, IntoElement, RenderOnce, Rgba, Role, SharedString, Toggled, Window, div,
+    prelude::*,
 };
 
 use crate::motion::{Bez, PRESS_MS, PRESSED_SCALE};
 use crate::paint::painted;
+use crate::reader::{Reader, said, words};
 use crate::root::{Touch, ring, stop};
 use crate::scale::{Place, screen, z, zoom};
 use crate::state::{Key, Kit};
@@ -32,6 +34,8 @@ pub struct Choice {
     /// What the foot line says while the pointer or the focus is on this one, in the place of
     /// what it says about the row.
     pub hint: Option<SharedString>,
+    /// What a screen reader says about it after its name: "recommended, in your game now".
+    pub described: Option<SharedString>,
 }
 
 impl Choice {
@@ -40,6 +44,7 @@ impl Choice {
             label: label.into(),
             small: None,
             hint: None,
+            described: None,
         }
     }
     pub fn small(mut self, small: impl Into<SharedString>) -> Self {
@@ -48,6 +53,10 @@ impl Choice {
     }
     pub fn hint(mut self, hint: impl Into<SharedString>) -> Self {
         self.hint = Some(hint.into());
+        self
+    }
+    pub fn described(mut self, words: impl Into<SharedString>) -> Self {
+        self.described = Some(words.into());
         self
     }
 }
@@ -71,6 +80,7 @@ pub struct Plates {
     picked: Option<usize>,
     recommended: Option<usize>,
     in_game: Option<usize>,
+    called: SharedString,
     hint: Option<SharedString>,
     fade: Fade,
     waiting: bool,
@@ -87,6 +97,7 @@ impl Plates {
             picked: Some(0),
             recommended: None,
             in_game: None,
+            called: SharedString::default(),
             hint: None,
             fade: Fade::none(),
             waiting: false,
@@ -114,6 +125,11 @@ impl Plates {
     /// What is in the game now. Its outline shows only while something else is picked.
     pub fn in_game(mut self, in_game: Option<usize>) -> Self {
         self.in_game = in_game;
+        self
+    }
+    /// What a screen reader calls the group. A [`ChoiceRow`] gives its own name.
+    pub fn called(mut self, name: impl Into<SharedString>) -> Self {
+        self.called = name.into();
         self
     }
     /// What the foot line says while the group has the focus and the picked choice has no hint
@@ -274,6 +290,10 @@ impl RenderOnce for Plates {
         }
         let mut group = div()
             .id(self.id)
+            .role(Role::RadioGroup)
+            .aria_label(self.called)
+            .aria_size_of_set(widths.len())
+            .aria_disabled(self.waiting)
             .relative()
             .flex_none()
             .w(z(total))
@@ -294,8 +314,14 @@ impl RenderOnce for Plates {
             );
             let label_w = widths[i] - 24.0;
             let squeeze = (1.0 - PRESSED_SCALE as f32) * down * label_w / 2.0;
+            let small = choice.small.as_deref().unwrap_or_default();
             let mut one = div()
                 .id(("choice", i))
+                .role(Role::RadioButton)
+                .aria_label(said([&*choice.label, small]))
+                .aria_toggled(Toggled::from(Some(i) == picked))
+                .aria_position_in_set(i + 1)
+                .aria_disabled(self.waiting)
                 .absolute()
                 .left(z(lefts[i]))
                 .top(z(0.0))
@@ -316,7 +342,22 @@ impl RenderOnce for Plates {
                         .at(small_top(zoom() * screen())),
                 );
             }
+            if let Some(described) = &choice.described {
+                one = one.aria_description(described.clone());
+            }
             if !self.waiting {
+                if i == stands {
+                    // the group has the keyboard, and this one is what is read
+                    one = one.aria_active_descendant();
+                }
+                let by_reader = self.on_pick.clone();
+                one = one.pressed_by_reader(move |window, cx| {
+                    if Some(i) != picked
+                        && let Some(f) = &by_reader
+                    {
+                        f(&i, window, cx);
+                    }
+                });
                 let on_pick = self.on_pick.clone();
                 one = one.cursor_pointer().touch(k, cx).on_click(move |_, window, cx| {
                     if Some(i) != picked
@@ -348,6 +389,7 @@ impl RenderOnce for Plates {
         let n = widths.len();
         group
             .track_focus(&focus.handle)
+            .reached(&focus.handle)
             .on_key_down(move |ev, window, cx| {
                 // past the last one comes the first, as with the page's choices
                 let to = match ev.keystroke.key.as_str() {
@@ -428,6 +470,7 @@ pub(crate) fn row_head(
 pub struct ChoiceRow {
     id: ElementId,
     name: SharedString,
+    called: Option<SharedString>,
     plates: Plates,
     width: f32,
     height: Option<f32>,
@@ -447,6 +490,7 @@ impl ChoiceRow {
         Self {
             id: id.into(),
             name: name.into(),
+            called: None,
             plates,
             width: 504.0,
             height: None,
@@ -458,6 +502,11 @@ impl ChoiceRow {
             fade: Fade::none(),
             waiting: false,
         }
+    }
+    /// The whole name for a screen reader, where the one on the screen was cut.
+    pub fn called(mut self, name: impl Into<SharedString>) -> Self {
+        self.called = Some(name.into());
+        self
     }
     /// How high the row is with its explanation closed, in px of the design: 42, and more by what
     /// its choices are higher than 32.
@@ -520,6 +569,12 @@ impl RenderOnce for ChoiceRow {
             .height
             .unwrap_or(Self::HEIGHT + more + 18.0 * self.explanation.len() as f32 * opened);
         let mut plates = self.plates.waiting(self.waiting);
+        let notes = self.notes.iter().map(|note| &*note.text);
+        plates.called = said(
+            [&**self.called.as_ref().unwrap_or(&self.name)]
+                .into_iter()
+                .chain(notes),
+        );
         if plates.hint.is_none() {
             plates.hint = self.hint.clone();
         }
@@ -567,7 +622,9 @@ impl RenderOnce for ChoiceRow {
         };
         row = row.child(div().absolute().right(z(0.0)).child(plates.fade(fade)).at(5.0));
         if let Some(explained) = explanation(&self.explanation, opened, 0.0, 32.0 + more, w, fade) {
-            row = row.child(explained);
+            row = row
+                .child(explained)
+                .child(words("explained", self.explanation.join(" ")));
         }
         row.touch_with_hint(key, hint, cx)
     }
