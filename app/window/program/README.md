@@ -106,7 +106,7 @@ let (share, right, down) = self.coming.at(n);   // Fade::new(share, PANEL), and 
 
 The line at the foot is no row and does not come in. A row that appears later, under another one, is the
 screen's own (`kit.since_change`); the window says nothing about it. A screen that leaves `coming` out is
-simply there. `screens/standin.rs` shows it with plain lines.
+simply there. `screens/lists.rs` hands it on as it is, `screens/settings.rs` as a function of the row's number.
 
 ### Asks
 
@@ -130,6 +130,8 @@ The six rules of the kit hold (`kit/README.md`). Besides:
   practice folder, press what leads to the state, take the line.
 - `--play "act:{\"toggle\":\"mods\"};wait:300;quit"` presses by itself. With `--virtual` the clock stands
   still and `adv:120` moves it, for a picture of one moment.
+- With `--view`, the step `view:<file>` of `--play` puts another view in the first one's place: how one
+  screen follows another, without an engine.
 - `--scale 1.5` draws everything larger.
 
 A practice folder holds `game/`, `steam/` and an empty file `.oracle-sandbox`; the engine's tests make one
