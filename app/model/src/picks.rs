@@ -1,0 +1,73 @@
+//! The setup as picked: every choice of one player. The page called it `s`.
+
+use crate::val::Val;
+use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
+
+/// The mip bias the pack has no step for stands as this number in the window; the engine calls it "yours".
+pub const YOURS_MIP: f64 = -1.0;
+
+/// One setup. As JSON it is what the engine reads and writes: `Setup.choices`, the argument of an install,
+/// picks.json and last-picks.json.
+///
+/// A key that is missing in a setup read from the game is something that player's pack did not have yet: it starts
+/// as on a first install and its row is marked "New". [`Picks::values`] therefore says nothing about a key it does
+/// not hold.
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Default)]
+#[serde(default)]
+pub struct Picks {
+    /// The pack was never installed here: there is nothing of its own to compare with.
+    pub fresh: bool,
+    /// The picture size the game runs at now, "W×H".
+    pub now: String,
+    /// Its refresh rate, 0 when unknown.
+    pub hz: u32,
+    /// "gameinfo" or "mods": the game loads none of the pack. See keep.rs.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub dropped: Option<String>,
+    /// Mod name -> switched on.
+    pub mods: BTreeMap<String, bool>,
+    /// Switch id -> "off", "on" or "yours": what the pack hides and can show again.
+    pub see: BTreeMap<String, String>,
+    /// Mod name -> the picked choice, for the mods the pack gives choices of their own.
+    pub options: BTreeMap<String, String>,
+    /// The player's own mods, by the name shown -> kept.
+    pub skins: BTreeMap<String, bool>,
+    /// "fps": keep the player's own frame limit.
+    pub own: BTreeMap<String, bool>,
+    /// The mods that go with the picture's shape and were switched by hand.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub touched: BTreeMap<String, bool>,
+    /// Every other key, by the id of its row: flash, thick, light, solv, solc, low, snow, hide, res, fov, textures,
+    /// filter, shader, cpu, farz, voice, bind, and the custom size cw and ch.
+    #[serde(flatten)]
+    pub values: BTreeMap<String, Val>,
+}
+
+impl Picks {
+    pub fn get(&self, id: &str) -> Option<&Val> {
+        self.values.get(id)
+    }
+
+    /// The word under `id`, "" for none or a number.
+    pub fn word(&self, id: &str) -> &str {
+        self.values.get(id).and_then(Val::as_str).unwrap_or("")
+    }
+
+    pub fn set(&mut self, id: &str, value: impl Into<Val>) {
+        self.values.insert(id.to_string(), value.into());
+    }
+
+    pub fn is(&self, id: &str, word: &str) -> bool {
+        self.values.get(id).is_some_and(|v| v.is(word))
+    }
+
+    /// Whether the mod is switched on. A mod the setup does not name is off.
+    pub fn has(&self, name: &str) -> bool {
+        self.mods.get(name).copied().unwrap_or(false)
+    }
+
+    pub fn fov(&self) -> f64 {
+        self.values.get("fov").and_then(Val::num).unwrap_or(f64::NAN)
+    }
+}

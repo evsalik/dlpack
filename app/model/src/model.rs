@@ -1,0 +1,87 @@
+//! The window's model: the pack's rows, what is picked, what is in the game, and which tab is open.
+
+use crate::action::{Action, Effect};
+use crate::pack::{Group, Pack};
+use crate::picks::Picks;
+use crate::view::{Panel, View};
+use std::collections::BTreeSet;
+
+/// What of the window's own state decides what is shown. None of it is kept between starts.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Ui {
+    /// The open panel.
+    pub open: Option<Panel>,
+    /// The kind of mod that is open on the Mods tab.
+    pub group: Group,
+    /// "Fine-tune" was pressed.
+    pub fine: bool,
+    /// "What they do" is open.
+    pub telling: bool,
+    /// The row whose typed number was refused ("fov" or "res"), until something is typed there again.
+    pub refused: Option<String>,
+    /// The new things that have been on the screen, by name: their dot is gone.
+    pub met: BTreeSet<String>,
+    /// The mods that are still being downloaded.
+    pub pending: Vec<String>,
+}
+
+impl Default for Ui {
+    fn default() -> Ui {
+        Ui {
+            open: None,
+            group: Group::Fps,
+            fine: false,
+            telling: false,
+            refused: None,
+            met: BTreeSet::new(),
+            pending: Vec::new(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct Model {
+    /// The rows and mods, the pack's over the window's own.
+    pub pack: Pack,
+    /// The setup as picked.
+    pub s: Picks,
+    /// What is in the game now. None before the first install, and when the game loads none of the pack.
+    pub was: Option<Picks>,
+    /// The setup as it was read, without any picks made since.
+    pub read: Picks,
+    /// Picks from the last start are in `s`.
+    pub last: bool,
+    pub ui: Ui,
+}
+
+impl Default for Model {
+    fn default() -> Model {
+        Model::new()
+    }
+}
+
+impl Model {
+    /// The window before anything was read: the built-in rows and a first install's picks.
+    pub fn new() -> Model {
+        let pack = Pack::built_in();
+        let s = pack.empty();
+        Model {
+            read: s.clone(),
+            s,
+            was: None,
+            last: false,
+            pack,
+            ui: Ui::default(),
+        }
+    }
+
+    /// Takes an action and says what has to happen outside the model.
+    pub fn apply(&mut self, action: Action) -> Vec<Effect> {
+        crate::act::apply(self, action)
+    }
+
+    /// What is on the screen now.
+    pub fn view(&self) -> View {
+        crate::show::view(self)
+    }
+}

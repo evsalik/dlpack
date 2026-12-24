@@ -1,0 +1,29 @@
+//! What the Deadlock Pack window shows and what a click does. No window is in here: [`Model`] holds the state,
+//! [`Action`] changes it, [`View`] is what a window draws.
+//!
+//! ```text
+//! engine --Setup--> Model --view()--> View --> window
+//!                     ^                          |
+//!                     +------- Action -----------+
+//! ```
+
+mod act;
+pub mod action;
+pub mod model;
+pub mod pack;
+pub mod picks;
+mod read;
+mod rows;
+mod rules;
+pub mod setup;
+mod show;
+pub mod val;
+pub mod view;
+
+pub use action::{Action, Effect, Side};
+pub use model::{Model, Ui};
+pub use pack::{Estimate, Group, Mod, Opt, PRESETS, Pack, Rec, Setting, Topic};
+pub use picks::{Picks, YOURS_MIP};
+pub use setup::Setup;
+pub use val::Val;
+pub use view::{Panel, View};
