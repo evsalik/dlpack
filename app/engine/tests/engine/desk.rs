@@ -11,14 +11,15 @@ use dlpack_model::{Action, State};
 use serde_json::{Value, json};
 use std::cell::Cell;
 use std::rc::Rc;
-use std::sync::Arc;
 use std::sync::mpsc::{Receiver, channel};
+use std::sync::{Arc, Weak};
 use std::time::{Duration, Instant};
 
 /// A desk, and what a window's thread does with it: it sleeps until it is woken, then looks in.
 pub struct Window {
     pub desk: Desk,
     woken: Receiver<()>,
+    engine: Weak<Engine>,
 }
 
 impl Window {
@@ -27,9 +28,11 @@ impl Window {
         let wake = move || {
             let _ = wake.send(());
         };
+        let engine = Arc::new(engine);
         Window {
-            desk: Desk::new(Arc::new(engine), wake),
             woken,
+            engine: Arc::downgrade(&engine),
+            desk: Desk::new(engine, wake),
         }
     }
 
@@ -49,6 +52,11 @@ impl Window {
             assert!(Instant::now() < end, "waited for: {what}. {:?}", main());
             self.look();
         }
+    }
+
+    /// Waits until all work of the engine is done: then only the desk has it.
+    pub fn rest(&self) {
+        soon("the end of the work", || self.engine.strong_count() == 1);
     }
 
     /// What the window has to do itself, once there is something.
