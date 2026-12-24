@@ -22,7 +22,7 @@ samples! {
     "full-changes" "full-first" "full-same" "full-newpack" "full-many"
     "plan" "plan-mine" "plan-reset"
     "paste" "paste-used" "paste-none" "paste-broken" "paste-same" "full-after-paste"
-    "changes" "changes-one"
+    "changes" "changes-one" "changes-new"
 }
 
 pub fn read(name: &str) -> Option<(&'static str, Sample)> {

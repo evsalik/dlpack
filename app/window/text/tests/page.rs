@@ -163,4 +163,5 @@ pages! {
     paste_already_picked "paste-same";
     whats_new "changes";
     whats_new_in_one_version "changes-one";
+    whats_new_with_a_new_mod "changes-new";
 }
