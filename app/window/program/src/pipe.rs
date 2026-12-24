@@ -88,16 +88,19 @@ pub struct Waiting {
     /// Not before this moment.
     pub until: Option<Instant>,
     pub since: Instant,
+    /// How many pictures had been drawn when the line was done: its answer needs a later one.
+    pub picture: u64,
 }
 
 impl Waiting {
-    pub fn new(re: usize) -> Waiting {
+    pub fn new(re: usize, picture: u64) -> Waiting {
         Waiting {
             re,
             whole: false,
             rest: false,
             until: None,
             since: Instant::now(),
+            picture,
         }
     }
 
@@ -107,9 +110,10 @@ impl Waiting {
         asked + if self.rest { REST_AT_MOST } else { Duration::ZERO } + NO_PICTURE
     }
 
-    /// Whether the answer may go out with the picture that is on the screen `now`.
-    pub fn due(&self, moving: bool, now: Instant) -> bool {
-        if self.until.is_some_and(|until| now < until) {
+    /// Whether the answer may go out now that the picture with this number has been on the screen. A picture
+    /// that was drawn before the line was done shows nothing of it.
+    pub fn due(&self, picture: u64, moving: bool, now: Instant) -> bool {
+        if picture <= self.picture || self.until.is_some_and(|until| now < until) {
             return false;
         }
         !(self.rest && moving && now - self.since < REST_AT_MOST)
@@ -127,6 +131,8 @@ pub struct Seen {
     pub scale: f32,
     /// What the window is going for, px of the design.
     pub design: (f32, f32),
+    /// The window has the size it is going for.
+    pub settled: bool,
 }
 
 /// What a line out says beside the desk's words.
@@ -186,6 +192,8 @@ pub struct Pipe {
     /// What the desk asked of the window since the last line out.
     pub asks: Vec<Value>,
     pub seen: Option<Seen>,
+    /// How many pictures were drawn so far.
+    pub pictures: u64,
     out: Out,
 }
 
@@ -200,6 +208,7 @@ impl Pipe {
             news: false,
             asks: Vec::new(),
             seen: None,
+            pictures: 0,
             out,
         }
     }
@@ -347,6 +356,7 @@ mod tests {
                 y: 40,
                 scale: 1.5,
                 design: (560.0, 382.0),
+                settled: true,
             }),
             now: 1520.0,
             stopped: false,
@@ -414,7 +424,7 @@ mod tests {
         assert_eq!(pipe.turn(), None);
         pipe.ready = true;
         assert_eq!(pipe.turn(), Some((1, r#""view""#.into())));
-        pipe.waiting = Some(Waiting::new(1));
+        pipe.waiting = Some(Waiting::new(1, 0));
         // the first one's picture is not there yet
         assert_eq!(pipe.turn(), None);
         pipe.waiting = None;
@@ -431,33 +441,41 @@ mod tests {
         pipe.ended = true;
         assert!(!pipe.over());
         let (re, _) = pipe.turn().expect("the line");
-        pipe.waiting = Some(Waiting::new(re));
+        pipe.waiting = Some(Waiting::new(re, 0));
         assert!(!pipe.over());
         pipe.waiting = None;
         assert!(pipe.over());
     }
 
     #[test]
+    fn an_answer_waits_for_a_picture_drawn_after_its_line() {
+        let begun = Instant::now();
+        // seven pictures had been drawn when the line was done
+        let waiting = Waiting::new(1, 7);
+        // the seventh was drawn before it: it shows nothing of it
+        assert!(!waiting.due(7, false, begun));
+        // any later one will do, also while something moves
+        assert!(waiting.due(8, true, begun));
+        assert_eq!(waiting.patience(), NO_PICTURE);
+    }
+
+    #[test]
     fn an_answer_waits_for_its_time_and_for_rest() {
         let begun = Instant::now();
-        let mut waiting = Waiting::new(1);
+        let mut waiting = Waiting::new(1, 0);
         waiting.since = begun;
-        // any picture will do, also while something moves
-        assert!(waiting.due(true, begun));
-        assert_eq!(waiting.patience(), NO_PICTURE);
-
         waiting.until = Some(begun + Duration::from_millis(300));
-        assert!(!waiting.due(false, begun + Duration::from_millis(299)));
-        assert!(waiting.due(false, begun + Duration::from_millis(300)));
+        assert!(!waiting.due(1, false, begun + Duration::from_millis(299)));
+        assert!(waiting.due(1, false, begun + Duration::from_millis(300)));
         assert_eq!(waiting.patience(), Duration::from_millis(300) + NO_PICTURE);
 
-        let mut rest = Waiting::new(2);
+        let mut rest = Waiting::new(2, 0);
         rest.since = begun;
         rest.rest = true;
-        assert!(!rest.due(true, begun + Duration::from_secs(1)));
-        assert!(rest.due(false, begun + Duration::from_secs(1)));
+        assert!(!rest.due(1, true, begun + Duration::from_secs(1)));
+        assert!(rest.due(1, false, begun + Duration::from_secs(1)));
         // it never waits for ever
-        assert!(rest.due(true, begun + REST_AT_MOST));
+        assert!(rest.due(1, true, begun + REST_AT_MOST));
         assert_eq!(rest.patience(), REST_AT_MOST + NO_PICTURE);
     }
 
