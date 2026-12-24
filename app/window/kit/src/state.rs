@@ -93,6 +93,8 @@ struct State {
     asked: HashSet<Key>,
     /// The last place something had before it went, for as long as it fades.
     places: HashMap<Key, f32>,
+    /// Something that goes round and round was drawn since the last [`Kit::frame`].
+    turning: bool,
     /// The slider whose knob is held, and over how many steps it has been dragged so far.
     drag: Option<(Key, u32)>,
     flags: HashSet<(Key, By)>,
@@ -120,6 +122,7 @@ impl State {
             changes: HashMap::new(),
             asked: HashSet::new(),
             places: HashMap::new(),
+            turning: false,
             drag: None,
             flags: HashSet::new(),
             drawn: HashSet::new(),
@@ -162,6 +165,7 @@ impl State {
     /// said about it goes with it.
     fn forget_gone(&mut self) {
         // seen again, a part is in its place at once, as everything is when a panel opens
+        self.turning = false;
         let asked = std::mem::take(&mut self.asked);
         self.tweens.retain(|key, _| asked.contains(key));
         self.strips.retain(|key, _| asked.contains(key));
@@ -187,6 +191,7 @@ impl State {
 
     fn moving(&self, now: f64) -> bool {
         self.rolling()
+            || self.turning
             || self.tweens.values().any(|t| t.moving(now))
             || self.strips.values().any(|e| e.moving(now))
             || self
@@ -425,6 +430,14 @@ impl Kit {
         e.1.map(|at| now - at)
     }
 
+    /// How far something that never stops is on its way round, 0 to 1, when one round takes `ms`.
+    /// The window is drawn all the time while this is asked: only for what shows work going on.
+    pub fn turn(&self, ms: f64) -> f32 {
+        let mut s = self.0.borrow_mut();
+        s.turning = true;
+        ((s.now() / ms).fract()) as f32
+    }
+
     /// `place` while there is one, then the last one there was: what goes fades where it stood.
     pub(crate) fn last_place(&self, key: Key, place: Option<f32>) -> Option<f32> {
         let mut s = self.0.borrow_mut();
@@ -660,6 +673,16 @@ mod tests {
         assert!(!kit.hovered(row) && kit.hint().is_none());
         // not asked for in a whole picture: seen again it is there at once
         assert_eq!(kit.fade(fade, 1.0), 1.0);
+    }
+
+    #[test]
+    fn what_goes_round_keeps_the_window_drawing_only_while_it_is_there() {
+        let kit = Kit(Rc::new(RefCell::new(State::new(Clock::Stopped(350.0)))));
+        assert!(!kit.moving());
+        assert_eq!(kit.turn(1400.0), 0.25);
+        assert!(kit.moving());
+        kit.0.borrow_mut().forget_gone();
+        assert!(!kit.moving());
     }
 
     #[test]

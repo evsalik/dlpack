@@ -123,6 +123,21 @@ impl Brush<'_> {
         }
     }
 
+    /// A quarter of that circle's line. Its middle is `turn` of the way round from the top.
+    pub fn quarter(&mut self, cx: f32, cy: f32, r: f32, thick: f32, turn: f32, colour: Rgba) {
+        let s = self.s;
+        let (cx, cy, r) = (self.x + cx * s, self.y + cy * s, r * s);
+        let k = r * 0.552_284_8;
+        let (sin, cos) = ((turn - 0.125) * std::f32::consts::TAU).sin_cos();
+        let p = |dx: f32, dy: f32| point(px(cx + dx * cos - dy * sin), px(cy + dx * sin + dy * cos));
+        let mut b = PathBuilder::stroke(px(thick * s));
+        b.move_to(p(0.0, -r));
+        b.cubic_bezier_to(p(r, 0.0), p(k, -r), p(r, -k));
+        if let Ok(path) = b.build() {
+            self.window.paint_path(path, colour);
+        }
+    }
+
     /// A rounded box that fills the element, `share` of the way pressed down to 97 % around
     /// its middle: a button under the pointer's press.
     pub fn pressed_box(&mut self, radius: f32, colour: Rgba, share: f32) {
