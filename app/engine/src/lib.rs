@@ -23,7 +23,7 @@ use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::PathBuf;
 use std::sync::atomic::AtomicBool;
 
-pub use desk::Desk;
+pub use desk::{Ask, Desk};
 pub use dlpack_shell::VERSION;
 
 /// The command line, as far as the installer needs it.

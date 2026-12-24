@@ -1,15 +1,24 @@
 //! The desk between the window and the engine. The window hands in what the player does ([`Desk::act`]), draws
 //! [`Desk::view`], and looks in when it is woken ([`Desk::poll`]). The desk keeps the model, carries out what the
 //! model asks for on threads of its own, and hands the engine's answers back to the model. Nothing here blocks.
+//!
+//! What only a window can do comes out as [`Ask`]s, and what has to happen after a while at the next look after
+//! [`Desk::next`].
+mod ask;
+mod later;
 mod line;
 
 use crate::Engine;
 use dlpack_core::install::log_time;
 use dlpack_model::flow::Act;
 use dlpack_model::{Action, Effect, Model, View};
+use later::Later;
 use line::Line;
 use std::sync::Arc;
 use std::sync::mpsc::{Receiver, Sender, channel};
+use std::time::{Duration, Instant};
+
+pub use ask::Ask;
 
 /// The way back from the threads to the desk.
 #[derive(Clone)]
@@ -29,9 +38,15 @@ impl Post {
     }
 }
 
+/// The desk's clock: ms from any fixed moment.
+type Clock = Box<dyn Fn() -> u64>;
+
 pub struct Desk {
     engine: Arc<Engine>,
     model: Model,
+    clock: Clock,
+    later: Later<Act>,
+    asks: Vec<Ask>,
     line: Line,
     post: Post,
     inbox: Receiver<Action>,
@@ -42,6 +57,16 @@ impl Desk {
     /// Starts reading this PC at once. `wake` is called from other threads whenever there is something for
     /// [`Desk::poll`].
     pub fn new(engine: Arc<Engine>, wake: impl Fn() + Send + Sync + 'static) -> Desk {
+        let start = Instant::now();
+        Desk::with_clock(engine, wake, move || start.elapsed().as_millis() as u64)
+    }
+
+    /// The same with another clock, for tests and for pictures of a moment.
+    pub fn with_clock(
+        engine: Arc<Engine>,
+        wake: impl Fn() + Send + Sync + 'static,
+        clock: impl Fn() -> u64 + 'static,
+    ) -> Desk {
         let (to, inbox) = channel();
         let post = Post {
             to,
@@ -50,6 +75,9 @@ impl Desk {
         let mut desk = Desk {
             engine,
             model: Model::new(),
+            clock: Box::new(clock),
+            later: Later::new(),
+            asks: Vec::new(),
             line: Line::new(),
             post,
             inbox,
@@ -104,7 +132,8 @@ impl Desk {
         self.apply(action);
     }
 
-    /// Takes in what has come from the other threads. True when there was something: the window is drawn anew.
+    /// Takes in what has come from the other threads, and what is due by now. True when there was something: the
+    /// window is drawn anew.
     pub fn poll(&mut self) -> bool {
         let mut news = false;
         while let Ok(action) = self.inbox.try_recv() {
@@ -115,16 +144,41 @@ impl Desk {
             self.apply(action);
             news = true;
         }
+        while let Some(act) = self.later.take((self.clock)()) {
+            self.apply(Action::Flow(act));
+            news = true;
+        }
         news
     }
 
+    /// How long until [`Desk::poll`] has something to do by itself. None: not before it is woken.
+    pub fn next(&self) -> Option<Duration> {
+        let at = self.later.next()?;
+        Some(Duration::from_millis(at.saturating_sub((self.clock)())))
+    }
+
+    /// What the window itself has to do now, once.
+    pub fn asks(&mut self) -> Vec<Ask> {
+        std::mem::take(&mut self.asks)
+    }
+
     fn apply(&mut self, action: Action) {
+        self.model.apply(Action::Flow(Act::Clock((self.clock)())));
         for effect in self.model.apply(action) {
             self.carry_out(effect);
         }
     }
 
     fn carry_out(&mut self, effect: Effect) {
-        let _ = effect;
+        match effect {
+            Effect::After { ms, act } => self.later.add((self.clock)() + u64::from(ms), *act),
+            Effect::Cue(cue) => self.asks.push(Ask::Cue(cue)),
+            Effect::Focus(focus) => self.asks.push(Ask::Focus(focus)),
+            Effect::FocusRow(row) => self.asks.push(Ask::FocusRow(row)),
+            Effect::FocusSize => self.asks.push(Ask::FocusSize),
+            Effect::Copy { what, text } => self.asks.push(Ask::Copy { what, text }),
+            Effect::ReadClipboard => self.asks.push(Ask::ReadClipboard),
+            _ => {}
+        }
     }
 }

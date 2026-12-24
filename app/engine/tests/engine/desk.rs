@@ -3,10 +3,14 @@ use crate::common::{self, need_pack};
 use crate::mods::pack;
 use crate::pc::{Pc, put};
 use crate::update::app;
-use dlpack_engine::{Desk, Engine, Start, VERSION};
-use dlpack_model::State;
+use dlpack_engine::{Ask, Desk, Engine, Start, VERSION};
+use dlpack_model::flow::{Act, Copied, Link, Update};
+use dlpack_model::view::Panel;
+use dlpack_model::{Action, State};
+use std::cell::Cell;
+use std::rc::Rc;
 use std::sync::Arc;
-use std::sync::mpsc::{Receiver, channel};
+use std::sync::mpsc::{Receiver, RecvTimeoutError, channel};
 use std::time::Duration;
 
 /// A desk, and what a window's thread does with it: it sleeps until it is woken, then looks in.
@@ -30,7 +34,11 @@ impl Window {
     /// Looks in until it is so.
     pub fn until(&mut self, what: &str, so: impl Fn(&Desk) -> bool) {
         while !so(&self.desk) {
-            let woken = self.woken.recv_timeout(Duration::from_secs(60));
+            let next = self.desk.next().unwrap_or(Duration::from_secs(60));
+            let woken = match self.woken.recv_timeout(next) {
+                Err(RecvTimeoutError::Timeout) if self.desk.next().is_some() => Ok(()),
+                other => other,
+            };
             let main = self.desk.view().main;
             woken.unwrap_or_else(|_| panic!("waited for: {what}. The window says {main:?}"));
             self.desk.poll();
@@ -94,4 +102,59 @@ fn a_start_after_a_restart_has_the_picks_of_before() {
         ..pc.start()
     }));
     assert_eq!(window.desk.model().s.fov(), 2.35);
+}
+
+/// A window of a PC with a pack, and its clock, which only the test moves.
+fn on_a_clock(pc: &Pc) -> (Desk, Rc<Cell<u64>>) {
+    let clock = Rc::new(Cell::new(5000));
+    let now = clock.clone();
+    let mut desk = Desk::with_clock(Arc::new(pc.with_pack()), || {}, move || now.get());
+    while !desk.started() {
+        std::thread::sleep(Duration::from_millis(5));
+        desk.poll();
+    }
+    desk.asks();
+    (desk, clock)
+}
+
+#[test]
+fn what_is_due_after_a_while_comes_at_its_time() {
+    need_pack!();
+    let pc = Pc::new("desk clock");
+    let (mut desk, clock) = on_a_clock(&pc);
+    let current = Update {
+        state: "current".into(),
+        ..Update::default()
+    };
+    desk.act(Action::Flow(Act::Update {
+        update: current,
+        setup: None,
+    }));
+    // good news in the title bar fades when it has been read
+    let fades = |desk: &Desk| desk.view().main.title.bye;
+    assert_eq!(desk.next(), Some(Duration::from_millis(3000)));
+    clock.set(7999);
+    desk.poll();
+    assert!(!fades(&desk));
+    clock.set(8000);
+    assert!(desk.poll() && fades(&desk));
+    assert_eq!(desk.next(), None);
+    assert!(!desk.poll());
+}
+
+#[test]
+fn what_only_the_window_can_do_is_asked_of_it_once() {
+    need_pack!();
+    let pc = Pc::new("desk asks");
+    let (mut desk, _) = on_a_clock(&pc);
+    desk.act(Action::Toggle(Panel::Full));
+    desk.act(Action::Flow(Act::Link(Link::Copy)));
+    let asks = desk.asks();
+    let copied = |a: &Ask| matches!(a, Ask::Copy { what: Copied::Setup, text } if text.starts_with("DLP1"));
+    assert!(asks.iter().any(copied), "{asks:?}");
+    assert_eq!(desk.asks(), []);
+    desk.act(Action::Flow(Act::Link(Link::Paste)));
+    assert_eq!(desk.asks(), [Ask::ReadClipboard]);
+    desk.act(Action::Fine);
+    assert_eq!(desk.asks(), [Ask::FocusRow("textures".into())]);
 }
