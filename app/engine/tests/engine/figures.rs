@@ -4,7 +4,7 @@ use crate::common::{self, need_pack, unpack_zip, zip_bytes};
 use crate::desk::{Window, on_a_clock};
 use crate::pc::{Pc, put, soon, temp, turn};
 use dlpack_engine::Engine;
-use dlpack_model::flow::{Act, Block, GainView, Piece};
+use dlpack_model::flow::{Act, Block, GainView, Link, Piece};
 use dlpack_model::{Action, State, Val};
 use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
@@ -29,9 +29,21 @@ fn window(pc: &Pc, pack: &Path) -> Window {
     Window::started(Engine::new(start).with_game(|| false))
 }
 
-/// What stands beside Install, "about +76% FPS".
-fn beside(window: &Window) -> String {
-    words(&window.desk.view().main.total)
+/// What stands beside Install, "about +76% FPS", and what it says when it is pointed at.
+fn beside(window: &Window) -> (String, String) {
+    let main = window.desk.view().main;
+    (words(&main.total), main.total_tip)
+}
+
+/// The small line on the finished screen: what the pack gives in all.
+fn in_all(window: &Window) -> Option<String> {
+    let panel = window.desk.view().main.panel.expect("a panel");
+    let facts = panel.blocks.iter().find_map(|b| match b {
+        Block::Facts { parts, end: false } => Some(parts),
+        _ => None,
+    });
+    let mut facts = facts.expect("facts").iter().map(|part| words(part));
+    facts.find(|fact| fact.contains("plain game"))
 }
 
 fn words(pieces: &[Piece]) -> String {
@@ -71,7 +83,8 @@ fn limit(pc: &Pc, value: &str) {
     put(&file, text.replace(&now, &format!("{LIMIT} \"{value}\"")));
 }
 
-/// The first install, a change and an update of the pack's config: every figure on the finished screen is the pack's.
+/// The first install, an update of the pack's config and a change: the big figure is the one that stood beside Install
+/// before, always counted from the game as it was, and the total is the small line.
 #[test]
 fn the_finished_screen_says_what_the_window_said_before() {
     need_pack!();
@@ -87,24 +100,32 @@ fn the_finished_screen_says_what_the_window_said_before() {
     let mut first = window(&pc, &dir);
     let said = beside(&first);
     let gain = install(&mut first);
-    assert_eq!(said, format!("about {}{}% FPS", gain.sign, gain.figure));
+    let all = format!("{}{}%", gain.sign, gain.figure);
+    let plain = "Against the plain game";
+    assert_eq!(said, (format!("about {all} FPS"), plain.to_string()));
+    assert_eq!(in_all(&first), None, "it is the same number");
     let under = words(&gain.words);
     let start = "About this much more FPS than the plain game / 1% low about +";
     assert!(under.starts_with(start), "{under}");
     assert_eq!(gain.source, "Measured on one PC.");
     // 1.2 x 1.03: a first install has its settings in one row, the config's own gain among them
     assert!(bars(&gain).contains(&("Settings", "about +24%")), "{gain:?}");
+    // what was installed is what the next one counts from
+    first.desk.act(Action::Flow(Act::Link(Link::Again)));
+    let tip = format!("Against your game as it is now. In all about {all} against the plain game");
+    assert_eq!(beside(&first), ("same FPS as now".to_string(), tip.clone()));
     first.rest();
 
     // the same picks, but the game has the line of an older pack
     limit(&pc, "800");
     let mut update = window(&pc, &dir);
-    assert_eq!(beside(&update), said, "the total is the pack's");
+    assert_eq!(beside(&update), ("about +19% FPS".to_string(), tip));
     let gain = install(&mut update);
     assert_eq!(gain.sign.clone() + &gain.figure, "+19");
     assert_eq!(words(&gain.words), "FPS from this install");
-    let all = said.replace("about", "About").replace(" FPS", "");
-    assert_eq!(words(&gain.beside), all + " / against the plain game");
+    let total = in_all(&update).expect("the total");
+    let said = format!("About {all} FPS against the plain game, 1% low +");
+    assert!(total.starts_with(&said), "{total}");
     assert_eq!(bars(&gain), [("No particle limit", "about +19%")]);
     update.rest();
 
@@ -116,6 +137,7 @@ fn the_finished_screen_says_what_the_window_said_before() {
         value: Val::text("default"),
     };
     other.desk.act(far);
+    assert_eq!(beside(&other).0, "about \u{2212}2.9% FPS");
     let gain = install(&mut other);
     assert_eq!(gain.sign.clone() + &gain.figure, "\u{2212}2.9");
     assert_eq!(bars(&gain), [("Draw distance", "about \u{2212}2.9%")]);
