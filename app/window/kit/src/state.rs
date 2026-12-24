@@ -257,6 +257,11 @@ impl Kit {
         });
     }
 
+    /// Whether the clock stands, for pictures of one moment.
+    pub(crate) fn stopped(&self) -> bool {
+        matches!(self.0.borrow().clock, Clock::Stopped(_))
+    }
+
     /// Moves a stopped clock on by `ms`, in the 4 ms frames the 1.3.x page was measured with.
     /// Does nothing on a running clock.
     pub fn advance(&self, ms: f64) {
