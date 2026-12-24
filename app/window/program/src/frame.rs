@@ -1,6 +1,7 @@
 //! The window itself: it owns the desk, draws the desk's view and hands in what the player does. No logic
 //! is in here. The title bar and the tabs are drawn here, everything else by the screens (`screens.rs`).
 
+use std::cell::Cell;
 use std::io::Write;
 use std::path::PathBuf;
 use std::rc::Rc;
@@ -21,6 +22,7 @@ use crate::args::{Args, Step};
 use crate::screen::{Coming, Send};
 use crate::screens::{Screens, open_panel};
 use crate::{WIDTH, open, title, win};
+use dlpack_shell::window::Moved;
 
 const TITLE: f32 = title::HEIGHT;
 const PAD: f32 = 28.0;
@@ -33,6 +35,8 @@ const UNDER_TABS: f32 = 8.0;
 const APART: f32 = 24.0;
 /// Under the head when nothing else is there.
 const UNDER_HEAD: f32 = 28.0;
+/// The window is never lower than this, as in app 1.3.x.
+const LEAST: f32 = 120.0;
 
 pub struct Frame {
     /// None: one fixed view is drawn (`--view`).
@@ -54,6 +58,10 @@ pub struct Frame {
     side: Option<f32>,
     /// Windows' name for the window, once it is open.
     hwnd: win::Handle,
+    /// Where the player had the window before it was moved up to fit on the screen.
+    home: Rc<Cell<Moved>>,
+    /// The size last asked for, in the screen's pixels: asked once.
+    asked: Option<(i32, i32)>,
 }
 
 impl Frame {
@@ -95,6 +103,8 @@ impl Frame {
             shown: None,
             side: None,
             hwnd: 0,
+            home: Rc::default(),
+            asked: None,
             desk,
         };
         if !args.play.is_empty() {
@@ -216,6 +226,39 @@ impl Frame {
     /// The window is open: from now on it is fitted by Windows' own calls where there are any.
     pub fn opened(&mut self, hwnd: win::Handle) {
         self.hwnd = hwnd;
+    }
+
+    /// How high the window's inside can be on its screen, in px of the design.
+    fn tallest(&self, window: &Window, cx: &App) -> f32 {
+        let on_screen = match win::tallest(self.hwnd) {
+            Some(pixels) => Some(pixels as f32 / window.scale_factor()),
+            None => window
+                .display(cx)
+                .map(|display| f32::from(display.visible_bounds().size.height)),
+        };
+        on_screen.map_or(f32::MAX, |tall| (tall / zoom()).floor().max(LEAST))
+    }
+
+    /// The window follows what is drawn, `height` px of the design, as far as its screen has room.
+    fn fit(&mut self, height: f32, window: &mut Window, cx: &mut Context<Frame>) {
+        let height = height.min(self.tallest(window, cx));
+        let wanted = size(px((WIDTH * zoom()).round()), px((height * zoom()).ceil()));
+        if self.hwnd == 0 {
+            if window.viewport_size() != wanted {
+                window.resize(wanted);
+            }
+            return;
+        }
+        let scale = window.scale_factor();
+        let pixels = |v: gpui::Pixels| (f32::from(v) * scale).round() as i32;
+        let (wide, tall) = (pixels(wanted.width), pixels(wanted.height));
+        if self.asked.replace((wide, tall)) == Some((wide, tall)) {
+            return;
+        }
+        // after this picture: Windows answers into the program before the call returns
+        let (hwnd, home) = (self.hwnd, self.home.clone());
+        cx.spawn(async move |_, _| win::fit(hwnd, wide, tall, &home))
+            .detach();
     }
 
     /// The window stands somewhere else, in the screen's pixels.
@@ -393,11 +436,7 @@ impl Render for Frame {
             None => top + UNDER_HEAD,
         };
 
-        // the window follows what is drawn
-        let wanted = size(px((WIDTH * zoom()).round()), px((height * zoom()).ceil()));
-        if window.viewport_size() != wanted {
-            window.resize(wanted);
-        }
+        self.fit(height, window, cx);
         if let Some(desk) = &mut self.desk {
             // only the first one that shows something counts, the desk sees to that
             cx.on_next_frame(window, |frame, _, _| {
