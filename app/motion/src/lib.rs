@@ -6,7 +6,9 @@
 //! the numbers the page really produced in Chrome, and lets a test stop the clock.
 
 mod bez;
+mod elastic;
 mod tween;
 
 pub use bez::Bez;
+pub use elastic::{Edge, Elastic, elastic_edges};
 pub use tween::Tween;
