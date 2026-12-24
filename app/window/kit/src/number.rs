@@ -53,14 +53,15 @@ struct Typing {
 }
 
 impl Typing {
-    fn new(focus: FocusHandle, window: &mut Window, cx: &mut Context<Self>) -> Self {
+    fn new(focus: FocusHandle, given: SharedString, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let watch = [
             cx.on_focus(&focus, window, |s, _, cx| s.begin(cx)),
             cx.on_blur(&focus, window, Self::end),
         ];
-        Self {
+        let focused = focus.is_focused(window);
+        let mut typing = Self {
             focus,
-            given: SharedString::default(),
+            given,
             edit: None,
             caret: true,
             blinking: None,
@@ -70,7 +71,12 @@ impl Typing {
             on_type: None,
             on_done: None,
             _watch: watch,
+        };
+        if focused {
+            // the focus was here before the box: nobody is told of it any more
+            typing.begin(cx);
         }
+        typing
     }
 
     /// The box is typed in from now on. All of the text is selected, until a press says otherwise.
@@ -398,8 +404,8 @@ impl RenderOnce for NumberBox {
         let focus = kit.focus_handle(key, cx);
         let focused = focus.is_focused(window);
         let typing = window.use_keyed_state(self.id.clone(), cx, {
-            let focus = focus.clone();
-            move |window, cx| Typing::new(focus, window, cx)
+            let (focus, given) = (focus.clone(), self.text.clone());
+            move |window, cx| Typing::new(focus, given, window, cx)
         });
         typing.update(cx, |s, _| {
             s.given = self.text;
