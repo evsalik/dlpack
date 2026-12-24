@@ -206,8 +206,8 @@ const totalLine = () => {
   const x = total(), d = change(), kv = t => `<span class="kv line">About ${t}</span>`, all = x === null ? '' : kv(`${flat(x) ? 'the same as' : `${packIn() ? points(x) : `<b>${points(x)}</b>`} against`} the plain game`);
   return d === null ? '' : say('FPS', (packIn() ? kv(flat(d) ? '<b>the same</b> as in your game now' : `<b>${points(d)}</b> against your game as it is now`) : '') + all + `<span class="kv line">${esc(P.source)}</span>`); };
 const ownShare = () => { const x = P.configFps(s, ['snow', 'light']) / 100; return x ? say('Config files', `<span class="kv line">About ${points(x)} FPS by themselves, part of the total above</span>`) : ''; };
-// The change behind the line under the headline, on every tab, and the total for whoever points at it. Beside "What's new" and a pack that is switched off there is no room for it
-const counts = () => state === 'ready' && !(first ? first.problem : newer() || s.dropped) && change() !== null;
+// The change behind the line under the headline, on every tab, and the total for whoever points at it. Beside a pack that is switched off there is no room for it
+const counts = () => state === 'ready' && !(first ? first.problem : s.dropped) && change() !== null;
 function tally() {
   const e = $('#total'), x = counts() ? change() : null, all = total(), t = x === null ? '' : flat(x) ? packIn() ? 'same FPS as now' : 'about the same FPS' : `about <span class="tick">${points(x)}</span> FPS`, old = e.of; e.of = x;
   e.title = packIn() ? 'Against your game as it is now' + (all === null || flat(all) ? '' : `. In all about ${points(all)} against the plain game`) : 'Against the plain game';
@@ -324,10 +324,10 @@ const DROPPED = { gameinfo: ['The pack is switched off', 'Install puts it back.'
 const wasPicked = () => aside && changesOf(mineAgain()) !== changesOf(s);   // picks that "Use everything recommended" has set aside and that can come back
 // how this setup differs from the recommended one. With nothing to show it is plain text, not a link
 const setup = n => n || wasPicked() ? link('plan', `<span class="tick">${n}</span> change${n === 1 ? '' : 's'} from recommended`) : `<span>${P.plan(s).count} mods, recommended settings</span>`;
-// the line under the heading when Install is there. It stays one line: next to two other things, the FPS of it all among them, the changes are only counted
+// the line under the heading when Install is there. It stays one line: next to two other things, the FPS among them, the changes are only counted, and next to the FPS and two links they are left out. Words that are no link make room, too
 function subs(n) {
-  const l = [!first && newer() && link('changes', "What's new"), s.dropped && `<span>${DROPPED[s.dropped][1]}</span>`, last && link('forget', s.fresh || s.dropped || newer() ? 'Drop last picks' : 'Drop them')].filter(Boolean), full = setup(n);
-  return l.join('') + (l.length > 1 || last && counts() ? full.replace(' from recommended', '').replace(/^<span>.*/, '') : s.dropped && full.startsWith('<span>') ? '' : full);
+  const l = [!first && newer() && link('changes', "What's new"), s.dropped && `<span>${DROPPED[s.dropped][1]}</span>`, last && link('forget', s.fresh || s.dropped || newer() ? 'Drop last picks' : 'Drop them')].filter(Boolean), full = setup(n), sum = counts();
+  return l.join('') + (sum && l.length > 1 ? '' : l.length > 1 || l.length && sum ? full.replace(' from recommended', '').replace(/^<span>.*/, '') : s.dropped && full.startsWith('<span>') ? '' : full);
 }
 // what went wrong, under the heading, and what helps
 const broke = r => { ended = r.title || ''; why = r.why || ''; noLog = !!r.nolog; fault = !!r.fault; mixed = !!r.mixed; undoable = !!r.undo; }, broken = () => ({ title: ended, why, nolog: noLog, fault, mixed, undo: undoable });
