@@ -138,6 +138,7 @@ all of them.
 | `kit.fade(key, to)`, `kit.fade_keys(key, to)`, `kit.tween(key, to, ms, curve, at_once)` | A value that goes to where it should be: 150 ms; the same but at once after a key; any time and curve |
 | `kit.strip(key, left, right)` | Two edges that travel elastically, as the plate and the lines do |
 | `kit.gentle(key, open)`, `kit.unroll(key, open, lines)` | The spring of one thing, and of rows that open one after another |
+| `kit.make_room(key)` | Shuts one because another of the same height opens in the same picture: nothing below them moves |
 | `kit.since_change(key, what)` | Milliseconds since a value changed, for rows that come in (`motion::arrived`) |
 | `kit.turn(ms)` | How far something that never stops is on its way round. The window is drawn all the time meanwhile |
 | `kit.hint()`, `kit.set_hint(..)`, `kit.set_hint_now(..)`, `kit.clear_hint()` | What the foot line says |
