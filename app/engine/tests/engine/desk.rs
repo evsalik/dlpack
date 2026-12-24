@@ -7,6 +7,7 @@ use dlpack_engine::{Ask, Desk, Engine, Start, VERSION};
 use dlpack_model::flow::{Act, Copied, Link, Update};
 use dlpack_model::view::Panel;
 use dlpack_model::{Action, State};
+use serde_json::{Value, json};
 use std::cell::Cell;
 use std::rc::Rc;
 use std::sync::Arc;
@@ -157,4 +158,45 @@ fn what_only_the_window_can_do_is_asked_of_it_once() {
     assert_eq!(desk.asks(), [Ask::ReadClipboard]);
     desk.act(Action::Fine);
     assert_eq!(desk.asks(), [Ask::FocusRow("textures".into())]);
+}
+
+/// What the next start finds. It may still be on its way to the disk.
+fn kept(pc: &Pc) -> Value {
+    let engine = pc.with_pack();
+    let last = || engine.setup().unwrap().unwrap().last_picks;
+    let mut looks = (0..200).map(|_| {
+        std::thread::sleep(Duration::from_millis(20));
+        last()
+    });
+    looks.find_map(|kept| kept).expect("kept")
+}
+
+fn pick(id: &str, value: &str) -> Action {
+    Action::Pick {
+        id: id.into(),
+        value: value.into(),
+    }
+}
+
+#[test]
+fn picks_are_kept_once_it_is_quiet() {
+    need_pack!();
+    let pc = Pc::new("desk keep");
+    put(&pc.root.join("game/game/citadel/addons/pak07_dir.vpk"), "a skin");
+    let (mut desk, clock) = on_a_clock(&pc);
+    let skin = desk.model().pack.skins[0].clone();
+    let on = desk.model().s.skins[&skin.name];
+    desk.act(pick("bind", "e"));
+    clock.set(5300);
+    desk.act(Action::Skin(skin.name.clone()));
+    clock.set(5699);
+    desk.poll();
+    assert_eq!(desk.next(), Some(Duration::from_millis(1)));
+    clock.set(5700);
+    assert!(!desk.poll(), "nothing to draw");
+    assert_eq!(desk.next(), None);
+    let kept = kept(&pc);
+    assert_eq!(kept["skins"], json!({ &skin.name: !on }));
+    assert_eq!(kept["files"], json!({ &skin.name: skin.file }));
+    assert_eq!(kept["bind"], "e");
 }

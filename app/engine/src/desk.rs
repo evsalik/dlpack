@@ -5,6 +5,7 @@
 //! What only a window can do comes out as [`Ask`]s, and what has to happen after a while at the next look after
 //! [`Desk::next`].
 mod ask;
+mod keep;
 mod later;
 mod line;
 
@@ -12,6 +13,7 @@ use crate::Engine;
 use dlpack_core::install::log_time;
 use dlpack_model::flow::Act;
 use dlpack_model::{Action, Effect, Model, View};
+use keep::Unkept;
 use later::Later;
 use line::Line;
 use std::sync::Arc;
@@ -47,6 +49,7 @@ pub struct Desk {
     clock: Clock,
     later: Later<Act>,
     asks: Vec<Ask>,
+    unkept: Option<Unkept>,
     line: Line,
     post: Post,
     inbox: Receiver<Action>,
@@ -78,6 +81,7 @@ impl Desk {
             clock: Box::new(clock),
             later: Later::new(),
             asks: Vec::new(),
+            unkept: None,
             line: Line::new(),
             post,
             inbox,
@@ -144,17 +148,21 @@ impl Desk {
             self.apply(action);
             news = true;
         }
-        while let Some(act) = self.later.take((self.clock)()) {
+        while let Some(act) = self.later.take(self.now()) {
             self.apply(Action::Flow(act));
             news = true;
+        }
+        if self.unkept.as_ref().is_some_and(|k| k.at <= self.now()) {
+            self.flush();
         }
         news
     }
 
     /// How long until [`Desk::poll`] has something to do by itself. None: not before it is woken.
     pub fn next(&self) -> Option<Duration> {
-        let at = self.later.next()?;
-        Some(Duration::from_millis(at.saturating_sub((self.clock)())))
+        let kept = self.unkept.as_ref().map(|k| k.at);
+        let at = self.later.next().into_iter().chain(kept).min()?;
+        Some(Duration::from_millis(at.saturating_sub(self.now())))
     }
 
     /// What the window itself has to do now, once.
@@ -162,8 +170,12 @@ impl Desk {
         std::mem::take(&mut self.asks)
     }
 
+    fn now(&self) -> u64 {
+        (self.clock)()
+    }
+
     fn apply(&mut self, action: Action) {
-        self.model.apply(Action::Flow(Act::Clock((self.clock)())));
+        self.model.apply(Action::Flow(Act::Clock(self.now())));
         for effect in self.model.apply(action) {
             self.carry_out(effect);
         }
@@ -171,7 +183,8 @@ impl Desk {
 
     fn carry_out(&mut self, effect: Effect) {
         match effect {
-            Effect::After { ms, act } => self.later.add((self.clock)() + u64::from(ms), *act),
+            Effect::After { ms, act } => self.later.add(self.now() + u64::from(ms), *act),
+            Effect::Keep(picks) => self.keep(picks),
             Effect::Cue(cue) => self.asks.push(Ask::Cue(cue)),
             Effect::Focus(focus) => self.asks.push(Ask::Focus(focus)),
             Effect::FocusRow(row) => self.asks.push(Ask::FocusRow(row)),
