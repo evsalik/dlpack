@@ -8,7 +8,9 @@ mod change;
 mod keep;
 mod read;
 mod same;
+mod update;
 
+use dlpack_core::download::{Downloader, HttpDownloader};
 use dlpack_shell::Mods;
 use dlpack_shell::setup::Options;
 use dlpack_shell::shortcut::{self, StartMenu};
@@ -38,6 +40,7 @@ pub struct Engine {
     running: Box<dyn Fn() -> bool + Send + Sync>,
     /// Something is written to the game, or the program is replaced.
     changing: AtomicBool,
+    net: Box<dyn Downloader + Send + Sync>,
 }
 
 impl Engine {
@@ -50,6 +53,15 @@ impl Engine {
             menu,
             running: Box::new(wait::game_running),
             changing: AtomicBool::new(false),
+            net: Box::new(HttpDownloader),
+        }
+    }
+
+    /// The same engine with another way to GitHub: a server on this PC, for tests.
+    pub fn with_net(self, net: impl Downloader + Send + Sync + 'static) -> Engine {
+        Engine {
+            net: Box::new(net),
+            ..self
         }
     }
 
