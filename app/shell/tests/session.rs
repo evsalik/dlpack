@@ -1500,6 +1500,94 @@ fn each_install_shows_what_it_changed() {
     assert_eq!(got, ["change", "changeLow", "first", "rows", "total", "totalLow"]);
 }
 
+/// The pack's own config got faster: whoever still has the old line gains it with the update, whatever they picked.
+#[cfg(not(feature = "practice-only"))]
+#[test]
+fn an_update_that_makes_the_packs_config_faster_shows_it() {
+    need_pack!();
+    let _turn = turn();
+    let pc = Pc::new("gain-config");
+    let old_pack = measured_pack("gain-config-a", 1, |_| {});
+    let mut session = pc.session_with(old_pack.pack());
+    let c = choices(&session.setup("test"));
+    let gain = |session: &mut Session, c: &Choices| {
+        let reply = install(session, c);
+        assert!(reply.ok, "{}: {}", reply.title, reply.why);
+        *reply.gain.unwrap()
+    };
+    let total = gain(&mut session, &c).total;
+    // the line as the pack before had it. This pack has another value
+    let gi = pc.citadel().join("gameinfo.gi");
+    let set = |value: &str| {
+        let text = std::fs::read_to_string(&gi).unwrap();
+        let line = |l: &str| l.trim_start().starts_with("r_particle_timescale ");
+        assert_eq!(text.lines().filter(|l| line(l)).count(), 1);
+        let new = |l| {
+            if line(l) {
+                format!("r_particle_timescale \"{value}\"")
+            } else {
+                l.to_string()
+            }
+        };
+        put(&gi, text.lines().map(new).collect::<Vec<_>>().join("\r\n"));
+    };
+    let gains = |low: bool| {
+        move |m: &mut Value| {
+            m["configGains"] = json!([
+                { "name": "No particle limit", "fps": "18.7", "fpsKind": "measured", "was": { "r_particle_timescale": "0.5" } },
+            ]);
+            if low {
+                m["estimate"]["low"] = json!(15);
+            }
+        }
+    };
+    let new_pack = measured_pack("gain-config-b", 2, gains(true));
+
+    set("0.5");
+    let mut session = pc.session_with(new_pack.pack());
+    let g = gain(&mut session, &c);
+    // the total is the pack's as it always was, only the game before the update had less
+    assert_eq!((g.first, g.total, g.change), (false, total, 0.187));
+    assert_eq!(rows(&g), ["settings No particle limit 0.187"]);
+    assert!(g.total_low.is_some());
+
+    // once in, it is no gain any more, and a value nobody measured is none either
+    assert_eq!(gain(&mut session, &c).change, 0.0);
+    set("0.7");
+    let mut session = pc.session_with(new_pack.pack());
+    let g = gain(&mut session, &c);
+    assert_eq!((g.total, g.change), (total, 0.0));
+    assert_eq!(rows(&g), [""; 0]);
+
+    // a mod switched off in the same install: each has its own row
+    set("0.5");
+    let mut session = pc.session_with(new_pack.pack());
+    let mut without = c.clone();
+    without.mods.insert("Sound update cap".into(), false);
+    let g = gain(&mut session, &without);
+    assert_eq!(
+        rows(&g),
+        ["settings No particle limit 0.187", "off Sound update cap -0.0884"]
+    );
+    assert_eq!(g.change, 0.082);
+
+    // a first install has it in its one row, which stays the pack's own figure
+    put(&gi, STOCK_GI);
+    let g = gain(&mut session, &c);
+    assert_eq!((g.first, g.total), (true, total));
+    assert_eq!(rows(&g)[0], "settings Settings 0.1536");
+
+    // without a figure for the settings there is nothing it could be a part of
+    let none = measured_pack("gain-config-c", 3, |m| {
+        gains(false)(m);
+        m.as_object_mut().unwrap().remove("estimate");
+    });
+    set("0.5");
+    let g = gain(&mut pc.session_with(none.pack()), &c);
+    assert_eq!(g.change, 0.0);
+    assert_eq!(rows(&g), [""; 0]);
+}
+
 #[cfg(not(feature = "practice-only"))]
 #[test]
 fn a_setting_the_pack_gives_no_figure_for_counts_nothing() {
