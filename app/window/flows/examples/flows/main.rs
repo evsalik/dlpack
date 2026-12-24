@@ -8,6 +8,7 @@
 //! clock), `wait:MS` (real time), `quit`.
 #![cfg_attr(windows, windows_subsystem = "windows")]
 
+mod asked;
 mod finished;
 mod sample;
 
@@ -95,7 +96,8 @@ fn options() -> Options {
 }
 
 fn names() -> impl Iterator<Item = &'static str> {
-    sample::NAMES.iter().chain(&finished::NAMES).copied()
+    let install = sample::NAMES.iter().chain(&finished::NAMES);
+    install.chain(&asked::NAMES).copied()
 }
 
 type Next = Box<dyn Fn(&Action, &mut Window, &mut App)>;
@@ -108,7 +110,10 @@ struct Flows {
 
 impl Flows {
     fn show(&mut self, name: &str, with_cue: bool) {
-        if let Some(main) = sample::view(name).or_else(|| finished::view(name)) {
+        if let Some(main) = sample::view(name)
+            .or_else(|| finished::view(name))
+            .or_else(|| asked::view(name))
+        {
             self.name = name.into();
             self.main = Rc::new(main);
             if with_cue {
