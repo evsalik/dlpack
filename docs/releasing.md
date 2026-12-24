@@ -9,13 +9,15 @@
 | `app/` | The installer app |
 | `pack/` | The mods (gzipped), configs and manifest the pack is made of |
 | `mods.json` | The list of the pack's files the app downloads, written by `dlp-ship` |
+| `previews/` | The setting pictures: what a choice looks like in the game |
+| `previews.json` | The list of these pictures, written by `dlp-ship`. Never in `mods.json`: apps up to 1.3.0 would call that list damaged |
 | `release.json` | The app's newest version, written by `dlp-ship` |
 | `app.json` | The same program listed as 7.0.0-beta.4, which is how the 7.0.0-beta.3 app updates to it. Written by `dlp-ship` |
 | `pack.json` | A pack zip for the 7.0.0-beta.3 app. Stays at 6.5.0, see [below](#packjson) |
 
 ## Publishing a change to the pack
 
-`dlp-ship.exe` does it, from a clone of this repository that can push, with git and the GitHub CLI (`gh`) signed in. Never edit `mods.json` by hand.
+`dlp-ship.exe` does it, from a clone of this repository that can push, with git and the GitHub CLI (`gh`) signed in. Never edit `mods.json`, `previews.json` or anything in `previews/` by hand.
 
 - A new version of a mod: drag the new `.vpk` onto `dlp-ship.exe`, pick the mod, say what changed, confirm.
 - A new mod, or a new choice for one: the same, then pick `n`, or `+` after the mod.
@@ -36,13 +38,22 @@ What `manifest.json` says about recommendations and switches, read by app 1.2.1 
 
 `dlp-ship` shows the pack's new number before you confirm. Then it checks the pack, commits it on a branch of its own, opens a pull request and waits for the checks, which usually take two to three minutes for a change to the pack ([why](#what-the-checks-run)). The pull request merges by itself when they pass, and the app sees the change within about five minutes. `dlp-ship --help` lists the flags for scripts.
 
+### Does it look different now?
+
+Each setting picture remembers which files of the pack it shows. When one of them changes, `dlp-ship` asks "Does it look different now?" (in a script: `--looks same` or `--looks different`). Look at it in the game before you answer.
+
+- **No:** the pictures stay.
+- **Yes:** all pictures of that setting go, and the app shows none there until you publish new ones.
+
+A setting also loses its pictures by itself when the pack no longer has the mod or choice they show.
+
 ### What the checks run
 
 The job "app lint and tests" looks at what the pull request changes (`.github/ci.py`):
 
 | Changed | What runs | About |
 |---|---|---|
-| `pack/`, `mods.json` | The test programs and `dlp-ship --check` that `main` last saved for this `app/`. Nothing is compiled. | 2 to 3 minutes |
+| `pack/`, `mods.json`, `previews/`, `previews.json` | The test programs and `dlp-ship --check` that `main` last saved for this `app/`. Nothing is compiled. | 2 to 3 minutes |
 | Only `release.json`, `app.json`, `docs/`, `README.md` | The two lists are checked against the program on the release page. | 1 minute |
 | Anything else | fmt, clippy, all tests, eslint, `dlp-ship --check` | 5 to 8 minutes |
 
@@ -55,8 +66,40 @@ A run on `main` saves what it built, and a run every three days fills that again
 `dlp-ship` names the check and leaves the pull request open. Nothing goes out, and your files stay as they were. Fix the cause, then run `dlp-ship` again for the same mod (or the same new mod, choice or configs): the fix is pushed to that pull request. Run it with nothing changed and the checks just run again, which is enough when GitHub itself had a problem.
 
 - Each push holds `main` as it is plus your change, so the numbers go up once however many tries it takes.
-- A fix someone else pushes to the pull request outside `pack/` stays. If they changed `pack/`, `dlp-ship` leaves the branch alone until you give it something new, which then takes that change's place.
+- A fix someone else pushes to the pull request outside `pack/` and `previews/` stays. If they changed something in there, `dlp-ship` leaves the branch alone until you give it something new, which then takes that change's place.
 - The check for keys and passwords reads every commit on every branch. A real finding keeps failing, on other pull requests too, until it is added to `.secrets.baseline` (when it is harmless) or the branch is deleted (when it is not).
+
+## Publishing setting pictures
+
+    dlp-ship previews <folder> --build 6956
+
+`--build` is the game's build they were taken on. The folder holds one folder for each setting, with a PNG for each choice, such as `light/game.png`, `light/brighter.png` and `light/sol.png`:
+
+| Setting | Folder | Pictures |
+|---|---|---|
+| Lighting | `light` | `game`, `brighter`, `sol` |
+| Low detail map | `low` | `off`, `on` |
+| Field of view | `fov` | `3`. The app cuts all smaller numbers out of it |
+| Sol version | `solv` | `1.2`, `1.1` |
+| Sol colours | `solc` | `today`, `richer`, `vibrant` |
+| Snow | `snow` | `off`, `ground`, `falling` |
+| Outline width | `thick` | `off`, `1`, `1.5`, `2` |
+| A switch from `quality.controls` | `see-<id>`, such as `see-far` | `off`, `on` |
+| Draw distance | `farz` | `6000`, `default` |
+| Preset | `preset` | `comp`, `bal`, `qual` |
+| Texture resolution | `textures` | `4`, `3`, `2`, `1`, `0` |
+| Filtering | `filter` | `bi`, `a4`, `a16` |
+| Shader detail | `shader` | `low`, `med`, `high` |
+| A mod with a switch | `mod-<its name>`: small letters, one `-` for everything else, such as `mod-flat-hp-bars` | `off`, `on` |
+
+- A PNG is exactly 1280x720, and `fov/3.png` 1792x1008. Nothing is scaled. Only the picture itself goes out, as WebP: texts and marks in the PNG stay behind.
+- A setting needs the picture of the plain game's choice and one more (`fov` needs `3` alone). A choice may be left out.
+- The new pictures take the place of **all** the setting had. Settings that are not in the folder stay as they are.
+- Take them with the pack as it is on `main`: the list notes the files `main` has at that moment.
+- `dlp-ship previews --drop snow` takes a setting's pictures off, `--drop all` every one.
+- Only pictures from the game. A folder or file called "stand-in" is refused.
+
+The pictures go to `main` through a pull request like everything else, and the pack's number does not change.
 
 ## Pack version numbers
 
