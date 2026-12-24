@@ -526,7 +526,7 @@ impl Render for Frame {
         let title = title::bar(&view.main.title, &send, close, window, cx);
 
         let mut top = TITLE + head.height;
-        let mut all = root(window, cx)
+        let whole = root(window, cx)
             .size_full()
             .relative()
             .overflow_hidden()
@@ -543,7 +543,16 @@ impl Render for Frame {
             // Ctrl+V and Shift+Insert, on a Russian keyboard too
             .on_paste(cx.listener(|frame, text: &String, _, cx| {
                 frame.act(Action::Flow(Act::Paste(Some(text.clone()))), cx);
-            }))
+            }));
+        // On Windows the part that is drawn in begins inside Windows' thin edge. The page of app 1.3.x began
+        // under that edge, at the corner that is seen: so does this, and the edge hides as much of it.
+        let (right, down) = win::edge(self.hwnd);
+        let scale = window.scale_factor();
+        let mut all = div()
+            .absolute()
+            .left(px(-(right as f32) / scale))
+            .top(px(-(down as f32) / scale))
+            .w(z(WIDTH))
             .child(title)
             .child(div().absolute().left(z(0.0)).top(z(TITLE)).child(head.element));
         if with_tabs {
@@ -612,7 +621,7 @@ impl Render for Frame {
             });
             let _ = desk;
         }
-        all
+        whole.child(all.h(z(height)))
     }
 }
 
