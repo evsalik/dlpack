@@ -12,6 +12,7 @@ use gpui::{
 
 use crate::motion::Bez;
 use crate::paint::{Brush, painted, stroke};
+use crate::reader::{Move, Reader};
 use crate::root::{ring, stop};
 use crate::scale::{z, zoom};
 use crate::state::{Key, Kit};
@@ -176,8 +177,12 @@ fn share_after(key: &str, share: f32) -> Option<f32> {
         "end" => 1.0,
         _ => return None,
     };
-    // without the dust of adding twentieths
-    Some((to.clamp(0.0, 1.0) * 1000.0).round() / 1000.0)
+    Some(tidy(to))
+}
+
+/// A share of the frame, without the dust of adding twentieths.
+fn tidy(share: f32) -> f32 {
+    (share.clamp(0.0, 1.0) * 1000.0).round() / 1000.0
 }
 
 /// How far the frame's round corner cuts into its height at `x` from its left edge.
@@ -362,8 +367,17 @@ impl RenderOnce for GamePicture {
         if focus.ring {
             frame = frame.child(ring(RADIUS, -2.0));
         }
+        let by_reader = memory.clone();
         frame
             .role(Role::Slider)
+            .reached(&focus.handle)
+            .moved_by_reader(move |to, _, _| {
+                let share = match to {
+                    Move::By(steps) => by_reader.line.get() + steps as f32 * STEP,
+                    Move::To(value) => value as f32 / 100.0,
+                };
+                by_reader.line.set(tidy(share));
+            })
             .aria_label(self.name)
             .aria_min_numeric_value(0.0)
             .aria_max_numeric_value(100.0)

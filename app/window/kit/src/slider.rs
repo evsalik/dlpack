@@ -5,12 +5,13 @@ use std::rc::Rc;
 
 use gpui::{
     AnyElement, App, Bounds, DispatchPhase, ElementId, FocusHandle, IntoElement, MouseButton, MouseDownEvent,
-    MouseMoveEvent, MouseUpEvent, Pixels, RenderOnce, SharedString, Window, canvas, div, prelude::*,
+    MouseMoveEvent, MouseUpEvent, Pixels, RenderOnce, Role, SharedString, Window, canvas, div, prelude::*,
 };
 
 use crate::motion::{Bez, FADE_MS, PRESS_MS};
 use crate::paint::{Brush, painted};
 use crate::plates::row_head;
+use crate::reader::{Move, Reader, said};
 use crate::root::{Touch, ring, stop};
 use crate::scale::{Place, tall, z, zoom};
 use crate::state::{Key, Kit};
@@ -69,6 +70,10 @@ pub struct Slider {
     best: Option<Best>,
     in_game: Option<f32>,
     lit: bool,
+    called: SharedString,
+    value: Option<SharedString>,
+    described: Option<SharedString>,
+    ends: Option<(f64, f64)>,
     hint: Option<SharedString>,
     fade: Fade,
     on_slide: Option<Slide>,
@@ -87,6 +92,10 @@ impl Slider {
             best: None,
             in_game: None,
             lit: false,
+            called: SharedString::default(),
+            value: None,
+            described: None,
+            ends: None,
             hint: None,
             fade: Fade::none(),
             on_slide: None,
@@ -118,6 +127,26 @@ impl Slider {
         self.lit = lit;
         self
     }
+    /// What a screen reader calls it. A [`crate::SliderRow`] gives its own name.
+    pub fn called(mut self, name: impl Into<SharedString>) -> Self {
+        self.called = name.into();
+        self
+    }
+    /// The value as a screen reader says it: "75%". A [`crate::SliderRow`] gives its own.
+    pub fn value(mut self, value: impl Into<SharedString>) -> Self {
+        self.value = Some(value.into());
+        self
+    }
+    /// What a screen reader says about it after its name and value: "recommended 2.1".
+    pub fn described(mut self, words: impl Into<SharedString>) -> Self {
+        self.described = Some(words.into());
+        self
+    }
+    /// The numbers at the two ends, for a screen reader. Without them it counts the places from 0.
+    pub fn ends(mut self, from: f64, to: f64) -> Self {
+        self.ends = Some((from, to));
+        self
+    }
     /// What the foot line says while the slider has the focus.
     pub fn hint(mut self, hint: impl Into<SharedString>) -> Self {
         self.hint = Some(hint.into());
@@ -146,6 +175,14 @@ fn place_at(x: f32, places: usize) -> usize {
     nearest(share, places)
 }
 
+/// The place a screen reader moves the knob to from `place`, on a slider whose ends are these numbers.
+fn place_moved(to: Move, place: usize, places: usize, (from, until): (f64, f64)) -> usize {
+    match to {
+        Move::By(steps) => place.saturating_add_signed(steps).min(places - 1),
+        Move::To(value) => nearest(((value - from) / (until - from)) as f32, places),
+    }
+}
+
 fn nearest(share: f32, places: usize) -> usize {
     (share.clamp(0.0, 1.0) * (places - 1) as f32).round() as usize
 }
@@ -163,6 +200,11 @@ fn place_after(key: &str, place: usize, places: usize) -> Option<usize> {
         "end" => last,
         _ => return None,
     })
+}
+
+/// The number where the knob stands, without the dust of the share's halving.
+fn number_at(share: f32, (from, until): (f64, f64)) -> f64 {
+    ((from + (until - from) * f64::from(share)) * 1000.0).round() / 1000.0
 }
 
 /// How long the knob takes to where it should be, and along which curve. `steps`: how many a
@@ -257,8 +299,25 @@ impl RenderOnce for Slider {
             kit.set_hint_now(key, hint, window);
         }
         let on_slide = self.on_slide;
+        let ends = self.ends.unwrap_or((0.0, (places - 1) as f64));
+        let by_reader = on_slide.clone();
         let mut slider = div()
             .id(self.id)
+            .role(Role::Slider)
+            .aria_label(self.called)
+            .aria_min_numeric_value(ends.0)
+            .aria_max_numeric_value(ends.1)
+            .aria_numeric_value_step((ends.1 - ends.0) / (places - 1) as f64)
+            .aria_numeric_value(number_at(self.share, ends))
+            .reached(&focus.handle)
+            .moved_by_reader(move |to, window, cx| {
+                let to = place_moved(to, at, places, ends);
+                if to != at
+                    && let Some(f) = &by_reader
+                {
+                    f(&to, window, cx);
+                }
+            })
             .relative()
             .flex_none()
             .w(z(Self::WIDTH))
@@ -286,6 +345,12 @@ impl RenderOnce for Slider {
                     f(&to, window, cx);
                 }
             });
+        if let Some(value) = self.value {
+            slider = slider.aria_value(value);
+        }
+        if let Some(described) = self.described {
+            slider = slider.aria_description(described);
+        }
         if focus.ring {
             slider = slider.child(ring(6.0, 3.0));
         }
@@ -447,6 +512,9 @@ impl RenderOnce for SliderRow {
         let hint = pointed_note(&kit, key, &self.notes).or(self.hint.clone());
 
         let mut slider = self.slider.fade(fade).lit(hovered);
+        let notes = self.notes.iter().map(|note| &*note.text);
+        slider.called = said([&*self.name].into_iter().chain(notes));
+        slider.value = slider.value.or(self.value.clone());
         if slider.hint.is_none() {
             slider.hint = self.hint;
         }
@@ -531,6 +599,20 @@ mod tests {
         assert_eq!(place_after("pageup", 0, 4), Some(1));
         assert_eq!(place_after("end", 0, 4), Some(3));
         assert_eq!(place_after("a", 0, 4), None);
+    }
+
+    #[test]
+    fn a_screen_reader_moves_it_by_numbers() {
+        let fov = (1.6, 3.0);
+        assert_eq!(place_moved(Move::To(2.1), 0, 29, fov), 10);
+        assert_eq!(place_moved(Move::To(9.0), 0, 29, fov), 28);
+        assert_eq!(place_moved(Move::By(-1), 0, 29, fov), 0);
+        assert_eq!(place_moved(Move::By(1), 28, 29, fov), 28);
+        assert_eq!(place_moved(Move::By(1), 1, 4, (0.0, 3.0)), 2);
+        for n in 0..29 {
+            let value = number_at(n as f32 / 28.0, fov);
+            assert_eq!(place_moved(Move::To(value), 5, 29, fov), n);
+        }
     }
 
     #[test]
