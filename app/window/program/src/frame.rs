@@ -10,8 +10,8 @@ use std::time::Duration;
 
 use dlpack_engine::{Ask, Desk, Engine};
 use dlpack_kit::gpui::{
-    self, App, ClipboardItem, ClipboardKind, Context, KeyDownEvent, PathPromptOptions, Render, Task,
-    WeakEntity, Window, div, prelude::*, px, size,
+    self, App, ClipboardItem, ClipboardKind, Context, KeyDownEvent, PathPromptOptions, Render, ScrollDelta,
+    ScrollEvent, Task, WeakEntity, Window, div, prelude::*, px, size,
 };
 use dlpack_kit::{BASE, Dot, Key, Kit, PANEL, Tab, Tabs, col, root, z, zoom};
 use dlpack_lists::{PasteAnywhere, clipboard_text};
@@ -19,10 +19,12 @@ use dlpack_model::action::Focus;
 use dlpack_model::flow::Act;
 use dlpack_model::view::{Panel, TabView};
 use dlpack_model::{Action, View};
+use dlpack_text::WHEEL_LINE;
 
 use crate::args::{Args, Step};
 use crate::screen::{Coming, Send};
 use crate::screens::{Screens, open_panel};
+use crate::scroll::{Scrolled, room};
 use crate::{WIDTH, open, title, win};
 use dlpack_shell::window::Moved;
 
@@ -65,6 +67,8 @@ pub struct Frame {
     home: Rc<Cell<Moved>>,
     /// The size last asked for, in the screen's pixels: asked once.
     asked: Option<(i32, i32)>,
+    /// How far the panel is scrolled, on a screen too low for all of it.
+    scroll: Scrolled,
 }
 
 impl Frame {
@@ -108,6 +112,7 @@ impl Frame {
             hwnd: 0,
             home: Rc::default(),
             asked: None,
+            scroll: Scrolled::default(),
             desk,
         };
         if !args.play.is_empty() {
@@ -332,6 +337,18 @@ impl Frame {
         }
     }
 
+    /// The wheel over a panel that is not seen whole. A list inside it keeps the wheel to itself.
+    fn wheel(&mut self, wheel: &ScrollEvent, cx: &mut Context<Frame>) {
+        let now = Kit::of(cx).now();
+        match wheel.delta {
+            ScrollDelta::Pixels(by) => self.scroll.shift(-f32::from(by.y) / zoom(), now),
+            ScrollDelta::Lines(by) => self.scroll.wheel(-by.y * WHEEL_LINE, now),
+            ScrollDelta::Pages(by) => self.scroll.wheel(-by.y * WHEEL_LINE * 3.0, now),
+        }
+        cx.stop_propagation();
+        cx.notify();
+    }
+
     fn tabs(&self) -> impl IntoElement + use<> {
         let shown: Vec<&TabView> = self.view.tabs.iter().filter(|tab| !tab.hidden).collect();
         let panels: Vec<Panel> = shown.iter().map(|tab| tab.panel).collect();
@@ -408,6 +425,9 @@ impl Render for Frame {
         let head = self.screens.draw_head(&view, &send, window, cx);
         let with_tabs = view.main.tabs;
         let open = open_panel(&view);
+        if open != self.shown {
+            self.scroll.reset();
+        }
         let coming = self.coming(open, cx);
         let panel = open.map(|panel| self.screens.draw_panel(panel, &view, coming, &send, window, cx));
 
@@ -450,18 +470,36 @@ impl Render for Frame {
                 if !with_tabs {
                     top += APART;
                 }
-                all = all.child(
-                    div()
-                        .absolute()
-                        .left(z(0.0))
-                        .top(z(top))
-                        .w(z(WIDTH))
-                        .h(z(panel.height))
-                        .bg(col(PANEL))
-                        .overflow_hidden()
-                        .child(panel.element),
-                );
-                top + panel.height
+                // on a screen too low for all of it the panel scrolls, as on the 1.3.x page
+                let now = kit.now();
+                let cut = room(self.tallest(window, cx), top, panel.height);
+                let shown = cut.unwrap_or(panel.height);
+                let at = self.scroll.place(cut, panel.height, now);
+                if self.scroll.moving(now) {
+                    window.request_animation_frame();
+                }
+                let whole = div()
+                    .absolute()
+                    .left(z(0.0))
+                    .top(z(-at))
+                    .w(z(WIDTH))
+                    .h(z(panel.height))
+                    .child(panel.element);
+                let mut place = div()
+                    .absolute()
+                    .left(z(0.0))
+                    .top(z(top))
+                    .w(z(WIDTH))
+                    .h(z(shown))
+                    .bg(col(PANEL))
+                    .overflow_hidden()
+                    .child(whole);
+                if cut.is_some() {
+                    place = place
+                        .on_scroll(cx.listener(|frame, wheel: &ScrollEvent, _, cx| frame.wheel(wheel, cx)));
+                }
+                all = all.child(place);
+                top + shown
             }
             None if with_tabs => top + UNDER_TABS,
             None => top + UNDER_HEAD,
