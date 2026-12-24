@@ -9,13 +9,23 @@
 //! [`lay_out`] says where every piece of text stands. It knows no window, so tests hold it against the places
 //! measured on the 1.3.x page. A block of a kind that is not drawn here takes no room.
 
+mod answer;
 mod arrival;
 mod flow;
+mod keys;
 mod layout;
+mod log;
+mod marks;
 mod run;
+mod scroll;
+mod select;
+mod swapped;
 mod view;
 
 pub use arrival::Arrival;
-pub use layout::{LABEL_WIDTH, LEAD, LIST, Laid, LinkAt, WIDTH, lay_out};
+pub use keys::Command;
+pub use layout::{LABEL_WIDTH, LEAD, LIST, Laid, LinkAt, LogAt, WIDTH, holds_link, lay_out};
+pub use log::log_id;
 pub use run::{Ink, Measure, Run, Sep, Style};
+pub use swapped::Swapped;
 pub use view::{TextBlocks, link_id};

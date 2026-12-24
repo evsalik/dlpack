@@ -1,4 +1,5 @@
 {
+ "heading": "Your setup is ready",
  "panel": {"panel": "paste", "blocks": [{"say": {"name": "Paste setup", "body": [{"text": "You already have this setup picked."}, {"link": {"label": "Close", "act": "leave"}}], "kind": "plain"}}]},
  "height": 50,
  "runs": [

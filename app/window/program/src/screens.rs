@@ -1,6 +1,7 @@
 //! Every screen of the window, one line each.
 
 mod flows;
+mod lists;
 mod settings;
 mod standin;
 
@@ -32,6 +33,13 @@ impl Screens {
         screens.panel(Panel::Done, flows::Panel::default());
         screens.panel(Panel::Ask, flows::Panel::default());
         screens.panel(Panel::Went, flows::Panel::default());
+        let lists = lists::Lists::default();
+        screens.panel(Panel::Full, lists.clone());
+        screens.panel(Panel::Plan, lists.clone());
+        screens.panel(Panel::Paste, lists.clone());
+        screens.panel(Panel::Changes, lists.clone());
+        screens.panel(Panel::News, lists.clone());
+        screens.panel(Panel::About, lists);
         screens
     }
 

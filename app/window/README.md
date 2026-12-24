@@ -8,6 +8,7 @@ with 1.97, and GPUI's crates stay out of that line's `Cargo.lock`. `rust-toolcha
 |---|---|
 | `kit` (`dlpack-kit`) | The parts every screen is drawn with. `cargo run --example gallery` shows them |
 | `text` (`dlpack-text`) | The model's blocks of text: labels with lists, small headings, links. Its tests hold every word against the 1.3.x page |
+| `lists` (`dlpack-lists`) | The panels made of that text. `cargo run -p dlpack-lists --example lists` shows them with samples |
 | `flows` (`dlpack-flows`) | The head with its big button in every state, and the panels of an install: finished, the questions, what stands there afterwards |
 | `program` (`dlpack-window`) | The app itself: opens the window, owns the desk, draws the model's view. `program/README.md` says how a screen is added |
 

@@ -1,0 +1,11 @@
+{
+ "heading": "Your setup is ready",
+ "panel": {"panel": "paste", "blocks": [{"say": {"name": "Paste setup", "body": [{"text": "There is no setup in the clipboard. Copy the line your friend sent, then try again."}, {"link": {"label": "Try again", "act": "paste"}}], "kind": "plain"}}]},
+ "height": 70,
+ "runs": [
+  ["Paste setup", 0, 68.23, 15, "mid", "13px 400", false],
+  ["There is no setup in the clipboard. Copy the line your friend sent,", 120, 484.22, 15, "ink", "13px 400", true],
+  ["then try again.", 120, 201.03, 35, "ink", "13px 400", true],
+  ["Try again", 120, 172.2, 55, "mid", "13px 400", true]
+ ]
+}

@@ -1,4 +1,5 @@
 {
+ "heading": "Your setup is ready",
  "panel": {"panel": "plan", "blocks": [{"say": {"name": "Your picks", "body": [{"chip": {"line": true, "from": false, "pieces": [{"text": "Sol version "}, {"strong": "1.1"}, {"text": ", recommended "}, {"strong": "1.2"}]}}, {"chip": {"line": true, "from": false, "pieces": [{"text": "Snow "}, {"strong": "None"}, {"text": ", recommended "}, {"strong": "On the ground"}]}}, {"chip": {"line": true, "from": false, "pieces": [{"text": "Field of view "}, {"strong": "1.75"}, {"text": ", recommended "}, {"strong": "1.9 to 2.5"}]}}, {"chip": {"line": true, "from": false, "pieces": [{"text": "Draw distance "}, {"strong": "Game's own"}, {"text": ", recommended "}, {"strong": "6000"}]}}, {"chip": {"line": true, "from": false, "pieces": [{"text": "Off "}, {"strong": "Sound update cap"}]}}, {"link": {"label": "Use everything recommended", "act": "reset"}}], "kind": "plain"}}]},
  "height": 130,
  "runs": [

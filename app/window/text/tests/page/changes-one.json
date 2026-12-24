@@ -1,0 +1,16 @@
+{
+ "heading": "Pack 6.5.0 is ready",
+ "panel": {"panel": "changes", "blocks": [{"news": {"name": "HUD++", "version": "v4", "new": false, "lines": ["Works with the newest Deadlock update.", "The unit frames are right again at 4:3."]}}, {"news": {"name": "Pack", "version": "6.5.0", "new": false, "lines": ["Outline width: 1x, 1.5x or 2x.", "Graphics presets: Competitive, Balanced and Quality.", "New Hideout fix, on by default. Turn it off if you lose FPS."]}}]},
+ "height": 178,
+ "runs": [
+  ["HUD++", 0, 51.8, 16, "ink", "15px 500", false],
+  ["v4", 63.8, 77.58, 17, "mid", "13px 400", false],
+  ["Works with the newest Deadlock update.", 0, 231.14, 38, "mid", "13px 400", true],
+  ["The unit frames are right again at 4:3.", 0, 211.34, 58, "mid", "13px 400", true],
+  ["Pack", 0, 34.02, 95, "ink", "15px 500", false],
+  ["6.5.0", 46.02, 75.55, 96, "mid", "13px 400", false],
+  ["Outline width: 1x, 1.5x or 2x.", 0, 160.64, 117, "mid", "13px 400", true],
+  ["Graphics presets: Competitive, Balanced and Quality.", 0, 305.77, 137, "mid", "13px 400", true],
+  ["New Hideout fix, on by default. Turn it off if you lose FPS.", 0, 320.53, 157, "mid", "13px 400", true]
+ ]
+}

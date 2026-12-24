@@ -14,6 +14,8 @@ pub enum Ink {
     Ink,
     /// Grey.
     Mid,
+    /// Grey, for a value that is not picked any more.
+    Past,
     /// Mustard: "New".
     Gold,
 }
