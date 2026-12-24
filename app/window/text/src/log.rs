@@ -16,15 +16,17 @@ use crate::view::{colour, words_at};
 pub const LEFT: f32 = 10.0;
 /// The bar stands in the window's margin, so no line breaks differently.
 const BAR_LEFT: f32 = LEFT + WIDTH + 8.0;
-const BAR_WIDTH: f32 = 12.0;
+/// The room the bar takes the pointer in.
+pub const BAR_WIDTH: f32 = 12.0;
 /// The handle is thinner than the room it is taken by.
-const BAR_EDGE: f32 = 4.0;
-const THUMB: u32 = 0x5a5a5a;
-const THUMB_HOVER: u32 = 0x8c8c8c;
+pub const BAR_EDGE: f32 = 4.0;
+/// The handle's grey, and under the pointer.
+pub const THUMB: u32 = 0x5a5a5a;
+pub const THUMB_HOVER: u32 = 0x8c8c8c;
 /// The soft edge where there is more to read.
 const EDGE: f32 = 34.0;
 /// One step of the wheel is three lines and 100 px, as in Chrome.
-const WHEEL_LINE: f32 = 100.0 / 3.0;
+pub const WHEEL_LINE: f32 = 100.0 / 3.0;
 
 /// What the window keeps of the list while the versions are shown.
 #[derive(Default)]
