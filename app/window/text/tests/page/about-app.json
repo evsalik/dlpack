@@ -1,0 +1,30 @@
+{
+ "heading": "Your setup is ready",
+ "panel": {"panel": "about", "blocks": [{"say": {"name": "Updates", "body": [{"text": "App "}, {"one": [{"text": "1.0.0-beta.5"}]}, {"text": " is downloaded and starts the next time you open the app. "}, {"link": {"label": "Restart now", "act": "restart"}}], "kind": "plain"}}, {"log": {"scrolls": false, "rows": [{"name": "App", "mark": "1.0.0-beta.4", "body": [{"chip": {"line": true, "from": false, "pieces": [{"strong": "The first version that gets the mods by itself."}]}}], "kind": "plain"}, {"name": "Pack", "mark": "6.5.0-beta.8", "body": [{"chip": {"line": true, "from": false, "pieces": [{"strong": "Outline width: 1x, 1.5x or 2x."}]}}], "kind": "plain"}], "more": {"label": "Earlier versions", "act": "older"}}}, {"say": {"name": "Game folder", "body": [{"text": "C:\\Program Files (x86)\\Steam\\steamapps\\common\\Deadlock"}, {"link": {"label": "Change", "act": "folder"}}], "kind": "plain"}}, {"say": {"name": "Start menu", "body": [{"text": "Deadlock Pack is in there."}, {"link": {"label": "Remove", "act": "menu"}}], "kind": "plain"}}, {"say": {"name": "Backups", "body": [{"link": {"label": "Open folder", "act": "backup"}}], "kind": "ways"}}, {"say": {"name": "Go back", "body": [{"text": "That could not be read just now."}], "kind": "ways"}}]},
+ "height": 370,
+ "runs": [
+  ["Updates", 0, 48.95, 15, "mid", "13px 400", false],
+  ["App", 120, 143.61, 15, "ink", "13px 400", true],
+  ["1.0.0-beta.5", 146.33, 216.44, 15, "ink", "13px 400", true],
+  ["is downloaded and starts the next time you open", 219.14, 494.09, 15, "ink", "13px 400", true],
+  ["the app.", 120, 166.45, 35, "ink", "13px 400", true],
+  ["Restart now", 169.17, 238.16, 35, "ink", "13px 400", true],
+  ["App", 0, 23.61, 65, "mid", "13px 400", false],
+  ["1.0.0-beta.4", 0, 69.98, 85, "ink", "13px 400", false],
+  ["The first version that gets the mods by itself.", 120, 369.61, 65, "ink", "13px 400", true],
+  ["Pack", 0, 29.03, 115, "mid", "13px 400", false],
+  ["6.5.0-beta.8", 0, 70.89, 135, "ink", "13px 400", false],
+  ["Outline width: 1x, 1.5x or 2x.", 120, 280.64, 115, "ink", "13px 400", true],
+  ["Earlier versions", 120, 208.8, 165, "mid", "13px 400", true],
+  ["Game folder", 0, 71.19, 205, "mid", "13px 400", false],
+  ["C:\\Program Files (x86)\\Steam\\steamapps\\common\\Deadlock", 120, 474.63, 205, "ink", "13px 400", true],
+  ["Change", 120, 165.55, 225, "mid", "13px 400", true],
+  ["Start menu", 0, 63.53, 255, "mid", "13px 400", false],
+  ["Deadlock Pack is in there.", 120, 266.91, 255, "ink", "13px 400", true],
+  ["Remove", 120, 168.59, 275, "mid", "13px 400", true],
+  ["Backups", 0, 50.91, 305, "mid", "13px 400", false],
+  ["Open folder", 120, 187.5, 305, "mid", "13px 400", true],
+  ["Go back", 0, 48.38, 335, "mid", "13px 400", false],
+  ["That could not be read just now.", 120, 299.88, 335, "ink", "13px 400", true]
+ ]
+}

@@ -1278,6 +1278,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "dlpack-lists"
+version = "0.1.0"
+dependencies = [
+ "dlpack-kit",
+ "dlpack-model",
+ "dlpack-text",
+ "gpui",
+ "gpui_platform",
+ "gpui_platform_windows",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "dlpack-model"
 version = "0.1.0"
 dependencies = [
@@ -1309,6 +1323,18 @@ dependencies = [
  "tauri-build",
  "windows",
  "windows-registry",
+]
+
+[[package]]
+name = "dlpack-text"
+version = "0.1.0"
+dependencies = [
+ "dlpack-kit",
+ "dlpack-model",
+ "gpui",
+ "harfrust 0.5.2",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]

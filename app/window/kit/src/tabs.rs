@@ -244,7 +244,7 @@ impl RenderOnce for Tabs {
                 one = one.tooltip(crate::tip::tip(tip.clone()));
             }
             let on_pick = self.on_pick.clone();
-            one = one.touch(k, cx).on_click(move |_, window, cx| {
+            one = one.cursor_pointer().touch(k, cx).on_click(move |_, window, cx| {
                 if let Some(f) = &on_pick {
                     f(&i, window, cx);
                 }
