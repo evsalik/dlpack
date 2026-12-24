@@ -45,13 +45,6 @@ pub fn dots(n: f32) -> Pixels {
     px(n / screen())
 }
 
-/// A place of the design on the pixel of the screen that the 1.3.x page had it on: a half goes up, as
-/// in Chrome. With [`z`] GPUI lets a half go down, which at 150 % is 1 px higher for every odd place.
-/// For a single thing that stands on such a place, the text of a tab; not for what is stacked.
-pub fn z_up(v: f32) -> Pixels {
-    dots(half_up(v * zoom() * screen()))
-}
-
 /// How much lower than its true place the whole window is drawn, in the screen's own pixels: too little
 /// to see, and enough that a place exactly between two pixels goes to the lower one, as in Chrome.
 const TIP: f32 = 1.0 / 64.0;
@@ -114,6 +107,7 @@ pub fn tall(height: f32) -> DefiniteLength {
     relative(height * zoom() * screen())
 }
 
+#[cfg(test)]
 pub(crate) fn half_up(v: f32) -> f32 {
     (v + 0.5).floor()
 }
