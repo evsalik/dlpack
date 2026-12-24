@@ -1,5 +1,7 @@
 [workspace]
 members = ["core", "cli", "model", "setup-code", "shell"]
+# the window of app 2.0 is a workspace of its own, see window/README.md
+exclude = ["window"]
 resolver = "3"
 
 [profile.release]
