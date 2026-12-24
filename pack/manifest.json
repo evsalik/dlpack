@@ -1,6 +1,6 @@
 {
   "title": "Deadlock Pack",
-  "version": "6.6.2 (2026-12-24)",
+  "version": "6.7.0 (2026-12-24)",
   "categories": [
     {
       "id": "qol",
@@ -89,8 +89,14 @@
       },
       "category": "qol",
       "section": "fps",
-      "version": 2,
+      "version": 3,
       "changes": [
+        {
+          "version": 3,
+          "lines": [
+            "Mirage's ultimate: the map opens in the middle of the screen again, as in the game without HUD++."
+          ]
+        },
         {
           "version": 2,
           "lines": [
@@ -237,6 +243,48 @@
           "version": 2,
           "lines": [
             "Rebuilt for the new Deadlock build (6938): the Christmas Broker's shop and messages show correctly with it on."
+          ]
+        }
+      ]
+    },
+    {
+      "file": "pak14_dir.vpk",
+      "name": "Souls missing for Quickbuy",
+      "description": "Shows how many souls you still need for your next quickbuy item, right above it. The number goes away when you can buy it. Parts you own and items marked for sale are counted in. Based on Improved Quickbuy by luxus.",
+      "short": "Souls you still need for the next quickbuy item.",
+      "default": false,
+      "recommended": false,
+      "fps": "~0",
+      "fpsKind": "est",
+      "fpsNote": "Two small checks a second; not measured (estimate).",
+      "category": "qol",
+      "version": 1,
+      "changes": [
+        {
+          "version": 1,
+          "lines": [
+            "Souls you still need for the next quickbuy item."
+          ]
+        }
+      ]
+    },
+    {
+      "file": "pak16_dir.vpk",
+      "name": "Parry seconds",
+      "description": "Shows the seconds left on your own parry, under the game's parry icon. It follows the game's own ring, so Rebuttal and early resets count too. Only your own parry, never an enemy's.",
+      "short": "Seconds left on your parry, under its icon.",
+      "default": false,
+      "recommended": false,
+      "fps": "~0",
+      "fpsKind": "est",
+      "fpsNote": "Four to five small checks a second; not measured (estimate).",
+      "category": "qol",
+      "version": 1,
+      "changes": [
+        {
+          "version": 1,
+          "lines": [
+            "Seconds left on your parry, under its icon."
           ]
         }
       ]
