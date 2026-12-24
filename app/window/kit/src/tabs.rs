@@ -1,0 +1,256 @@
+//! Tabs with a line that slides under the open one: thick for the main tabs, thin for the
+//! groups of mods. A tab can carry a dot.
+
+use std::rc::Rc;
+
+use gpui::{App, ElementId, IntoElement, RenderOnce, SharedString, Window, div, prelude::*};
+
+use crate::motion::{Bez, DOT_MS, DOT_SMALL, GROUP_DOT_MS};
+use crate::paint::painted;
+use crate::root::{Touch, ring, stop};
+use crate::scale::z;
+use crate::state::{Key, Kit};
+use crate::text::{Type, text};
+use crate::theme::{FILL, GOLD, INK, MID, col, mix};
+
+const LINE: u64 = 0x7a01;
+const OPEN: u64 = 0x7a02;
+const DOT: u64 = 0x7a03;
+
+/// The dot behind a tab's name.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub enum Dot {
+    #[default]
+    None,
+    /// Something in there differs from what is recommended.
+    Ink,
+    /// Something in there is new. Mustard wins over ink.
+    Gold,
+}
+
+/// One tab: its name, its dot, and what a tooltip says about it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Tab {
+    pub name: SharedString,
+    pub dot: Dot,
+    pub tip: Option<SharedString>,
+}
+
+impl Tab {
+    pub fn new(name: impl Into<SharedString>) -> Self {
+        Self {
+            name: name.into(),
+            dot: Dot::None,
+            tip: None,
+        }
+    }
+    pub fn dot(mut self, dot: Dot) -> Self {
+        self.dot = dot;
+        self
+    }
+    /// Shown when the pointer rests on the tab: what its dot stands for.
+    pub fn tip(mut self, tip: impl Into<SharedString>) -> Self {
+        self.tip = Some(tip.into());
+        self
+    }
+}
+
+impl<T: Into<SharedString>> From<T> for Tab {
+    fn from(name: T) -> Self {
+        Tab::new(name)
+    }
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum Kind {
+    Thick,
+    Thin,
+}
+
+type Pick = Rc<dyn Fn(&usize, &mut Window, &mut App)>;
+
+/// A row of tabs with its sliding line.
+///
+/// Thick: the main tabs. 48 high, names in the heavier face 26 apart, a 2 px line at the foot.
+/// Thin: the groups under them. 38 high, plain names 22 apart, a 1 px line.
+#[derive(IntoElement)]
+pub struct Tabs {
+    id: ElementId,
+    kind: Kind,
+    tabs: Vec<Tab>,
+    open: Option<usize>,
+    spread: Option<f32>,
+    rule: Option<(f32, f32)>,
+    on_pick: Option<Pick>,
+}
+
+impl Tabs {
+    pub const THICK_HEIGHT: f32 = 48.0;
+    pub const THIN_HEIGHT: f32 = 38.0;
+
+    /// The main tabs.
+    pub fn thick(id: impl Into<ElementId>) -> Self {
+        Self {
+            id: id.into(),
+            kind: Kind::Thick,
+            tabs: Vec::new(),
+            open: None,
+            spread: None,
+            rule: None,
+            on_pick: None,
+        }
+    }
+    /// The tabs under the main tabs.
+    pub fn thin(id: impl Into<ElementId>) -> Self {
+        Self {
+            kind: Kind::Thin,
+            ..Self::thick(id)
+        }
+    }
+    pub fn tab(mut self, tab: impl Into<Tab>) -> Self {
+        self.tabs.push(tab.into());
+        self
+    }
+    pub fn tabs(mut self, tabs: impl IntoIterator<Item = impl Into<Tab>>) -> Self {
+        self.tabs.extend(tabs.into_iter().map(Into::into));
+        self
+    }
+    /// Which tab is open, from 0. None: no line, as when no panel is open.
+    pub fn open(mut self, open: Option<usize>) -> Self {
+        self.open = open;
+        self
+    }
+    /// The last tab stands at the right end of this width, apart from the others ("Full list").
+    pub fn spread(mut self, width: f32) -> Self {
+        self.spread = Some(width);
+        self
+    }
+    /// A grey line under all tabs, from `left` (px from the first tab's left, may be negative)
+    /// and `width` long: the thin tabs' line from edge to edge of the window.
+    pub fn rule(mut self, left: f32, width: f32) -> Self {
+        self.rule = Some((left, width));
+        self
+    }
+    /// Called with the number of the tab that was pressed. Also for the open one: the main
+    /// tabs shut their panel on a second press.
+    pub fn on_pick(mut self, f: impl Fn(&usize, &mut Window, &mut App) + 'static) -> Self {
+        self.on_pick = Some(Rc::new(f));
+        self
+    }
+}
+
+impl RenderOnce for Tabs {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let kit = Kit::of(cx);
+        let key = Key::new(&self.id);
+        let thick = self.kind == Kind::Thick;
+        let (ty, gap, height, line_h, text_top, dot_top) = if thick {
+            (Type::NAME, 26.0, Self::THICK_HEIGHT, 2.0, 13.0, 15.0)
+        } else {
+            (Type::BODY, 22.0, Self::THIN_HEIGHT, 1.0, 8.0, 9.0)
+        };
+        let widths: Vec<f32> = self.tabs.iter().map(|t| kit.width(window, &t.name, ty)).collect();
+        let mut lefts = Vec::with_capacity(widths.len());
+        let mut x = 0.0;
+        for w in &widths {
+            lefts.push(x);
+            x += w + gap;
+        }
+        let mut total = (x - gap).max(0.0);
+        if let (Some(spread), Some(last)) = (self.spread, lefts.last_mut()) {
+            *last = (spread - widths[widths.len() - 1]).max(*last);
+            total = spread.max(total);
+        }
+
+        // the line: on whole px under the open tab; without an open tab it is not there
+        let open = self.open.filter(|o| *o < widths.len());
+        let line = open.map(|o| {
+            let l = lefts[o].round();
+            kit.strip(key.part(LINE), l, l + widths[o].round())
+        });
+        let rule = self.rule;
+        let lines = painted(move |b| {
+            if let Some((left, width)) = rule {
+                b.boxed(left, height - 1.0, left + width, height, 0.0, col(FILL));
+            }
+            match line {
+                // the main tabs' line is not on whole pixels: at 187.5 % its top row is faint
+                Some((l, r)) if thick => b.rounded(l, height - line_h, r, height, 0.0, col(INK)),
+                Some((l, r)) => b.level_line(l, r, height - line_h, height, col(INK)),
+                None => {}
+            }
+        });
+
+        let dot_ms = if thick { DOT_MS } else { GROUP_DOT_MS };
+        let mut row = div()
+            .id(self.id)
+            .relative()
+            .flex_none()
+            .w(z(total))
+            .h(z(height))
+            .child(lines);
+        for (i, tab) in self.tabs.iter().enumerate() {
+            let k = key.part(i as u64 + 16);
+            let is_open = open == Some(i);
+            let lit = kit.fade(k, if kit.hovered(k) { 1.0 } else { 0.0 });
+            let on = kit.fade(k.part(OPEN), if is_open { 1.0 } else { 0.0 });
+            let colour = mix(col(MID), col(INK), lit.max(on));
+            let focus = stop(k, window, cx);
+            let mut one = div()
+                .id(("tab", i))
+                .absolute()
+                .left(z(lefts[i]))
+                .top(z(0.0))
+                .w(z(widths[i]))
+                .h(z(height))
+                .track_focus(&focus.handle)
+                .child(
+                    text(tab.name.clone(), ty, colour)
+                        .absolute()
+                        .left(z(0.0))
+                        .top(z(text_top)),
+                );
+
+            // the dot grows a little while it fades in; a mustard one over an ink one changes colour
+            let there = kit.tween(
+                k.part(DOT),
+                if tab.dot == Dot::None { 0.0 } else { 1.0 },
+                dot_ms,
+                Bez::EASE,
+                kit.keys(),
+            );
+            let gold = kit.fade_keys(k.part(DOT).part(1), if tab.dot == Dot::Ink { 0.0 } else { 1.0 });
+            if there > 0.001 {
+                let size = 5.0 * (DOT_SMALL as f32 + (1.0 - DOT_SMALL as f32) * there);
+                let mut colour = mix(col(INK), col(GOLD), gold);
+                colour.a = there;
+                let (cx0, cy0) = (widths[i] + 4.0 + 2.5, dot_top + 2.5);
+                one = one.child(painted(move |b| {
+                    b.rounded(
+                        cx0 - size / 2.0,
+                        cy0 - size / 2.0,
+                        cx0 + size / 2.0,
+                        cy0 + size / 2.0,
+                        size / 2.0,
+                        colour,
+                    );
+                }));
+            }
+            if focus.ring {
+                // a group's ring stands closer, so that it stays clear of the line above it
+                one = one.child(ring(6.0, if thick { 3.0 } else { 1.0 }));
+            }
+            if let Some(tip) = &tab.tip {
+                one = one.tooltip(crate::tip::tip(tip.clone()));
+            }
+            let on_pick = self.on_pick.clone();
+            one = one.touch(k, cx).on_click(move |_, window, cx| {
+                if let Some(f) = &on_pick {
+                    f(&i, window, cx);
+                }
+            });
+            row = row.child(one);
+        }
+        row
+    }
+}

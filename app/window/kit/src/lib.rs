@@ -11,6 +11,7 @@ mod root;
 mod scale;
 mod state;
 mod switch;
+mod tabs;
 mod text;
 mod theme;
 mod tip;
@@ -25,6 +26,7 @@ pub use root::{Stop, Touch, ring, root, stop};
 pub use scale::{z, zoom};
 pub use state::{Key, Kit, KitOptions, wrap_words};
 pub use switch::{Note, Switch, SwitchRow, explanation, row_light, row_light_strength};
+pub use tabs::{Dot, Tab, Tabs};
 pub use text::{
     ARCHIVO_400, ARCHIVO_500, ARCHIVO_600, ARCHIVO_650, ARCHIVO_650_NARROW, Type, figure, text, wrapped,
 };
