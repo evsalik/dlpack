@@ -220,8 +220,7 @@ fn a_newer_pack_brings_its_own_figures() {
     assert_eq!(first_line(&mut p), "FPS: ".to_string() + &against("+59%"));
     let after = after_install(&p, &new);
     p.install(after, answer(false, 0.0448, 0.5858));
-    let words = p.figure().expect("a figure").words.join(" ");
-    assert!(words.contains("About +59% against the plain game"), "{words}");
+    assert_eq!(p.in_all(), "About +59% FPS against the plain game");
     p.press("Change something");
     assert_eq!(p.total().as_deref(), Some("about +59% FPS"));
 }

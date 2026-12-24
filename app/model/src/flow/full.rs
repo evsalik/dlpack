@@ -424,7 +424,7 @@ fn own_share(model: &Model) -> Option<Block> {
     )))
 }
 
-/// The finished screen: what this install changed for the FPS, and what the pack gives in all. `undone` stands in
+/// The finished screen: what this install changed for the FPS, big, and what the pack gives in all, small. `undone` stands in
 /// place of "Undo this install" once that turned out impossible.
 pub(crate) fn done(model: &Model) -> Vec<Block> {
     let mut blocks = model.flow.full.done.clone();
@@ -457,6 +457,8 @@ fn done_now(model: &Model) -> Vec<Block> {
         let many = if k > 1 { "s" } else { "" };
         facts.push(vec![Piece::text(format!("Your {k} own mod{many} kept"))]);
     }
+    let against = world.gain.as_ref().and_then(gain::against);
+    facts.extend(against.map(|text| vec![Piece::text(text)]));
     out.push(Block::Facts {
         parts: facts,
         end: false,

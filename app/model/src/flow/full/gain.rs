@@ -1,12 +1,13 @@
 //! The finished screen's figure and bars (the page's `gained`).
 //!
 //! The figures are the pack's, never a measurement of this PC: the pack also says whose they are. A mod without a
-//! figure gets no number. Mustard is only what this install has added: a loss, and a total that
-//! stayed as it was, are white.
+//! figure gets no number. The big figure is always what this install changed; the total against the plain game is a
+//! small line further down (`against`), and only on a first install the two are the same. Mustard is only what the
+//! install has added: a loss, and the words for no change, are white.
 
 use super::{PARTS, row_mod};
 use crate::flow::engine::{Gain, GainRow};
-use crate::flow::say::{FLAT, pct, points};
+use crate::flow::say::{FLAT, flat, pct, points};
 use crate::flow::{BarView, GainView, Piece, Trend};
 use crate::model::Model;
 
@@ -67,10 +68,6 @@ pub(super) fn gained(model: &Model, g: &Gain) -> GainView {
             more.extend(l.iter().map(|n| (n.clone(), word.to_string(), None)));
         }
     }
-    let same = g.change.abs() < FLAT;
-    let whole = g.first || same;
-    let (sign, figure) = pct(if whole { g.total } else { g.change });
-    let low = some(if whole { g.total_low } else { g.change_low });
     let what = if model.flow.start.brought.is_empty() {
         "install"
     } else {
@@ -120,36 +117,24 @@ pub(super) fn gained(model: &Model, g: &Gain) -> GainView {
     let with_figure = room.saturating_sub(rest.len()).max(room - 2);
     let rows: Vec<Row> = fps.into_iter().take(with_figure).chain(rest).take(room).collect();
 
-    // a first install of a pack without any figure: nothing is known, so no number is said (the page wrote "+0%"
-    // and "About this much more FPS than the plain game")
-    let unknown = g.first && same && !model.pack.measured;
-    let (sign, figure) = if unknown {
-        ("", String::new())
+    // nothing changed: words in place of the figure
+    let same = flat(g.change);
+    let (sign, figure) = if same { ("", String::new()) } else { pct(g.change) };
+    let mut words = Vec::new();
+    let mut beside = Vec::new();
+    if same {
+        beside.push(Piece::strong("FPS is as before"));
     } else {
-        (sign, figure)
-    };
-    let mut words = if unknown {
-        Vec::new()
-    } else if whole {
-        vec![Piece::text("About this much more FPS than the plain game")]
-    } else {
-        vec![Piece::text(format!("FPS from this {what}"))]
-    };
-    if let Some(low) = low {
-        words.push(Piece::Break);
-        words.push(Piece::text(format!("1% low about {}", points(low))));
+        words.push(Piece::text(if g.first {
+            "About this much more FPS than the plain game".to_string()
+        } else {
+            format!("FPS from this {what}")
+        }));
+        if let Some(low) = some(if g.first { g.total_low } else { g.change_low }) {
+            words.push(Piece::Break);
+            words.push(Piece::text(format!("1% low about {}", points(low))));
+        }
     }
-    let beside = if same {
-        vec![Piece::strong("FPS is as before")]
-    } else if whole {
-        Vec::new()
-    } else {
-        vec![
-            Piece::strong(format!("About {}", points(g.total))),
-            Piece::Break,
-            Piece::text("against the plain game"),
-        ]
-    };
     let left = (all > rows.len()).then(|| format!("and {} more", all - rows.len()));
     let bars = rows
         .into_iter()
@@ -180,4 +165,19 @@ pub(super) fn gained(model: &Model, g: &Gain) -> GainView {
         more: left,
         source: model.pack.source.clone(),
     }
+}
+
+/// What the pack gives in all. Not said where the big figure is that very number, nor where there is nothing to say.
+pub(super) fn against(g: &Gain) -> Option<String> {
+    let (still, none) = (flat(g.change), flat(g.total));
+    if g.first && !still || still && none {
+        return None;
+    }
+    let fps = if none {
+        "the same FPS as".to_string()
+    } else {
+        format!("{} FPS against", points(g.total))
+    };
+    let low = some(g.total_low).map_or_else(String::new, |low| format!(", 1% low {}", points(low)));
+    Some(format!("About {fps} the plain game{low}"))
 }
