@@ -118,6 +118,7 @@ pub fn view(name: &str) -> Option<MainView> {
         },
         "ready" => MainView {
             total: total("+52%"),
+            total_tip: "Against the plain game".into(),
             ..head(
                 Ready,
                 "Ready to install",
@@ -126,7 +127,8 @@ pub fn view(name: &str) -> Option<MainView> {
             )
         },
         "changes" => MainView {
-            total: total("+49%"),
+            total: total("\u{2212}2.6%"),
+            total_tip: "Against your game as it is now. In all about +45% against the plain game".into(),
             ..head(
                 Ready,
                 "Your setup is ready",
