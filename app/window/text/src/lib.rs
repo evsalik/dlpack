@@ -13,13 +13,16 @@ mod arrival;
 mod flow;
 mod keys;
 mod layout;
+mod log;
 mod run;
+mod scroll;
 mod swapped;
 mod view;
 
 pub use arrival::Arrival;
 pub use keys::Command;
-pub use layout::{LABEL_WIDTH, LEAD, LIST, Laid, LinkAt, WIDTH, lay_out};
+pub use layout::{LABEL_WIDTH, LEAD, LIST, Laid, LinkAt, LogAt, WIDTH, lay_out};
+pub use log::log_id;
 pub use run::{Ink, Measure, Run, Sep, Style};
 pub use swapped::Swapped;
 pub use view::{TextBlocks, link_id};

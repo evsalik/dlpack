@@ -2,10 +2,11 @@
 
 use std::rc::Rc;
 
-use dlpack_kit::{Fade, GOLD, INK, Kit, MID, PANEL, Type, col, mix, text, z};
+use dlpack_kit::{Fade, GOLD, INK, Key, Kit, MID, PANEL, Type, col, mix, text, z};
 use dlpack_model::flow::{Block, Link};
 use gpui::{App, ElementId, IntoElement, RenderOnce, Rgba, Window, div, prelude::*};
 
+use crate::log::{LEFT, follow, log_list};
 use crate::{Arrival, Ink, Laid, Measure, Swapped, WIDTH, lay_out};
 
 /// Measures on the screen the window is on.
@@ -68,7 +69,7 @@ impl TextBlocks {
     }
 }
 
-fn colour(ink: Ink) -> Rgba {
+pub(crate) fn colour(ink: Ink) -> Rgba {
     col(match ink {
         Ink::Ink => INK,
         Ink::Mid | Ink::Past => MID,
@@ -80,9 +81,21 @@ impl RenderOnce for TextBlocks {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let kit = Kit::of(cx);
         let Laid {
-            height, runs, links, ..
+            height,
+            runs,
+            links,
+            log,
+            ..
         } = lay_out(&OnScreen(&kit, window), &self.blocks);
         let mut page = div().relative().flex_none().w(z(WIDTH)).h(z(height));
+        if self.blocks.iter().any(|b| matches!(b, Block::Log { .. })) {
+            let state = follow(log.as_ref(), window, cx);
+            if let Some(log) = log {
+                let (share, right, down) = self.arrival.at(log.block);
+                let place = div().absolute().left(z(right - LEFT)).top(z(log.top + down));
+                page = page.child(place.child(log_list(log, Fade::new(share, PANEL), state, window, cx)));
+            }
+        }
         // the link that took another's place, and the list it stands in
         let swap = runs.iter().find_map(|r| {
             let act = links[r.style.link?].act;
@@ -112,7 +125,11 @@ impl RenderOnce for TextBlocks {
                         .ty(run.style.ty)
                         .fade(fade);
                     if run.style.ink == Ink::Ink {
-                        link = link.lit(true).quiet_line();
+                        link = link.lit(true);
+                        // its line lights up with the pointer on it, as under a grey link
+                        if !kit.hovered(Key::new(&link_id(act))) {
+                            link = link.quiet_line();
+                        }
                     }
                     if let Some(f) = self.on_link.clone() {
                         link = link.on_click(move |_, window, cx| f(&act, window, cx));
