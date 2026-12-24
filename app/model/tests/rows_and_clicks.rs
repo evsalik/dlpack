@@ -90,6 +90,20 @@ fn numbers_are_written_as_the_page_wrote_them() {
 }
 
 #[test]
+fn a_whole_number_is_written_without_a_point() {
+    let mut s = Pack::built_in().empty();
+    s.set("textures", 4);
+    s.set("fov", 2.35);
+    s.set("voice", -0.0);
+    let json = serde_json::to_value(&s).unwrap();
+    assert_eq!(json["textures"].as_u64(), Some(4), "the engine reads it so");
+    assert_eq!(json["textures"].to_string(), "4");
+    assert_eq!(json["fov"].to_string(), "2.35");
+    assert_eq!(json["voice"].to_string(), "0");
+    assert_eq!(serde_json::from_value::<Picks>(json).unwrap(), s);
+}
+
+#[test]
 fn a_first_install_starts_as_the_pack_recommends() {
     let m = model(false, |_| {});
     assert!(m.s.fresh && m.was.is_none());

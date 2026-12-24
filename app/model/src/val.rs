@@ -5,11 +5,27 @@ use std::fmt;
 
 /// What a setting is set to. Most are words ("brighter"); the mip bias, the voice volume and the field of view are
 /// numbers.
-#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
+///
+/// As JSON a whole number is written without a point, 4 and not 4.0, as the page wrote it: the engine reads the mip
+/// bias of an install as a whole number.
+#[derive(Deserialize, Debug, Clone, PartialEq)]
 #[serde(untagged)]
 pub enum Val {
     Num(f64),
     Text(String),
+}
+
+impl Serialize for Val {
+    fn serialize<S: serde::Serializer>(&self, to: S) -> Result<S::Ok, S::Error> {
+        match self {
+            // 2^53: up to there every whole number is itself
+            Val::Num(n) if n.fract() == 0.0 && n.abs() < 9_007_199_254_740_992.0 => {
+                to.serialize_i64(*n as i64)
+            }
+            Val::Num(n) => to.serialize_f64(*n),
+            Val::Text(t) => to.serialize_str(t),
+        }
+    }
 }
 
 impl Val {
