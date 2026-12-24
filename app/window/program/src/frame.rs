@@ -277,6 +277,12 @@ impl Frame {
         self.after(cx);
     }
 
+    /// Draws this view from the next picture on.
+    #[cfg(test)]
+    pub(crate) fn shows(&mut self, view: View) {
+        self.view = Rc::new(view);
+    }
+
     /// The window is open: from now on it is fitted by Windows' own calls where there are any.
     pub fn opened(&mut self, hwnd: win::Handle) {
         self.hwnd = hwnd;

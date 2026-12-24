@@ -11,6 +11,9 @@ mod scroll;
 mod title;
 mod win;
 
+#[cfg(test)]
+mod reads;
+
 use std::sync::Arc;
 
 use dlpack_engine::Engine;

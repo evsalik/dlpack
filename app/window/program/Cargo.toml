@@ -41,3 +41,5 @@ raw-window-handle = "0.6"
 [dev-dependencies]
 dlpack-core = { path = "../../core", features = ["http"] }
 dlpack-shell = { path = "../../shell", features = ["test-server"] }
+# a window nobody sees, and what a screen reader is told of it
+gpui = { workspace = true, features = ["test-support"] }
