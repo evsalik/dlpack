@@ -30,6 +30,7 @@ use crate::pipe::{self, Heard, In, Out, Pace, Pipe, Said, Seen, Waiting};
 use crate::screen::{Coming, Send};
 use crate::screens::{Screens, open_panel};
 use crate::scroll::{Scrolled, room};
+use crate::timing::Timing;
 use crate::title::{self, Title};
 use crate::{WIDTH, open, win};
 use dlpack_shell::window::Moved;
@@ -62,6 +63,8 @@ pub struct Frame {
     due: Option<Task<()>>,
     stopped_clock: bool,
     views: Option<PathBuf>,
+    /// `--timing`.
+    timing: Option<Timing>,
     at: Option<(i32, i32)>,
     opened: bool,
     touched: bool,
@@ -140,6 +143,7 @@ impl Frame {
             due: None,
             stopped_clock: args.stopped_clock,
             views: args.views,
+            timing: args.timing.as_deref().and_then(Timing::new),
             at: args.at,
             opened: false,
             touched: false,
@@ -717,6 +721,18 @@ fn play(steps: Vec<Step>, cx: &mut Context<Frame>) {
 impl Render for Frame {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let kit = Kit::of(cx);
+        if self.timing.is_some() {
+            let (frame, began) = (cx.entity().downgrade(), Instant::now());
+            // done once the picture has been handed to Windows
+            cx.defer(move |cx| {
+                let _ = frame.update(cx, |frame, cx| {
+                    let (moving, ended) = (frame.moving(cx), Instant::now());
+                    if let Some(timing) = &mut frame.timing {
+                        timing.picture(began, ended, moving);
+                    }
+                });
+            });
+        }
         kit.frame(window);
         if let Some(album) = Album::of(cx) {
             album.frame(window, cx);

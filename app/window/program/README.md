@@ -195,6 +195,8 @@ is none: `xvfb-run -a cargo test --test takes_over`. A debug build for Windows c
   action is printed as JSON.
 - `--views <file>` writes every view the window draws into a file, a line of JSON each: run the program on a
   practice folder, press what leads to the state, take the line.
+- `--timing <file>` writes when each picture of a movement was made, a line of JSON for each movement. Beside a
+  film of the screen it tells a picture that was made too late from one that Windows did not show.
 - `--play "act:{\"toggle\":\"mods\"};wait:300;quit"` presses by itself. With `--virtual` the clock stands
   still and `adv:120` moves it, for a picture of one moment.
 - With `--view`, the step `view:<file>` of `--play` puts another view in the first one's place: how one
