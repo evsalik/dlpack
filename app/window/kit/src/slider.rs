@@ -4,16 +4,19 @@ use std::cell::Cell;
 use std::rc::Rc;
 
 use gpui::{
-    App, Bounds, DispatchPhase, ElementId, FocusHandle, IntoElement, MouseButton, MouseDownEvent,
+    AnyElement, App, Bounds, DispatchPhase, ElementId, FocusHandle, IntoElement, MouseButton, MouseDownEvent,
     MouseMoveEvent, MouseUpEvent, Pixels, RenderOnce, SharedString, Window, canvas, div, prelude::*,
 };
 
 use crate::motion::{Bez, FADE_MS, PRESS_MS};
 use crate::paint::{Brush, painted};
+use crate::plates::row_head;
 use crate::root::{Touch, ring, stop};
 use crate::scale::{z, zoom};
 use crate::state::{Key, Kit};
-use crate::theme::{Fade, GOLD, GREY, INK, PANEL, WELL, col, mix, thinned};
+use crate::switch::{Note, pointed_note, row_light, row_light_strength};
+use crate::text::{Type, text};
+use crate::theme::{Fade, GOLD, GREY, INK, PANEL, WELL, WHITE, col, mix, thinned};
 
 const KNOB: u64 = 0x5101;
 const SCALE: u64 = 0x5102;
@@ -359,6 +362,138 @@ fn pointer(
     )
     .absolute()
     .size_full()
+}
+
+/// A row with a name on the left, a slider on the right and its value or a box behind it. Not a
+/// button itself: it only lights up under the pointer. 504 x 42.
+#[derive(IntoElement)]
+pub struct SliderRow {
+    id: ElementId,
+    name: SharedString,
+    slider: Slider,
+    value: Option<SharedString>,
+    end: Option<(AnyElement, f32)>,
+    notes: Vec<Note>,
+    after_name: Option<(AnyElement, f32)>,
+    hint: Option<SharedString>,
+    fade: Fade,
+}
+
+impl SliderRow {
+    pub const WIDTH: f32 = 504.0;
+    pub const HEIGHT: f32 = 42.0;
+    /// The room of a value, "100%".
+    const VALUE: f32 = 38.0;
+    const GAP: f32 = 12.0;
+
+    pub fn new(id: impl Into<ElementId>, name: impl Into<SharedString>, slider: Slider) -> Self {
+        Self {
+            id: id.into(),
+            name: name.into(),
+            slider,
+            value: None,
+            end: None,
+            notes: Vec::new(),
+            after_name: None,
+            hint: None,
+            fade: Fade::none(),
+        }
+    }
+    /// The value in words at the right end, "75%".
+    pub fn value(mut self, value: impl Into<SharedString>) -> Self {
+        self.value = Some(value.into());
+        self
+    }
+    /// Something else at the right end, `width` wide and up to 32 high: a box to type in.
+    pub fn end(mut self, element: impl IntoElement, width: f32) -> Self {
+        self.end = Some((element.into_any_element(), width));
+        self
+    }
+    pub fn note(mut self, note: Note) -> Self {
+        self.notes.push(note);
+        self
+    }
+    /// Something `width` wide right behind the name, as in a [`crate::SwitchRow`].
+    pub fn after_name(mut self, element: impl IntoElement, width: f32) -> Self {
+        self.after_name = Some((element.into_any_element(), width));
+        self
+    }
+    /// What the foot line says while the pointer or the focus is on the row.
+    pub fn hint(mut self, hint: impl Into<SharedString>) -> Self {
+        self.hint = Some(hint.into());
+        self
+    }
+    pub fn fade(mut self, fade: Fade) -> Self {
+        self.fade = fade;
+        self
+    }
+}
+
+impl RenderOnce for SliderRow {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let kit = Kit::of(cx);
+        let key = Key::new(&self.id);
+        let fade = self.fade;
+        let hovered = kit.hovered(key);
+        let light = row_light_strength(&kit, key, hovered, false);
+        let hover = kit.fade(key, if hovered { 1.0 } else { 0.0 });
+        let name_colour = fade.ink(mix(col(INK), col(WHITE), hover));
+        let hint = pointed_note(&kit, key, &self.notes).or(self.hint.clone());
+
+        let mut slider = self.slider.fade(fade).lit(hovered);
+        if slider.hint.is_none() {
+            slider.hint = self.hint;
+        }
+        let (end, width) = match (self.end, self.value) {
+            (Some((element, width)), _) => (Some(element), width),
+            (None, Some(value)) => {
+                let ty = Type::BODY.even();
+                let w = kit.width(window, &value, ty);
+                let words = text(value, ty, fade.ink(col(INK)))
+                    .absolute()
+                    .right(z(0.0))
+                    .top(z(5.0));
+                (Some(words.into_any_element()), w.max(Self::VALUE))
+            }
+            (None, None) => (None, -Self::GAP),
+        };
+        let mut row = div()
+            .id(self.id)
+            .relative()
+            .flex_none()
+            .w(z(Self::WIDTH))
+            .h(z(Self::HEIGHT))
+            .child(row_light(light, 1.0, Self::HEIGHT - 2.0, Self::WIDTH))
+            .children(row_head(
+                key,
+                self.name,
+                name_colour,
+                self.after_name,
+                &self.notes,
+                fade,
+                window,
+                cx,
+            ))
+            .child(
+                div()
+                    .absolute()
+                    .left(z(Self::WIDTH - width - Self::GAP - Slider::WIDTH))
+                    .top(z(9.0))
+                    .child(slider),
+            );
+        if let Some(end) = end {
+            row = row.child(
+                div()
+                    .absolute()
+                    .left(z(Self::WIDTH - width))
+                    .top(z(5.0))
+                    .w(z(width))
+                    .h(z(32.0))
+                    .child(end),
+            );
+        }
+        row.touch_with_hint(key, hint, cx)
+    }
 }
 
 #[cfg(test)]
