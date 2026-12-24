@@ -12,6 +12,8 @@ struct Parts {
     /// "Fine-tune": pressed, it goes and two others stand in its place.
     fine: bool,
     typed: Vec<String>,
+    /// The panel with the box is shut.
+    shut: bool,
 }
 
 impl Render for Parts {
@@ -49,16 +51,18 @@ impl Render for Parts {
                 })),
             );
         }
-        root(window, cx).size_full().child(
-            all.child(NumberBox::new("box", "90").on_done({
+        if !self.shut {
+            all = all.child(NumberBox::new("box", "90").on_done({
                 let this = cx.entity().downgrade();
                 move |text, _, cx| {
                     let text = text.to_string();
                     let _ = this.update(cx, |this, _| this.typed.push(text));
                 }
-            }))
-            .child(Link::new("last", "Last")),
-        )
+            }));
+        }
+        root(window, cx)
+            .size_full()
+            .child(all.child(Link::new("last", "Last")))
     }
 }
 
@@ -147,4 +151,21 @@ fn tab_goes_on_from_a_box_that_enter_was_pressed_in(cx: &mut TestAppContext) {
     assert_eq!(parts.read_with(cx, |p, _| p.typed.clone()), [""]);
     press(cx, "tab");
     assert!(stands_on(cx, id("last")));
+}
+
+#[gpui::test]
+fn a_number_half_typed_is_kept_when_its_panel_shuts(cx: &mut TestAppContext) {
+    let (parts, cx) = &mut parts(cx);
+    press(cx, "tab tab tab tab tab backspace 8");
+    assert!(parts.read_with(cx, |p, _| p.typed.is_empty()));
+    // as Escape does it: the panel goes, and the keyboard goes to what opened it
+    cx.update(|window, cx| {
+        parts.update(cx, |p, cx| {
+            p.shut = true;
+            cx.notify();
+        });
+        Kit::of(cx).focus_handle(id("first"), cx).focus(window, cx);
+    });
+    frames(cx);
+    assert_eq!(parts.read_with(cx, |p, _| p.typed.clone()), ["8"]);
 }

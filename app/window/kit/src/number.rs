@@ -51,7 +51,7 @@ struct Typing {
     line: Option<(ShapedLine, Point<Pixels>)>,
     on_type: Option<Say>,
     on_done: Option<Say>,
-    _watch: [Subscription; 2],
+    _watch: [Subscription; 3],
 }
 
 impl Typing {
@@ -59,6 +59,8 @@ impl Typing {
         let watch = [
             cx.on_focus(&focus, window, |s, _, cx| s.begin(cx)),
             cx.on_blur(&focus, window, Self::end),
+            // the panel shut around it, as by Escape: nobody is told of a blur then
+            cx.on_release_in(window, Self::hand_over),
         ];
         let focused = focus.is_focused(window);
         let mut typing = Self {
@@ -89,14 +91,21 @@ impl Typing {
         }
     }
 
-    /// The box is left: what was typed is handed over once, if it is something else than before.
+    /// The box is left.
     fn end(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.selecting = false;
         self.blinking = None;
+        if self.edit.is_some() {
+            cx.notify();
+            self.hand_over(window, cx);
+        }
+    }
+
+    /// What was typed goes to the screen once, if it is something else than before.
+    fn hand_over(&mut self, window: &mut Window, cx: &mut App) {
         let Some((edit, before)) = self.edit.take() else {
             return;
         };
-        cx.notify();
         if edit.text() != before
             && let Some(f) = self.on_done.clone()
         {
