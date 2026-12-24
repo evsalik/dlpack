@@ -7,6 +7,7 @@ use gpui::{
 };
 
 use crate::paint::{Brush, painted, stroke};
+use crate::reader::Reader;
 use crate::root::{Touch, ring, stop};
 use crate::scale::{Place, tall, z};
 use crate::state::{Key, Kit};
@@ -124,7 +125,7 @@ impl RenderOnce for Eye {
             .id(self.id)
             .role(Role::Button)
             .aria_label(self.label)
-            .aria_expanded(self.open)
+            .aria_disabled(self.waiting)
             .absolute()
             .left(z(-BESIDE))
             .w(z(Eye::WIDTH + 2.0 * BESIDE))
@@ -136,8 +137,15 @@ impl RenderOnce for Eye {
                 eye = eye.child(plate(ring(RADIUS, 2.0).into_any_element()));
             }
             let on_press = self.on_press;
+            let by_reader = on_press.clone();
             eye = eye
                 .track_focus(&focus.handle)
+                .reached(&focus.handle)
+                .opened_by_reader(Some(self.open), move |window, cx| {
+                    if let Some(f) = &by_reader {
+                        f(window, cx);
+                    }
+                })
                 .cursor_pointer()
                 .touch(key, cx)
                 // the row under it is not pressed with it

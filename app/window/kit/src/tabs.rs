@@ -3,10 +3,11 @@
 
 use std::rc::Rc;
 
-use gpui::{App, ElementId, IntoElement, RenderOnce, SharedString, Window, div, prelude::*};
+use gpui::{App, ElementId, IntoElement, RenderOnce, Role, SharedString, Window, div, prelude::*};
 
 use crate::motion::{Bez, DOT_MS, DOT_SMALL, GROUP_DOT_MS};
 use crate::paint::painted;
+use crate::reader::Reader;
 use crate::root::{Touch, ring, stop};
 use crate::scale::{Place, z};
 use crate::state::{Key, Kit};
@@ -79,6 +80,7 @@ type Pick = Rc<dyn Fn(&usize, &mut Window, &mut App)>;
 pub struct Tabs {
     id: ElementId,
     kind: Kind,
+    called: SharedString,
     tabs: Vec<Tab>,
     open: Option<usize>,
     spread: Option<f32>,
@@ -95,6 +97,7 @@ impl Tabs {
         Self {
             id: id.into(),
             kind: Kind::Thick,
+            called: SharedString::default(),
             tabs: Vec::new(),
             open: None,
             spread: None,
@@ -119,6 +122,11 @@ impl Tabs {
         line.part(nth as u64 + 16)
     }
 
+    /// What a screen reader calls all of them together: "Settings".
+    pub fn called(mut self, name: impl Into<SharedString>) -> Self {
+        self.called = name.into();
+        self
+    }
     pub fn tab(mut self, tab: impl Into<Tab>) -> Self {
         self.tabs.push(tab.into());
         self
@@ -197,6 +205,8 @@ impl RenderOnce for Tabs {
         let dot_ms = if thick { DOT_MS } else { GROUP_DOT_MS };
         let mut row = div()
             .id(self.id)
+            .role(if thick { Role::Navigation } else { Role::TabList })
+            .aria_label(self.called)
             .relative()
             .flex_none()
             .w(z(total))
@@ -213,6 +223,8 @@ impl RenderOnce for Tabs {
             let walked_to = thick || open.map_or(i == 0, |open| open == i);
             let mut one = div()
                 .id(("tab", i))
+                .role(if thick { Role::Button } else { Role::Tab })
+                .aria_label(tab.name.clone())
                 .absolute()
                 .left(z(lefts[i]))
                 .top(z(0.0))
@@ -256,8 +268,25 @@ impl RenderOnce for Tabs {
                 one = one.child(ring(6.0, if thick { 3.0 } else { 1.0 }));
             }
             if let Some(tip) = &tab.tip {
-                one = one.tooltip(crate::tip::tip(tip.clone()));
+                one = one
+                    .tooltip(crate::tip::tip(tip.clone()))
+                    .aria_description(tip.replace('\n', ", "));
             }
+            let by_reader = self.on_pick.clone();
+            let press = move |window: &mut Window, cx: &mut App| {
+                if let Some(f) = &by_reader {
+                    f(&i, window, cx);
+                }
+            };
+            one = one.reached(&focus.handle);
+            // a main tab is a button that opens its panel, a kind of mod is one of a few
+            one = if thick {
+                one.opened_by_reader(Some(is_open), press)
+            } else {
+                one.aria_selected(is_open)
+                    .aria_position_in_set(i + 1)
+                    .pressed_by_reader(press)
+            };
             let on_pick = self.on_pick.clone();
             one = one.cursor_pointer().touch(k, cx).on_click(move |_, window, cx| {
                 if let Some(f) = &on_pick {
