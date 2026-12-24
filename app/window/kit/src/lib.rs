@@ -7,6 +7,7 @@
 mod column;
 mod coming;
 mod edit;
+mod eye;
 mod foot;
 mod link;
 mod number;
@@ -28,6 +29,7 @@ pub use gpui;
 
 pub use column::Column;
 pub use coming::coming;
+pub use eye::Eye;
 pub use foot::{FootLine, Mark, mark};
 pub use link::{Link, LinkedText, press_share};
 pub use number::{NumberBox, NumberPair};
