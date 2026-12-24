@@ -122,6 +122,22 @@ The six rules of the kit hold (`kit/README.md`). Besides:
 - A screen may keep what belongs to the window alone and is not in the view: the text in a box while it is
   typed, how far a list is scrolled. Everything else comes from the view, every picture.
 
+## The window on the screen
+
+`lib.rs` opens it, `Frame::fit` keeps it as tall as what is drawn, `win.rs` holds the calls to Windows.
+
+- It opens in the middle of the main screen from left to right, its top where a window of 440 px would have
+  it in the middle: everything opens downwards from there. After an update it opens where the old version
+  stood (`--at x,y`), if a screen is still there.
+- It is never taller than its screen without the taskbar, and never lower than 120 px.
+- On Windows a new height and, if needed, a new place are one call that does not take the focus, and the
+  picture is drawn before the call returns. The window goes up only as far as it must to stay on the screen
+  and comes back as it gets shorter, unless the player moved it meanwhile. Windows' own frame lies behind the
+  whole window in the panel's colour, so that what is not drawn yet shows that colour; the corners are round
+  on Windows 11, the edge has the page's colour, and Windows' own title buttons are gone. This is the route
+  that passed in the test window. The rules themselves are those of app 1.3.x in `dlpack_shell::window`.
+- Elsewhere GPUI's own resize is used and the window is not moved.
+
 ## Trying a screen out
 
 - `--view <file>` draws one `View` from a JSON file, with no engine behind it. A press changes nothing; the
@@ -142,8 +158,9 @@ repository.
 - In the title bar: the round arrow does not turn while updates are looked for and is no ring while
   something is downloaded; the line about updates comes without the page's fade-in, and a line that is too
   long is not shortened; the version does not roll over after an update.
-- The window follows its height with GPUI's plain resize. The route that passed on Windows (the frame
-  stretched behind the window, no title buttons of Windows) is not in yet, nor the place rule.
+- On a screen too low for the whole panel the window ends at the screen's edge and the panel is cut off; the
+  1.3.x page scrolled it.
+- The program has no manifest and no icon of its own yet: without the manifest Windows stretches it at 150 %.
 - The folder picker cannot start in the game's folder (`Ask::PickFolder` names it; GPUI's own picker takes
   no start folder).
 - The app's manifest and icon. Without a manifest Windows stretches the picture at 150 %.

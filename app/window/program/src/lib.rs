@@ -6,13 +6,14 @@ mod frame;
 pub mod screen;
 pub mod screens;
 mod title;
+mod win;
 
 use std::sync::Arc;
 
 use dlpack_engine::Engine;
 use dlpack_kit::gpui::{
-    self, App, Bounds, Entity, TitlebarOptions, WindowBackgroundAppearance, WindowBounds, WindowOptions,
-    point, prelude::*, px,
+    self, App, Bounds, Entity, Pixels, Point, TitlebarOptions, WindowBackgroundAppearance, WindowBounds,
+    WindowOptions, point, prelude::*, px,
 };
 use dlpack_kit::{Kit, KitOptions};
 use dlpack_model::View;
@@ -52,11 +53,25 @@ struct Kept(#[allow(dead_code)] Entity<Frame>);
 
 impl gpui::Global for Kept {}
 
-/// Opens the window with this frame in it.
+/// Where the window opens on this screen without its taskbar: in the middle from left to right, its top where
+/// it would be with a window of the usual open height in the middle, because everything opens downwards from
+/// there. The rule of app 1.3.x (`dlpack_shell::window::opening_place`), in GPUI's own measure.
+fn opening_place(screen: Bounds<Pixels>, wide: Pixels) -> Point<Pixels> {
+    let tall = px(dlpack_shell::window::OPEN_HEIGHT as f32 * dlpack_kit::zoom());
+    point(
+        screen.origin.x + (screen.size.width - wide) / 2.0,
+        screen.origin.y + ((screen.size.height - tall) / 2.0).max(px(0.0)),
+    )
+}
+
+/// Opens the window with this frame in it. `at`: where the old version stood, after an update.
 fn open(frame: Entity<Frame>, at: Option<(i32, i32)>, cx: &mut App) {
     let size = frame::first_size();
     let mut bounds = Bounds::centered(None, size, cx);
-    if let Some((x, y)) = at {
+    if let Some(screen) = cx.primary_display() {
+        bounds.origin = opening_place(screen.visible_bounds(), size.width);
+    }
+    if let (Some((x, y)), false) = (at, cfg!(windows)) {
         bounds.origin = point(px(x as f32), px(y as f32));
     }
     let options = WindowOptions {
@@ -71,6 +86,13 @@ fn open(frame: Entity<Frame>, at: Option<(i32, i32)>, cx: &mut App) {
         ..Default::default()
     };
     let opened = cx.open_window(options, move |window, cx| {
+        // before Windows shows the window: its look, and the old version's place if a screen is still there
+        let hwnd = win::handle(window);
+        win::dress(hwnd);
+        if let Some((x, y)) = at {
+            win::move_to(hwnd, x, y);
+        }
+        frame.update(cx, |frame, _| frame.opened(hwnd));
         let weak = frame.downgrade();
         window.on_window_should_close(cx, move |_, cx| {
             // the desk decides: it keeps the picks first, and refuses while the game is written to
@@ -94,4 +116,36 @@ fn open(frame: Entity<Frame>, at: Option<(i32, i32)>, cx: &mut App) {
         cx.update(|cx| if opened { cx.activate(true) } else { cx.quit() });
     })
     .detach();
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use dlpack_kit::gpui::size;
+
+    fn screen(x: f32, y: f32, wide: f32, tall: f32) -> Bounds<Pixels> {
+        Bounds::new(point(px(x), px(y)), size(px(wide), px(tall)))
+    }
+
+    #[test]
+    fn the_window_opens_where_an_open_one_would_be_in_the_middle() {
+        // a screen of 1920 x 1080 with a taskbar of 48
+        assert_eq!(
+            opening_place(screen(0.0, 0.0, 1920.0, 1032.0), px(560.0)),
+            point(px(680.0), px(296.0))
+        );
+        // a second screen to the left, above the first
+        assert_eq!(
+            opening_place(screen(-1280.0, -200.0, 1280.0, 984.0), px(560.0)),
+            point(px(-920.0), px(72.0))
+        );
+    }
+
+    #[test]
+    fn on_a_screen_too_low_it_opens_at_the_top() {
+        assert_eq!(
+            opening_place(screen(0.0, 0.0, 800.0, 400.0), px(560.0)),
+            point(px(120.0), px(0.0))
+        );
+    }
 }
