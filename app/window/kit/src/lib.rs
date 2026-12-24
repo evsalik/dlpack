@@ -39,7 +39,7 @@ pub use panel::GentlePanel;
 pub use picture::{GamePicture, Side};
 pub use plates::{Choice, ChoiceRow, Plates};
 pub use root::{Stop, Touch, ring, root, stop};
-pub use scale::{z, zoom};
+pub use scale::{dots, screen, z, z_up, zoom};
 pub use slider::{Best, Slider, SliderRow};
 pub use state::{Key, Kit, KitOptions, wrap_words};
 pub use switch::{Note, Switch, SwitchRow, explanation, row_light, row_light_strength};

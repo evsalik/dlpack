@@ -80,6 +80,8 @@ all of them.
 | `kit.frame(window)` | First line of the root view's `render` |
 | `root(window, cx)` | The outermost element of the window |
 | `z(v)`, `zoom()` | A length of the design as a GPUI length; the factor |
+| `z_up(v)` | A place of the design on the screen's pixel the page had it on: a half goes up as in Chrome (with `z` GPUI lets it go down, 1 px higher at 150 % for an odd place). For one thing standing on such a place, not for what is stacked |
+| `screen()`, `dots(n)` | The display's scaling of the window being drawn; a length of so many of the screen's own pixels |
 | `Key`, `Key::new(&id)`, `key.part(n)`, `Key::from("name")` | What a part or a movement is known by |
 | `kit.advance(ms)` | Moves a stopped clock on, in 4 ms steps |
 

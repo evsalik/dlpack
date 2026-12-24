@@ -245,6 +245,7 @@ impl Kit {
     /// last call is forgotten, so every part on the screen has to be drawn each time: no part of
     /// the window may be a cached view.
     pub fn frame(&self, window: &mut Window) {
+        crate::scale::set_screen(window.scale_factor());
         let mut s = self.0.borrow_mut();
         let now = s.now();
         if matches!(s.clock, Clock::Running(_)) {

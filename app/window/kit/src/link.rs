@@ -9,7 +9,7 @@ use gpui::{
 
 use crate::motion::{Bez, PRESS_MS};
 use crate::root::{Touch, ring, stop};
-use crate::scale::z;
+use crate::scale::{dots, screen, z, zoom};
 use crate::state::{Key, Kit};
 use crate::text::{Type, text};
 use crate::theme::{Fade, INK, MID, UNDERLINE_REST, WHITE, col, col_a, mix};
@@ -35,6 +35,11 @@ pub fn press_share(kit: &Kit, key: Key) -> f32 {
 fn piece(words: SharedString, ty: Type, width: f32, lit: f32, line_lit: f32, fade: Fade) -> Div {
     let colour = fade.ink(mix(col(MID), col(INK), lit));
     let line = fade.ink(mix(col_a(WHITE, UNDERLINE_REST), col(INK), line_lit));
+    // as Chrome drew it: 4 px under the baseline and 1 px thick, each rounded on the screen, so at 150 %
+    // it is 2 px thick
+    let scale = screen() * zoom();
+    let under = ty.baseline_on_screen(scale) + (4.0 * scale).round();
+    let thick = scale.round().max(1.0);
     div()
         .relative()
         .flex_none()
@@ -45,9 +50,9 @@ fn piece(words: SharedString, ty: Type, width: f32, lit: f32, line_lit: f32, fad
             div()
                 .absolute()
                 .left(z(0.0))
-                .top(z(ty.baseline() + 4.0))
+                .top(dots(under))
                 .w(z(width))
-                .h(z(1.0))
+                .h(dots(thick))
                 .bg(line),
         )
 }
