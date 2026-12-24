@@ -938,6 +938,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "dlpack-lists"
+version = "0.1.0"
+dependencies = [
+ "dlpack-kit",
+ "dlpack-model",
+ "dlpack-text",
+ "gpui",
+]
+
+[[package]]
 name = "dlpack-model"
 version = "0.1.0"
 dependencies = [

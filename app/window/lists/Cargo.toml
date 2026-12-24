@@ -1,0 +1,16 @@
+[package]
+name = "dlpack-lists"
+version = "0.1.0"
+edition.workspace = true
+publish.workspace = true
+description = "The panels of text: Full list, the changes from recommended, a pasted setup, What's new, versions"
+
+[lib]
+name = "dlpack_lists"
+path = "src/lib.rs"
+
+[dependencies]
+dlpack-kit = { path = "../kit" }
+dlpack-model = { path = "../../model" }
+dlpack-text = { path = "../text" }
+gpui.workspace = true
