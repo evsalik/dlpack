@@ -634,6 +634,27 @@ mod tests {
     }
 
     #[test]
+    fn what_plays_once_goes_on_and_does_not_play_again() {
+        let kit = Kit(Rc::new(RefCell::new(State::new(Clock::Stopped(0.0)))));
+        let figure = Key::from("figure");
+        let at = |ms: f64| {
+            kit.0.borrow_mut().clock = Clock::Stopped(ms);
+            kit.0.borrow_mut().forget_gone();
+        };
+        assert_eq!(kit.since_turn(figure, 0), None);
+        assert_eq!(kit.since_turn(figure, 1), Some(0.0));
+        for ms in [16.0, 32.0, 48.0] {
+            at(ms);
+            assert_eq!(kit.since_turn(figure, 1), Some(ms));
+        }
+        // pictures without it, then it is back
+        at(500.0);
+        at(1000.0);
+        assert_eq!(kit.since_turn(figure, 1), Some(1000.0));
+        assert_eq!(kit.since_turn(figure, 2), Some(0.0));
+    }
+
+    #[test]
     fn a_hint_keeps_up_with_its_words() {
         let kit = Kit(Rc::new(RefCell::new(State::new(Clock::Stopped(0.0)))));
         let (row, other) = (Key::from("row"), Key::from("other"));
