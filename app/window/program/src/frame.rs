@@ -10,10 +10,11 @@ use std::time::Duration;
 
 use dlpack_engine::{Ask, Desk, Engine};
 use dlpack_kit::gpui::{
-    self, App, ClipboardItem, ClipboardKind, Context, PathPromptOptions, Render, Task, WeakEntity, Window,
-    div, prelude::*, px, size,
+    self, App, ClipboardItem, ClipboardKind, Context, KeyDownEvent, PathPromptOptions, Render, Task,
+    WeakEntity, Window, div, prelude::*, px, size,
 };
 use dlpack_kit::{BASE, Dot, Key, Kit, PANEL, Tab, Tabs, col, root, z, zoom};
+use dlpack_model::action::Focus;
 use dlpack_model::flow::Act;
 use dlpack_model::view::{Panel, TabView};
 use dlpack_model::{Action, View};
@@ -29,6 +30,7 @@ const PAD: f32 = 28.0;
 /// Between the head and the tabs.
 const ABOVE_TABS: f32 = 14.0;
 const TABS: f32 = 48.0;
+const TABS_ID: &str = "tabs";
 /// Under the tabs while no panel is open.
 const UNDER_TABS: f32 = 8.0;
 /// Between the head and a panel when no tabs are there.
@@ -309,6 +311,28 @@ impl Frame {
         }
     }
 
+    /// The keyboard goes to this panel's tab, or to the name in the title bar for the versions: where it was
+    /// before the panel was opened. A panel that has neither leaves it where it is.
+    fn focus_tab(&self, panel: Panel, window: &mut Window, cx: &mut App) {
+        let shown = self.view.tabs.iter().filter(|tab| !tab.hidden);
+        let key = match shown.map(|tab| tab.panel).position(|tab| tab == panel) {
+            Some(nth) if self.view.main.tabs => Tabs::key(TABS_ID, nth),
+            _ if panel == Panel::About => title::about_key(),
+            _ => return,
+        };
+        Kit::of(cx).focus_handle(key, cx).focus(window, cx);
+    }
+
+    /// A key that is the window's own, wherever the keyboard stands. A box for typing comes first and keeps
+    /// the keys it takes.
+    fn key(&mut self, key: &KeyDownEvent, cx: &mut Context<Frame>) {
+        let plain = !key.keystroke.modifiers.modified();
+        if key.keystroke.key == "escape" && plain && !key.is_held {
+            cx.stop_propagation();
+            self.act(Action::Flow(Act::Escape), cx);
+        }
+    }
+
     fn tabs(&self) -> impl IntoElement + use<> {
         let shown: Vec<&TabView> = self.view.tabs.iter().filter(|tab| !tab.hidden).collect();
         let panels: Vec<Panel> = shown.iter().map(|tab| tab.panel).collect();
@@ -327,7 +351,7 @@ impl Frame {
         });
         let send = self.send.clone();
         div().absolute().left(z(PAD)).top(z(0.0)).child(
-            Tabs::thick("tabs")
+            Tabs::thick(TABS_ID)
                 .tabs(tabs)
                 .open(shown.iter().position(|tab| tab.open))
                 .spread(WIDTH - 2.0 * PAD)
@@ -376,6 +400,9 @@ impl Render for Frame {
         let kit = Kit::of(cx);
         kit.frame(window);
         for ask in std::mem::take(&mut self.asks) {
+            if let Ask::Focus(Focus::Tab(panel)) = ask {
+                self.focus_tab(panel, window, cx);
+            }
             self.screens.ask(&ask, window, cx);
         }
         let (view, send) = (self.view.clone(), self.send.clone());
@@ -399,6 +426,7 @@ impl Render for Frame {
             .bg(col(BASE))
             .capture_any_mouse_down(cx.listener(|frame, _, _, cx| frame.touch(cx)))
             .capture_key_down(cx.listener(|frame, _, _, cx| frame.touch(cx)))
+            .on_key_down(cx.listener(|frame, key, _, cx| frame.key(key, cx)))
             .child(title)
             .child(div().absolute().left(z(0.0)).top(z(TITLE)).child(head.element));
         if with_tabs {

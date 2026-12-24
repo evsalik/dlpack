@@ -109,10 +109,15 @@ fn button(id: &'static str, left: f32, icon: Icon, window: &mut Window, cx: &mut
         .touch(key, cx)
 }
 
+/// The key of the name at the left, for the keyboard to come back to it when the versions are shut by Escape.
+pub fn about_key() -> Key {
+    Key::new(&ElementId::from("title-about"))
+}
+
 /// "Deadlock Pack 2.0.0": opens the versions, or shuts them.
 fn about(title: &TitleView, send: &Send, window: &mut Window, cx: &mut App) -> Stateful<Div> {
     let kit = Kit::of(cx);
-    let key = Key::new(&ElementId::from("title-about"));
+    let key = about_key();
     let focus = stop(key, window, cx);
     let lit = title.open || kit.hovered(key) || focus.ring;
     let ink = mix(col(MID), col(INK), kit.fade(key, if lit { 1.0 } else { 0.0 }));
