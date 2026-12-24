@@ -30,7 +30,7 @@ impl Screens {
         Screens {
             head: Box::new(head),
             panels: BTreeMap::new(),
-            missing: Box::new(standin::Panel),
+            missing: Box::new(standin::Panel::default()),
         }
     }
 
