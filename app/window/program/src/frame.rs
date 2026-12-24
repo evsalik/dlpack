@@ -232,7 +232,11 @@ impl Frame {
                 self.poll(cx);
                 cx.notify();
             }
-            Step::Wait(_) | Step::Quit => {}
+            Step::View(view) if self.desk.is_none() => {
+                self.view = Rc::new((**view).clone());
+                cx.notify();
+            }
+            Step::View(_) | Step::Wait(_) | Step::Quit => {}
         }
     }
 
