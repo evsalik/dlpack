@@ -4,9 +4,11 @@ use crate::pack::Group;
 use crate::setup::Setup;
 use crate::val::Val;
 use crate::view::Panel;
+use serde::{Deserialize, Serialize};
 
 /// One of the two boxes of the custom picture size.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
 pub enum Side {
     Width,
     Height,
@@ -22,7 +24,10 @@ impl Side {
     }
 }
 
-#[derive(Debug, Clone, PartialEq)]
+/// As JSON an action is `{"pick": {"id": "light", "value": "sol"}}`, `{"mod": "HUD++"}`, `"fine"`: a test or a script can
+/// write them down.
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
+#[serde(rename_all = "camelCase")]
 pub enum Action {
     // ---- from the engine ----
     /// The setup was read (at the start, after an install, after another folder was chosen). `picks`: what was
@@ -75,7 +80,8 @@ pub enum Action {
 }
 
 /// What the window or the engine has to do after an action. The model itself touches nothing.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
+#[serde(rename_all = "camelCase")]
 pub enum Effect {
     /// The picks changed: the engine keeps those that are not in the game yet (keep_picks, after 400 ms of quiet).
     Changed,
@@ -144,13 +150,15 @@ pub enum Effect {
 }
 
 /// What `Effect::Open` shows.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
 pub enum Place {
     Backup,
     Log,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
 pub enum Cue {
     /// The heading has other words: it rises 4 px into place.
     Heading,
@@ -166,7 +174,8 @@ pub enum Cue {
     Finished,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
 pub enum Focus {
     /// The big button.
     Go,
@@ -174,4 +183,43 @@ pub enum Focus {
     Tab(Panel),
     /// A link in a text.
     Link(crate::flow::Link),
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn an_action_can_be_written_down() {
+        let pick = Action::Pick {
+            id: "light".to_string(),
+            value: "sol".into(),
+        };
+        assert_eq!(
+            serde_json::to_value(&pick).unwrap(),
+            json!({"pick": {"id": "light", "value": "sol"}})
+        );
+        let read = |v| serde_json::from_value::<Action>(v).unwrap();
+        assert_eq!(read(json!({"mod": "HUD++"})), Action::Mod("HUD++".to_string()));
+        assert_eq!(read(json!("fine")), Action::Fine);
+        assert_eq!(
+            read(json!({"toggle": "graphics"})),
+            Action::Toggle(Panel::Graphics)
+        );
+        assert_eq!(
+            read(json!({"size": {"side": "width", "text": "1280"}})),
+            Action::Size {
+                side: Side::Width,
+                text: "1280".to_string()
+            }
+        );
+        assert_eq!(
+            read(json!({"pick": {"id": "textures", "value": 2}})),
+            Action::Pick {
+                id: "textures".to_string(),
+                value: 2.into()
+            }
+        );
+    }
 }
