@@ -9,7 +9,7 @@
 //! {"act": "fine"}
 //! ```
 //!
-//! The answer is `{"view": .., "effects": [..], "s": .., "was": .., "ui": ..}`, or `{"error": ".."}` for a line
+//! The answer is `{"view": .., "effects": [..], "s": .., "was": .., "ui": .., "code": ..}`, or `{"error": ".."}` for a line
 //! that could not be read or an action the model fell over. After such a fall every line gets the error until the
 //! next "load", because nobody knows how far the action came.
 //!
@@ -117,6 +117,7 @@ fn answer(model: &mut Model, broken: &mut bool, line: &str) -> Value {
             "s": model.s,
             "was": model.was,
             "ui": ui(model),
+            "code": model.share_code(),
         })
     }));
     played.unwrap_or_else(|_| {
