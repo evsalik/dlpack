@@ -18,8 +18,8 @@ use tauri::ipc::Channel;
 use tauri::webview::NewWindowResponse;
 use tauri::window::Color;
 use tauri::{
-    AppHandle, LogicalSize, Manager, PhysicalPosition, PhysicalSize, Theme, WebviewUrl, WebviewWindow,
-    WebviewWindowBuilder, WindowEvent,
+    AppHandle, LogicalSize, Manager, PhysicalPosition, PhysicalSize, Theme, Webview, WebviewUrl,
+    WebviewWindow, WebviewWindowBuilder, WindowEvent,
 };
 
 const TITLE: &str = "Deadlock Pack";
@@ -579,16 +579,32 @@ fn background() -> Color {
     Color(r, g, b, 255)
 }
 
+#[cfg(windows)]
+#[link(name = "dwmapi")]
+unsafe extern "system" {
+    fn DwmSetWindowAttribute(window: isize, attribute: u32, value: *const u32, size: u32) -> i32;
+    fn DwmExtendFrameIntoClientArea(window: isize, margins: *const [i32; 4]) -> i32;
+}
+
+/// One of the window's looks that Windows keeps as a number. False when this Windows does not know it.
+#[cfg(windows)]
+fn set_look(window: isize, attribute: u32, value: u32) -> bool {
+    // SAFETY: the attributes used here are read from a u32, and one this Windows doesn't know is refused.
+    unsafe { DwmSetWindowAttribute(window, attribute, &value, size_of::<u32>() as u32) >= 0 }
+}
+
+/// Windows has a colour's bytes the other way round: 0x00BBGGRR.
+#[cfg(windows)]
+fn colorref([r, g, b]: [u8; 3]) -> u32 {
+    u32::from_le_bytes([r, g, b, 0])
+}
+
 /// Asks Windows 11 for its round corners and gives the edge it draws along them the page's colour. Windows does both
 /// itself, at any scaling and at every height, so the page is not asked for anything while the window grows. The
 /// shadow every round window has there comes with it. False on Windows 10: the window is square there and the page
 /// draws the edge.
 #[cfg(windows)]
 fn round_corners(window: &WebviewWindow) -> bool {
-    #[link(name = "dwmapi")]
-    unsafe extern "system" {
-        fn DwmSetWindowAttribute(window: isize, attribute: u32, value: *const u32, size: u32) -> i32;
-    }
     const CORNER_PREFERENCE: u32 = 33;
     const ROUND: u32 = 2;
     const BORDER_COLOR: u32 = 34;
@@ -598,14 +614,80 @@ fn round_corners(window: &WebviewWindow) -> bool {
         return false;
     }
     let Ok(handle) = window.hwnd() else { return false };
-    // SAFETY: the window is this program's own, and both attributes are read from a u32.
-    let set = |attribute, value: u32| unsafe {
-        DwmSetWindowAttribute(handle.0 as isize, attribute, &value, size_of::<u32>() as u32) >= 0
-    };
-    let [r, g, b] = window::EDGE;
-    // Windows has the colour's bytes the other way round: 0x00BBGGRR
-    set(CORNER_PREFERENCE, ROUND) && set(BORDER_COLOR, u32::from_le_bytes([r, g, b, 0]))
+    let handle = handle.0 as isize;
+    set_look(handle, CORNER_PREFERENCE, ROUND) && set_look(handle, BORDER_COLOR, colorref(window::EDGE))
 }
+
+/// Takes the style that gives a window its buttons away, for good: Tauri sets it again whenever it shows the window.
+/// Minimising from the taskbar and Alt+F4 don't need it. Only the menu behind Alt+Space goes with it.
+#[cfg(windows)]
+fn no_buttons(window: isize) {
+    const STYLE: i32 = -16;
+    const SYSTEM_MENU: u32 = 0x0008_0000;
+    type Proc = unsafe extern "system" fn(isize, u32, usize, isize, usize, usize) -> isize;
+    #[link(name = "comctl32")]
+    unsafe extern "system" {
+        fn SetWindowSubclass(window: isize, call: Proc, id: usize, data: usize) -> i32;
+        fn DefSubclassProc(window: isize, message: u32, w: usize, l: isize) -> isize;
+    }
+    #[link(name = "user32")]
+    unsafe extern "system" {
+        fn GetWindowLongW(window: isize, index: i32) -> i32;
+        fn SetWindowLongW(window: isize, index: i32, value: i32) -> i32;
+    }
+    unsafe extern "system" fn call(
+        window: isize,
+        message: u32,
+        w: usize,
+        l: isize,
+        _: usize,
+        _: usize,
+    ) -> isize {
+        const STYLE_CHANGING: u32 = 0x7c;
+        // SAFETY: with this message Windows passes the old and the new style, two u32, and reads the new one back.
+        unsafe {
+            if message == STYLE_CHANGING && w as i32 == STYLE {
+                (*(l as *mut [u32; 2]))[1] &= !SYSTEM_MENU;
+            }
+            DefSubclassProc(window, message, w, l)
+        }
+    }
+    // SAFETY: called on the window's own thread, and `call` lives as long as the program. Setting the style, even to
+    // what it is, sends the message above.
+    unsafe {
+        if SetWindowSubclass(window, call, 0x6c70, 0) != 0 {
+            SetWindowLongW(window, STYLE, GetWindowLongW(window, STYLE));
+        }
+    }
+}
+
+/// Lets Windows 11 fill the window behind the page. When the window grows, Windows draws its edge at the new size at
+/// once, but shows what the program paints inside, its background too, a picture or two later: until then the desktop
+/// is seen through the new part. The window's frame is drawn together with the edge, so it is stretched behind the
+/// whole page, in the colour of the background. That is done before the window is first shown, so it has this one
+/// colour from its first picture on. The frame's own buttons would be seen until the page is there, so it gets none.
+#[cfg(windows)]
+fn fill_frame(window: &WebviewWindow) {
+    const CAPTION_COLOR: u32 = 35;
+    const WHOLE_WINDOW: [i32; 4] = [-1; 4];
+    let Ok(handle) = window.hwnd() else { return };
+    let handle = handle.0 as isize;
+    let Color(r, g, b, _) = background();
+    // SAFETY: the four margins are read during the call.
+    if !set_look(handle, CAPTION_COLOR, colorref([r, g, b]))
+        || unsafe { DwmExtendFrameIntoClientArea(handle, &WHOLE_WINDOW) } < 0
+    {
+        return;
+    }
+    no_buttons(handle);
+    // where the program's own background is black, the frame is seen as it is: Windows adds the two colours up there
+    let _ = AsRef::<Webview>::as_ref(window)
+        .window()
+        .set_background_color(Some(Color(0, 0, 0, 255)));
+}
+
+#[cfg(not(windows))]
+fn fill_frame(_: &WebviewWindow) {}
 
 #[cfg(not(windows))]
 fn round_corners(_: &WebviewWindow) -> bool {
@@ -681,6 +763,9 @@ fn open_window(
     // the page asks for this with `about`, which waits for the window's thread
     let framed = round_corners(&window);
     app.state::<Arc<Start>>().framed.store(framed, Ordering::SeqCst);
+    if framed {
+        fill_frame(&window);
+    }
     // The builder can miss the old window's place by a screen, or when it is partly off the screen.
     if let Some((at, _)) = old {
         window.set_position(PhysicalPosition::<i32>::from(at))?;
