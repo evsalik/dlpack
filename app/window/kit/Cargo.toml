@@ -11,3 +11,11 @@ path = "src/lib.rs"
 
 [dependencies]
 gpui.workspace = true
+
+# The gallery (examples/gallery.rs) opens a real window, so it needs a platform.
+[target.'cfg(target_os = "linux")'.dev-dependencies]
+gpui_platform = { workspace = true, features = ["x11"] }
+
+# Not gpui_platform here: it would bring GPUI's own manifest into the exe as a second one.
+[target.'cfg(windows)'.dev-dependencies]
+gpui_platform_windows = { workspace = true, features = ["d3d11"] }
