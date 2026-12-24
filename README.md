@@ -18,14 +18,14 @@ Windows 10 and 11 · [What's new in the pack](pack/CHANGELOG.txt) · [What's new
 
 | | What it does | FPS |
 |---|---|---|
-| **Tuned settings** | The game's config files, set for FPS and a clear picture | about +15% |
+| **Tuned settings** | The game's config files, set for FPS and a clear picture | about +33% |
 | **Sound update cap** | Works out sound positions less often. You can't hear it | +9.7% |
 | **HUD++** | A cleaner HUD that costs less, see below | +7.9% |
 | **Particle Pruning** | Abilities keep their shapes and warnings, without the glow, smoke and sparks | +7.7% |
 | **Brighter lighting** | Brighter, flatter light on the map | +2.1% |
 | **Low detail map** | Simpler walls and roads, dark billboards | +1.4% |
 
-About **+52%** together. Measured by CompLock or by us, as average FPS in the same recorded team fights with and without each part. "About" marks an estimate. Yours will differ.
+About **+76%** together: 374 FPS instead of 212 in the same 30 seconds of a recorded match, measured on one PC. The slowest moments (1% lows) gain about 54%. The figures of the single mods are CompLock's, the settings' share is worked out from the total. Yours will differ.
 
 ### A HUD you can read at a glance
 
@@ -71,7 +71,7 @@ Your own skin mods can stay.
 
 <p>
   <img src="docs/app-mods.png" width="49%" align="top" alt="The app before the first install, open at the Mods tab with the mods that give more FPS, and about how much more FPS all picks give together">
-  <img src="docs/app-done.png" width="49%" align="top" alt="The finished screen: about 52% more FPS than the plain game, what each part adds, and a link that undoes the install">
+  <img src="docs/app-done.png" width="49%" align="top" alt="The finished screen: about 76% more FPS than the plain game, what each part adds, and a link that undoes the install">
 </p>
 
 1. [Download](../../releases/latest/download/DeadlockPack.exe) and run it. The first start fetches the mods (about 20 MB).
