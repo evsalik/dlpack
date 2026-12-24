@@ -3,8 +3,11 @@
 //!
 //! Every call blocks: it reads files, waits for the network or for the game. The window makes them away from its own
 //! thread. Answers have the types of the window's model (`dlpack_model`).
+//!
+//! [`Desk`] does that for it: it holds the model, makes the calls on threads of its own and brings back the answers.
 
 mod change;
+mod desk;
 mod keep;
 mod read;
 mod same;
@@ -20,6 +23,7 @@ use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::PathBuf;
 use std::sync::atomic::AtomicBool;
 
+pub use desk::Desk;
 pub use dlpack_shell::VERSION;
 
 /// The command line, as far as the installer needs it.

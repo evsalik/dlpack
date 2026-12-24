@@ -3,6 +3,7 @@
 mod change;
 #[path = "../../../shell/tests/common/mod.rs"]
 mod common;
+mod desk;
 mod keep;
 mod mods;
 mod pc;
