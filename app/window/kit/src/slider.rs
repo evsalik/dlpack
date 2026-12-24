@@ -12,7 +12,7 @@ use crate::motion::{Bez, FADE_MS, PRESS_MS};
 use crate::paint::{Brush, painted};
 use crate::plates::row_head;
 use crate::root::{Touch, ring, stop};
-use crate::scale::{z, zoom};
+use crate::scale::{z, z_up, zoom};
 use crate::state::{Key, Kit};
 use crate::switch::{Note, pointed_note, row_light, row_light_strength};
 use crate::text::{Type, text};
@@ -478,7 +478,7 @@ impl RenderOnce for SliderRow {
                 div()
                     .absolute()
                     .left(z(Self::WIDTH - width - Self::GAP - Slider::WIDTH))
-                    .top(z(9.0))
+                    .top(z_up(9.0))
                     .child(slider),
             );
         if let Some(end) = end {
@@ -486,7 +486,7 @@ impl RenderOnce for SliderRow {
                 div()
                     .absolute()
                     .left(z(Self::WIDTH - width))
-                    .top(z(5.0))
+                    .top(z_up(5.0))
                     .w(z(width))
                     .h(z(32.0))
                     .child(end),
