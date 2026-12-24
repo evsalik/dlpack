@@ -163,6 +163,15 @@ fn cut_at(left: f32, width: f32, share: f32, scale: f32) -> f32 {
     ((left + width * share) * scale).round() / scale
 }
 
+/// Both sides of the thin line, `wide` pixels of the screen, around the cut. At either end of the picture it
+/// stays inside the frame as a whole: half of it would be cut off there.
+fn line_at(cut: f32, left: f32, width: f32, wide: f32, scale: f32) -> (f32, f32) {
+    let wide = wide / scale;
+    let x = cut - (wide * scale / 2.0).floor() / scale;
+    let x = x.min(left + width - wide).max(left);
+    (x, x + wide)
+}
+
 /// Which share of the frame is left of `x`.
 fn share_at(x: f32, left: f32, width: f32) -> f32 {
     ((x - left) / width).clamp(0.0, 1.0)
@@ -247,9 +256,7 @@ fn layer(picture: Arc<RenderImage>, alpha: f32, closer: f32, part: Part) -> AnyE
 fn line(b: &mut Brush, share: f32, alpha: f32) {
     let (white, s) = (thinned(col(LINE), alpha), b.s);
     let cut = cut_at(b.x, b.w, share, b.f);
-    let wide = (LINE_WIDE * s * b.f).round().max(1.0);
-    let x0 = cut - (wide / 2.0).floor() / b.f;
-    let x1 = x0 + wide / b.f;
+    let (x0, x1) = line_at(cut, b.x, b.w, (LINE_WIDE * s * b.f).round().max(1.0), b.f);
     let frame = area(b.x, b.y, b.x + b.w, b.y + b.h);
     let short = corner((x0 - b.x).min(b.w - (x1 - b.x)), b.w, RADIUS * s);
     let middle = (cut - b.x, b.h / 2.0);
@@ -460,6 +467,15 @@ fn pointer(key: Key, memory: Rc<Memory>, focus: FocusHandle) -> impl IntoElement
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_thin_line_is_whole_at_both_ends() {
+        // a frame of 300 at 20, on a screen of 150 %: the line is 3 pixels, 2 wide
+        assert_eq!(line_at(20.0, 20.0, 300.0, 3.0, 1.5), (20.0, 22.0));
+        assert_eq!(line_at(320.0, 20.0, 300.0, 3.0, 1.5), (318.0, 320.0));
+        // in between it has the cut in its middle pixel
+        assert_eq!(line_at(120.0, 20.0, 300.0, 2.0, 1.0), (119.0, 121.0));
+    }
 
     #[test]
     fn the_cut_is_on_a_whole_screen_pixel() {
