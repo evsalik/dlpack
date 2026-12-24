@@ -210,6 +210,10 @@ impl Desk {
             Effect::FocusSize => self.asks.push(Ask::FocusSize),
             Effect::Copy { what, text } => self.asks.push(Ask::Copy { what, text }),
             Effect::ReadClipboard => self.asks.push(Ask::ReadClipboard),
+            Effect::ChooseFolder => {
+                self.flush();
+                self.answer(effect);
+            }
             other => self.answer(other),
         }
     }

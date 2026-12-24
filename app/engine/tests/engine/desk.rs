@@ -50,6 +50,17 @@ impl Window {
         }
     }
 
+    /// What the window has to do itself, once there is something.
+    pub fn asks(&mut self) -> Vec<Ask> {
+        loop {
+            let asks = self.desk.asks();
+            if !asks.is_empty() {
+                return asks;
+            }
+            self.look();
+        }
+    }
+
     pub fn started(engine: Engine) -> Window {
         let mut window = Window::new(engine);
         window.until("the start", Desk::started);

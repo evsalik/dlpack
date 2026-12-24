@@ -1,6 +1,7 @@
 use dlpack_model::action::{Cue, Focus};
 use dlpack_model::flow::Copied;
 use serde::{Deserialize, Serialize};
+use std::path::PathBuf;
 
 /// What only the window itself can do. The desk hands these out with [`super::Desk::asks`], in order.
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
@@ -18,4 +19,7 @@ pub enum Ask {
     Copy { what: Copied, text: String },
     /// Answer: `Act::Paste` with the clipboard's text.
     ReadClipboard,
+    /// The player chooses the game's folder in Windows' own window, which opens at this one. Answer:
+    /// [`super::Desk::picked`].
+    PickFolder(Option<PathBuf>),
 }

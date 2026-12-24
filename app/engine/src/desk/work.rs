@@ -1,8 +1,9 @@
 //! The engine's calls that answer quickly, one after the other.
 use super::{Ask, Desk, News, Post};
 use crate::Engine;
-use dlpack_model::Effect;
-use dlpack_model::flow::{Act, Cleaned};
+use dlpack_model::flow::{Act, Cleaned, Folder};
+use dlpack_model::{Action, Effect};
+use std::path::PathBuf;
 
 impl Desk {
     /// Has `work` done after everything that was asked for before.
@@ -20,6 +21,13 @@ impl Desk {
             Effect::GoingBack { look } => self.queue(move |engine, post| {
                 let back = engine.going_back().ok().flatten().map(Box::new);
                 post.act(Act::Back { look, back });
+            }),
+            Effect::ChooseFolder => self.queue(|engine, post| match engine.game() {
+                // while something is written to the game it stays where it is, and without a pack there is no
+                // folder yet
+                Ok(Some(from)) if !engine.changing() => post.send(News::Ask(Ask::PickFolder(from))),
+                Ok(_) => post.act(Act::Folder(Folder::None)),
+                Err(why) => post.act(Act::Folder(Folder::Wrong(why))),
             }),
             Effect::Clean(names) => self.queue(move |engine, post| {
                 let cleaned = engine.clean_backups(&names);
@@ -44,5 +52,20 @@ impl Desk {
             }),
             _ => {}
         }
+    }
+
+    /// Answers [`Ask::PickFolder`]: what the player chose in Windows' own window, None for nothing.
+    pub fn picked(&mut self, folder: Option<PathBuf>) {
+        let Some(folder) = folder else {
+            return self.apply(Action::Flow(Act::Folder(Folder::None)));
+        };
+        self.queue(move |engine, post| {
+            let setup = engine.choose_folder(&folder).and_then(|()| engine.setup());
+            post.act(Act::Folder(match setup {
+                Ok(Some(setup)) => Folder::Read(Box::new(setup)),
+                Ok(None) => Folder::None,
+                Err(why) => Folder::Wrong(why),
+            }));
+        });
     }
 }
