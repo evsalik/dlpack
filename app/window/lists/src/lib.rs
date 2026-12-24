@@ -24,6 +24,7 @@ pub struct ListPanel {
     panel: TextPanel,
     hint: String,
     arrival: Arrival,
+    swapped: Option<f64>,
     on_link: Option<OnLink>,
 }
 
@@ -34,6 +35,7 @@ impl ListPanel {
             panel: panel.clone(),
             hint: hint.to_string(),
             arrival: Arrival::There,
+            swapped: None,
             on_link: None,
         }
     }
@@ -41,6 +43,12 @@ impl ListPanel {
     /// Where its coming in stands.
     pub fn arrival(mut self, arrival: Arrival) -> Self {
         self.arrival = arrival;
+        self
+    }
+
+    /// Milliseconds since the window was told `Cue::Swapped`, from `Kit::since_change` with a count of them.
+    pub fn swapped(mut self, ms: Option<f64>) -> Self {
+        self.swapped = ms;
         self
     }
 
@@ -65,7 +73,9 @@ impl RenderOnce for ListPanel {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let kit = Kit::of(cx);
         let high = TextBlocks::height(&kit, window, &self.panel.blocks);
-        let mut blocks = TextBlocks::new(&self.panel.blocks).arrival(self.arrival);
+        let mut blocks = TextBlocks::new(&self.panel.blocks)
+            .arrival(self.arrival)
+            .swapped(self.swapped);
         if let Some(f) = self.on_link {
             blocks = blocks.on_link(move |link, window, cx| f(link, window, cx));
         }

@@ -20,6 +20,7 @@ macro_rules! samples {
 
 samples! {
     "full-changes" "full-first" "full-same" "full-newpack" "full-many"
+    "plan" "plan-mine" "plan-reset"
 }
 
 pub fn read(name: &str) -> Option<(&'static str, Sample)> {
@@ -27,7 +28,11 @@ pub fn read(name: &str) -> Option<(&'static str, Sample)> {
     Some((name, serde_json::from_str(json).expect(name)))
 }
 
-/// What is shown after a press on a link.
-pub fn after(_shown: &str, _link: Link) -> Option<&'static str> {
-    None
+/// What is shown after a press on a link, and whether the link took another's place then (`Cue::Swapped`).
+pub fn after(shown: &str, link: Link) -> Option<(&'static str, bool)> {
+    Some(match (shown, link) {
+        ("plan-mine", Link::Reset) => ("plan-reset", true),
+        ("plan-reset", Link::Undo) => ("plan-mine", true),
+        _ => return None,
+    })
 }

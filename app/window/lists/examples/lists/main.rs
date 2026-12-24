@@ -4,7 +4,8 @@
 //! names). A link goes to the sample that the real program would show then, or does nothing.
 //!
 //! `--zoom 1.5` draws it larger, `--at 0,0` places the window (Linux). `--virtual` stops the clock, so that
-//! `--play` decides the moment: `--play "show:plan-mine,adv:80"`. Steps: `show:NAME`, `adv:MS` (stopped clock),
+//! `--play` decides the moment: `--play "show:plan-mine,adv:80"`. Steps: `show:NAME`, `press:LINK` (its name in the model, `reset`),
+//! `adv:MS` (stopped clock),
 //! `wait:MS` (real time), `quit`.
 #![cfg_attr(windows, windows_subsystem = "windows")]
 
@@ -29,6 +30,7 @@ const TOP: f32 = 168.0;
 
 #[derive(Clone, Debug)]
 enum Step {
+    Press(Link),
     Show(String),
     Advance(f64),
     Wait(u64),
@@ -39,6 +41,7 @@ impl Step {
     fn parse(s: &str) -> Option<Step> {
         let (name, value) = s.trim().split_once(':').unwrap_or((s.trim(), ""));
         Some(match name {
+            "press" => Step::Press(serde_json::from_value(value.into()).ok()?),
             "show" => Step::Show(value.to_string()),
             "adv" => Step::Advance(value.parse().ok()?),
             "wait" => Step::Wait(value.parse().ok()?),
@@ -89,6 +92,8 @@ struct Gallery {
     sample: Sample,
     /// Counts the panels that were opened, for their coming in.
     opened: u64,
+    /// Counts the links that took another's place.
+    swapped: u64,
 }
 
 impl Gallery {
@@ -103,7 +108,8 @@ impl Gallery {
 
     /// Where the real program would be after a press on this link.
     fn press(&mut self, link: Link) {
-        if let Some(name) = samples::after(self.shown, link) {
+        if let Some((name, swapped)) = samples::after(self.shown, link) {
+            self.swapped += u64::from(swapped);
             self.show(name);
         }
     }
@@ -157,6 +163,7 @@ impl Render for Gallery {
             .child(
                 ListPanel::new(&self.sample.panel, &self.sample.hint)
                     .arrival(arrival)
+                    .swapped(kit.since_change(Key::from("swapped"), self.swapped))
                     .on_link(cx.listener(|this, link: &Link, _, cx| {
                         this.press(*link);
                         cx.notify();
@@ -183,6 +190,13 @@ fn play(steps: Vec<Step>, cx: &mut Context<Gallery>) {
                         Kit::of(cx).advance(ms);
                         cx.notify();
                     });
+                }
+                Step::Press(link) => {
+                    let _ = this.update(cx, |this, cx| {
+                        this.press(link);
+                        cx.notify();
+                    });
+                    still = 150;
                 }
                 Step::Show(name) => {
                     let _ = this.update(cx, |this, cx| {
@@ -243,6 +257,7 @@ fn main() {
                     shown,
                     sample,
                     opened: 0,
+                    swapped: 0,
                 }
             })
         })
