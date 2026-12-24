@@ -119,9 +119,10 @@ all of them.
 | `Tab::new(name).dot(Dot::Gold).tip("..")`, `Dot::{None, Ink, Gold}` | A tab, its dot, its tooltip |  |
 | `Link::new(id, words)` | A link on one line: `.ty()`, `.lit()`, `.quiet_line()`, `.min_width()`, `.hint()`, `.on_click()` | its line |
 | `LinkedText::new(id, width)` | Text that wraps with links inside: `.plain()`, `.link()`, `.lines(..)` | as many lines as it needs |
-| `FootLine::new(room)` | The line under the rows: the hint of what is pointed at, else the key of the marks (`.key(Mark::Bar, "Recommended")`) | `FootLine::room(..)` |
+| `FootLine::new(room)` | The line under the rows: the hint of what is pointed at, else the key of the marks (`.key(Mark::Bar, "Recommended")`, or `.keys(marks, ..)` for several with one meaning) | `FootLine::room(..)` |
 | `Mark::{Bar, Dot, Box, Ball}`, `mark(mark, fade)` | The small signs the foot line explains |  |
 | `GentlePanel::new(id, height)` | **Something that opens and shuts gently**: `.open()`, `.behind()`, `.content(\|reveal\| ..)`; `GentlePanel::room(..)`, `::growth(..)` | its height when open |
+| `coming(row_key, on, half, fade, cx)` | The small running ring behind the name of what is still being downloaded, for `.after_name(..)`. It fades when the thing has come and keeps its room | 11 across |
 | `tip(words)` | A tooltip for GPUI's `.tooltip(..)` |  |
 | `Column::new().row(height, element)` | Rows under one another that do not drift |  |
 
@@ -137,6 +138,7 @@ all of them.
 | `kit.strip(key, left, right)` | Two edges that travel elastically, as the plate and the lines do |
 | `kit.gentle(key, open)`, `kit.unroll(key, open, lines)` | The spring of one thing, and of rows that open one after another |
 | `kit.since_change(key, what)` | Milliseconds since a value changed, for rows that come in (`motion::arrived`) |
+| `kit.turn(ms)` | How far something that never stops is on its way round. The window is drawn all the time meanwhile |
 | `kit.hint()`, `kit.set_hint(..)`, `kit.set_hint_now(..)`, `kit.clear_hint()` | What the foot line says |
 | `kit.keys()`, `kit.walking()`, `kit.moving()`, `kit.rolling()`, `kit.now()` | The state of keys and movement |
 | `painted(\|brush\| ..)`, `Brush` | An element drawn by hand: `rounded` (glides), `boxed`, `outline` (on whole screen pixels), `level_line`, `foot_of_box`, `pressed_box`, `whole` |

@@ -3,7 +3,8 @@
 
 use dlpack_kit::gpui::{Context, Render, Window, div, prelude::*, px, size};
 use dlpack_kit::{
-    Best, Column, FootLine, Kit, Mark, NumberBox, NumberPair, PANEL, Slider, SliderRow, col, root, z, zoom,
+    Best, Column, Fade, FootLine, Key, Kit, Mark, NumberBox, NumberPair, PANEL, Slider, SliderRow, col,
+    coming, root, z, zoom,
 };
 
 const WIDTH: f32 = 560.0;
@@ -82,12 +83,21 @@ impl Render for Fields {
             .top(z(4.0))
             .child(NumberPair::new(side(0), side(1)));
         let said = format!("{} is what is picked now. Higher shows more.", self.fov);
+        let mut voices = SliderRow::new("voices-row", "Hero voices", voices).value(VOICES[self.voice]);
+        // still on its way until all of it is there
+        if let Some((ring, width)) = coming(
+            Key::from("voices"),
+            self.voice + 1 < VOICES.len(),
+            false,
+            Fade::none(),
+            cx,
+        ) {
+            voices = voices.after_name(ring, width);
+        }
         let rows = Column::new()
             .row(
                 SliderRow::HEIGHT,
-                SliderRow::new("voices-row", "Hero voices", voices)
-                    .value(VOICES[self.voice])
-                    .hint("Voice lines and pain sounds. Pings stay as they are."),
+                voices.hint("Voice lines and pain sounds. Pings stay as they are."),
             )
             .row(
                 SliderRow::HEIGHT,
