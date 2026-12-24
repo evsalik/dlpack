@@ -22,6 +22,15 @@ pub fn root(window: &mut Window, cx: &mut App) -> Stateful<Div> {
         // keys only reach the window's elements once something in it has the focus
         focus.focus(window, cx);
     }
+    // What had the focus may be gone from the window, a link of a panel that was shut: GPUI then hands
+    // the keys to nothing. It is looked at once this picture is there, because what gets the focus while
+    // a picture is drawn is not in the picture before it.
+    let whole = focus.clone();
+    window.on_next_frame(move |window, cx| {
+        if !whole.contains_focused(window, cx) {
+            whole.focus(window, cx);
+        }
+    });
     div()
         .id("kit-root")
         .track_focus(&focus)
