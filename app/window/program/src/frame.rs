@@ -73,6 +73,7 @@ pub struct Frame {
     side: Option<f32>,
     /// Windows' name for the window, once it is open.
     hwnd: win::Handle,
+    edge: win::Edge,
     /// Where the player had the window before it was moved up to fit on the screen.
     home: Rc<Cell<Moved>>,
     /// The size last asked for, in the screen's pixels: asked once.
@@ -150,6 +151,7 @@ impl Frame {
             shown: None,
             side: None,
             hwnd: 0,
+            edge: win::Edge::default(),
             home: Rc::default(),
             asked: None,
             scroll: Scrolled::default(),
@@ -781,8 +783,8 @@ impl Render for Frame {
             }));
         // On Windows the part that is drawn in begins inside Windows' thin edge. The page of app 1.3.x began
         // under that edge, at the corner that is seen: so does this, and the edge hides as much of it.
-        let (right, down) = win::edge(self.hwnd);
         let scale = window.scale_factor();
+        let (right, down) = self.edge.of(self.hwnd, scale);
         let mut all = div()
             .absolute()
             .left(px(-(right as f32) / scale))
