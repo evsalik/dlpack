@@ -4,6 +4,8 @@
 //! [`Kit::install`] once, make the window's outermost element with [`root`], call
 //! [`Kit::frame`] first in its `render`, and write every length with [`z`].
 
+mod column;
+mod paint;
 mod scale;
 mod state;
 mod text;
@@ -12,6 +14,8 @@ mod theme;
 pub use dlpack_motion as motion;
 pub use gpui;
 
+pub use column::Column;
+pub use paint::{Brush, foot_of_box, painted, rounded, stroke};
 pub use scale::{z, zoom};
 pub use state::{Key, Kit, KitOptions, wrap_words};
 pub use text::{
