@@ -28,7 +28,7 @@ pub use gpui;
 pub use column::Column;
 pub use foot::{FootLine, Mark, mark};
 pub use link::{Link, LinkedText, press_share};
-pub use number::NumberBox;
+pub use number::{NumberBox, NumberPair};
 pub use paint::{Brush, foot_of_box, painted, rounded, stroke};
 pub use panel::GentlePanel;
 pub use plates::{Choice, ChoiceRow, Plates};

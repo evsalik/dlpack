@@ -1,4 +1,4 @@
-//! A box one types a number into.
+//! A box one types a number into, and two of them as one field.
 
 use std::ops::Range;
 use std::rc::Rc;
@@ -16,8 +16,8 @@ use crate::edit::{Edit, scrolled};
 use crate::root::{Touch, ring};
 use crate::scale::{z, zoom};
 use crate::state::{Key, Kit};
-use crate::text::Type;
-use crate::theme::{Fade, INK, WELL, col, thinned};
+use crate::text::{Type, text};
+use crate::theme::{Fade, INK, MID, WELL, col, thinned};
 
 const TYPE: Type = Type::BODY;
 const RADIUS: f32 = 8.0;
@@ -340,6 +340,8 @@ impl EntityInputHandler for Typing {
 pub struct NumberBox {
     id: ElementId,
     text: SharedString,
+    width: f32,
+    bare: bool,
     hint: Option<SharedString>,
     fade: Fade,
     on_type: Option<Say>,
@@ -354,6 +356,8 @@ impl NumberBox {
         Self {
             id: id.into(),
             text: text.into(),
+            width: Self::WIDTH,
+            bare: false,
             hint: None,
             fade: Fade::none(),
             on_type: None,
@@ -379,6 +383,12 @@ impl NumberBox {
         self.on_done = Some(Rc::new(f));
         self
     }
+
+    fn focused(&self, window: &Window, cx: &mut App) -> bool {
+        Kit::of(cx)
+            .focus_handle(Key::new(&self.id), cx)
+            .is_focused(window)
+    }
 }
 
 impl RenderOnce for NumberBox {
@@ -399,12 +409,12 @@ impl RenderOnce for NumberBox {
         if focused && let Some(hint) = &self.hint {
             kit.set_hint_now(key, hint, window);
         }
-        let fade = self.fade;
+        let (fade, bare) = (self.fade, self.bare);
         let mut field = div()
             .id(self.id)
             .relative()
             .flex_none()
-            .w(z(Self::WIDTH))
+            .w(z(self.width))
             .h(z(Self::HEIGHT))
             .cursor(CursorStyle::IBeam)
             .track_focus(&focus)
@@ -416,12 +426,11 @@ impl RenderOnce for NumberBox {
                     }
                 }
             });
-        field = field.rounded(z(RADIUS)).bg(fade.solid(col(WELL))).child(line_of(
-            typing,
-            focus,
-            fade.ink(col(INK)),
-        ));
-        if focused {
+        if !bare {
+            field = field.rounded(z(RADIUS)).bg(fade.solid(col(WELL)));
+        }
+        field = field.child(line_of(typing, focus, fade.ink(col(INK))));
+        if focused && !bare {
             field = field.child(ring(RADIUS, 3.0));
         }
         field.touch(key, cx)
@@ -531,5 +540,81 @@ impl Typing {
             let _ = line.paint(from, height, TextAlign::Left, None, window, cx);
         });
         self.line = Some((line, from));
+    }
+}
+
+/// Two boxes that are one field, "1920 x 1080", 32 high and [`NumberPair::width`] wide. The
+/// ring is around both while either is typed in.
+#[derive(IntoElement)]
+pub struct NumberPair {
+    first: NumberBox,
+    second: NumberBox,
+    fade: Fade,
+}
+
+impl NumberPair {
+    const EACH: f32 = 52.0;
+    const PAD: f32 = 6.0;
+    const BETWEEN: &'static str = "×";
+
+    pub fn new(first: NumberBox, second: NumberBox) -> Self {
+        Self {
+            first,
+            second,
+            fade: Fade::none(),
+        }
+    }
+    pub fn fade(mut self, fade: Fade) -> Self {
+        self.fade = fade;
+        self
+    }
+    /// How wide it is, in px of the design.
+    pub fn width(window: &Window, cx: &App) -> f32 {
+        2.0 * (Self::PAD + Self::EACH) + Kit::of(cx).width(window, Self::BETWEEN, TYPE)
+    }
+}
+
+impl RenderOnce for NumberPair {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let fade = self.fade;
+        let width = Self::width(window, cx);
+        let focused = self.first.focused(window, cx) || self.second.focused(window, cx);
+        let each = |mut number: NumberBox| {
+            number.width = Self::EACH;
+            number.bare = true;
+            number.fade(fade)
+        };
+        let field = div()
+            .relative()
+            .flex_none()
+            .w(z(width))
+            .h(z(NumberBox::HEIGHT))
+            .rounded(z(RADIUS))
+            .bg(fade.solid(col(WELL)))
+            .child(
+                div()
+                    .absolute()
+                    .left(z(Self::PAD))
+                    .top(z(0.0))
+                    .child(each(self.first)),
+            )
+            .child(
+                text(Self::BETWEEN, TYPE, fade.ink(col(MID)))
+                    .absolute()
+                    .left(z(Self::PAD + Self::EACH))
+                    .top(z(5.0)),
+            )
+            .child(
+                div()
+                    .absolute()
+                    .right(z(Self::PAD))
+                    .top(z(0.0))
+                    .child(each(self.second)),
+            );
+        if focused {
+            field.child(ring(RADIUS, 0.0))
+        } else {
+            field
+        }
     }
 }
