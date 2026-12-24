@@ -59,13 +59,6 @@ impl Post {
     }
 }
 
-/// So long the full bar stands, ms.
-const FULL: u64 = 180;
-
-fn worked(done: &Act) -> bool {
-    matches!(done, Act::Installed { reply, .. } if reply.ok)
-}
-
 /// What --open presses. A word of another version of the app presses nothing.
 fn press(what: &str) -> Option<Action> {
     Some(match what {
@@ -249,10 +242,6 @@ impl Desk {
 
     fn take(&mut self, news: News) {
         match news {
-            // the full bar is seen before the finished screen takes its place
-            News::Act(Action::Flow(done @ Act::Installed { .. })) if worked(&done) => {
-                self.later.add(self.now() + FULL, done);
-            }
             News::Act(Action::Flow(Act::Update { update, setup })) => self.report(update, setup),
             News::Act(action) => {
                 self.started |= matches!(

@@ -8,6 +8,7 @@ use dlpack_model::flow::{Act, Block, GainView, Piece};
 use dlpack_model::{Action, State, Val};
 use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 /// The limit on particles: packs up to 6.6.1 had one, 6.6.2 took it out.
 const LIMIT: &str = "cl_particle_max_count";
@@ -120,4 +121,21 @@ fn the_finished_screen_says_what_the_window_said_before() {
     assert_eq!(bars(&gain), [("Draw distance", "about \u{2212}2.9%")]);
     other.rest();
     std::fs::remove_dir_all(dir.ancestors().nth(2).unwrap()).unwrap();
+}
+
+/// Every install ends with a full bar, for a moment and no longer.
+#[test]
+fn the_bar_stands_full_before_the_finished_screen() {
+    need_pack!();
+    let _turn = turn();
+    let pc = Pc::new("full bar");
+    let mut window = Window::started(pc.with_pack());
+    window.desk.act(Action::Flow(Act::Go));
+    let full = |d: &dlpack_engine::Desk| d.view().main.button.label == "100%" && d.next().is_some();
+    window.until("the full bar", |d| full(d) || d.view().main.state == State::Done);
+    let main = window.desk.view().main;
+    assert_eq!((main.state, main.button.share), (State::Installing, Some(1.0)));
+    assert!(window.desk.next() <= Some(Duration::from_millis(180)));
+    window.look();
+    assert_eq!(window.desk.view().main.state, State::Done);
 }
