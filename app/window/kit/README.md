@@ -134,6 +134,23 @@ all of them.
 | `tip(words)` | A tooltip for GPUI's `.tooltip(..)` |  |
 | `Column::new().row(height, element)` | Rows under one another that do not drift |  |
 
+### For a screen reader
+
+Every part above says itself what it is, what it is called, how it stands and what can be done to it. What a
+screen has to add:
+
+| Name | What |
+|---|---|
+| `words(id, "..")` | Reads the texts a screen draws, which are only pictures of letters: one for a whole sentence, as a child of a box with a place (`relative` or `absolute`). `.heading()`; `.told()` for what is read out by itself when it comes or changes |
+| `.called(name)` | The whole name where the one on the screen was cut (`SwitchRow`, `ChoiceRow`), and the name of what shows none: `Tabs`, `NumberBox`, `Plates` and `Slider` outside a row |
+| `.described("..")` | What is said after name and value: "recommended, in your game now" (`Choice`, `Slider`, `NumberBox`) |
+| `Link` with `.opens(Some(open))` | It opens and shuts something |
+| `Slider` with `.ends(1.6, 3.0)`, `.value("2.1")` | The numbers at its ends, and the value outside a row |
+| `Reader` for a part of one's own | `.reached(&handle)`, `.pressed_by_reader(f)`, `.opened_by_reader(open, f)`, `.moved_by_reader(f)`, on an element with `.role(..)` and `.aria_label(..)`. Without these GPUI clicks into the middle of its box, which may be out of sight |
+| `said(["a", "b"])` | "a, b" |
+
+`tests/reader.rs` shows how to ask what a reader is told.
+
 ### For a part a screen makes itself
 
 | Name | What |
