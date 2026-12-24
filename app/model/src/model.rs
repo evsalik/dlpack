@@ -24,6 +24,14 @@ pub struct Ui {
     pub met: BTreeSet<String>,
     /// The mods that are still being downloaded.
     pub pending: Vec<String>,
+    /// The Mods tab has been opened once: the first time it opens where something new is.
+    pub led: bool,
+    /// What stands in a box of the custom size while it is typed in, letters and all.
+    pub typing: Option<(crate::action::Side, String)>,
+    /// The row whose picture is open.
+    pub peek: Option<crate::view::RowKey>,
+    /// The choices that have a picture on this PC.
+    pub pictures: crate::action::Pictures,
 }
 
 impl Default for Ui {
@@ -36,6 +44,10 @@ impl Default for Ui {
             refused: None,
             met: BTreeSet::new(),
             pending: Vec::new(),
+            led: false,
+            typing: None,
+            peek: None,
+            pictures: crate::action::Pictures::default(),
         }
     }
 }
@@ -88,7 +100,10 @@ impl Model {
             Action::Flow(act) => crate::flow::apply(self, act),
             other => crate::act::apply(self, other),
         };
+        // a mod for some picture shapes goes with the resolution, before anything is kept or shown
+        self.pack.follow(&mut self.s);
         crate::flow::after(self, &action, &mut effects);
+        self.pack.follow(&mut self.s);
         effects
     }
 

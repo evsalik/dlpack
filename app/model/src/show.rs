@@ -1,11 +1,905 @@
-//! The view of a model.
+//! The view of a model: the tabs, the rows of the open tab with their marks, and the foot line. What the page did
+//! in `PANELS`, `sync`, `explain`, `room` and `legend`.
 
+use crate::flow::say::kinds;
 use crate::model::Model;
-use crate::view::View;
+use crate::pack::{Group, Mod, Opt, Pack, Rec, Setting, Topic};
+use crate::picks::Picks;
+use crate::rules::number;
+use crate::setup::Skin;
+use crate::val::Val;
+use crate::view::{
+    Best, ChoiceView, Control, Foot, FovView, GroupTab, GroupsBar, Hint, LegendKey, LinkView, Mark, Marks,
+    Note, NoteKind, OptionView, Panel, RowKey, RowView, RowsPanel, SizeView, SliderView, SwitchView, TabView,
+    View, What,
+};
+
+/// The rows behind "Fine-tune", with the switches for what the pack hides.
+const FINE: [&str; 5] = ["textures", "filter", "shader", "cpu", "farz"];
+const OLD: &str = "partly outdated";
+const BEHIND: &str = "Deadlock has updated a few of these files since. It still works.";
+const NEW: &str = " New in the pack.";
+const LATE: &str = " Still downloading.";
+/// A typed number outside these is not taken.
+pub(crate) const FOV: (f64, f64) = (1.6, 3.0);
+pub(crate) const SIZE: (f64, f64) = (480.0, 16384.0);
+
+fn limits((from, to): (f64, f64)) -> String {
+    format!("{} to {} only", Val::Num(from), Val::Num(to))
+}
+
+/// "On" and "Off" stand small inside a sentence.
+fn low(word: &str) -> String {
+    if word == "On" || word == "Off" {
+        word.to_lowercase()
+    } else {
+        word.to_string()
+    }
+}
+
+fn capital(text: &str) -> String {
+    let mut letters = text.chars();
+    match letters.next() {
+        Some(first) => first.to_uppercase().chain(letters).collect(),
+        None => String::new(),
+    }
+}
+
+/// "+2.1% FPS", "about -1% FPS".
+fn gain(fps: Option<&str>) -> Option<String> {
+    fps.filter(|f| !f.is_empty())
+        .map(|f| format!("{} FPS", f.replacen('~', "about ", 1)))
+}
+
+/// "4 lowest" is the choice "4" with the small word "lowest".
+fn words(label: &str) -> (String, Option<String>) {
+    for note in ["lowest", "highest"] {
+        if let Some(name) = label.strip_suffix(note).and_then(|l| l.strip_suffix(' ')) {
+            return (name.to_string(), Some(note.to_string()));
+        }
+    }
+    (label.to_string(), None)
+}
+
+/// The most files one of the pack's mods shares with this one: "3 shared files".
+fn shared(note: &str) -> String {
+    let mut most = 0u64;
+    for (at, _) in note.match_indices(" shared") {
+        let digits: String = note[..at]
+            .chars()
+            .rev()
+            .take_while(char::is_ascii_digit)
+            .collect();
+        let digits: String = digits.chars().rev().collect();
+        most = most.max(digits.parse().unwrap_or(0));
+    }
+    match most {
+        0 => String::new(),
+        1 => "1 shared file".to_string(),
+        n => format!("{n} shared files"),
+    }
+}
+
+fn note(kind: NoteKind, text: impl Into<String>) -> Note {
+    Note {
+        kind,
+        text: text.into(),
+        hint: None,
+    }
+}
+
+/// Pointing at the small words of a row that is partly outdated explains that, whichever word it is.
+fn explained(mut notes: Vec<Note>) -> Vec<Note> {
+    if notes.iter().any(|n| n.kind == NoteKind::Outdated) {
+        notes.iter_mut().for_each(|n| n.hint = Some(BEHIND.to_string()));
+    }
+    notes
+}
+
+/// What the foot may say of one thing: the row's own line for the list of rooms, then its choices.
+struct Told {
+    group: Option<Group>,
+    fine: bool,
+    hints: Vec<Hint>,
+}
+
+impl Model {
+    /// Behind "Fine-tune".
+    pub fn is_fine(&self, id: &str) -> bool {
+        FINE.contains(&id) || self.pack.by(id).is_some_and(|d| d.see.is_some())
+    }
+
+    /// Something this player's pack did not have when it was last installed: its row says "New". `id` is a row's
+    /// id or a mod's name.
+    pub fn is_new(&self, id: &str) -> bool {
+        let Some(was) = &self.was else { return false };
+        match self.pack.by(id) {
+            Some(d) if d.see.is_some() => false,
+            None => !was.mods.contains_key(id),
+            Some(d) => match d.mod_name.as_deref().filter(|name| !name.is_empty()) {
+                Some(name) => !was.mods.contains_key(name),
+                None => d.only.is_none() && id != "preset" && !was.knows(id),
+            },
+        }
+    }
+
+    /// The choice of a row that is in the game now, as text. None where nothing of it is in the game.
+    pub fn in_game(&self, id: &str) -> Option<String> {
+        let was = self.was.as_ref()?;
+        if self.pack.by(id).is_none() || self.is_new(id) || !self.pack.usable(was, id) {
+            return None;
+        }
+        Some(
+            self.pack
+                .value(was, id)
+                .map_or("undefined".to_string(), |v| v.to_string()),
+        )
+    }
+
+    /// The own mods that are switched off, those without a name of their own counted by kind.
+    pub fn skins_off(&self, s: &Picks) -> Vec<String> {
+        let off: Vec<&String> = s
+            .skins
+            .iter()
+            .filter(|(_, on)| !**on)
+            .map(|(name, _)| name)
+            .collect();
+        kinds(&off)
+    }
+
+    /// What differs from the recommended setup on a tab, a line each: "Lighting: Game default", "HUD++ off".
+    pub fn mine(&self, topic: Topic) -> Vec<String> {
+        let (p, s) = (&self.pack, &self.s);
+        let mut out = Vec::new();
+        for id in p.changes(s) {
+            if let Some(d) = p.by(&id).filter(|d| d.topic == topic) {
+                out.push(format!("{}: {}", d.name, p.label(s, &id)));
+            }
+        }
+        out.extend(
+            p.off(s)
+                .into_iter()
+                .filter(|m| m.tab == topic)
+                .map(|m| format!("{} off", m.name)),
+        );
+        out.extend(
+            p.added(s)
+                .into_iter()
+                .filter(|m| m.tab == topic)
+                .map(|m| format!("{} on", m.name)),
+        );
+        if topic == Topic::Yours {
+            out.extend(self.skins_off(s).into_iter().map(|k| format!("{k} off")));
+        }
+        out
+    }
+
+    /// Every change from the recommended setup, tab by tab.
+    pub fn all_mine(&self) -> Vec<String> {
+        Topic::ALL.into_iter().flat_map(|t| self.mine(t)).collect()
+    }
+
+    /// The new things on a tab (or in one kind of mod) that have not been on the screen yet, by name.
+    pub fn news(&self, topic: Topic, group: Option<Group>) -> Vec<String> {
+        let p = &self.pack;
+        let rows = p
+            .settings
+            .iter()
+            .filter(|d| d.topic == topic && (group.is_none() || d.group == group) && self.is_new(&d.id))
+            .map(|d| d.name.clone());
+        let mods = p
+            .mods
+            .iter()
+            .filter(|m| {
+                m.tab == topic
+                    && group.is_none_or(|g| m.group == g)
+                    && p.as_choice(&m.name).is_none()
+                    && self.is_new(&m.name)
+            })
+            .map(|m| m.name.clone());
+        rows.chain(mods)
+            .filter(|name| !self.ui.met.contains(name))
+            .collect()
+    }
+
+    /// The mods of the kind that is open on the Mods tab.
+    pub fn in_group(&self) -> Vec<&Mod> {
+        self.pack
+            .mods
+            .iter()
+            .filter(|m| m.group == self.ui.group && m.tab == Topic::Mods)
+            .collect()
+    }
+
+    /// Every one of them is on.
+    pub fn group_on(&self) -> bool {
+        self.in_group().iter().all(|m| self.s.has(&m.name))
+    }
+
+    /// A mod that is still being downloaded: the first start says so, or the engine did with `Action::Pending`.
+    fn awaited(&self, name: &str) -> bool {
+        self.coming(name) || self.ui.pending.iter().any(|p| p == name)
+    }
+
+    /// The mod behind a row: its own, or the one of the three rows that are no mod's choice.
+    fn row_mod(&self, d: &Setting) -> String {
+        match d.mod_name.as_deref().filter(|name| !name.is_empty()) {
+            Some(name) => name.to_string(),
+            None => self.pack.row_mod.get(&d.id).cloned().unwrap_or_default(),
+        }
+    }
+
+    /// The one line on what a row's mod does.
+    fn tell_of(&self, d: &Setting) -> String {
+        let tip = d
+            .mod_name
+            .as_deref()
+            .and_then(|name| self.pack.mod_named(name))
+            .map(|m| m.tip.as_str());
+        tip.filter(|t| !t.is_empty()).unwrap_or(&d.about).to_string()
+    }
+
+    /// What the foot says of a row. `switch`: the row's switch is pointed at, which never names the
+    /// recommendation (its note does).
+    fn row_hint(&self, d: &Setting, switch: bool, in_group: bool) -> Hint {
+        let (p, s) = (&self.pack, &self.s);
+        if d.see.is_some() {
+            let said = |o: &Opt| format!(" {}: {}", o.label, o.tip);
+            let v = p.value(s, &d.id);
+            let now = d
+                .opts
+                .iter()
+                .find(|o| v.as_ref().is_some_and(|v| o.id.same(v)))
+                .map(said);
+            return Hint {
+                text: d.about.clone(),
+                now: now.unwrap_or_default(),
+                may: d.opts.iter().map(said).collect(),
+            };
+        }
+        let best = match d.rec {
+            Rec::None => String::new(),
+            _ => format!(" Recommended {}.", low(&p.rec_label(&d.id))),
+        };
+        let said = self.ui.telling && in_group;
+        let text = if d.id == "fov" {
+            format!(
+                "{} is about {}° wide. {}",
+                p.label(s, "fov"),
+                Pack::degrees(s.fov()),
+                d.about
+            )
+        } else if let Some(more) = d.more.as_ref().filter(|m| !m.is_empty()) {
+            more.clone()
+        } else if d.explained || (said && self.tell_of(d) == d.about) {
+            String::new()
+        } else {
+            d.about.clone()
+        };
+        let needs = d.needs.as_deref().filter(|_| !p.usable(s, &d.id));
+        let now = if let Some(needs) = needs {
+            format!(
+                " It is part of {}, which is off.",
+                p.by(needs).map_or("", |n| n.name.as_str())
+            )
+        } else if self.awaited(&self.row_mod(d)) {
+            LATE.to_string()
+        } else if self.is_new(&d.id) {
+            NEW.to_string()
+        } else if p.changed(s, &d.id) && !switch {
+            best.clone()
+        } else {
+            String::new()
+        };
+        Hint {
+            text,
+            now,
+            may: vec![best],
+        }
+    }
+
+    fn option_hint(&self, d: &Setting, o: &Opt, recommended: bool, here: Option<&str>) -> Hint {
+        let keep = d.id == "res" && o.id.is("keep");
+        let text = if keep {
+            match self.s.hz {
+                0 => "As you play now.".to_string(),
+                hz => format!("As you play now, at {hz} Hz."),
+            }
+        } else if d.see.is_some() {
+            capital(&o.tip)
+        } else {
+            o.tip.clone()
+        };
+        let now = if recommended {
+            " Recommended."
+        } else if !keep && here == Some(o.id.to_string().as_str()) {
+            " In your game now."
+        } else {
+            ""
+        };
+        let may = if recommended {
+            Vec::new()
+        } else {
+            vec![" In your game now.".to_string()]
+        };
+        Hint {
+            text,
+            now: now.to_string(),
+            may,
+        }
+    }
+
+    fn options(&self, d: &Setting, v: &str, here: Option<&str>) -> Vec<OptionView> {
+        let s = &self.s;
+        d.opts
+            .iter()
+            // no size twice
+            .filter(|o| d.id != "res" || o.id.to_string().replacen('x', "×", 1) != s.now)
+            .map(|o| {
+                let value = o.id.to_string();
+                let recommended = d.rec != Rec::None && Pack::good(d, Some(&o.id));
+                let (label, small) = words(&o.label);
+                let in_game = here == Some(value.as_str());
+                let described: Vec<&str> = [(recommended, "recommended"), (in_game, "in your game now")]
+                    .iter()
+                    .filter(|x| x.0)
+                    .map(|x| x.1)
+                    .collect();
+                OptionView {
+                    value: o.id.clone(),
+                    label: if d.id == "res" && o.id.is("keep") {
+                        s.now.clone()
+                    } else {
+                        label
+                    },
+                    note: small,
+                    gain: gain(o.fps.as_deref()),
+                    picked: value == v,
+                    recommended,
+                    in_game: in_game && here != Some(v),
+                    described: described.join(", "),
+                    hint: self.option_hint(d, o, recommended, here),
+                }
+            })
+            .collect()
+    }
+
+    /// The two marks of a slider. `at` says where a value stands on it, 0 to 1.
+    fn marks(d: &Setting, v: &str, here: Option<&str>, at: impl Fn(&str) -> f64) -> Marks {
+        let best = match &d.rec {
+            Rec::None => None,
+            Rec::Is(r) => Some(Best {
+                from: at(&r.to_string()),
+                to: None,
+                off: v == r.to_string(),
+            }),
+            Rec::Range(from, to) => Some(Best {
+                from: at(&Val::Num(*from).to_string()),
+                to: Some(at(&Val::Num(*to).to_string())),
+                off: false,
+            }),
+        };
+        Marks {
+            best,
+            ring: here.filter(|h| *h != v).map(at),
+        }
+    }
+
+    /// A row of [`Setting`] as it stands in its tab. `kind`: how the page drew it there.
+    fn setting_row(&self, d: &Setting, kind: Kind, told: &mut Vec<Told>) -> RowView {
+        let (p, s, ui) = (&self.pack, &self.s, &self.ui);
+        let id = d.id.as_str();
+        let group = d.group.filter(|_| d.topic == Topic::Mods);
+        let shown = if d.topic == Topic::Mods {
+            group.is_none_or(|g| g == ui.group)
+        } else {
+            p.shown(s, id) && (ui.fine || !self.is_fine(id))
+        };
+        let can = p.usable(s, id);
+        let value = p.value(s, id);
+        let v = value.as_ref().map_or("undefined".to_string(), Val::to_string);
+        let here = self.in_game(id);
+        let here = here.as_deref();
+        let switch = kind == Kind::Switch;
+
+        let mut notes = Vec::new();
+        if self.is_new(id) {
+            notes.push(note(NoteKind::New, "New"));
+        }
+        if id == "fov" && ui.refused.as_deref() == Some("fov") {
+            notes.push(note(NoteKind::Limits, limits(FOV)));
+        }
+        if !can && let Some(needs) = d.needs.as_deref().and_then(|n| p.by(n)) {
+            notes.push(note(NoteKind::Needs, format!("needs {}", needs.name)));
+        }
+        if switch {
+            if p.changed(s, id) {
+                notes.push(note(
+                    NoteKind::Recommended,
+                    format!("recommended {}", low(&p.rec_label(id))),
+                ));
+            } else if d.old && v == "on" {
+                notes.push(note(NoteKind::Outdated, OLD));
+            }
+        }
+
+        let what = match kind {
+            Kind::Choice if d.explained => Some(What {
+                text: d.about.clone(),
+                always: true,
+            }),
+            Kind::Choice if d.topic == Topic::Mods => Some(What {
+                text: self.tell_of(d),
+                always: false,
+            })
+            .filter(|w| !w.text.is_empty()),
+            _ => None,
+        };
+
+        let control = match kind {
+            Kind::Switch => Control::Switch(SwitchView {
+                on: v == "on",
+                gain: gain(d.fps.as_deref()),
+            }),
+            Kind::Choice => Control::Choice(ChoiceView {
+                options: self.options(d, &v, here),
+                size: None,
+            }),
+            Kind::Size => Control::Choice(ChoiceView {
+                options: self.options(d, &v, here),
+                size: Some(SizeView {
+                    shown: s.is("res", "custom"),
+                    width: s.get("cw").map_or(String::new(), Val::to_string),
+                    height: s.get("ch").map_or(String::new(), Val::to_string),
+                    refused: (ui.refused.as_deref() == Some("res")).then(|| limits(SIZE)),
+                }),
+            }),
+            Kind::Fov => {
+                let at = |x: &str| ((number(x) - FOV.0) / (FOV.1 - FOV.0)).clamp(0.0, 1.0);
+                Control::Fov(FovView {
+                    value: s.fov(),
+                    min: FOV.0,
+                    max: FOV.1,
+                    step: 0.05,
+                    share: (s.fov() - FOV.0) / (FOV.1 - FOV.0),
+                    text: p.label(s, "fov"),
+                    described: (d.rec != Rec::None).then(|| format!("recommended {}", p.rec_label(id))),
+                    marks: Model::marks(d, &v, here, at),
+                })
+            }
+            Kind::Slider => {
+                let last = d.opts.len() as f64 - 1.0;
+                let at = |x: &str| {
+                    d.opts
+                        .iter()
+                        .position(|o| o.id.to_string() == x)
+                        .map_or(-1.0, |n| n as f64)
+                        / last
+                };
+                let step = d.opts.iter().position(|o| Some(&o.id) == s.get(id));
+                Control::Slider(SliderView {
+                    steps: d.opts.len(),
+                    at: step.unwrap_or(0),
+                    text: step.map_or(String::new(), |n| d.opts[n].label.clone()),
+                    marks: Model::marks(d, &v, here, at),
+                })
+            }
+        };
+
+        // the foot's room is measured with the row itself pointed at, never its switch
+        let mut hints = vec![self.row_hint(d, false, group.is_some())];
+        if let Control::Choice(c) = &control {
+            hints.extend(c.options.iter().map(|o| o.hint.clone()));
+        }
+        told.push(Told {
+            group,
+            fine: self.is_fine(id),
+            hints,
+        });
+
+        RowView {
+            key: RowKey::Setting(d.id.clone()),
+            shown,
+            group,
+            half: false,
+            waits: !can,
+            coming: self.awaited(&self.row_mod(d)),
+            name: d.name.clone(),
+            notes: explained(notes),
+            what,
+            control,
+            hint: self.row_hint(d, switch, group.is_some()),
+            eye: None,
+            sides: None,
+        }
+    }
+
+    /// A mod that is a switch, on the tab `topic`.
+    fn mod_row(&self, m: &Mod, topic: Topic, told: &mut Vec<Told>) -> RowView {
+        let (s, ui) = (&self.s, &self.ui);
+        let listed = topic == Topic::Mods;
+        let on = s.has(&m.name);
+        let best = self.pack.advice(s, m);
+        let mut notes = Vec::new();
+        if self.is_new(&m.name) {
+            notes.push(note(NoteKind::New, "New"));
+        }
+        match (on, best) {
+            (true, Some(false)) => notes.push(note(NoteKind::Recommended, "recommended off")),
+            (true, _) if m.old => notes.push(note(NoteKind::Outdated, OLD)),
+            (false, Some(true)) => notes.push(note(NoteKind::Recommended, "recommended on")),
+            _ => {}
+        }
+        let coming = self.awaited(&m.name);
+        let text = match (m.about.is_empty(), ui.telling && listed) {
+            (false, _) => m.about.clone(),
+            (true, true) => String::new(),
+            (true, false) => m.tip.clone(),
+        };
+        let now = if coming {
+            LATE
+        } else if self.is_new(&m.name) {
+            NEW
+        } else {
+            ""
+        };
+        let hint = Hint {
+            text,
+            now: now.to_string(),
+            may: Vec::new(),
+        };
+        let group = listed.then_some(m.group);
+        told.push(Told {
+            group,
+            fine: false,
+            hints: vec![hint.clone()],
+        });
+        RowView {
+            key: RowKey::Mod(m.name.clone()),
+            shown: group.is_none_or(|g| g == ui.group),
+            group,
+            half: listed && m.group != Group::Fps,
+            waits: false,
+            coming,
+            name: m.name.clone(),
+            notes: explained(notes),
+            what: Some(What {
+                text: m.tip.clone(),
+                always: false,
+            })
+            .filter(|w| listed && !w.text.is_empty()),
+            control: Control::Switch(SwitchView {
+                on,
+                gain: gain(Some(&m.fps)),
+            }),
+            hint,
+            eye: None,
+            sides: None,
+        }
+    }
+
+    fn skin_row(&self, k: &Skin) -> RowView {
+        let on = self.s.skins.get(&k.name).copied().unwrap_or(false);
+        let text = match (on, k.note.is_empty()) {
+            (true, false) => k.note.as_str(),
+            (true, true) => "Stays as it is.",
+            (false, _) => "Moves to the backup.",
+        };
+        let shared = shared(&k.note);
+        RowView {
+            notes: if shared.is_empty() {
+                Vec::new()
+            } else {
+                vec![note(NoteKind::Plain, shared)]
+            },
+            hint: Hint {
+                text: text.to_string(),
+                ..Hint::default()
+            },
+            ..plain_row(
+                RowKey::Skin(k.name.clone()),
+                &k.name,
+                Control::Switch(SwitchView { on, gain: None }),
+            )
+        }
+    }
+
+    /// The rows the pack puts into a tab: its mods that are a choice, then its mods that are a switch.
+    fn pack_rows(&self, topic: Topic, rows: &mut Vec<RowView>, told: &mut Vec<Told>) {
+        let p = &self.pack;
+        for d in p
+            .settings
+            .iter()
+            .filter(|d| d.topic == topic && d.mod_name.as_ref().is_some_and(|m| !m.is_empty()))
+        {
+            // a row id that stands twice is drawn as the later one both times, as the page's lookup did
+            let d = p.by(&d.id).unwrap_or(d);
+            rows.push(self.setting_row(d, Kind::Choice, told));
+        }
+        for m in p
+            .mods
+            .iter()
+            .filter(|m| m.tab == topic && p.as_choice(&m.name).is_none())
+        {
+            rows.push(self.mod_row(m, topic, told));
+        }
+    }
+
+    /// The rows of a tab in their order.
+    fn rows_of(&self, topic: Topic) -> (Vec<RowView>, Vec<Told>) {
+        let (p, s, ui) = (&self.pack, &self.s, &self.ui);
+        let (mut rows, mut told) = (Vec::new(), Vec::new());
+        let add = |id: &str, kind: Kind, rows: &mut Vec<RowView>, told: &mut Vec<Told>| {
+            if let Some(d) = p.by(id) {
+                rows.push(self.setting_row(d, kind, told));
+            }
+        };
+        match topic {
+            Topic::Map => {
+                add("light", Kind::Choice, &mut rows, &mut told);
+                if p.sol_stale {
+                    let text =
+                        "Project Sol isn't updated for this Deadlock build yet. Online matches are untested.";
+                    let row = plain_row(RowKey::SolNote, "", Control::Aside(text.to_string()));
+                    rows.push(RowView {
+                        shown: s.is("light", "sol"),
+                        ..row
+                    });
+                }
+                for (id, kind) in [
+                    ("solv", Kind::Choice),
+                    ("solc", Kind::Choice),
+                    ("low", Kind::Switch),
+                ] {
+                    add(id, kind, &mut rows, &mut told);
+                }
+                add("snow", Kind::Choice, &mut rows, &mut told);
+                add("hide", Kind::Switch, &mut rows, &mut told);
+            }
+            Topic::Graphics => {
+                add("res", Kind::Size, &mut rows, &mut told);
+                add("fov", Kind::Fov, &mut rows, &mut told);
+                if let Some(on) = s.own.get("fps") {
+                    let name = format!(
+                        "Keep your FPS limit of {}",
+                        p.fps_limit.as_deref().filter(|l| !l.is_empty()).unwrap_or("240")
+                    );
+                    let control = Control::Switch(SwitchView { on: *on, gain: None });
+                    let hint = Hint {
+                        text: "The pack itself sets no limit.".to_string(),
+                        ..Hint::default()
+                    };
+                    rows.push(RowView {
+                        hint,
+                        ..plain_row(RowKey::Own("fps".to_string()), &name, control)
+                    });
+                }
+                add("preset", Kind::Choice, &mut rows, &mut told);
+                let sees: Vec<&Setting> = p.settings.iter().filter(|d| d.see.is_some()).collect();
+                let more = if sees.is_empty() {
+                    "Five more settings, for when the preset is not enough."
+                } else {
+                    "More settings, and switches for what the pack hides."
+                };
+                rows.push(RowView {
+                    shown: !ui.fine,
+                    hint: Hint {
+                        text: more.to_string(),
+                        ..Hint::default()
+                    },
+                    ..plain_row(RowKey::Fine, "", Control::Link("Fine-tune".to_string()))
+                });
+                for id in FINE {
+                    add(id, Kind::Choice, &mut rows, &mut told);
+                }
+                if !sees.is_empty() {
+                    let head = plain_row(
+                        RowKey::SeeHead,
+                        "",
+                        Control::Part("Show more (costs FPS)".to_string()),
+                    );
+                    rows.push(RowView {
+                        shown: ui.fine,
+                        ..head
+                    });
+                    for d in sees {
+                        let d = p.by(&d.id).unwrap_or(d);
+                        let kind = if d.toggle { Kind::Switch } else { Kind::Choice };
+                        rows.push(self.setting_row(d, kind, &mut told));
+                    }
+                }
+            }
+            Topic::Sound => {
+                add("voice", Kind::Slider, &mut rows, &mut told);
+                add("bind", Kind::Switch, &mut rows, &mut told);
+            }
+            Topic::Mods => {}
+            Topic::Yours => rows.extend(p.skins.iter().map(|k| self.skin_row(k))),
+        }
+        if topic != Topic::Yours {
+            self.pack_rows(topic, &mut rows, &mut told);
+        }
+        (rows, told)
+    }
+
+    fn groups_bar(&self) -> GroupsBar {
+        let ui = &self.ui;
+        let tabs = Group::ALL
+            .into_iter()
+            .map(|group| {
+                let tip: Vec<String> = self
+                    .news(Topic::Mods, Some(group))
+                    .iter()
+                    .map(|n| format!("New: {n}"))
+                    .collect();
+                GroupTab {
+                    group,
+                    label: group.title().to_string(),
+                    open: group == ui.group,
+                    fresh: !tip.is_empty(),
+                    tip,
+                }
+            })
+            .collect();
+        let link = |label: &str, hint: &str| LinkView {
+            label: label.to_string(),
+            hint: Hint {
+                text: hint.to_string(),
+                ..Hint::default()
+            },
+        };
+        GroupsBar {
+            tabs,
+            telling: ui.telling,
+            what: link(
+                "What they do",
+                if ui.telling {
+                    "Hides the explanations."
+                } else {
+                    "Explains every mod under its name."
+                },
+            ),
+            all: link(
+                if self.group_on() { "All off" } else { "All on" },
+                "Switches this whole group.",
+            ),
+        }
+    }
+
+    /// The open tab's rows, None while no tab with rows is open.
+    pub(crate) fn rows_panel(&self) -> Option<RowsPanel> {
+        let panel = self.ui.open?;
+        let topic = panel.topic()?;
+        let (rows, told) = self.rows_of(topic);
+        // every line the foot can show for what is listed: the open kind of mod, and no row behind "Fine-tune"
+        let room = told
+            .iter()
+            .filter(|t| (self.ui.fine || !t.fine) && t.group.is_none_or(|g| g == self.ui.group))
+            .flat_map(|t| &t.hints)
+            .flat_map(|h| {
+                std::iter::once(&h.now)
+                    .chain(&h.may)
+                    .map(|x| format!("{}{x}", h.text))
+            })
+            .collect();
+        Some(RowsPanel {
+            panel,
+            groups: (topic == Topic::Mods).then(|| self.groups_bar()),
+            foot: Foot {
+                legend: legend(&rows),
+                room,
+            },
+            rows,
+        })
+    }
+
+    fn tabs(&self) -> Vec<TabView> {
+        let tab = |panel: Panel, label: &str, mine: Vec<String>, news: Vec<String>| TabView {
+            panel,
+            label: label.to_string(),
+            open: self.ui.open == Some(panel),
+            hidden: panel == Panel::Yours && self.s.skins.is_empty(),
+            mine: !mine.is_empty(),
+            fresh: !news.is_empty(),
+            tip: news
+                .iter()
+                .map(|n| format!("New: {n}"))
+                .chain(mine.iter().cloned())
+                .collect(),
+        };
+        let mut tabs: Vec<TabView> = Topic::ALL
+            .into_iter()
+            .map(|t| tab(Panel::of(t), t.title(), self.mine(t), self.news(t, None)))
+            .collect();
+        tabs.push(tab(Panel::Full, "Full list", Vec::new(), Vec::new()));
+        tabs
+    }
+
+    /// Notes what is new among the rows on the screen: its dot goes when the tab or the kind of mod is left.
+    pub(crate) fn meet(&mut self) {
+        let Some(panel) = self.rows_panel() else { return };
+        for row in panel.rows.iter().filter(|r| r.shown) {
+            let name = match &row.key {
+                RowKey::Setting(id) if self.is_new(id) => self.pack.by(id).map(|d| d.name.clone()),
+                RowKey::Mod(name) if self.is_new(name) => Some(name.clone()),
+                _ => None,
+            };
+            self.ui.met.extend(name);
+        }
+    }
+}
+
+/// How a row of settings is drawn where it stands.
+#[derive(Clone, Copy, PartialEq)]
+enum Kind {
+    Choice,
+    Switch,
+    /// The resolution: choices and the two boxes.
+    Size,
+    Fov,
+    Slider,
+}
+
+/// A row with nothing but a name and its control.
+fn plain_row(key: RowKey, name: &str, control: Control) -> RowView {
+    RowView {
+        key,
+        shown: true,
+        group: None,
+        half: false,
+        waits: false,
+        coming: false,
+        name: name.to_string(),
+        notes: Vec::new(),
+        what: None,
+        control,
+        hint: Hint::default(),
+        eye: None,
+        sides: None,
+    }
+}
+
+/// What the marks on the screen mean. Only the marks that are there.
+fn legend(rows: &[RowView]) -> Vec<LegendKey> {
+    let (mut bar, mut dot, mut boxed, mut ball) = (false, false, false, false);
+    for row in rows.iter().filter(|r| r.shown) {
+        let marks = match &row.control {
+            Control::Choice(c) => {
+                bar |= c.options.iter().any(|o| o.recommended);
+                boxed |= c.options.iter().any(|o| o.in_game);
+                continue;
+            }
+            Control::Slider(v) => &v.marks,
+            Control::Fov(v) => &v.marks,
+            _ => continue,
+        };
+        match &marks.best {
+            Some(best) if best.to.is_some() => bar = true,
+            Some(best) if !best.off => dot = true,
+            _ => {}
+        }
+        ball |= marks.ring.is_some();
+    }
+    let key = |marks: [(bool, Mark); 2], text: &str| {
+        let marks: Vec<Mark> = marks.into_iter().filter(|m| m.0).map(|m| m.1).collect();
+        (!marks.is_empty()).then(|| LegendKey {
+            marks,
+            text: text.to_string(),
+        })
+    };
+    [
+        key([(bar, Mark::Bar), (dot, Mark::Dot)], "Recommended"),
+        key([(boxed, Mark::Box), (ball, Mark::Ball)], "In your game now"),
+    ]
+    .into_iter()
+    .flatten()
+    .collect()
+}
 
 pub(crate) fn view(model: &Model) -> View {
     View {
         main: crate::flow::view(model),
-        ..View::default()
+        tabs: model.tabs(),
+        rows: model.rows_panel(),
     }
 }

@@ -77,7 +77,20 @@ pub enum Action {
     // ---- the states ----
     /// Anything about where an install stands: see [`crate::flow::Act`].
     Flow(crate::flow::Act),
+
+    // ---- added later ----
+    /// Something is typed into the box of the field of view: a refusal that stands there goes.
+    FovTyping,
+    /// The eye of a row: opens its picture, or shuts it. Another open picture shuts at the same time.
+    Peek(crate::view::RowKey),
+    /// Which choices have a picture on this PC.
+    Pictures(Pictures),
 }
+
+/// The pictures that are on this PC: a row's id or a mod's name, and the choices with a picture, written as the
+/// row's choices are ("off" and "on" for a switch or a mod).
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Default)]
+pub struct Pictures(pub std::collections::BTreeMap<String, Vec<String>>);
 
 /// What the window or the engine has to do after an action. The model itself touches nothing.
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]

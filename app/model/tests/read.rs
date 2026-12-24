@@ -808,8 +808,12 @@ fn of_two_rows_with_one_id_the_later_one_is_meant() {
     }));
     assert_eq!(pack.settings.iter().filter(|d| d.id == "fov").count(), 2);
     assert_eq!(pack.settings.last().unwrap().rec, Rec::Range(1.8, 2.6));
-    // the window's own row is as it was (`Pack::by` gives the first of the two, the page had the later one)
-    assert_eq!(pack.by("fov"), Pack::built_in().by("fov"));
+    // the window's own row is as it was, and the later one is the row under that id, as in the page
+    assert_eq!(
+        pack.settings.iter().find(|d| d.id == "fov"),
+        Pack::built_in().by("fov")
+    );
+    assert_eq!(pack.by("fov"), pack.settings.last());
 }
 
 #[test]

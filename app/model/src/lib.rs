@@ -21,7 +21,7 @@ mod show;
 pub mod val;
 pub mod view;
 
-pub use action::{Action, Effect, Side};
+pub use action::{Action, Effect, Pictures, Side};
 pub use flow::{Flow, State};
 pub use model::{Model, Ui};
 pub use pack::{Estimate, Group, Mod, Opt, PRESETS, Pack, Rec, Setting, Topic};

@@ -165,6 +165,22 @@ pub struct RowView {
     pub control: Control,
     /// What the foot line says when the row is pointed at.
     pub hint: Hint,
+    /// The eye behind the name, which shows a picture of the game under the row. None: no eye. Some(true): open.
+    pub eye: Option<bool>,
+    /// What the open picture shows. Only on the row whose eye is open.
+    pub sides: Option<Sides>,
+}
+
+/// The two halves of a row's picture: left what is in the game now, right the choice.
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
+pub struct Sides {
+    pub left: Val,
+    /// None: one picture over the whole width, without a line (the field of view, or a pick that has no picture).
+    pub right: Option<Val>,
+    /// The label in the lower left corner, "Now: Brighter".
+    pub left_words: String,
+    /// The label in the lower right corner; "No picture of ..." when the pick has none; "" for the field of view.
+    pub right_words: String,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq)]

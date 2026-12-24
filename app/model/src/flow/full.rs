@@ -42,40 +42,6 @@ pub struct Full {
 }
 
 impl Model {
-    /// Something this player's pack did not have when it was last installed: its row says "New". `id` is a row's
-    /// id or a mod's name.
-    pub fn is_new(&self, id: &str) -> bool {
-        let Some(was) = &self.was else { return false };
-        match self.pack.by(id) {
-            None => !was.mods.contains_key(id),
-            Some(d) if d.see.is_some() => false,
-            Some(d) => match &d.mod_name {
-                Some(name) => !was.mods.contains_key(name),
-                None => d.only.is_none() && id != "preset" && !was.values.contains_key(id),
-            },
-        }
-    }
-
-    /// The choice of a row that is in the game now, as its id reads. None for a row the game has nothing of.
-    pub fn in_game(&self, id: &str) -> Option<String> {
-        let was = self.was.as_ref()?;
-        if self.pack.by(id).is_none() || self.is_new(id) || !self.pack.usable(was, id) {
-            return None;
-        }
-        Some(
-            self.pack
-                .value(was, id)
-                .map_or_else(|| "undefined".to_string(), |v| v.to_string()),
-        )
-    }
-
-    /// The own mods that are switched off, those without a name of their own counted by kind (the page's
-    /// `skinsOff`).
-    pub fn skins_off(&self, x: &Picks) -> Vec<String> {
-        let off: Vec<&String> = x.skins.iter().filter(|(_, on)| !**on).map(|(k, _)| k).collect();
-        kinds(&off)
-    }
-
     /// What Install changes. A setting that only counts with another one is part of that one. None on a first
     /// install: there everything is new.
     pub fn turns(&self) -> Option<Turns> {

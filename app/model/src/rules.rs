@@ -27,11 +27,11 @@ pub(crate) fn two_decimals(n: f64) -> String {
 
 impl Pack {
     pub fn by(&self, id: &str) -> Option<&Setting> {
-        self.settings.iter().find(|d| d.id == id)
+        self.settings.iter().rfind(|d| d.id == id)
     }
 
     pub fn by_mut(&mut self, id: &str) -> Option<&mut Setting> {
-        self.settings.iter_mut().find(|d| d.id == id)
+        self.settings.iter_mut().rfind(|d| d.id == id)
     }
 
     pub fn mod_named(&self, name: &str) -> Option<&Mod> {
@@ -42,8 +42,7 @@ impl Pack {
     pub fn as_choice(&self, name: &str) -> Option<&Setting> {
         self.settings
             .iter()
-            .rev()
-            .find(|d| d.mod_name.as_deref() == Some(name))
+            .rfind(|d| !name.is_empty() && d.mod_name.as_deref() == Some(name))
     }
 
     /// What a first install starts with, on a PC where nothing could be read.

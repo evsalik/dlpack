@@ -67,6 +67,21 @@ impl Picks {
         self.mods.get(name).copied().unwrap_or(false)
     }
 
+    /// "gameinfo" or "mods" while the game loads none of the pack. The engine writes "" for "it does".
+    pub fn dropped(&self) -> Option<&str> {
+        self.dropped.as_deref().filter(|d| !d.is_empty())
+    }
+
+    /// Whether the setup says anything under this name, a row's id or one of its own keys.
+    pub fn knows(&self, key: &str) -> bool {
+        const OWN: [&str; 9] = [
+            "fresh", "now", "hz", "mods", "see", "options", "skins", "own", "dropped",
+        ];
+        self.values.contains_key(key)
+            || (OWN.contains(&key) && (key != "dropped" || self.dropped.is_some()))
+            || (key == "touched" && !self.touched.is_empty())
+    }
+
     pub fn fov(&self) -> f64 {
         self.values.get("fov").and_then(Val::num).unwrap_or(f64::NAN)
     }
