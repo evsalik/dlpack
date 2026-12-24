@@ -336,15 +336,20 @@ impl Model {
 
     fn options(&self, d: &Setting, v: &str, here: Option<&str>) -> Vec<OptionView> {
         let s = &self.s;
+        let is_now = |size: &str| d.id == "res" && size.replacen('x', "×", 1) == s.now;
         d.opts
             .iter()
             // no size twice
-            .filter(|o| d.id != "res" || o.id.to_string().replacen('x', "×", 1) != s.now)
+            .filter(|o| !is_now(&o.id.to_string()))
             .map(|o| {
                 let value = o.id.to_string();
                 let recommended = d.rec != Rec::None && Pack::good(d, Some(&o.id));
                 let (label, small) = words(&o.label);
-                let in_game = here == Some(value.as_str());
+                // the size the game runs at has no choice of its own: "keep yours" stands for it
+                let keep = d.id == "res" && o.id.is("keep");
+                let stands_for = |x: &str| x == value || keep && is_now(x);
+                let picked = stands_for(v);
+                let in_game = here.is_some_and(stands_for);
                 let described: Vec<&str> = [(recommended, "recommended"), (in_game, "in your game now")]
                     .iter()
                     .filter(|x| x.0)
@@ -359,9 +364,9 @@ impl Model {
                     },
                     note: small,
                     gain: gain(o.fps.as_deref(), None),
-                    picked: value == v,
+                    picked,
                     recommended,
-                    in_game: in_game && here != Some(v),
+                    in_game: in_game && !picked,
                     described: described.join(", "),
                     hint: self.option_hint(d, o, recommended, here),
                 }
