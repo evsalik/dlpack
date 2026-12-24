@@ -1,0 +1,94 @@
+//! A row with a few words to choose from.
+
+use dlpack_kit::gpui::{AnyElement, div, prelude::*};
+use dlpack_kit::{Choice, ChoiceRow, Key, MID, Plates, Type, coming, z};
+use dlpack_kit::{col, text};
+use dlpack_model::Action;
+use dlpack_model::view::{ChoiceView, OptionView, RowKey, RowView};
+
+use crate::ROW;
+use crate::row::{Draw, hint, id, notes, part};
+
+/// An explanation that always stands there is this far below the row's top, clear of the plate,
+/// and has this much free under it.
+const ALWAYS_TOP: f32 = 40.0;
+const ALWAYS_FOOT: f32 = 9.0;
+
+impl Draw<'_> {
+    pub fn choice(&mut self, row: &RowView, view: &ChoiceView) -> (f32, AnyElement) {
+        let always = row.what.as_ref().filter(|what| what.always);
+        let Some(what) = always else {
+            return (ChoiceRow::HEIGHT, self.choice_row(row, view).into_any_element());
+        };
+        let lines = self.kit.wrap(self.window, &what.text, Type::NOTE, ROW);
+        let height = ALWAYS_TOP + Type::NOTE.line * lines.len() as f32 + ALWAYS_FOOT;
+        let colour = self.fade.ink(col(MID));
+        let said = lines
+            .iter()
+            .fold(div().absolute().left(z(0.0)).top(z(ALWAYS_TOP)), |said, line| {
+                said.child(text(line.clone(), Type::NOTE, colour))
+            });
+        let row = self.choice_row(row, view).height(height);
+        let both = div().relative().size_full().child(row).child(said);
+        (height, both.into_any_element())
+    }
+
+    /// The row without its explanation.
+    pub fn choice_row(&mut self, row: &RowView, view: &ChoiceView) -> ChoiceRow {
+        let at = |is: fn(&OptionView) -> bool| view.options.iter().position(is);
+        let choices: Vec<Choice> = view.options.iter().map(choice).collect();
+        let plates_width = Plates::width(&self.kit, self.window, &choices);
+        let mut plates = Plates::new(plates_id(&row.key))
+            .choices(choices)
+            .picked(at(|o| o.picked))
+            .recommended(at(|o| o.recommended))
+            .in_game(at(|o| o.in_game));
+        if let RowKey::Setting(id) = &row.key {
+            let (send, id) = (self.send.clone(), id.clone());
+            let values: Vec<_> = view.options.iter().map(|o| o.value.clone()).collect();
+            plates = plates.on_pick(move |n: &usize, window, cx| {
+                let (id, value) = (id.clone(), values[*n].clone());
+                send(Action::Pick { id, value }, window, cx);
+            });
+        }
+        let id = id(&row.key);
+        let ring = coming(Key::new(&id), row.coming, false, self.fade, self.cx);
+        let ring_room = ring.as_ref().map_or(0.0, |(_, width)| 4.0 + width);
+        // the choices have 12 px free inside them, so a name may come closer than to a switch
+        let (name, hint) = self.name(row, ring_room, ROW - plates_width + 8.0);
+        let mut choice = ChoiceRow::new(id, name, plates)
+            .waiting(row.waits)
+            .fade(self.fade);
+        if let Some((ring, width)) = ring {
+            choice = choice.after_name(ring, width);
+        }
+        for note in notes(&row.notes) {
+            choice = choice.note(note);
+        }
+        if let Some(hint) = hint {
+            choice = choice.hint(hint);
+        }
+        choice
+    }
+}
+
+/// The words to choose from are one stop for the Tab key.
+pub fn plates_id(key: &RowKey) -> dlpack_kit::gpui::ElementId {
+    part(key, "pick")
+}
+
+fn choice(option: &OptionView) -> Choice {
+    let mut choice = Choice::new(option.label.clone());
+    let small: Vec<&str> = [&option.note, &option.gain]
+        .into_iter()
+        .flatten()
+        .map(String::as_str)
+        .collect();
+    if !small.is_empty() {
+        choice = choice.small(small.join(" "));
+    }
+    match hint(&option.hint) {
+        Some(hint) => choice.hint(hint),
+        None => choice,
+    }
+}

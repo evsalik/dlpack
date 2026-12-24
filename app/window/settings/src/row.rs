@@ -52,6 +52,7 @@ impl<'a> Draw<'a> {
     pub fn control(&mut self, row: &RowView) -> (f32, AnyElement) {
         match &row.control {
             Control::Switch(view) => self.switch(row, view),
+            Control::Choice(view) => self.choice(row, view),
             // the other kinds of row are not drawn yet
             _ => (0.0, div().into_any_element()),
         }
@@ -129,6 +130,11 @@ pub fn id(key: &RowKey) -> ElementId {
         RowKey::SolNote => "settings-sol".into(),
     };
     ElementId::Name(name.into())
+}
+
+/// A part of a row that is an element of its own.
+pub fn part(key: &RowKey, name: &'static str) -> ElementId {
+    ElementId::Name(format!("{}-{name}", id(key)).into())
 }
 
 pub fn hint(hint: &Hint) -> Option<SharedString> {

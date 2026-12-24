@@ -4,6 +4,7 @@
 //! [`Action`]. What a click means, which row is there and what it says is decided in `app/model`;
 //! here is only how it looks. `README.md` beside this crate says how it is built.
 
+mod choice;
 mod fit;
 mod foot;
 mod row;
