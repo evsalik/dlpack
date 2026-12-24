@@ -1341,6 +1341,7 @@ version = "0.1.0"
 dependencies = [
  "async-channel",
  "dlpack-engine",
+ "dlpack-flows",
  "dlpack-kit",
  "dlpack-model",
  "gpui_platform",

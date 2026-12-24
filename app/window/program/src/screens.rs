@@ -1,5 +1,6 @@
 //! Every screen of the window, one line each.
 
+mod flows;
 mod standin;
 
 use std::collections::BTreeMap;
@@ -23,7 +24,11 @@ impl Screens {
     /// **A new screen is one line here.** A panel that has no line is drawn by the stand-in.
     pub fn all(_cx: &mut App) -> Screens {
         // the head, then the panels: `screens.panel(Panel::Mods, mods::Mods);`
-        Screens::new(standin::Head)
+        let mut screens = Screens::new(flows::Head::default());
+        screens.panel(Panel::Done, flows::Panel::default());
+        screens.panel(Panel::Ask, flows::Panel::default());
+        screens.panel(Panel::Went, flows::Panel::default());
+        screens
     }
 
     pub fn new(head: impl Screen) -> Screens {
