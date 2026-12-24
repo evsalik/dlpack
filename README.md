@@ -3,8 +3,8 @@
 A mod and config pack for Deadlock, and a small Windows app that installs it. The pack is a competitive setup for visual clarity and FPS. You pick what goes in, and your own skin mods can stay.
 
 <p>
-  <img src="docs/app-mods.png" width="49%" align="top" alt="The app before the first install, open at the Mods tab with the mods that give more FPS">
-  <img src="docs/app-done.png" width="49%" align="top" alt="The finished screen: about 52% more FPS than the plain game, and what each part adds">
+  <img src="docs/app-mods.png" width="49%" align="top" alt="The app before the first install, open at the Mods tab with the mods that give more FPS, and about how much more FPS all picks give together">
+  <img src="docs/app-done.png" width="49%" align="top" alt="The finished screen: about 52% more FPS than the plain game, what each part adds, and a link that undoes the install">
 </p>
 
 ## Download and run
@@ -40,8 +40,8 @@ Before an install changes your files, they are copied to `Documents\DeadlockPack
 
 Press the app's name at the top of the window for these:
 
-- **Undo the last install** puts your game back to how it was before that install. It works for installs made with app 1.3.0 or later.
-- **Remove everything** takes the whole pack out. Your own mods stay unless you say otherwise. A copy is made first, so this can be undone too.
+- **Undo the last install** puts your game back to how it was before that install. It works for installs made with app 1.3.0 or later. Right after an install, "Undo this install" at the foot of the window does the same.
+- **Remove everything** takes the whole pack out. Your own graphics settings and autoexec.cfg from before the pack come back, if a backup has them. Your own mods stay unless you say otherwise. A copy is made first, so this can be undone too.
 - **Clean up** deletes old backups. The first and the newest ones stay.
 
 If the app cannot undo an install, follow `HOW TO RESTORE.txt` in that install's folder.
