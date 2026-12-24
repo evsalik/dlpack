@@ -9,6 +9,10 @@ description = "The Deadlock Pack window: opens it, owns the desk, draws what the
 name = "dlpack_window"
 path = "src/lib.rs"
 
+[[bin]]
+name = "DeadlockPack"
+path = "src/main.rs"
+
 [dependencies]
 dlpack-kit = { path = "../kit" }
 dlpack-engine = { path = "../../engine" }

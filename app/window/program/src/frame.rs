@@ -1,0 +1,400 @@
+//! The window itself: it owns the desk, draws the desk's view and hands in what the player does. No logic
+//! is in here. The title bar and the tabs are drawn here, everything else by the screens (`screens.rs`).
+
+use std::io::Write;
+use std::path::PathBuf;
+use std::rc::Rc;
+use std::sync::Arc;
+use std::time::Duration;
+
+use dlpack_engine::{Ask, Desk, Engine};
+use dlpack_kit::gpui::{
+    self, ClipboardItem, ClipboardKind, Context, PathPromptOptions, Render, Task, WeakEntity, Window, div,
+    prelude::*, px, size,
+};
+use dlpack_kit::{BASE, Dot, Kit, MID, PANEL, Tab, Tabs, Type, col, root, text, thinned, z, zoom};
+use dlpack_model::flow::Act;
+use dlpack_model::view::{Panel, TabView};
+use dlpack_model::{Action, View};
+
+use crate::args::{Args, Step};
+use crate::screen::Send;
+use crate::screens::{Screens, open_panel};
+use crate::{WIDTH, open};
+
+/// The title bar.
+const TITLE: f32 = 36.0;
+const PAD: f32 = 28.0;
+/// Between the head and the tabs.
+const ABOVE_TABS: f32 = 14.0;
+const TABS: f32 = 48.0;
+/// Under the tabs while no panel is open.
+const UNDER_TABS: f32 = 8.0;
+/// Between the head and a panel when no tabs are there.
+const APART: f32 = 24.0;
+/// Under the head when nothing else is there.
+const UNDER_HEAD: f32 = 28.0;
+
+pub struct Frame {
+    /// None: one fixed view is drawn (`--view`).
+    desk: Option<Desk>,
+    view: Rc<View>,
+    screens: Screens,
+    send: Send,
+    /// What the screens are asked at the next picture.
+    asks: Vec<Ask>,
+    /// Wakes the desk when its next timer is due.
+    due: Option<Task<()>>,
+    stopped_clock: bool,
+    views: Option<PathBuf>,
+    at: Option<(i32, i32)>,
+    opened: bool,
+    touched: bool,
+}
+
+impl Frame {
+    /// With an engine, the reading of this PC starts at once. The window opens when it is read.
+    pub fn new(args: Args, engine: Option<Arc<Engine>>, view: View, cx: &mut Context<Frame>) -> Frame {
+        let desk = engine.map(|engine| {
+            let (wake, woken) = async_channel::unbounded::<()>();
+            cx.spawn(async move |frame, cx| {
+                while woken.recv().await.is_ok() {
+                    while woken.try_recv().is_ok() {}
+                    if frame.update(cx, |frame, cx| frame.poll(cx)).is_err() {
+                        break;
+                    }
+                }
+            })
+            .detach();
+            // the kit's clock, so that a picture of one moment is one moment for both
+            let kit = Kit::of(cx);
+            Desk::with_clock(
+                engine,
+                move || {
+                    let _ = wake.try_send(());
+                },
+                move || kit.now() as u64,
+            )
+        });
+        let frame = cx.entity().downgrade();
+        let mut frame = Frame {
+            view: Rc::new(view),
+            screens: Screens::all(cx),
+            send: send(frame),
+            asks: Vec::new(),
+            due: None,
+            stopped_clock: args.stopped_clock,
+            views: args.views,
+            at: args.at,
+            opened: false,
+            touched: false,
+            desk,
+        };
+        if !args.play.is_empty() {
+            play(args.play, cx);
+        }
+        frame.after(cx);
+        frame
+    }
+
+    /// The player did something.
+    pub fn act(&mut self, action: Action, cx: &mut Context<Frame>) {
+        match &mut self.desk {
+            Some(desk) => desk.act(action),
+            // a fixed view: the action is only shown, for whoever tries a screen out
+            None => eprintln!("action {}", serde_json::to_string(&action).unwrap_or_default()),
+        }
+        self.after(cx);
+    }
+
+    /// Something came from the engine, or a timer of the desk is due.
+    fn poll(&mut self, cx: &mut Context<Frame>) {
+        if self.desk.as_mut().is_some_and(Desk::poll) {
+            self.after(cx);
+        } else {
+            self.wait(cx);
+        }
+    }
+
+    /// After anything that may have changed the model.
+    fn after(&mut self, cx: &mut Context<Frame>) {
+        // an answer to an ask may bring the next one
+        while let Some(desk) = &mut self.desk {
+            let asks = desk.asks();
+            if asks.is_empty() {
+                break;
+            }
+            for ask in asks {
+                self.answer(ask, cx);
+            }
+        }
+        if let Some(desk) = &self.desk {
+            self.view = Rc::new(desk.view());
+        }
+        if let Some(file) = &self.views {
+            let line = serde_json::to_string(&*self.view).unwrap_or_default();
+            let file = std::fs::OpenOptions::new().create(true).append(true).open(file);
+            let _ = file.and_then(|mut file| writeln!(file, "{line}"));
+        }
+        if !self.opened && self.desk.as_ref().is_none_or(Desk::started) {
+            self.opened = true;
+            let (frame, at) = (cx.entity(), self.at);
+            // not from in here: the window draws this frame as soon as it is there
+            cx.defer(move |cx| open(frame, at, cx));
+        }
+        self.wait(cx);
+        cx.notify();
+    }
+
+    /// Asks to be woken when the desk's next timer is due.
+    fn wait(&mut self, cx: &mut Context<Frame>) {
+        let next = self.desk.as_ref().and_then(Desk::next);
+        // on a stopped clock only `adv` lets time pass
+        self.due = next.filter(|_| !self.stopped_clock).map(|after| {
+            cx.spawn(async move |frame, cx| {
+                cx.background_executor().timer(after).await;
+                let _ = frame.update(cx, |frame, cx| frame.poll(cx));
+            })
+        });
+    }
+
+    /// What only a window can do. What needs the window's parts waits for the next picture.
+    fn answer(&mut self, ask: Ask, cx: &mut Context<Frame>) {
+        let Some(desk) = &mut self.desk else { return };
+        match ask {
+            Ask::Copy { what, text } => {
+                cx.write_clipboard(ClipboardKind::Standard, ClipboardItem::new_string(text));
+                desk.act(Action::Flow(Act::Copied { what, ok: true }));
+            }
+            Ask::ReadClipboard => {
+                let text = cx
+                    .read_clipboard(ClipboardKind::Standard)
+                    .and_then(|item| item.text());
+                desk.act(Action::Flow(Act::Paste(text)));
+            }
+            Ask::PickFolder(_from) => {
+                let options = PathPromptOptions {
+                    files: false,
+                    directories: true,
+                    multiple: false,
+                    prompt: None,
+                };
+                let picked = cx.prompt_for_paths(options);
+                cx.spawn(async move |frame, cx| {
+                    let folder = picked.await.ok().and_then(Result::ok).flatten();
+                    let folder = folder.and_then(|mut folders| folders.pop());
+                    let _ = frame.update(cx, |frame, cx| {
+                        if let Some(desk) = &mut frame.desk {
+                            desk.picked(folder);
+                        }
+                        frame.after(cx);
+                    });
+                })
+                .detach();
+            }
+            Ask::Close => cx.quit(),
+            other => self.asks.push(other),
+        }
+    }
+
+    /// The window's own X, or Windows closes it. The desk says when it may: `Ask::Close`.
+    pub fn close(&mut self, cx: &mut Context<Frame>) {
+        match &mut self.desk {
+            Some(desk) => desk.close(),
+            None => cx.quit(),
+        }
+        self.after(cx);
+    }
+
+    /// The window stands somewhere else, in the screen's pixels.
+    pub fn moved(&mut self, x: i32, y: i32) {
+        if let Some(desk) = &mut self.desk {
+            desk.moved(x, y);
+        }
+    }
+
+    /// The first key or mouse button: from now on the app does not restart by itself.
+    fn touch(&mut self, cx: &mut Context<Frame>) {
+        if !std::mem::replace(&mut self.touched, true) {
+            self.act(Action::Flow(Act::Touched), cx);
+        }
+    }
+
+    fn run(&mut self, step: &Step, cx: &mut Context<Frame>) {
+        match step {
+            Step::Act(action) => self.act((**action).clone(), cx),
+            Step::Advance(ms) => {
+                Kit::of(cx).advance(*ms);
+                self.poll(cx);
+                cx.notify();
+            }
+            Step::Wait(_) | Step::Quit => {}
+        }
+    }
+
+    fn title(&self) -> impl IntoElement + use<> {
+        let version = self.view.main.title.version.clone();
+        div().relative().flex_none().h(z(TITLE)).child(
+            div()
+                .absolute()
+                .left(z(PAD))
+                .top(z(7.0))
+                .flex()
+                .flex_row()
+                .gap(z(4.0))
+                .child(text("Deadlock Pack", Type::SMALL, col(MID)))
+                .child(text(version, Type::SMALL, thinned(col(MID), 0.75))),
+        )
+    }
+
+    fn tabs(&self) -> impl IntoElement + use<> {
+        let shown: Vec<&TabView> = self.view.tabs.iter().filter(|tab| !tab.hidden).collect();
+        let panels: Vec<Panel> = shown.iter().map(|tab| tab.panel).collect();
+        let tabs = shown.iter().map(|tab| {
+            let dot = match (tab.fresh, tab.mine) {
+                (true, _) => Dot::Gold,
+                (false, true) => Dot::Ink,
+                _ => Dot::None,
+            };
+            let named = Tab::new(tab.label.clone()).dot(dot);
+            if tab.tip.is_empty() {
+                named
+            } else {
+                named.tip(tab.tip.join("\n"))
+            }
+        });
+        let send = self.send.clone();
+        div().absolute().left(z(PAD)).top(z(0.0)).child(
+            Tabs::thick("tabs")
+                .tabs(tabs)
+                .open(shown.iter().position(|tab| tab.open))
+                .spread(WIDTH - 2.0 * PAD)
+                .on_pick(move |n: &usize, window, cx| {
+                    if let Some(panel) = panels.get(*n) {
+                        send(Action::Toggle(*panel), window, cx);
+                    }
+                }),
+        )
+    }
+}
+
+fn send(frame: WeakEntity<Frame>) -> Send {
+    Rc::new(move |action, _, cx| {
+        let _ = frame.update(cx, |frame, cx| frame.act(action, cx));
+    })
+}
+
+/// Does the steps of `--play`, one after the other.
+fn play(steps: Vec<Step>, cx: &mut Context<Frame>) {
+    cx.spawn(async move |frame, cx| {
+        let executor = cx.background_executor().clone();
+        let pause = |ms: u64| executor.timer(Duration::from_millis(ms));
+        pause(300).await;
+        for step in steps {
+            match step {
+                Step::Wait(ms) => pause(ms).await,
+                Step::Quit => return cx.update(|cx| cx.quit()),
+                step => {
+                    if frame.update(cx, |frame, cx| frame.run(&step, cx)).is_err() {
+                        return;
+                    }
+                    // the kit sees a change when the window is drawn: that comes before a stopped clock moves on
+                    if !matches!(step, Step::Advance(_)) {
+                        pause(150).await;
+                    }
+                }
+            }
+        }
+    })
+    .detach();
+}
+
+impl Render for Frame {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let kit = Kit::of(cx);
+        kit.frame(window);
+        for ask in std::mem::take(&mut self.asks) {
+            self.screens.ask(&ask, window, cx);
+        }
+        let (view, send) = (self.view.clone(), self.send.clone());
+        let head = self.screens.draw_head(&view, &send, window, cx);
+        let with_tabs = view.main.tabs;
+        let panel = open_panel(&view).map(|panel| self.screens.draw_panel(panel, &view, &send, window, cx));
+
+        let mut top = TITLE + head.height;
+        let mut all = root(window, cx)
+            .size_full()
+            .relative()
+            .overflow_hidden()
+            .bg(col(BASE))
+            .capture_any_mouse_down(cx.listener(|frame, _, _, cx| frame.touch(cx)))
+            .capture_key_down(cx.listener(|frame, _, _, cx| frame.touch(cx)))
+            .child(
+                div()
+                    .absolute()
+                    .left(z(0.0))
+                    .top(z(0.0))
+                    .w(z(WIDTH))
+                    .child(self.title()),
+            )
+            .child(div().absolute().left(z(0.0)).top(z(TITLE)).child(head.element));
+        if with_tabs {
+            top += ABOVE_TABS;
+            all = all.child(
+                div()
+                    .absolute()
+                    .left(z(0.0))
+                    .top(z(top))
+                    .w(z(WIDTH))
+                    .h(z(TABS))
+                    .child(self.tabs()),
+            );
+            top += TABS;
+        }
+        let height = match panel {
+            Some(panel) => {
+                if !with_tabs {
+                    top += APART;
+                }
+                all = all.child(
+                    div()
+                        .absolute()
+                        .left(z(0.0))
+                        .top(z(top))
+                        .w(z(WIDTH))
+                        .h(z(panel.height))
+                        .bg(col(PANEL))
+                        .overflow_hidden()
+                        .child(panel.element),
+                );
+                top + panel.height
+            }
+            None if with_tabs => top + UNDER_TABS,
+            None => top + UNDER_HEAD,
+        };
+
+        // the window follows what is drawn
+        let wanted = size(px((WIDTH * zoom()).round()), px((height * zoom()).ceil()));
+        if window.viewport_size() != wanted {
+            window.resize(wanted);
+        }
+        if let Some(desk) = &mut self.desk {
+            // only the first one that shows something counts, the desk sees to that
+            cx.on_next_frame(window, |frame, _, _| {
+                if let Some(desk) = &mut frame.desk {
+                    desk.painted();
+                }
+            });
+            let _ = desk;
+        }
+        all
+    }
+}
+
+/// What the window is opened with: its first height, before anything is measured.
+pub fn first_size() -> gpui::Size<gpui::Pixels> {
+    size(
+        px(WIDTH * zoom()),
+        px((TITLE + 70.0 + ABOVE_TABS + TABS + UNDER_TABS) * zoom()),
+    )
+}
