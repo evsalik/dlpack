@@ -13,4 +13,5 @@ mod pc;
 mod read;
 #[cfg(unix)]
 mod restart;
+mod shown;
 mod update;

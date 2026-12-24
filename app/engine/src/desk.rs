@@ -100,6 +100,7 @@ pub struct Desk {
     post: Post,
     inbox: Receiver<News>,
     started: bool,
+    painted: bool,
 }
 
 impl Desk {
@@ -136,6 +137,7 @@ impl Desk {
             post,
             inbox,
             started: false,
+            painted: false,
         };
         // "2026-12-24 15:25:33"
         let year = log_time().get(..4).and_then(|y| y.parse().ok());
@@ -172,6 +174,18 @@ impl Desk {
     /// The first reading of this PC is over. Before that there is nothing to show yet.
     pub fn started(&self) -> bool {
         self.started
+    }
+
+    /// A picture of [`Desk::view`] is on the screen. The window says it after every frame or only after the first
+    /// one that shows something; only that one counts. A window that could read nothing never says to the old
+    /// version that it is up: then that one stays.
+    pub fn painted(&mut self) {
+        if self.painted || !self.started || self.model.flow.start.unreadable.is_some() {
+            return;
+        }
+        self.painted = true;
+        let engine = self.engine.clone();
+        std::thread::spawn(move || engine.shown());
     }
 
     /// What is on the screen now.

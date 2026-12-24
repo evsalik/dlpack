@@ -11,6 +11,7 @@ mod desk;
 mod keep;
 mod read;
 mod same;
+mod shown;
 mod update;
 mod wait;
 
