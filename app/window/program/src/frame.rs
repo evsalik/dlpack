@@ -20,7 +20,7 @@ use dlpack_model::{Action, View};
 use crate::args::{Args, Step};
 use crate::screen::{Coming, Send};
 use crate::screens::{Screens, open_panel};
-use crate::{WIDTH, open, title};
+use crate::{WIDTH, open, title, win};
 
 const TITLE: f32 = title::HEIGHT;
 const PAD: f32 = 28.0;
@@ -52,6 +52,8 @@ pub struct Frame {
     /// The panel of the last picture, and the side the one before it lay on if both have a tab.
     shown: Option<Panel>,
     side: Option<f32>,
+    /// Windows' name for the window, once it is open.
+    hwnd: win::Handle,
 }
 
 impl Frame {
@@ -92,6 +94,7 @@ impl Frame {
             touched: false,
             shown: None,
             side: None,
+            hwnd: 0,
             desk,
         };
         if !args.play.is_empty() {
@@ -208,6 +211,11 @@ impl Frame {
             None => cx.quit(),
         }
         self.after(cx);
+    }
+
+    /// The window is open: from now on it is fitted by Windows' own calls where there are any.
+    pub fn opened(&mut self, hwnd: win::Handle) {
+        self.hwnd = hwnd;
     }
 
     /// The window stands somewhere else, in the screen's pixels.
