@@ -4,6 +4,7 @@
 //! [`Action`]. What a click means, which row is there and what it says is decided in `app/model`;
 //! here is only how it looks.
 
+mod fit;
 mod foot;
 mod row;
 mod switch;
@@ -43,8 +44,8 @@ pub fn panel(view: &RowsPanel, send: Send, window: &mut Window, cx: &mut App) ->
             rows = rows.row(height, element);
         }
     }
-    let fade = draw.fade;
-    let foot = foot::room(&view.foot, window, cx);
+    let (fade, cut) = (draw.fade, draw.cut);
+    let foot = foot::room(&view.foot, &cut, window, cx);
     let height = head.height() + rows.height() + foot;
     let within = |left: f32| div().absolute().left(z(left)).top(z(0.0)).w(z(ROW));
     let all = Column::new()

@@ -2,7 +2,7 @@
 
 use dlpack_kit::gpui::{AnyElement, App, ElementId, SharedString, Window, div, prelude::*};
 use dlpack_kit::motion::{ARRIVE_DROP, ARRIVE_MS, arrive_wait, arrived};
-use dlpack_kit::{Fade, Key, Kit, z};
+use dlpack_kit::{Fade, Key, Kit, Type, z};
 use dlpack_model::view::{Control, Hint, Note as Said, NoteKind, RowKey, RowView};
 
 use crate::Send;
@@ -18,6 +18,8 @@ pub struct Draw<'a> {
     pub kit: Kit,
     pub window: &'a mut Window,
     pub cx: &'a mut App,
+    /// What the foot line says about rows whose name was cut: the whole name first.
+    pub cut: Vec<String>,
     /// How many rows have come in together so far.
     late: usize,
 }
@@ -30,6 +32,7 @@ impl<'a> Draw<'a> {
             kit: Kit::of(cx),
             window,
             cx,
+            cut: Vec::new(),
             late: 0,
         }
     }
@@ -52,6 +55,29 @@ impl<'a> Draw<'a> {
             // the other kinds of row are not drawn yet
             _ => (0.0, div().into_any_element()),
         }
+    }
+
+    /// The name as it fits into `room` px beside its notes and its ring, and the row's hint.
+    pub fn name(&mut self, row: &RowView, ring: f32, room: f32) -> (SharedString, Option<SharedString>) {
+        let beside: f32 = notes(&row.notes)
+            .map(|note| {
+                let ty = if note.strong {
+                    Type::NOTE_STRONG
+                } else {
+                    Type::NOTE
+                };
+                12.0 + self.kit.width(self.window, &note.text, ty)
+            })
+            .sum();
+        // in a half row the notes stand under the name
+        let beside = if row.half { ring } else { ring + beside };
+        let (name, cut) = self.fitting(&row.name, room - beside - 10.0);
+        if !cut {
+            return (name, hint(&row.hint));
+        }
+        let whole = format!("{}. {}", row.name, row.hint.line());
+        self.cut.push(whole.trim_end().to_string());
+        (name, self.cut.last().map(|whole| whole.clone().into()))
     }
 
     /// How far a thing that is there or not has come in, 0 to 1. It is there at once when the

@@ -7,9 +7,10 @@ use dlpack_model::view::{Foot, Mark as Shown};
 use crate::ROW;
 
 /// As high as the longest line it can say on this panel, so that the window keeps its height
-/// while the pointer goes down the rows.
-pub fn room(foot: &Foot, window: &Window, cx: &App) -> f32 {
-    let lines = foot.room.iter().map(String::as_str);
+/// while the pointer goes down the rows. `cut` is what it says about rows with a name that
+/// was too long.
+pub fn room(foot: &Foot, cut: &[String], window: &Window, cx: &App) -> f32 {
+    let lines = foot.room.iter().chain(cut).map(String::as_str);
     FootLine::room(&Kit::of(cx), window, lines, ROW)
 }
 
