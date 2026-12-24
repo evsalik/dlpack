@@ -36,6 +36,9 @@ pub(super) fn status(model: &Model) -> Vec<Piece> {
         } else {
             format!("GitHub gave an older answer. Last checked at {seen}.")
         })],
+        "current" if pack.pack.is_empty() => {
+            vec![Piece::Text(format!("No pack for this app yet, checked at {at}."))]
+        }
         "current" => vec![
             t("Nothing newer than pack "),
             one(&pack.pack),

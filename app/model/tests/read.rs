@@ -31,6 +31,8 @@ fn opt(id: impl Into<Val>, label: &str, tip: &str) -> Opt {
         label: label.to_string(),
         tip: tip.to_string(),
         fps: None,
+        cost: None,
+        measured: false,
     }
 }
 
@@ -164,10 +166,10 @@ fn the_switches_stand_behind_the_draw_distance() {
     );
     assert_eq!((grass.cost, grass.fps.as_deref()), (4.0, Some("+4%")));
     // nobody measured it, or it costs nothing
-    for id in ["see-rain", "see-dust"] {
+    for (id, fps) in [("see-rain", None), ("see-dust", Some("0"))] {
         assert_eq!(
             (row(&pack, id).cost, row(&pack, id).fps.as_deref()),
-            (0.0, None),
+            (0.0, fps),
             "{id}"
         );
     }
@@ -443,7 +445,7 @@ fn the_map_rows_take_what_their_mods_say() {
     assert_eq!(low.rec, is("on"));
 
     // a pack that says nothing of them, or recommends neither
-    let quiet = json!({"name": "", "fps": "", "about": "", "recommended": false});
+    let quiet = json!({"name": "", "fps": null, "about": "", "recommended": false});
     let (pack, _) =
         read(json!({ "sol": true, "old": ["Snowy map"], "mapMods": {"low": quiet, "light": quiet} }));
     assert_eq!(pack.row_mod, own.row_mod);

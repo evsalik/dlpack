@@ -164,7 +164,7 @@ fn switched_on_is_a_change() {
 #[test]
 fn the_estimate_as_recommended() {
     let p = Page::open(Who::Same);
-    assert_eq!(p.pack().config_fps(p.s()), 15.0);
+    assert_eq!(p.pack().config_fps(p.s(), &[]).round(), 15.0);
 }
 
 /// switches.js 2: the one with a figure is taken off that estimate.
@@ -174,7 +174,12 @@ fn a_measured_one_is_taken_off_the_estimate() {
     fine(&mut p);
     for id in IDS {
         p.flip(id);
-        assert_eq!(p.pack().config_fps(p.s()), 9.0, "after {id}");
+        // 1.1536 x 0.94
+        assert_eq!(
+            (p.pack().config_fps(p.s(), &[]) * 100.0).round(),
+            844.0,
+            "after {id}"
+        );
     }
 }
 
@@ -234,7 +239,7 @@ fn the_full_list_has_them_once() {
     }
     assert_eq!(
         p.says("Config files").as_deref(),
-        Some("About +9% FPS by themselves, part of the total above")
+        Some("About +8.4% FPS by themselves, part of the total above")
     );
 }
 

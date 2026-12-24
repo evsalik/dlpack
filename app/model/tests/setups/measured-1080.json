@@ -1,0 +1,609 @@
+{
+ "found": true,
+ "practice": true,
+ "path": "B:\\Games\\Steam\\steamapps\\common\\Deadlock",
+ "version": "1.3.2",
+ "pack": "6.7.1",
+ "packInGame": "6.7.1",
+ "now": "1920×1080",
+ "hz": 144,
+ "backup": "A:\\People\\Ann\\Documents\\DeadlockPack-Backups",
+ "fpsLimit": null,
+ "sol": false,
+ "solStale": false,
+ "solVersions": [
+  "1.2",
+  "1.1"
+ ],
+ "solColors": [
+  {
+   "id": "today",
+   "name": "Sol's own",
+   "tip": "The colours as Sol's author made them. Only the dark screen edges are gone."
+  },
+  {
+   "id": "richer",
+   "name": "Richer",
+   "tip": "Halfway between Sol's own and Vibrant."
+  },
+  {
+   "id": "vibrant",
+   "name": "Vibrant",
+   "tip": "The most colour, with slightly darker greys."
+  }
+ ],
+ "solColorsAbout": "How strong the map's colours are. The textures stay the same.",
+ "resolutions": [
+  "1920x1080",
+  "1440x1080"
+ ],
+ "choices": {
+  "flash": "classic",
+  "thick": "1",
+  "light": "brighter",
+  "solv": "1.2",
+  "solc": "today",
+  "low": "on",
+  "snow": "ground",
+  "hide": "on",
+  "textures": 4,
+  "filter": "bi",
+  "shader": "low",
+  "res": "keep",
+  "cw": "1920",
+  "ch": "1080",
+  "fov": 2.4,
+  "cpu": "auto",
+  "farz": "6000",
+  "see": {
+   "effects": "off",
+   "far": "off",
+   "glow": "off",
+   "heroes": "off"
+  },
+  "voice": 100,
+  "bind": "off",
+  "mods": {
+   "4:3 menu fixes": true,
+   "Alive counter (R6 style)": true,
+   "Bigger damage numbers": true,
+   "Clean teleporter wall": true,
+   "Flat HP bars": true,
+   "HUD++": true,
+   "Headshot-only hit flash": true,
+   "Kill sounds": false,
+   "No UI blur": true,
+   "No air move indicator": true,
+   "No camera shake": true,
+   "No music, quieter guns": false,
+   "Parry seconds": false,
+   "Particle Pruning": true,
+   "Sinner's Sacrifice lights fix": true,
+   "Smooth soul orb glow": true,
+   "Souls missing for Quickbuy": false,
+   "Sound update cap": true,
+   "Thicker outlines": true,
+   "Vindicta scope": true
+  },
+  "options": {},
+  "skins": {},
+  "own": {},
+  "fresh": false,
+  "dropped": "",
+  "now": "1920×1080",
+  "hz": 144
+ },
+ "yours": {
+  "farz": "6000"
+ },
+ "skins": [],
+ "old": [],
+ "mods": [
+  {
+   "name": "4:3 menu fixes",
+   "group": "qol",
+   "tip": "Builds editor, draft, profile, Watch page, scoreboard.",
+   "fps": "",
+   "tab": "mods",
+   "about": "Refits the builds editor, item draft, profile, Watch page and post-game scoreboard to narrow screens. It only touches the game's 4:3 layout, so at 16:9 it changes nothing.",
+   "start": true,
+   "recommended": true,
+   "at": [
+    "4:3",
+    "5:4"
+   ]
+  },
+  {
+   "name": "No air move indicator",
+   "group": "qol",
+   "tip": "Hides the air jump and dash pips by the stamina bar.",
+   "fps": "",
+   "tab": "mods",
+   "about": "Hides the small air jump and dash pips next to the stamina bar, which came with build 6871. The stamina bar stays, and your moves work as before.",
+   "start": true,
+   "recommended": true,
+   "at": []
+  },
+  {
+   "name": "HUD++",
+   "group": "fps",
+   "tip": "CompLock's faster HUD, with 4:3 fixes.",
+   "fps": "+7.9%",
+   "tab": "mods",
+   "about": "CompLock's cleaner HUD: cooldowns in seconds, team souls, boss timers, a clean minimap and one running damage total per target. The top bar, lower HUD and minimap redraw 30 times a second, which saves FPS. It has its own settings panel.",
+   "start": true,
+   "recommended": true,
+   "at": []
+  },
+  {
+   "name": "No camera shake",
+   "group": "qol",
+   "tip": "No screen shake from abilities, bosses and objectives.",
+   "fps": "",
+   "tab": "mods",
+   "about": "Takes out 29 screen shakes: hero abilities such as Dynamo's Singularity and Lash's Ground Strike, and the deaths of the big bosses. The abilities themselves look the same, only the shaking is gone.",
+   "start": true,
+   "recommended": true,
+   "at": []
+  },
+  {
+   "name": "No UI blur",
+   "group": "qol",
+   "tip": "No blur behind menus and HUD, which can cut stutter.",
+   "fps": "",
+   "tab": "mods",
+   "about": "Turns off the blur the game draws behind menus and HUD panels (Sqooky's Blur Disabler). What is behind them stays sharp, and opening them can stutter less. In a fight nothing changes.",
+   "start": true,
+   "recommended": true,
+   "at": []
+  },
+  {
+   "name": "Headshot-only hit flash",
+   "group": "qol",
+   "tip": "Body hits never flash, headshots do.",
+   "fps": "",
+   "tab": "mods",
+   "about": "Body hits no longer light up the enemy, so a flash always means a headshot. Classic is the game's orange burst at the hit spot, at half size. Whole body turns the enemy yellow for 0.3 s, as in Pidjan's QoL Lock.",
+   "start": true,
+   "recommended": true,
+   "at": []
+  },
+  {
+   "name": "Flat HP bars",
+   "group": "fps",
+   "tip": "Flat bars, yellow for enemies, with a large HP number.",
+   "fps": "~+1%",
+   "tab": "mods",
+   "about": "jcStani's flat health bars for heroes, yellow for enemies, with a large HP number. Names, stamina pips, the kill streak flame and the Assassinate text are left out, so there is less over each head. Troopers and bosses keep the game's own bars.",
+   "start": true,
+   "recommended": true,
+   "at": []
+  },
+  {
+   "name": "Alive counter (R6 style)",
+   "group": "qol",
+   "tip": "Shows \"4 v 3\" for 4 s when a hero dies or respawns.",
+   "fps": "",
+   "tab": "mods",
+   "about": "The moment a hero dies or respawns, shows how many are alive on each side under the clock, such as \"4 v 3\" with your team first. It stays for 4 s, also in the middle of a fight. Players who left the match don't count.",
+   "start": true,
+   "recommended": true,
+   "at": []
+  },
+  {
+   "name": "Souls missing for Quickbuy",
+   "group": "qol",
+   "tip": "Souls you still need for the next quickbuy item.",
+   "fps": "",
+   "tab": "mods",
+   "about": "Shows how many souls you still need for your next quickbuy item, right above it. The number goes away when you can buy it. Parts you own and items marked for sale are counted in. Based on Improved Quickbuy by luxus.",
+   "start": false,
+   "recommended": null,
+   "at": []
+  },
+  {
+   "name": "Parry seconds",
+   "group": "qol",
+   "tip": "Seconds left on your parry, under its icon.",
+   "fps": "",
+   "tab": "mods",
+   "about": "Shows the seconds left on your own parry, under the game's parry icon. It follows the game's own ring, so Rebuttal and early resets count too. Only your own parry, never an enemy's.",
+   "start": false,
+   "recommended": null,
+   "at": []
+  },
+  {
+   "name": "No music, quieter guns",
+   "group": "qol",
+   "tip": "No music, quieter deaths, your own gun 5 dB quieter.",
+   "fps": "",
+   "tab": "mods",
+   "about": "No music in the menu, the Hideout or a match. Death sounds are quieter and your own gun is 5 dB quieter, so other sounds stand out more. Pausing, the end of a match and opening the shop are silent too. The short sounds for objectives stay.",
+   "start": false,
+   "recommended": null,
+   "at": []
+  },
+  {
+   "name": "Kill sounds",
+   "group": "qol",
+   "tip": "Quake kill sounds.",
+   "fps": "",
+   "tab": "mods",
+   "about": "The Quake announcer, in a female voice, calls first blood and kill streaks instead of the game's own sounds. Nothing on the screen changes.",
+   "start": false,
+   "recommended": null,
+   "at": []
+  },
+  {
+   "name": "Thicker outlines",
+   "group": "qol",
+   "tip": "Thicker outlines. DX11 only.",
+   "fps": "",
+   "tab": "mods",
+   "about": "Makes the outlines the game already draws thicker, so heroes stand out more. 1x is CompLock's original, wider ones have softer edges. DX11 only: with Vulkan nothing changes. Colour: in the game, Accessibility > Custom UI colors.",
+   "start": true,
+   "recommended": true,
+   "at": []
+  },
+  {
+   "name": "Bigger damage numbers",
+   "group": "fix",
+   "tip": "A third bigger, and clear of the crosshair and HP bars.",
+   "fps": "",
+   "tab": "mods",
+   "about": "The running damage totals are a third bigger (24 px instead of 18) and sit about 32 px higher, clear of the crosshair and the enemy's HP bar. Nothing else about the numbers changes.",
+   "start": true,
+   "recommended": true,
+   "at": []
+  },
+  {
+   "name": "Smooth soul orb glow",
+   "group": "fix",
+   "tip": "The glow stays visible at high FPS.",
+   "fps": "",
+   "tab": "mods",
+   "about": "Above 60 FPS the game fades out the glow around soul orbs. This keeps it visible at any frame rate and updates it every frame, so orbs stay easy to spot. It is laund_'s Highfps Souls Outline fix, made to work with Particle Pruning.",
+   "start": true,
+   "recommended": true,
+   "at": []
+  },
+  {
+   "name": "Vindicta scope",
+   "group": "fix",
+   "tip": "A plain round scope with thin crosshair lines.",
+   "fps": "",
+   "tab": "mods",
+   "about": "Gives Vindicta a plain round scope with thin crosshair lines. The charge ring of Assassinate moves down and to the left, off the crosshair. Other abilities keep their rings where they are.",
+   "start": true,
+   "recommended": true,
+   "at": []
+  },
+  {
+   "name": "Clean teleporter wall",
+   "group": "fix",
+   "tip": "A simpler teleporter model.",
+   "fps": "",
+   "tab": "mods",
+   "about": "A simpler model for the teleporters, by Mixboat. Their decorations are see-through from behind, so they don't block your view.",
+   "start": true,
+   "recommended": true,
+   "at": []
+  },
+  {
+   "name": "Sinner's Sacrifice lights fix",
+   "group": "fix",
+   "tip": "Fixes the lights on Sinner's Sacrifice machines.",
+   "fps": "",
+   "tab": "mods",
+   "about": "With low detail settings like this pack's, the lights on the Sinner's Sacrifice machines can shrink to small triangles. This puts them right, with HoppCX's version of the model. No FPS change.",
+   "start": true,
+   "recommended": true,
+   "at": []
+  },
+  {
+   "name": "Particle Pruning",
+   "group": "fps",
+   "tip": "Warnings stay; glow, smoke and sparks go.",
+   "fps": "+7.7%",
+   "tab": "mods",
+   "about": "CompLock's lighter effects: abilities, items and explosions keep their shapes and warnings, but lose glow, smoke, sparks and flashes. The map loses fog, steam and street light glow. Tracers and hits are the game's own, without blood and debris on heroes.",
+   "start": true,
+   "recommended": true,
+   "at": []
+  },
+  {
+   "name": "Sound update cap",
+   "group": "fps",
+   "tip": "Updates positional sound less often. Not audible.",
+   "fps": "+9.7%",
+   "tab": "mods",
+   "about": "The game works out where every playing sound comes from on every frame, around 80 at once in a team fight. This does it about 60 times a second for each sound, which saves processor time. New sounds still start at once.",
+   "start": true,
+   "recommended": true,
+   "at": []
+  }
+ ],
+ "changelog": [
+  [
+   "6.7.1",
+   [
+    "New FPS figures only: this update itself doesn't make the game faster, the extra FPS came with 6.6.2",
+    "The total is measured now, before it was an estimate: about 76% more FPS than the plain game instead of 52%. Measured on one PC, 374 FPS against 212, 1% lows 184 against 118. The single mods' figures are still CompLock's",
+    "Full hero models, Trooper and boss glow and Complete effects cost no FPS that could be measured"
+   ],
+   "24 Dec"
+  ],
+  [
+   "6.7.0",
+   [
+    "HUD++: Mirage's ultimate map opens in the middle of the screen again",
+    "New, off by default: Souls missing for Quickbuy. Shows how many souls you still need for your next quickbuy item",
+    "New, off by default: Parry seconds. Shows the seconds left on your own parry under its icon"
+   ],
+   "24 Dec"
+  ],
+  [
+   "6.6.2",
+   [
+    "The limit on particle effects is gone. It cost FPS whenever a fight reached it: without it about 18% more FPS in fights on the PC it was measured on, and effects are no longer left out because of it"
+   ],
+   "24 Dec"
+  ],
+  [
+   "6.6.1",
+   [
+    "4:3 menu fixes updated for the new Deadlock build (6956): the Christmas Broker's description shows in Street Brawl's draft again"
+   ],
+   "24 Dec"
+  ]
+ ],
+ "serial": 0,
+ "newer": false,
+ "choiceMods": [
+  {
+   "mod": "Headshot-only hit flash",
+   "id": "flash",
+   "name": "Headshot-only hit flash",
+   "about": "Body hits never flash, headshots do.",
+   "tab": "mods",
+   "group": "qol",
+   "more": "Body hits no longer light up the enemy, so a flash always means a headshot. Classic is the game's orange burst at the hit spot, at half size. Whole body turns the enemy yellow for 0.3 s, as in Pidjan's QoL Lock.",
+   "rec": "classic",
+   "recommended": true,
+   "base": "full",
+   "off": true,
+   "options": [
+    {
+     "id": "off",
+     "label": "Off",
+     "tip": "The game's own hit flashes."
+    },
+    {
+     "id": "full",
+     "label": "Whole body",
+     "tip": "A headshot turns the whole enemy yellow for 0.3 s."
+    },
+    {
+     "id": "classic",
+     "label": "Classic",
+     "tip": "A headshot gives the game's orange burst at the hit spot, at half size."
+    }
+   ]
+  },
+  {
+   "mod": "Thicker outlines",
+   "id": "thick",
+   "name": "Outline width",
+   "about": "Colour: in the game, Accessibility > Custom UI colors.",
+   "tab": "mods",
+   "group": "qol",
+   "more": "Makes the outlines the game already draws thicker, so heroes stand out more. 1x is CompLock's original, wider ones have softer edges. DX11 only: with Vulkan nothing changes. Colour: in the game, Accessibility > Custom UI colors.",
+   "rec": "1",
+   "recommended": true,
+   "base": "1.5",
+   "off": true,
+   "options": [
+    {
+     "id": "off",
+     "label": "Off",
+     "tip": "The game's own outlines."
+    },
+    {
+     "id": "1",
+     "label": "1x",
+     "tip": "About twice the game's own width. DX11 only."
+    },
+    {
+     "id": "1.5",
+     "label": "1.5x",
+     "tip": "Almost three times the game's own width. DX11 only."
+    },
+    {
+     "id": "2",
+     "label": "2x",
+     "tip": "About four times the game's own width, softer edges. DX11 only."
+    }
+   ]
+  },
+  {
+   "mod": "Voice lines",
+   "id": "voice",
+   "name": "Hero voices",
+   "about": "Voice lines and pain sounds. Pings stay as they are.",
+   "tab": "sound",
+   "group": "qol",
+   "more": "Turns down hero voice lines, pain and effort sounds and the lines at hero pick: 75% is about 2.5 dB quieter, 50% about 6 dB and 25% about 12 dB. Pings and the announcer stay as loud as they are.",
+   "rec": 100,
+   "recommended": false,
+   "base": 100,
+   "off": false,
+   "options": [
+    {
+     "id": 25,
+     "label": "25%",
+     "tip": "Voice lines and pain sounds only. Pings stay as they are."
+    },
+    {
+     "id": 50,
+     "label": "50%",
+     "tip": "Voice lines and pain sounds only. Pings stay as they are."
+    },
+    {
+     "id": 75,
+     "label": "75%",
+     "tip": "Voice lines and pain sounds only. Pings stay as they are."
+    },
+    {
+     "id": 100,
+     "label": "100%",
+     "tip": "Valve's own volume."
+    }
+   ]
+  }
+ ],
+ "mapMods": {
+  "low": {
+   "name": "Low detail map",
+   "fps": "+1.4%",
+   "about": "Swaps 414 map textures and 676 materials for simpler ones (CompLock), which also needs less video memory. Roads lose their painted markings, billboards go dark and surfaces look flat. The shapes stay the same. Works with Project Sol.",
+   "recommended": false
+  },
+  "light": {
+   "name": "Brighter lighting",
+   "fps": "+2.1%",
+   "about": "CompLock's brighter, flatter light for the map, made by BreadRollius. The dark corners of the picture and the glow of lamps and storms are gone. It can't be combined with Project Sol, because both change the same files.",
+   "recommended": false
+  }
+ },
+ "switches": [
+  {
+   "id": "far",
+   "name": "Small things far away",
+   "tip": "Crates, golden statues, troopers and their health bars stay visible about twice as far away.",
+   "off": "what looks small on the screen is not drawn. More FPS.",
+   "on": "drawn as far away as in the game itself.",
+   "fps": -6
+  },
+  {
+   "id": "heroes",
+   "name": "Full hero models",
+   "tip": "Heroes keep their real shape, without holes, and show in the shop and on the end screen.",
+   "off": "the simplest hero models. Victor, Paige and Paradox can have holes.",
+   "on": "the game's own hero models. A slower graphics card may lose some FPS.",
+   "fps": 0
+  },
+  {
+   "id": "effects",
+   "name": "Complete effects",
+   "tip": "Effects run at the game's own speed and keep their full version in big fights.",
+   "off": "effects end a little early, and simpler ones take their place when much is going on.",
+   "on": "the game's own speed and versions. Their detail stays low.",
+   "fps": 0
+  },
+  {
+   "id": "glow",
+   "name": "Trooper and boss glow",
+   "tip": "Troopers, Guardians, Walkers and the Patron have their glowing edge again.",
+   "off": "no glow on troopers and bosses. Troopers keep their thin outline.",
+   "on": "the game's own glow.",
+   "fps": 0
+  }
+ ],
+ "rows": {
+  "res": {
+   "recommended": false
+  },
+  "bind": {
+   "recommended": false
+  },
+  "fov": {
+   "recommended": [
+    1.9,
+    2.5
+   ]
+  }
+ },
+ "estimate": {
+  "base": 29.6,
+  "farz": 2,
+  "ext": 1,
+  "low": 19
+ },
+ "rowFigures": {
+  "filter": {
+   "a16": {
+    "fps": -1,
+    "measured": false
+   },
+   "a4": {
+    "fps": 0,
+    "measured": false
+   },
+   "bi": {
+    "fps": 0,
+    "measured": false
+   }
+  },
+  "shader": {
+   "high": {
+    "fps": -4,
+    "measured": false
+   },
+   "low": {
+    "fps": 0,
+    "measured": false
+   },
+   "med": {
+    "fps": -2,
+    "measured": false
+   }
+  },
+  "textures": {
+   "0": {
+    "fps": 0,
+    "measured": false
+   },
+   "1": {
+    "fps": 0,
+    "measured": false
+   },
+   "2": {
+    "fps": 0,
+    "measured": false
+   },
+   "3": {
+    "fps": 0,
+    "measured": false
+   },
+   "4": {
+    "fps": 0,
+    "measured": false
+   }
+  }
+ },
+ "measured": "Measured on one PC, the mods by CompLock. Yours can differ.",
+ "figures": [
+  [
+   "HUD++",
+   7.9
+  ],
+  [
+   "Particle Pruning",
+   7.7
+  ],
+  [
+   "Sound update cap",
+   9.7
+  ],
+  [
+   "Low detail map",
+   1.4
+  ],
+  [
+   "Brighter lighting",
+   2.1
+  ]
+ ],
+ "whatsNew": [],
+ "lastPicks": null
+}

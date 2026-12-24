@@ -45,10 +45,15 @@ fn capital(text: &str) -> String {
     }
 }
 
-/// "+2.1% FPS", "about -1% FPS".
-fn gain(fps: Option<&str>) -> Option<String> {
-    fps.filter(|f| !f.is_empty())
-        .map(|f| format!("{} FPS", f.replacen('~', "about ", 1)))
+/// "+2.1% FPS", "about -1% FPS". `none`: what the row says when the figure was measured as nothing, only where one
+/// expects FPS from it.
+fn gain(fps: Option<&str>, none: Option<&str>) -> Option<String> {
+    match fps {
+        Some("0") => none.map(str::to_string),
+        fps => fps
+            .filter(|f| !f.is_empty())
+            .map(|f| format!("{} FPS", f.replacen('~', "about ", 1))),
+    }
 }
 
 /// "4 lowest" is the choice "4" with the small word "lowest".
@@ -353,7 +358,7 @@ impl Model {
                         label
                     },
                     note: small,
-                    gain: gain(o.fps.as_deref()),
+                    gain: gain(o.fps.as_deref(), None),
                     picked: value == v,
                     recommended,
                     in_game: in_game && here != Some(v),
@@ -439,7 +444,14 @@ impl Model {
         let control = match kind {
             Kind::Switch => Control::Switch(SwitchView {
                 on: v == "on",
-                gain: gain(d.fps.as_deref()),
+                gain: gain(
+                    d.fps.as_deref(),
+                    Some(if d.see.is_some() {
+                        "no FPS cost"
+                    } else {
+                        "no FPS gain"
+                    }),
+                ),
             }),
             Kind::Choice => Control::Choice(ChoiceView {
                 options: self.options(d, &v, here),
@@ -570,7 +582,7 @@ impl Model {
             .filter(|w| listed && !w.text.is_empty()),
             control: Control::Switch(SwitchView {
                 on,
-                gain: gain(Some(&m.fps)),
+                gain: gain(Some(&m.fps), (m.group == Group::Fps).then_some("no FPS gain")),
             }),
             hint,
             eye: self.eye(&RowKey::Mod(m.name.clone())),
@@ -693,11 +705,18 @@ impl Model {
                     add(id, Kind::Choice, &mut rows, &mut told);
                 }
                 if !sees.is_empty() {
-                    let head = plain_row(
-                        RowKey::SeeHead,
-                        "",
-                        Control::Part("Show more (costs FPS)".to_string()),
-                    );
+                    // one of them costs nothing: then the word is with each of the others
+                    let free = |d: &&Setting| {
+                        d.fps
+                            .as_deref()
+                            .is_some_and(|f| !f.is_empty() && !f.contains('-'))
+                    };
+                    let head = if sees.iter().any(free) {
+                        "Show more"
+                    } else {
+                        "Show more (costs FPS)"
+                    };
+                    let head = plain_row(RowKey::SeeHead, "", Control::Part(head.to_string()));
                     rows.push(RowView {
                         shown: ui.fine,
                         ..head

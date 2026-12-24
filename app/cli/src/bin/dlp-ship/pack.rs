@@ -2,7 +2,7 @@
 //! list of contents on its own (the start of the VPK), so the app can tell what is in the game before the
 //! whole file has arrived.
 use dlpack_core::model::ModEntry;
-use dlpack_core::{context, ps, vpk};
+use dlpack_core::{context, gameinfo, ps, quality, vpk};
 use flate2::{Compression, GzBuilder, read::GzDecoder};
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
@@ -323,11 +323,66 @@ fn check_rows(manifest: &Value, problems: &mut Vec<String>) {
     }
 }
 
-/// "-6": the app shows it as it is, so it is a number in quotes and nothing else.
+/// A percentage the app can multiply with.
+fn is_share(v: f64) -> bool {
+    v.is_finite() && v > -100.0
+}
+
+/// "-6": a number in quotes and nothing else.
 fn is_fps(v: &Value) -> bool {
-    v.as_str()
-        .and_then(|s| s.parse::<f64>().ok())
-        .is_some_and(f64::is_finite)
+    v.as_str().and_then(|s| s.parse().ok()).is_some_and(is_share)
+}
+
+/// What the app counts with, besides the mods' own figures: the positions' `fps`, `estimate` and `measured`.
+fn check_figures(manifest: &Value, problems: &mut Vec<String>) {
+    let wrong =
+        |what: &str| format!("{what}: an FPS figure is a number in quotes, such as \"-6\", and above -100.");
+    let controls = manifest
+        .get("quality")
+        .map(|q| list(q, "controls"))
+        .unwrap_or_default();
+    for c in controls {
+        if list(c, "positions")
+            .iter()
+            .any(|p| p.get("fps").is_some_and(|v| !is_fps(v)))
+        {
+            problems.push(wrong(text(c, "id")));
+        }
+    }
+    let measured = manifest.get("measured");
+    let rows = measured.and_then(|m| m.get("rows"));
+    for (id, row) in rows.and_then(Value::as_object).into_iter().flatten() {
+        let known = quality::MEASURED_ROWS.iter().find(|r| r.0 == id);
+        let Some(row) = row.as_object().filter(|r| r.values().all(is_fps)) else {
+            problems.push(wrong(&format!("measured, {id}")));
+            continue;
+        };
+        if !known.is_some_and(|k| row.keys().all(|choice| k.1.contains(&choice.as_str()))) {
+            problems.push(format!(
+                "measured, {id}: the app has no figure for such a row or choice."
+            ));
+        }
+    }
+    if rows.is_some_and(|r| !r.is_object()) {
+        problems.push("manifest.json: \"measured\", \"rows\" is a list of rows by their id.".into());
+    }
+    // the window has two lines for it at most
+    let fits = |m: &Value| {
+        let about = !m["about"].is_null();
+        m.is_object() && (!about || (1..=100).contains(&text(m, "about").chars().count()))
+    };
+    if measured.is_some_and(|m| !fits(m)) {
+        problems.push(
+            "manifest.json: \"about\" in \"measured\" is one line of up to 100 letters: who measured, and on what."
+                .into(),
+        );
+    }
+    if let Some(e) = manifest.get("estimate") {
+        let good = |o: &serde_json::Map<String, Value>| o.values().all(|v| v.as_f64().is_some_and(is_share));
+        if !e.as_object().is_some_and(good) {
+            problems.push("manifest.json: \"estimate\" has only numbers, all above -100.".into());
+        }
+    }
 }
 
 /// The Graphics controls the window shows as an on/off switch: it finds nothing to show or to go back to in any
@@ -375,11 +430,6 @@ fn check_switches(manifest: &Value, problems: &mut Vec<String>) {
         }
         if text(c, "default") != "off" {
             problems.push(format!("{called}: a switch has \"off\" as its default."));
-        }
-        if positions.iter().any(|p| p.get("fps").is_some_and(|v| !is_fps(v))) {
-            problems.push(format!(
-                "{called}: \"fps\" is a number in quotes, such as \"-6\"."
-            ));
         }
         let writes = positions
             .iter()
@@ -489,6 +539,9 @@ fn check_in(dir: &Path, pack: &Pack) -> Result<Value, String> {
     }
     check_rows(&manifest, &mut problems);
     check_switches(&manifest, &mut problems);
+    check_figures(&manifest, &mut problems);
+    let gameinfo = pack.get("gameinfo.gi").map(|f| String::from_utf8_lossy(&f.bytes));
+    check_config_gains(&manifest, &gameinfo.unwrap_or_default(), &mut problems);
     if let Some(sol) = manifest.get("sol") {
         if let Some(path) = sol.get("lowDetail").and_then(Value::as_str) {
             need(path.to_string(), "Project Sol", &mut problems);
@@ -506,6 +559,51 @@ fn check_in(dir: &Path, pack: &Pack) -> Result<Value, String> {
         Ok(manifest)
     } else {
         Err(problems.join("\n"))
+    }
+}
+
+/// `configGains`: what an update of the pack's own config gained. The app shows it to everybody whose game still has
+/// the old lines, so an install has to take them out for sure.
+fn check_config_gains(manifest: &Value, gameinfo: &str, problems: &mut Vec<String>) {
+    let Some(gains) = manifest.get("configGains") else {
+        return;
+    };
+    let mut kept: Vec<String> = list(manifest, "gameinfoPersonal")
+        .into_iter()
+        .filter_map(|v| Some(v.as_str()?.to_string()))
+        .collect();
+    kept.extend(["r_farz", "r_mapextents"].map(String::from));
+    for c in quality::controls(manifest) {
+        kept.extend(quality::names(&quality::positions(c), "gameinfo"));
+    }
+    let Some(gains) = gains.as_array() else {
+        problems.push("manifest.json: \"configGains\" is a list.".into());
+        return;
+    };
+    for gain in gains {
+        let was = gain.get("was").and_then(Value::as_object);
+        let lines = was.filter(|w| !w.is_empty() && w.values().all(Value::is_string));
+        let Some(lines) =
+            lines.filter(|_| !text(gain, "name").is_empty() && gain.get("fps").is_some_and(is_fps))
+        else {
+            problems.push("manifest.json: each of \"configGains\" needs a \"name\", \"fps\" (a number in quotes) and \"was\", the old lines of gameinfo.gi with their old values in quotes.".into());
+            continue;
+        };
+        let names: Vec<String> = lines.keys().cloned().collect();
+        let now = gameinfo::values(Some(gameinfo), &names);
+        let name = text(gain, "name");
+        if let Some(line) = names.iter().find(|n| kept.iter().any(|k| ps::eq_ci(k, n))) {
+            problems.push(format!(
+                "configGains, {name}: a player's own {line} can stay after an install, so nobody knows whether it gained anything."
+            ));
+        } else if lines.iter().all(|(n, v)| {
+            now.get(n)
+                .is_some_and(|x| ps::same_value(x, v.as_str().unwrap_or_default()))
+        }) {
+            problems.push(format!(
+                "configGains, {name}: pack/gameinfo.gi still has the old values."
+            ));
+        }
     }
 }
 
@@ -558,6 +656,97 @@ mod tests {
     }
 
     #[test]
+    fn a_gain_of_the_config_names_the_line_that_went_out() {
+        use serde_json::json;
+        let gi = "GameInfo\r\n{\r\n\tConVars\r\n\t{\r\n\t\tlimit \"0\"\r\n\t\tfar \"1\"\r\n\t}\r\n}\r\n";
+        let wrong = |v: Value| {
+            let mut problems = Vec::new();
+            check_config_gains(&v, gi, &mut problems);
+            problems.len()
+        };
+        let gains = |name: Value, fps: Value, was: Value| json!({"configGains": [{"name": name, "fps": fps, "was": was}]});
+        let name = || json!("No limit");
+        for good in [
+            json!({}),
+            json!({"configGains": []}),
+            gains(name(), json!("18.7"), json!({"limit": "800"})),
+            gains(name(), json!("18.7"), json!({"limit": "800", "gone": "1"})),
+        ] {
+            assert_eq!(wrong(good.clone()), 0, "{good}");
+        }
+        let kept = |more: Value| {
+            let mut v = gains(name(), json!("18.7"), json!({"limit": "800"}));
+            v.as_object_mut()
+                .unwrap()
+                .extend(more.as_object().unwrap().clone());
+            v
+        };
+        for bad in [
+            json!({"configGains": {}}),
+            json!({"configGains": ["No limit"]}),
+            gains(json!(""), json!("18.7"), json!({"limit": "800"})),
+            gains(name(), json!(18.7), json!({"limit": "800"})),
+            gains(name(), json!("18.7"), json!({})),
+            gains(name(), json!("18.7"), json!({"limit": 800})),
+            // still in the pack
+            gains(name(), json!("18.7"), json!({"limit": "0"})),
+            // lines a player's own value can stay in
+            gains(name(), json!("18.7"), json!({"r_farz": "9000"})),
+            kept(json!({"gameinfoPersonal": ["limit"]})),
+            kept(
+                json!({"quality": {"controls": [{"id": "x", "positions": [{"id": "on", "gameinfo": {"limit": "1"}}]}]}}),
+            ),
+        ] {
+            assert_eq!(wrong(bad.clone()), 1, "{bad}");
+        }
+    }
+
+    #[test]
+    fn figures_are_numbers_the_app_can_count_with() {
+        use serde_json::json;
+        let wrong = |v: Value| {
+            let mut problems = Vec::new();
+            check_figures(&v, &mut problems);
+            problems.len()
+        };
+        let position = |fps: Value| json!({"quality": {"controls": [{"id": "shader", "positions": [{"id": "low"}, {"id": "high", "fps": fps}]}]}});
+        let measured = |rows: Value| json!({"measured": {"about": "Measured on one fast PC.", "rows": rows}});
+        for good in [
+            json!({}),
+            position(json!("-4")),
+            position(json!("0")),
+            json!({"estimate": {"base": 12, "farz": 2.5, "ext": 0}}),
+            json!({"measured": {"about": "Measured on one fast PC."}}),
+            measured(json!({})),
+            json!({"measured": {"rows": {"snow": {"off": "2"}}}}),
+            measured(json!({"snow": {"off": "2", "falling": "-1.5"}})),
+        ] {
+            assert_eq!(wrong(good.clone()), 0, "{good}");
+        }
+        for bad in [
+            position(json!(-4)),
+            position(json!("-4%")),
+            position(json!("")),
+            position(json!("inf")),
+            position(json!("-100")),
+            json!({"estimate": {"base": "12"}}),
+            json!({"estimate": {"farz": -100}}),
+            json!({"estimate": 12}),
+            json!({"measured": true}),
+            json!({"measured": {"about": ""}}),
+            json!({"measured": {"about": 5}}),
+            json!({"measured": {"about": "Measured on one PC, and this goes on and on for much longer than the one or two lines the window has for it."}}),
+            measured(json!([])),
+            measured(json!({"snow": "2"})),
+            measured(json!({"snow": {"off": 2}})),
+            measured(json!({"snows": {"off": "2"}})),
+            measured(json!({"light": {"brighter": "2"}})),
+        ] {
+            assert_eq!(wrong(bad.clone()), 1, "{bad}");
+        }
+    }
+
+    #[test]
     fn a_switch_has_a_shape_the_app_shows() {
         use serde_json::json;
         let wrong = |v: &Value| {
@@ -584,14 +773,12 @@ mod tests {
         };
         let pack = |controls: Value, personal: Value| json!({"quality": {"controls": controls}, "gameinfoPersonal": personal});
         let one = |changes: Value| pack(json!([with(changes)]), json!(["fps_max"]));
-        let fps = |v: Value| one(json!({"positions": [{"id": "off"}, {"id": "on", "fps": v}]}));
         // no switch: its positions, its default and its lines are its own business
         let plain = json!({"id": "filter", "default": "bi", "positions": [{"id": "bi", "gameinfo": {"fps_max": "0"}}]});
         for good in [
             json!({}),
             json!({"quality": {}}),
             one(json!({})),
-            fps(json!("1.5")),
             pack(json!([plain, with(json!({}))]), json!(["fps_max"])),
             one(json!({"switch": false, "default": "high"})),
             one(json!({"switch": null, "default": "high"})),
@@ -611,10 +798,6 @@ mod tests {
             ),
             (one(json!({"default": "on"})), "its default"),
             (one(json!({"default": null})), "its default"),
-            (fps(json!(-6)), "number in quotes"),
-            (fps(json!("-6%")), "number in quotes"),
-            (fps(json!("")), "number in quotes"),
-            (fps(json!("inf")), "number in quotes"),
             (
                 pack(json!([with(json!({}))]), json!(["Boss_Glow"])),
                 "gameinfoPersonal",

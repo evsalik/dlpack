@@ -10,9 +10,12 @@ fn opt(id: impl Into<Val>, label: &str, tip: &str) -> Opt {
         label: label.to_string(),
         tip: tip.to_string(),
         fps: None,
+        cost: None,
+        measured: false,
     }
 }
 
+/// A choice with a figure of the window's own, for a pack that says nothing of it.
 fn gain(id: impl Into<Val>, label: &str, tip: &str, fps: &str) -> Opt {
     Opt {
         fps: Some(fps.to_string()),
@@ -273,12 +276,12 @@ fn settings() -> Vec<Setting> {
                 opt(
                     "bal",
                     "Balanced",
-                    "Sharper skins and distant floors. Little or no FPS cost.",
+                    "Sharper skins and distant floors. More video memory.",
                 ),
                 opt(
                     "qual",
                     "Quality",
-                    "Sharpest picture, richer light. Costs some FPS and video memory.",
+                    "Sharpest picture, richer light. The most video memory.",
                 ),
             ],
         )
@@ -561,6 +564,9 @@ pub(crate) fn row_mods() -> BTreeMap<String, String> {
     .collect()
 }
 
+/// Where the figures come from, for a pack that doesn't say.
+const SOURCE: &str = "From CompLock's tests and our estimate for the settings, not measured on this PC";
+
 impl Pack {
     /// The window's own rows and mods, with nothing known about any pack or PC.
     pub fn built_in() -> Pack {
@@ -573,6 +579,8 @@ impl Pack {
                 ext: 1.0,
             },
             figures: Vec::new(),
+            source: SOURCE.to_string(),
+            measured: false,
             skins: Vec::new(),
             row_mod: row_mods(),
             sol_colors: Vec::new(),

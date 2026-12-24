@@ -1,3 +1,15 @@
+1.3.2 (24 Dec)
+- After an update, the FPS it brings by itself is shown too
+- A loss has the same minus sign everywhere
+
+1.3.1 (24 Dec)
+- The FPS of every setting now comes with the pack
+- Newly measured figures reach you without a new app
+- The total counts your preset and graphics settings too
+- "Full list" says where the figures come from
+- What gains or costs nothing says so
+- The finished screen has the 1% low, once the pack brings it
+
 1.3.0 (24 Dec)
 - Undo the last install: your game goes back to how it was
 - "Remove everything" takes the whole pack out of the game

@@ -4,7 +4,7 @@
 //! longest list, the scrolling of the versions (all T2), and every check of the ring around what has the
 //! focus (T3).
 
-use crate::page::{Page, on, words};
+use crate::page::{Page, against, on, words};
 use crate::pc::{Who, changed, setup, with};
 use dlpack_model::view::RowKey;
 use dlpack_model::{Action, Group, Panel};
@@ -200,7 +200,7 @@ fn the_full_list_says_everything_once() {
     let mut p = mine();
     p.tab(Panel::Full);
     let lines = p.lines();
-    assert_eq!(lines[0], "FPS: About +32% against the plain game");
+    assert_eq!(lines[0], format!("FPS: {}", against("+32%")));
     assert_eq!(lines[1], "This install changes");
     assert!(lines.iter().any(|l| l == "The rest stays as it is"));
     assert_eq!(p.says("Your picks"), None);
@@ -237,7 +237,7 @@ fn nothing_to_change_is_said() {
     assert_eq!(
         lines[..2],
         [
-            "FPS: About +52% against the plain game",
+            format!("FPS: {}", against("+52%")).as_str(),
             "Your game already has all of this"
         ]
     );

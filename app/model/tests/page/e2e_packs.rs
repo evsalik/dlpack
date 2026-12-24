@@ -803,14 +803,17 @@ fn an_odd_range_for_the_field_of_view_is_left_out() {
 #[test]
 fn a_figure_the_pack_does_not_give_counts_nothing() {
     for (estimate, all, without_distance) in [
-        (json!({"base": 12, "farz": 2, "ext": 1}), 15.0, 12.0),
+        (json!({"base": 12, "farz": 2, "ext": 1}), 15.36, 12.0),
         (json!({"base": 10, "farz": "3"}), 10.0, 10.0),
         (json!(null), 0.0, 0.0),
     ] {
         let mut p = Page::with(with(first("6.6.0"), json!({"estimate": estimate})));
-        assert_eq!(p.pack().config_fps(p.s()), all, "{estimate}");
+        assert!((p.pack().config_fps(p.s(), &[]) - all).abs() < 1e-9, "{estimate}");
         fine(&mut p).pick("farz", "default");
-        assert_eq!(p.pack().config_fps(p.s()), without_distance, "{estimate}");
+        assert!(
+            (p.pack().config_fps(p.s(), &[]) - without_distance).abs() < 1e-9,
+            "{estimate}"
+        );
     }
 }
 
@@ -826,11 +829,12 @@ fn a_switch_counts_with_the_settings() {
     let mut p = Page::with(setup);
     fine(&mut p);
     assert_eq!(listed(&p)[8..], ["see-fog", "see-grass"]);
-    assert_eq!(p.pack().config_fps(p.s()), 15.0);
+    assert_eq!(p.pack().config_fps(p.s(), &[]).round(), 15.0);
     assert_eq!(switch(&p.row("see-fog")).gain.as_deref(), Some("+2.5% FPS"));
     assert_eq!(hint(&p.row("see-grass")), "The grass. On: all.");
     p.flip("see-fog");
-    assert_eq!(p.pack().config_fps(p.s()), 17.5);
+    // 1.1536 x 1.025
+    assert_eq!((p.pack().config_fps(p.s(), &[]) * 100.0).round(), 1824.0);
 }
 
 /// host.js `rows()`: with no figure anywhere there is no total either.
@@ -887,7 +891,7 @@ fn the_map_rows_are_the_packs_mods() {
 /// host.js `rows()`: where the pack has no such mod or says nothing about it, the window's own words stay.
 #[test]
 fn the_map_rows_without_the_packs_words() {
-    let none = json!({"name": "", "fps": "", "about": "", "recommended": null});
+    let none = json!({"name": "", "fps": null, "about": "", "recommended": null});
     let mut p = Page::with(with(
         first("6.6.0"),
         json!({"mapMods": {"low": none, "light": none}}),
