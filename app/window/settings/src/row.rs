@@ -5,7 +5,7 @@ use dlpack_kit::motion::{ARRIVE_DROP, ARRIVE_MS, arrive_wait, arrived};
 use dlpack_kit::{Fade, Key, Kit, Type, z};
 use dlpack_model::view::{Control, Hint, Note as Said, NoteKind, RowKey, RowView};
 
-use crate::Send;
+use crate::{Peek, Send};
 
 /// Parts of a row that are remembered between two pictures, beside what the kit remembers.
 const SHOWN: u64 = 0x5e01;
@@ -20,8 +20,52 @@ pub struct Draw<'a> {
     pub cx: &'a mut App,
     /// What the foot line says about rows whose name was cut: the whole name first.
     pub cut: Vec<String>,
+    /// Where the rows will be once the pictures under them have opened and shut.
+    pub ends: Ends,
     /// How many rows have come in together so far.
     late: usize,
+}
+
+/// The rows of a panel with every picture as high as it is going to be. The same call adds a row or a
+/// picture here and to the column.
+#[derive(Default)]
+pub struct Ends {
+    /// The foot of the last thing, and the top of the last row, under the first row's top.
+    foot: f32,
+    row: f32,
+    peek: Option<Peek>,
+}
+
+impl Ends {
+    pub fn row(&mut self, height: f32) {
+        self.row = self.foot;
+        self.foot += height;
+    }
+
+    /// The picture under the last row, `tall` when it is open; `share` of it is there now.
+    pub fn picture(&mut self, key: Key, open: bool, tall: f32, share: f32) {
+        if !open {
+            return;
+        }
+        self.foot += tall;
+        self.peek = Some(Peek {
+            key,
+            top: self.row,
+            foot: self.foot,
+            whole: 0.0,
+            share: share.clamp(0.0, 1.0),
+        });
+    }
+
+    /// The open picture in the panel, whose rows begin at `head` and which has a foot line of `foot` px.
+    pub fn peek(&self, head: f32, foot: f32) -> Option<Peek> {
+        self.peek.map(|peek| Peek {
+            top: head + peek.top,
+            foot: head + peek.foot,
+            whole: head + self.foot + foot,
+            ..peek
+        })
+    }
 }
 
 impl<'a> Draw<'a> {
@@ -33,6 +77,7 @@ impl<'a> Draw<'a> {
             window,
             cx,
             cut: Vec::new(),
+            ends: Ends::default(),
             late: 0,
         }
     }
@@ -192,4 +237,30 @@ pub fn notes(notes: &[Said]) -> impl Iterator<Item = dlpack_kit::Note> {
             None => note,
         }
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_end_of_an_open_picture_is_known_while_it_opens() {
+        let key = Key::from("picture");
+        let mut ends = Ends::default();
+        ends.row(42.0);
+        // the one above shuts: it takes nothing any more
+        ends.picture(Key::from("other"), false, 300.0, 0.7);
+        ends.row(42.0);
+        ends.picture(key, true, 300.0, 0.3);
+        ends.row(42.0);
+        let wanted = Peek {
+            key,
+            top: 14.0 + 42.0,
+            foot: 14.0 + 84.0 + 300.0,
+            whole: 14.0 + 126.0 + 300.0 + 30.0,
+            share: 0.3,
+        };
+        assert_eq!(ends.peek(14.0, 30.0), Some(wanted));
+        assert_eq!(Ends::default().peek(14.0, 30.0), None);
+    }
 }
