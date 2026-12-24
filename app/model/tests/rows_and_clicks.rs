@@ -316,6 +316,29 @@ fn the_field_of_view_and_its_box() {
 }
 
 #[test]
+fn the_resolution_the_game_runs_at_is_shown_as_picked() {
+    // the game runs at a size of the list, which the setup gives as that size and not as "keep"
+    let mut m = model(true, |v| v["choices"]["res"] = json!("1920x1080"));
+    m.apply(Action::Toggle(Panel::Graphics));
+    let picked = |m: &Model| -> Vec<String> {
+        options(&row(m, "res"))
+            .into_iter()
+            .filter(|o| o.1)
+            .map(|o| o.0)
+            .collect()
+    };
+    assert_eq!(picked(&m), ["1920×1080"]);
+    m.apply(pick("res", "1440x1080"));
+    assert_eq!(picked(&m), ["1440×1080"]);
+    let ringed: Vec<String> = options(&row(&m, "res"))
+        .into_iter()
+        .filter(|o| o.3)
+        .map(|o| o.0)
+        .collect();
+    assert_eq!(ringed, ["1920×1080"], "and keeps the mark of what is in the game");
+}
+
+#[test]
 fn the_custom_size() {
     let mut m = model(true, |_| {});
     m.apply(Action::Toggle(Panel::Graphics));
