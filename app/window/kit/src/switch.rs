@@ -3,8 +3,8 @@
 use std::rc::Rc;
 
 use gpui::{
-    AnyElement, App, Div, ElementId, IntoElement, RenderOnce, SharedString, Window, div, linear_color_stop,
-    linear_gradient, prelude::*,
+    AnyElement, App, Div, ElementId, IntoElement, RenderOnce, Rgba, SharedString, Stateful, Window, div,
+    linear_color_stop, linear_gradient, prelude::*,
 };
 
 use crate::motion::reveal;
@@ -21,6 +21,7 @@ const ON: u64 = 0x5701;
 const KNOB: u64 = 0x5702;
 const LIGHT: u64 = 0x5703;
 const PRESSED: u64 = 0x5704;
+const NOTES: u64 = 0x5710;
 
 /// The switch alone, 34 x 20: a mustard track with a white knob when on. The knob stretches
 /// the way it will go while it is held, travels with a leading edge and settles with a small
@@ -111,6 +112,9 @@ pub struct Note {
     pub text: SharedString,
     /// "New": mustard and a little heavier.
     pub strong: bool,
+    /// What the foot line says while the pointer is on the note, in the place of what it says
+    /// about the row.
+    pub hint: Option<SharedString>,
 }
 
 impl Note {
@@ -119,6 +123,7 @@ impl Note {
         Self {
             text: text.into(),
             strong: false,
+            hint: None,
         }
     }
     /// The mustard "New".
@@ -126,8 +131,32 @@ impl Note {
         Self {
             text: text.into(),
             strong: true,
+            hint: None,
         }
     }
+    pub fn hint(mut self, hint: impl Into<SharedString>) -> Self {
+        self.hint = Some(hint.into());
+        self
+    }
+}
+
+/// The words of a row's `n`th note. One with a hint of its own answers the pointer.
+pub(crate) fn note_words(row: Key, n: usize, note: &Note, ty: Type, colour: Rgba, cx: &App) -> Stateful<Div> {
+    let words = text(note.text.clone(), ty, colour).id(("note", n));
+    if note.hint.is_some() {
+        words.touch(row.part(NOTES + n as u64), cx)
+    } else {
+        words
+    }
+}
+
+/// The hint of the note the pointer is on.
+pub(crate) fn pointed_note(kit: &Kit, row: Key, notes: &[Note]) -> Option<SharedString> {
+    notes
+        .iter()
+        .enumerate()
+        .find(|(n, note)| note.hint.is_some() && kit.hovered(row.part(NOTES + *n as u64)))
+        .and_then(|(_, note)| note.hint.clone())
 }
 
 type Flip = Rc<dyn Fn(&bool, &mut Window, &mut App)>;
@@ -423,7 +452,7 @@ impl RenderOnce for SwitchRow {
         }
         let what_h = Self::room(lines.len());
         let mut note_x = if half { 0.0 } else { x + 12.0 };
-        for note in &self.notes {
+        for (n, note) in self.notes.iter().enumerate() {
             let colour = fade.ink(col(if note.strong { GOLD } else { MID }));
             let (ty, y) = match (half, note.strong) {
                 (false, false) => (Type::NOTE, top + 8.0),
@@ -432,7 +461,7 @@ impl RenderOnce for SwitchRow {
                 (true, true) => (Type::NOTE_TIGHT_STRONG, top + 25.0 + what_h * opened),
             };
             row = row.child(
-                text(note.text.clone(), ty, colour)
+                note_words(key, n, note, ty, colour, cx)
                     .absolute()
                     .left(z(note_x))
                     .top(z(y)),
@@ -458,10 +487,11 @@ impl RenderOnce for SwitchRow {
         if waiting {
             return row;
         }
+        let hint = pointed_note(&kit, key, &self.notes).or(self.hint);
         let on = self.on;
         let on_flip = self.on_flip;
         row.track_focus(&focus.handle)
-            .touch_with_hint(key, self.hint, cx)
+            .touch_with_hint(key, hint, cx)
             .on_click(move |_, window, cx| {
                 if let Some(f) = &on_flip {
                     f(&!on, window, cx);

@@ -9,7 +9,7 @@ use crate::paint::painted;
 use crate::root::{Touch, ring, stop};
 use crate::scale::z;
 use crate::state::{Key, Kit};
-use crate::switch::{Note, explanation, row_light, row_light_strength};
+use crate::switch::{Note, explanation, note_words, pointed_note, row_light, row_light_strength};
 use crate::text::{Type, text};
 use crate::theme::{FILL, Fade, GOLD, INK, LINE, MID, WHITE, col, mix, thinned};
 
@@ -17,6 +17,8 @@ const PLATE: u64 = 0x9101;
 const PICKED: u64 = 0x9102;
 const GAME: u64 = 0x9103;
 const PRESS: u64 = 0x9104;
+/// The first of the choices' own keys.
+const CHOICES: u64 = 16;
 
 /// One of the words to choose from.
 #[derive(Clone, Debug, PartialEq)]
@@ -24,6 +26,9 @@ pub struct Choice {
     pub label: SharedString,
     /// Smaller, right behind the label: "lowest", "+2.1% FPS".
     pub small: Option<SharedString>,
+    /// What the foot line says while the pointer or the focus is on this one, in the place of
+    /// what it says about the row.
+    pub hint: Option<SharedString>,
 }
 
 impl Choice {
@@ -31,10 +36,15 @@ impl Choice {
         Self {
             label: label.into(),
             small: None,
+            hint: None,
         }
     }
     pub fn small(mut self, small: impl Into<SharedString>) -> Self {
         self.small = Some(small.into());
+        self
+    }
+    pub fn hint(mut self, hint: impl Into<SharedString>) -> Self {
+        self.hint = Some(hint.into());
         self
     }
 }
@@ -102,7 +112,8 @@ impl Plates {
         self.in_game = in_game;
         self
     }
-    /// What the foot line says while the group has the focus. A [`ChoiceRow`] passes its own.
+    /// What the foot line says while the group has the focus and the picked choice has no hint
+    /// of its own. A [`ChoiceRow`] passes its own.
     pub fn hint(mut self, hint: impl Into<SharedString>) -> Self {
         self.hint = Some(hint.into());
         self
@@ -120,6 +131,16 @@ impl Plates {
     pub fn on_pick(mut self, f: impl Fn(&usize, &mut Window, &mut App) + 'static) -> Self {
         self.on_pick = Some(Rc::new(f));
         self
+    }
+
+    /// The hint of the choice the pointer is on.
+    fn pointed_hint(&self, kit: &Kit) -> Option<SharedString> {
+        let key = Key::new(&self.id);
+        self.choices
+            .iter()
+            .enumerate()
+            .find(|(i, _)| !self.waiting && kit.hovered(key.part(*i as u64 + CHOICES)))
+            .and_then(|(_, c)| c.hint.clone())
     }
 
     /// The width the group will have, in px of the design.
@@ -204,7 +225,11 @@ impl RenderOnce for Plates {
 
         let focus = stop(key, window, cx);
         if focus.ring
-            && let Some(hint) = &self.hint
+            && let Some(hint) = self
+                .choices
+                .get(picked)
+                .and_then(|c| c.hint.as_ref())
+                .or(self.hint.as_ref())
         {
             kit.set_hint_now(key, hint, window);
         }
@@ -216,7 +241,7 @@ impl RenderOnce for Plates {
             .h(z(Self::HEIGHT))
             .child(under);
         for (i, choice) in self.choices.iter().enumerate() {
-            let k = key.part(i as u64 + 16);
+            let k = key.part(i as u64 + CHOICES);
             let lit = kit.fade(k, if kit.hovered(k) && !self.waiting { 1.0 } else { 0.0 });
             let chosen = kit.fade_keys(k.part(PICKED), if i == picked { 1.0 } else { 0.0 });
             let colour = fade.ink(mix(col(MID), col(INK), lit.max(chosen)));
@@ -381,10 +406,14 @@ impl RenderOnce for ChoiceRow {
         let h = self
             .height
             .unwrap_or(Self::HEIGHT + 18.0 * self.explanation.len() as f32 * opened);
-        let mut plates = self.plates;
+        let mut plates = self.plates.waiting(self.waiting);
         if plates.hint.is_none() {
             plates.hint = self.hint.clone();
         }
+        let hint = plates
+            .pointed_hint(&kit)
+            .or_else(|| pointed_note(&kit, key, &self.notes))
+            .or(self.hint);
         let hovered = kit.hovered(key);
         let light = row_light_strength(&kit, key, hovered, false);
         let hover_share = kit.fade(key, if hovered { 1.0 } else { 0.0 });
@@ -407,7 +436,7 @@ impl RenderOnce for ChoiceRow {
                     .left(z(0.0))
                     .top(z(10.0)),
             );
-        for note in &self.notes {
+        for (n, note) in self.notes.iter().enumerate() {
             let ty = if note.strong {
                 Type::NOTE_STRONG
             } else {
@@ -415,7 +444,7 @@ impl RenderOnce for ChoiceRow {
             };
             let colour = fade.ink(col(if note.strong { GOLD } else { MID }));
             row = row.child(
-                text(note.text.clone(), ty, colour)
+                note_words(key, n, note, ty, colour, cx)
                     .absolute()
                     .left(z(x))
                     .top(z(13.0)),
@@ -427,11 +456,11 @@ impl RenderOnce for ChoiceRow {
                 .absolute()
                 .right(z(0.0))
                 .top(z(5.0))
-                .child(plates.fade(fade).waiting(self.waiting)),
+                .child(plates.fade(fade)),
         );
         if let Some(explained) = explanation(&self.explanation, opened, 0.0, 32.0, w, fade) {
             row = row.child(explained);
         }
-        row.touch_with_hint(key, self.hint, cx)
+        row.touch_with_hint(key, hint, cx)
     }
 }
