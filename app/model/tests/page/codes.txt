@@ -1,0 +1,82 @@
+Setups as the page of 1.3.0 copied them. `code("name")` in share.rs reads this file: a name with what it stands for, the code under it.
+
+own: What `Mine` has picked.
+    DLP1Bz2794Z9A9LLwMNjgY5SecgZ4GH4hFHmKUzDb8WnZK7fQwiuY1M54QQXEth7GnnFuxeGaaRDC4KPMYY2655xWdCQWWmABaySwPYUkWDDNkrDpwpR5RG4ymcJUFF
+
+friend: Of `Mine`: Brighter, outlines 2x, field of view 2.12, Balanced, voices 50%, without Low detail map, Hideout fix, HUD++ and Vindicta scope.
+    DLP14NVXfqScxuSik2JC9RM9WrjMHhituy2UgimAJd8Mqp2ybBfHRhQNg5fErYSjQq2d24SCKxQez6omQRHP17Jk197eBsrkhnBxyCypizdHmBCv7av
+
+voices: Of `Mine`: voices at 25 %.
+    DLP1Bz2794Z9A9LLwMNjgY5SecgZ4GH4hFHmKUzDb8WnZK7fQwiuY1M54QQXEth7GnnFuxeGaaRDC4KPMYY2655xWdCQWWmABaySwPYUkWDDNkrDpwpR5RG4ymGM9s2
+
+voices without hud: Of `Mine`: voices at 25 %, without HUD++.
+    DLP1Bz2794Z9A9LLWj61k1s8sXUkZFgWaoCPEpTKVGp52ZZCjVqzt6snWBueLeNDgXFQ3VLKS2jaBE8D7T8DkRHZYNFFwoMwMaiZpxHKetrAPt3DmL64VfURuQ6RjPE
+
+try one: Of `Mine`: field of view 2.2, voices at 25 %.
+    DLP1Bz27Ryap1P6j8oE2D979nK5x8ZSgXEHyhWE8e6h5M3879ar6oD8qtrZTcVZu2jcF8fQpGfG4uJCqmFjg8h6Q6AQ4XhBpKWNjLvxa1z7Wi9k1bBzA16fuYKDYWnB
+
+try two: Of `Mine`: field of view 2.3, outlines 2x, without Kill sounds.
+    DLP1Bz27WCqjDh3KgfBqqns5ZjgoQ8jayj3Xo1Y7QLjeYU8Dak8Q7VHxzeRVb6wnSvSN7rSRnLDmwJhjfRy77zJcENpH3kFrG2ymyF2VEbbRtMxy841oJNAUzjBA8wz
+
+wide outlines: Everything recommended, but Project Sol and outlines 2x.
+    DLP1Bz27aS6eRzyvEX9fUSd1MAHefi2VSDo5tWr6AanDju8L1uQhRp2jK5dvo3LFxF2rpA9b36TquDYq9gj3qUuADmpjCQkgcDfCWoFnfcvLWgYhZgSmAst7HrjeF1X
+
+newer pack: From pack 6.6.0: field of view 2, two mods and an outline of 3x that 6.5.0 does not have.
+    DLP14LAY61aHy8fTjXjse76P4dTg2M3RRtnCagBUrtZdLdRuA7C595Qtx876P7sXsydgGixcMCFbioxdmbi4RwayDBhwBPoy4wfeTVb4oEdWZKH5poCKXS7KwmWaQgeGKqMoyU4Z
+
+new mod: From pack 6.6.0: voices at 25 %, and its mod "New scope".
+    DLP18P2oCdPuN7A1sYMUGSfS7fbn6ZHYuDxazD9fDfHQAUJGRTjTeA3zrUVJDxUuanYerHK6Xo5HR4koi9WGecicKp5QZCFwKYdtjs5KJiXnqZZ9Qt73yTrFMRsKMyFG4L
+
+gone mod: From pack 6.4.0, which had one mod more, on, and not yet Sound update cap.
+    DLP1ByssLh4eh871cXB5fWCBBY7nBGm6kWpp5tLrd2TJ3UTtJAKVeVy53o454y87ckGBBsgeDHAVtBJRKpXSs3mWog2YgnHAY8Fu8fSDzrYkGKxTkRMyUc7BoVHNbua
+
+sol: Project Sol in vibrant colours, field of view 2.
+    DLP1Bz27HX4yamDY35JNwqbJDTtFbQrscEnsWVcB7cbvxB7tHGHWAcExUdUzRh8W9mCFXK2YS2yWXM223dmKJcajoaonPrSSEScEd7VqW2uWK4gGoRGM86aCwHSKwvK
+
+sol for first: Of `First`: Project Sol in vibrant colours.
+    DLP1Bz27aS6eRzyvEX9fUSd1MAHefi2VSDo5tWr6AanDju8L1uPqAXx8rssbb6AKuu1x3ZXUgZqU5YYrKsDH3c5VWwTer2hcBZ28bUbKAXeo6TwKxHF57gTUQ9carA7
+
+shape on: Of `First` at 4:3: field of view 2.1, with the 4:3 menu fixes and Kill sounds.
+    DLP15zpt4x94EY5gMqyF74aU4LjjTTk6h2nqGMik4yUfr5demUA4itGeevU6mQPYJPsH4U1PNkGttEnDEtCtSu46ATCV8MkTe3FG8Rt3Ed2nmGyxF54VBTZ
+
+without eight: Field of view 2, from a pack without the first eight mods.
+    DLP15ZoMzJHRDotWgny6zkBuLbcNL4zVKYBFN1uvqXAFEGqC35a4Z7EZLdFV7in6oUi6tfKL87v7W3Ci1i1gWfx3vTakacKoZm1xvQzu
+
+without two: Field of view 2, from a pack without the first two mods.
+    DLP1RLZiFUg9PaMfLVFowQVM2pAGxm4bmfP9dxLg8GfZXPmrd9wp6DxhcjSF7S2MgeLjErwk4Z9ZxV7hx6CVh3Bmadg3qJ5CHyPRrqUXUnSEZxcK11D6wRRYS
+
+odd name: With a mod named "<img src=x>".
+    DLP18NwGE4PqtmiC4nGsMGYNU9iNhm87zxvcDHLHBN9yNBzaeFdcKSrGSZDFesG8hh52zvbrz5iSU6GDgGAh5fg2xrh3pUoqjptK5JUS5EKn8DB9hSJGqegq8D8AFwie5h
+
+own values: Voices at 50 %, from a player with values of their own for mip bias, filtering, draw distance and a field of view of 1.2, which no window allows.
+    DLP14NVXCKoj5QWzyCSsoCkmrvhuSELAB5ix4HdXhVTALq4RwMLhmKYWn132ZV479Y7uRUou6CzDBgSaLSz6rohavX1pobChPi1Fm2Ec2L5VHma8vUD
+
+low off: Of `Mine` without Low detail map. Its snow stood at "On the ground".
+    DLP18QgQRZzuKgHk8NU7XsDWFQJTxDfH4mzyPDhNfS9C8omqHNjZo616FfZbU7M8mdjRMv3hzVSRvd76ZgLRZJvoPBvaQbdNPfBDSzFo7NXgyeZH7gQmY8b2kWZ
+
+game light: Of `Mine` with the game's own light. Its Sol rows stood at 1.1 and Vibrant.
+    DLP15zpsyBPG9uzywgbSs1igUCougsLYYQg1UBWc1AdakpchEMcKHZR8RvhXBkKYz8Q1anTUN5LfATnnHkZC8y9NXDpaof8oCxE91f9BccBTu3ZMQFmGjJw
+
+switches: Of `Same`: three of the switches for what the pack hides are on.
+    DLP15zptAitrKAANn1M3M7SFeUfZE49eqeuf4Xvt8nKkwLecJaibtvdcEoUoK6NXf9GN3n2rtaCF9HvaDNM59cKLEoq2p8hJm145RJt6bWkarzEYqAxmp2p
+
+before switches: Field of view 2, from a pack that did not have those switches yet.
+    DLP13Gs1ud71WmShCd9QuCZX98juAvuDNBjrQv1EuCAB5Qdnb9mRvnP3RwZViDsAczWdMaRt1wnVspwycsC1CsvbeDGP6pqbssoMq2CZCha1qkS
+
+switches fov: Of `Mine`: field of view 2 and the three switches on.
+    DLP1Bz27HX4yamDY35JNwqbJDTtFbQrscEnsWVcB7cbvxB7tHGHWAcExUdUzRh8W9mCFXK2YRcqe3gG7ZQ8r7P6BJPoEX6yVFYg69AFXPFjwEcnTDQ89TdTwiThc6t2
+
+gone off: From pack 6.4.0, which had one mod more, off.
+    DLP18NqjFVPnRSGNG2CGS6RJpdpyJxxh6htdSMWu952YZugts3Xkzj4hVd3syQJMDaHEJaV59cKKJTwPMJJAgVAwxJbXBc5xei44awZShpHPWdBWarzfjsBQxN7ng9t9hs
+
+two digits: Field of view 1.78.
+    DLP1Bz278DWA7gYdEBPAxQXTVXmBbx25oYjrVyvd35hsX2Wqj7U3fwrgWyu5KcSyBh94MRc3PsaNJhKiLMmwHYHY2r8vWTLj5Pbz21fyVEKJJtQS3EWXdXzNrLoxqM9
+
+first install: The code of a first install as recommended (`First` in pc.rs), made by the page.
+    DLP15zptAitrKAANn1M3M7SFeUfZE49eqeuf4Xvt8nKkwLecJaiD2ZHrAG91C84y9bKeFUBTizsuiCq1RrGuSFj7rBnLnorJKRYm82nbu7nf2CixJYxLySn
+
+last picks: The setup of [`last_picks`] on `Who::Mine`, but with the voices at 25 %, without HUD++ and with "Small things far away", as the page of 1.3.0 wrote it.
+    DLP1BzAMdc4sYXWdepYbMXEyRnLRZWdm9xm3c9N7zVHx2Qj1xc38hs4yLTsyW5Wpf8JEk3o1yQK3kbnfj642SzLYmcEtpZ33LLu69wAEPGNZycifXTMDP2DA6EbSMW7
+
+friend of the joined checks: The line the page made of these picks.
+    DLP15ztdY6kvVAYumKHSiBPKtYhtaQ65QWSg7JY2qzKQkGLkox5rL6cR3YoiMmGuWSD91VnewTpuMWbXuK3hZGFSAQZRhJzmNMucThHazahxaX52V7bz8B4
