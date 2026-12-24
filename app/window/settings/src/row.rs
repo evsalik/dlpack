@@ -58,9 +58,9 @@ impl<'a> Draw<'a> {
             },
             Control::Slider(view) => self.slider(row, view),
             Control::Fov(view) => self.fov(row, view),
+            Control::Link(words) => self.link(row, words),
+            Control::Part(words) => self.part(words),
             Control::Aside(words) => self.aside(words),
-            // the other kinds of row are not drawn yet
-            _ => (0.0, div().into_any_element()),
         }
     }
 
