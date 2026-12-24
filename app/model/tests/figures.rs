@@ -84,25 +84,25 @@ fn every_figure_is_the_packs() {
     });
     let graphics = [
         // its three parts together, and one of them is an estimate
-        ("preset qual", "about -9% FPS"),
-        ("textures 0", "-2% FPS"),
-        ("filter a16", "-1.2% FPS"),
+        ("preset qual", "about −9% FPS"),
+        ("textures 0", "−2% FPS"),
+        ("filter a16", "−1.2% FPS"),
         // the pack says nothing of the middle one, so the window's own stands
-        ("shader med", "about -2% FPS"),
-        ("shader high", "about -6% FPS"),
+        ("shader med", "about −2% FPS"),
+        ("shader high", "about −6% FPS"),
         ("farz 6000", "about +4.5% FPS"),
-        ("see-far", "-6% FPS"),
+        ("see-far", "−6% FPS"),
         ("see-heroes", "no FPS cost"),
         ("see-effects", "no FPS cost"),
         ("see-glow", "no FPS cost"),
     ];
     assert_eq!(labels(&mut m, Panel::Graphics), those(&graphics));
     let map = [
-        ("light game", "-2% FPS"),
+        ("light game", "−2% FPS"),
         ("light brighter", "+2.1% FPS"),
         ("low", "+1.4% FPS"),
         ("snow off", "+1.5% FPS"),
-        ("hide", "-1.1% FPS"),
+        ("hide", "−1.1% FPS"),
     ];
     assert_eq!(labels(&mut m, Panel::Map), those(&map));
     // the words for a missing figure go where there is one
@@ -117,9 +117,9 @@ fn every_figure_is_the_packs() {
 fn a_pack_without_figures_leaves_the_windows_own() {
     let mut m = model(bare);
     let graphics = [
-        ("filter a16", "about -1% FPS"),
-        ("shader med", "about -2% FPS"),
-        ("shader high", "about -4% FPS"),
+        ("filter a16", "about −1% FPS"),
+        ("shader med", "about −2% FPS"),
+        ("shader high", "about −4% FPS"),
         ("farz 6000", "about +3% FPS"),
     ];
     assert_eq!(labels(&mut m, Panel::Graphics), those(&graphics));

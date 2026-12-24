@@ -508,7 +508,7 @@ fn a_switch_is_switched_on() {
     let mut p = Page::with(first("6.6.0"));
     fine(&mut p);
     let far = p.row("see-far");
-    assert_eq!(switch(&far).gain.as_deref(), Some("-6% FPS"));
+    assert_eq!(switch(&far).gain.as_deref(), Some("−6% FPS"));
     assert_eq!(
         hint(&far),
         "Crates, golden statues, troopers and their health bars stay visible about twice as far away. Off: \

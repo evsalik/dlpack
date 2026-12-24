@@ -205,6 +205,8 @@ pub enum Timer {
     Title(u64),
     /// No news about the time left for 10 s: the line goes back to its quiet words.
     Still(u64),
+    /// The bar of an install that worked has stood full for its 180 ms: the finished screen comes.
+    Full(u64),
     /// Good news in the title bar has been read: it fades.
     Bye(u64),
     /// "Copied" becomes "Copy setup" or "Copy details" again.
@@ -290,7 +292,8 @@ pub enum Act {
     GameClosed { run: u64, closed: bool },
     /// A step of an install, an undo or a removal.
     Step { run: u64, step: Step },
-    /// An install has ended. `setup`: the game as it is now, read again after an install that worked.
+    /// An install has ended. `setup`: the game as it is now, read again after an install that worked. The model
+    /// shows the full bar first and asks for [`Timer::Full`], then the finished screen comes.
     Installed {
         run: u64,
         reply: Box<Reply>,
@@ -408,6 +411,7 @@ pub(crate) fn apply(model: &mut Model, act: Act) -> Vec<Effect> {
         Act::Paste(text) => memory::pasted(model, text, &mut fx),
         Act::Timer(Timer::Title(n)) => start::title_due(model, n, &mut fx),
         Act::Timer(Timer::Still(n)) => start::still(model, n, &mut fx),
+        Act::Timer(Timer::Full(run)) => start::full_due(model, run, &mut fx),
         Act::Timer(Timer::Bye(n)) => update::bye(model, n, &mut fx),
         Act::Timer(Timer::Label(what, n)) => say::label_due(model, what, n, &mut fx),
         Act::About(about) => update::about_known(model, about, &mut fx),
