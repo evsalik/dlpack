@@ -5,6 +5,7 @@
 //! What only a window can do comes out as [`Ask`]s, and what has to happen after a while at the next look after
 //! [`Desk::next`].
 mod ask;
+mod change;
 mod keep;
 mod later;
 mod leave;
@@ -54,6 +55,13 @@ impl Post {
     fn act(&self, act: Act) {
         self.action(Action::Flow(act));
     }
+}
+
+/// So long the full bar stands, ms.
+const FULL: u64 = 180;
+
+fn worked(done: &Act) -> bool {
+    matches!(done, Act::Installed { reply, .. } if reply.ok)
 }
 
 /// What --open presses. A word of another version of the app presses nothing.
@@ -215,6 +223,10 @@ impl Desk {
 
     fn take(&mut self, news: News) {
         match news {
+            // the full bar is seen before the finished screen takes its place
+            News::Act(Action::Flow(done @ Act::Installed { .. })) if worked(&done) => {
+                self.later.add(self.now() + FULL, done);
+            }
             News::Act(action) => {
                 self.started |= matches!(
                     action,
@@ -253,6 +265,11 @@ impl Desk {
                 self.flush();
                 self.answer(effect);
             }
+            Effect::AwaitGame { .. }
+            | Effect::StopWaiting { .. }
+            | Effect::Install { .. }
+            | Effect::Undo { .. }
+            | Effect::Remove { .. } => self.change(effect),
             other => self.answer(other),
         }
     }
