@@ -9,7 +9,7 @@ use gpui::{
 use crate::motion::{Bez, PRESS_MS, PRESSED_SCALE};
 use crate::paint::painted;
 use crate::root::{Touch, ring, stop};
-use crate::scale::z;
+use crate::scale::{z, z_up};
 use crate::state::{Key, Kit};
 use crate::switch::{Note, explanation, note_words, pointed_note, row_light, row_light_strength};
 use crate::text::{Type, text};
@@ -506,7 +506,7 @@ impl RenderOnce for ChoiceRow {
             div()
                 .absolute()
                 .right(z(0.0))
-                .top(z(5.0))
+                .top(z_up(5.0))
                 .child(plates.fade(fade)),
         );
         if let Some(explained) = explanation(&self.explanation, opened, 0.0, 32.0, w, fade) {
