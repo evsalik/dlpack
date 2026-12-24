@@ -71,7 +71,7 @@ const all = () => Object.keys(P.topicOf).flatMap(mine);
 /* ---------- pieces ---------- */
 const opt = (d, v) => d.opts.find(o => String(o.id) === String(v)), typed = (d, v) => typeof d.start === 'number' ? +v : v;
 const OLD = 'partly outdated', BEHIND = 'Deadlock has updated a few of these files since. It still works.';
-const gain = f => f ? `<em>${f.replace('~', 'about ')} FPS</em>` : '';
+const gain = (f, none) => f === '0' ? none ? `<em>${none}</em>` : '' : f ? `<em>${f.replace('~', 'about ')} FPS</em>` : '';   // none: what the row says when the figure was measured as nothing. Only where one expects FPS from it
 const link = (act, t) => `<button class="link" data-act="${act}">${t}</button>`;
 const COPY = link('details', 'Copy details');   // not where nothing is wrong: no connection, another install running
 const row = (d, control) => `<div class="row${control.includes('class="flip"') ? '' : ' lit'}" data-row="${d.id}"${d.group && d.topic === 'mods' ? ` data-in="${d.group}"` : ''}>${control}</div>`;
@@ -81,9 +81,9 @@ const choices = d => `<div class="seg" role="radiogroup" aria-labelledby="n-${d.
 const seg = id => row(P.by[id], head(P.by[id]) + choices(P.by[id]) + (P.by[id].explained ? does(P.by[id].about, 'always') : P.by[id].topic === 'mods' ? does(tellOf(P.by[id])) : ''));
 const tellOf = d => (P.mods.find(m => m.name === d.mod) || {}).tip || d.about;
 const does = (t, always = '') => t ? `<span class="what ${always}">${esc(t)}</span>` : '';   // one line on what a mod does, only seen after "What they do". `always`: a row that needs its explanation
-const flip = (attr, name, fps, note, text) => `<button class="flip" role="switch" ${attr}><span class="nm">${esc(name)}<i class="get"></i><small>${notes(note)}</small>${does(text)}</span>${gain(fps)}<i class="sw"></i></button>`;
+const flip = (attr, name, fps, note, text, none) => `<button class="flip" role="switch" ${attr}><span class="nm">${esc(name)}<i class="get"></i><small>${notes(note)}</small>${does(text)}</span>${gain(fps, none)}<i class="sw"></i></button>`;
 const track = input => `<span class="track"><span class="fill"><span></span></span><i class="ring"></i><i class="best"></i>${input}<i class="knob"></i></span>`;   // a slider carries the same two marks as the choices, a recommended range the same line as they do
-const tog = id => row(P.by[id], flip(`data-tog="${id}"`, P.by[id].name, P.by[id].fps, P.by[id].old && OLD));
+const tog = id => row(P.by[id], flip(`data-tog="${id}"`, P.by[id].name, P.by[id].fps, P.by[id].old && OLD, '', P.by[id].see ? 'no FPS cost' : 'no FPS gain'));
 const only = (html, attr = '', cls = '') => `<div class="row ${cls}" ${attr}>${html}</div>`;
 const box = (attr, name) => `<input class="box" ${attr} inputmode="decimal" aria-label="${name}">`;
 const say = (name, t, extra = '', cls = '') => `<div class="say ${cls}"><b>${name}</b><span>${t}${extra}</span></div>`;
@@ -91,9 +91,9 @@ const say = (name, t, extra = '', cls = '') => `<div class="say ${cls}"><b>${nam
 const shared = note => { const n = Math.max(0, ...(note.match(/\d+(?= shared)/g) || [])); return n ? `${n} shared file${n > 1 ? 's' : ''}` : ''; };
 // the rows the pack puts into a tab: its mods that are a choice, then its mods that are a switch
 const picks = t => P.settings.filter(d => d.mod && d.topic === t).map(d => seg(d.id)).join('');
-const flips = t => P.mods.filter(m => !P.asChoice[m.name] && tabOf(m) === t).map(m => only(flip(`data-mod="${esc(m.name)}"`, m.name, m.fps, m.old && OLD, t === 'mods' && m.tip), t === 'mods' ? `data-in="${m.group}"` : '', t === 'mods' && m.group !== 'fps' ? 'half' : '')).join('');
+const flips = t => P.mods.filter(m => !P.asChoice[m.name] && tabOf(m) === t).map(m => only(flip(`data-mod="${esc(m.name)}"`, m.name, m.fps, m.old && OLD, t === 'mods' && m.tip, m.group === 'fps' && 'no FPS gain'), t === 'mods' ? `data-in="${m.group}"` : '', t === 'mods' && m.group !== 'fps' ? 'half' : '')).join('');
 
-const sees = () => { const l = P.settings.filter(d => d.see); return l.length ? only('Show more (costs FPS)', 'id="seen"', 'part') + l.map(d => d.toggle ? tog(d.id) : seg(d.id)).join('') : ''; };
+const sees = () => { const l = P.settings.filter(d => d.see); return l.length ? only(l.some(d => d.fps && !d.fps.includes('-')) ? 'Show more' : 'Show more (costs FPS)', 'id="seen"', 'part') + l.map(d => d.toggle ? tog(d.id) : seg(d.id)).join('') : ''; };
 
 const PANELS = {
   map: () => seg('light') + (P.solStale ? only("Project Sol isn't updated for this Deadlock build yet. Online matches are untested.", 'id="solnote"', 'aside') : '') + seg('solv') + seg('solc') + tog('low') + seg('snow') + tog('hide') + picks('map') + flips('map'),
@@ -165,34 +165,36 @@ function installs(t) {
 
 // P.gain comes from host.js after every install, all as fractions: { first, change, total, changeLow, totalLow, rows: [{ name, how: 'on' | 'off' | 'updated' | 'settings', avg }] }, the biggest first.
 // A changed setting stands there with its own name, the first install has one row for all of them.
-// The figures are CompLock's tests and the pack's own estimate for its settings, never a measurement of this PC. A mod without a figure has avg null and gets no number.
+// The figures are the pack's, never a measurement of this PC: P.source says whose. A mod without a figure has avg null and gets no number.
 // Mustard is only what this install has added. A loss, and a total that stayed as it was, are white
 const FLAT = .0005, pct = x => { const n = Math.abs(x) * 100; return [x < 0 ? '\u2212' : '+', n.toFixed(n < 9.95 ? 1 : 0).replace('.0', '')]; }, points = x => pct(x).join('') + '%';
 function gained(g) {
   const more = turned ? [...turned.from.map(([n, a, b, id]) => [n, `from ${a} to ${b}`, HOST.rowMod(id)]), ...turned.on.map(n => [n, 'on']), ...turned.off.map(n => [n, 'off']), ...turned.fresh.map(n => [n, 'new']), ...turned.gone.map(n => [n, 'in the backup'])] : [];
   const same = Math.abs(g.change) < FLAT, whole = g.first || same, [sign, n] = pct(whole ? g.total : g.change), low = whole ? g.totalLow : g.changeLow, what = brought ? 'update' : 'install';
-  const fps = g.rows.filter(r => !g.first || r.avg).map(r => ({ ...r, word: r.how !== 'settings' ? r.how : Math.abs(r.avg || 0) >= FLAT ? '' : (more.find(x => x[0] === r.name) || ['', 'changed'])[1] })), rest = more.filter(x => !g.rows.some(r => r.name === x[0] || r.name === x[2])).map(([name, word]) => ({ name, word }));
+  const parts = turned && turned.from.some(x => x[3] === 'preset') ? g.rows.filter(r => PARTS.some(id => r.name === P.by[id].name)) : [];   // the preset was changed, so it is one row
+  const list = parts.length ? [...g.rows.filter(r => !parts.includes(r)), { name: P.by.preset.name, how: 'settings', avg: parts.reduce((f, r) => f * (1 + (r.avg || 0)), 1) - 1 }].sort((a, b) => Math.abs(b.avg || 0) - Math.abs(a.avg || 0)) : g.rows;
+  const fps = list.filter(r => !g.first || r.avg).map(r => ({ ...r, word: r.how !== 'settings' ? r.how : Math.abs(r.avg || 0) >= FLAT ? '' : (more.find(x => x[0] === r.name) || ['', 'changed'])[1] })), rest = more.filter(x => !list.some(r => r.name === x[0] || r.name === x[2])).map(([name, word]) => ({ name, word }));
   // six lines at most. What has nothing to do with the FPS gets two of them, more when there is room
   const all = fps.length + rest.length, room = all > 6 ? 5 : 6, rows = [...fps.slice(0, Math.max(room - rest.length, room - 2)), ...rest].slice(0, room), most = Math.max(.15, ...fps.map(r => Math.abs(r.avg || 0)));
-  return `<div class="big${same ? ' same' : g.change < 0 ? ' less' : ''}"><b>${sign}<span>${n}</span>%</b><p>${whole ? 'About this much more FPS than the plain game' : `FPS from this ${what}`}${low ? `<br>1% low ${points(low)}` : ''}</p>`
+  return `<div class="big${same ? ' same' : g.change < 0 ? ' less' : ''}"><b>${sign}<span>${n}</span>%</b><p>${whole ? 'About this much more FPS than the plain game' : `FPS from this ${what}`}${low ? `<br>1% low about ${points(low)}` : ''}</p>`
     + `${same ? `<p><b>FPS is as before</b></p>` : whole ? '' : `<p><b>About ${points(g.total)}</b><br>against the plain game</p>`}</div>`
     + `<ul class="bars">${rows.map((r, i) => { const some = Math.abs(r.avg || 0) >= FLAT, word = g.first || !r.word ? '' : `<small>${esc(r.word)}</small>`;
       return `<li class="${r.avg < 0 ? 'less' : ''}"><span>${esc(r.name)}${word}</span>${some ? `<i style="--w:${Math.abs(r.avg) / most * 100}%;--n:${i}"></i><em>${r.how === 'settings' ? 'about ' : ''}${points(r.avg)}</em>` : ''}</li>`; }).join('')}`
-    + `${all > rows.length ? `<li><span class="more">and ${all - rows.length} more</span></li>` : ''}<p>From CompLock's tests and our estimate for the settings, not measured on this PC</p></ul>`;
+    + `${all > rows.length ? `<li><span class="more">and ${all - rows.length} more</span></li>` : ''}<p>${esc(P.source)}</p></ul>`;
 }
 
 /* ---------- the FPS of what is picked right now, while choosing ---------- */
 // The sum gain.rs makes of what is in the game, made of what Install will put in: the finished screen then shows this very number. The figures come from host.js, [name, percent], those of a newer pack as soon as it is here.
-// null when nothing that is picked has a figure: then there is no number anywhere
+// null when nothing that is picked has a figure: then there is no number anywhere. Only a pack that was measured can say that it makes no difference
 const goesIn = name => name === HOST.rowMod('low') ? s.low === 'on' : name === HOST.rowMod('light') ? s.light === 'brighter' : name === HOST.rowMod('voice') ? s.voice < 100 : !!s.mods[name];
 function total() {
-  const sets = P.configFps(s), l = P.figures.filter(([name]) => goesIn(name)); if (!sets && !l.length) return null;
+  const sets = P.configFps(s), l = P.figures.filter(([name]) => goesIn(name)); if (!sets && !l.length && !P.measured) return null;
   const x = l.reduce((f, [, v]) => f * (1 + v / 100), 1 + sets / 100) - 1; return Math.sign(x) * Math.round(Math.abs(x) * 10000) / 10000;
 }
 const flat = x => Math.abs(x) < FLAT;
 // the first line of "Full list", and further down the part of it that no switch shows
-const totalLine = () => { const x = total(); return x === null ? '' : say('FPS', `<span class="kv line">About ${flat(x) ? 'the same as' : `<b>${points(x)}</b> against`} the plain game</span>`); };
-const ownShare = () => { const x = P.configFps(s) / 100; return x ? say('Config files', `<span class="kv line">About ${points(x)} FPS by themselves, part of the total above</span>`) : ''; };
+const totalLine = () => { const x = total(); return x === null ? '' : say('FPS', `<span class="kv line">About ${flat(x) ? 'the same as' : `<b>${points(x)}</b> against`} the plain game</span><span class="kv line">${esc(P.source)}</span>`); };
+const ownShare = () => { const x = P.configFps(s, ['snow', 'light']) / 100; return x ? say('Config files', `<span class="kv line">About ${points(x)} FPS by themselves, part of the total above</span>`) : ''; };
 // The same behind the line under the headline, on every tab. Beside "What's new" and a pack that is switched off there is no room for it
 const counts = () => state === 'ready' && !(first ? first.problem : newer() || s.dropped) && total() !== null;
 function tally() {
@@ -587,7 +589,7 @@ const arrival = () => { const l = P.whatsNew || [], one = l.length === 1 && `${l
 const one = v => `<span class="one">${esc(v)}</span>`;   // a version never breaks at its hyphen
 const share = u => Math.round((u.share || 0) * 100) + '%';
 // the line in the versions panel: the same in a full sentence
-const status = () => (({ checking: 'Checking now.', current: up.stale ? `GitHub gave an older answer. ${seen ? `Last checked at ${esc(seen)}` : 'Try again in five minutes'}.` : `Nothing newer than pack ${one(P.pack)}, checked at ${esc(up.at)}.`, downloading: `Downloading ${up.what === 'mods' ? 'mods' : up.what + ' ' + one(up.version)}, ${share(up)}.`, offline: `No connection at ${esc(up.at)}. The app works with the pack it has.`, closed: `The pack's page on GitHub is still private, so the app can't check yet. It works with the pack it has.`,
+const status = () => (({ checking: 'Checking now.', current: up.stale ? `GitHub gave an older answer. ${seen ? `Last checked at ${esc(seen)}` : 'Try again in five minutes'}.` : P.pack ? `Nothing newer than pack ${one(P.pack)}, checked at ${esc(up.at)}.` : `No pack for this app yet, checked at ${esc(up.at)}.`, downloading: `Downloading ${up.what === 'mods' ? 'mods' : up.what + ' ' + one(up.version)}, ${share(up)}.`, offline: `No connection at ${esc(up.at)}. The app works with the pack it has.`, closed: `The pack's page on GitHub is still private, so the app can't check yet. It works with the pack it has.`,
   restart: `App ${one(up.version)} is downloaded and starts the next time you open the app. ${link('restart', 'Restart now')}`, pack: `${one(arrival()[0])} downloaded at ${esc(up.at)}.`, failed: `${esc(up.why)} <span class="one">${link('check', 'Try again')}${COPY}</span>` }[up.state] || (first && fetching ? `Getting the mods, ${percent(first.share)}.` : 'Not checked yet.')) + (newer() ? P.pack !== P.packInGame ? ` Your game has pack ${one(P.packInGame)} until you press Install.` : ' Not in your game until you press Install.' : ''));
 // the same in the title bar, in as few words as possible. Downloaded and installed are never mixed up
 const told = () => ({ checking: 'Checking', current: state === 'installing' ? '' : up.stale ? seen ? `Last checked at ${esc(seen)}` : 'Try again in 5 minutes' : !newer() && !s.dropped ? `You have the latest pack, ${esc(P.pack)}` : s.dropped || P.pack !== P.packInGame ? `Pack ${esc(P.pack)} is the latest` : 'The latest mods are downloaded',

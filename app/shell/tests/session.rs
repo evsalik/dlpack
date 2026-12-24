@@ -7,7 +7,7 @@ use dlpack_core::env::Cpu;
 use dlpack_core::gameinfo;
 use dlpack_shell::gain::Gain;
 use dlpack_shell::run::{self, Reply};
-use dlpack_shell::setup::{Choices, MARKER, Options, Session, Setup};
+use dlpack_shell::setup::{Choices, MARKER, MapMod, Options, Session, Setup};
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -934,8 +934,9 @@ fn new_mods_and_choices_come_from_the_manifest() {
             m.name
         );
     }
+    let said = |m: &MapMod| m.fps.clone().unwrap_or_default();
     assert!(
-        !old.map_mods.low.fps.is_empty() && !old.map_mods.light.fps.is_empty(),
+        !said(&old.map_mods.low).is_empty() && !said(&old.map_mods.light).is_empty(),
         "{:?}",
         old.map_mods
     );
@@ -1412,14 +1413,14 @@ fn each_install_shows_what_it_changed() {
         *reply.gain.unwrap()
     };
 
-    // a first install is the whole gain: 1.15 x 1.097 x 1.079 x 1.077 x 1.021 x 1.014, the settings as one row
+    // a first install is the whole gain: 1.12 x 1.03 x 1.097 x 1.079 x 1.077 x 1.021 x 1.014, the settings as one row
     let g = gain(&mut session, &c);
-    assert_eq!((g.first, g.total, g.change), (true, 0.5178, 0.5178));
+    assert_eq!((g.first, g.total, g.change), (true, 0.5225, 0.5225));
     assert_eq!((g.total_low, g.change_low), (None, None));
     assert_eq!(
         rows(&g)[..6],
         [
-            "settings Settings 0.15",
+            "settings Settings 0.1536",
             "on Sound update cap 0.097",
             "on HUD++ 0.079",
             "on Particle Pruning 0.077",
@@ -1432,30 +1433,30 @@ fn each_install_shows_what_it_changed() {
 
     // nothing changed
     let g = gain(&mut session, &c);
-    assert_eq!((g.first, g.total, g.change), (false, 0.5178, 0.0));
+    assert_eq!((g.first, g.total, g.change), (false, 0.5225, 0.0));
     assert_eq!(rows(&g), [""; 0]);
 
     // one switched off is a loss, on again the same gain
     c.mods.insert("Sound update cap".into(), false);
     let g = gain(&mut session, &c);
-    assert_eq!((g.total, g.change), (0.3836, -0.0884));
+    assert_eq!((g.total, g.change), (0.3879, -0.0884));
     assert_eq!(rows(&g), ["off Sound update cap -0.0884"]);
     c.mods.insert("Sound update cap".into(), true);
     let g = gain(&mut session, &c);
-    assert_eq!((g.total, g.change), (0.5178, 0.097));
+    assert_eq!((g.total, g.change), (0.5225, 0.097));
     assert_eq!(rows(&g), ["on Sound update cap 0.097"]);
 
     // brighter lighting counts only while it is the lighting
     c.light = "game".into();
     let g = gain(&mut session, &c);
-    assert_eq!((g.total, g.change), (0.4866, -0.0206));
+    assert_eq!((g.total, g.change), (0.4912, -0.0206));
     assert_eq!(rows(&g), ["off Brighter lighting -0.0206"]);
 
     // settings only, under the name of their row
     c.farz = "default".into();
     let g = gain(&mut session, &c);
-    assert_eq!((g.total, g.change), (0.4478, -0.0261));
-    assert_eq!(rows(&g), ["settings Draw distance -0.0261"]);
+    assert_eq!((g.total, g.change), (0.4478, -0.0291));
+    assert_eq!(rows(&g), ["settings Draw distance -0.0291"]);
 
     // updates that bring no new figure: no number, no gain
     let second = measured_pack("gain-b", 2, |m| {
@@ -1520,6 +1521,191 @@ fn a_setting_the_pack_gives_no_figure_for_counts_nothing() {
     assert_eq!(rows(&g), ["settings Draw distance -"]);
 }
 
+/// A pack whose figures were measured: what each choice does to the FPS is in the manifest, and what made no
+/// difference is a 0 there.
+#[cfg(not(feature = "practice-only"))]
+fn all_measured(tag: &str) -> Set {
+    measured_pack(tag, 1, |m| {
+        m["measured"] = json!({
+            "about": "Measured on one fast PC. Yours can differ.",
+            "rows": { "snow": { "off": "2", "falling": "-3" }, "hide": { "off": "1" }, "light": { "sol": "-5", "game": "4" },
+                "fov": { "2.4": "-1" }, "shader": { "med": "-50" } },
+        });
+        m["estimate"]["low"] = json!(15);
+        // whatever the pack in this repository has for them by now
+        for control in ["textures", "filter", "shader"] {
+            let controls = m["quality"]["controls"].as_array_mut().unwrap();
+            let c = controls.iter_mut().find(|c| c["id"] == control).unwrap();
+            for p in c["positions"].as_array_mut().unwrap() {
+                p["fps"] = json!("0");
+                p.as_object_mut().unwrap().remove("fpsKind");
+            }
+        }
+        for (control, position, fps) in [
+            ("textures", "low", "-1"),
+            ("textures", "high", "-4"),
+            ("filter", "a4", "0"),
+            ("filter", "a16", "-2"),
+            ("shader", "high", "-8"),
+        ] {
+            let p = position_of(m, control, position);
+            (p["fps"], p["fpsKind"]) = (json!(fps), json!("measured"));
+        }
+        position_of(m, "shader", "med")
+            .as_object_mut()
+            .unwrap()
+            .remove("fps");
+        let low = mod_of(m, "pak04_dir.vpk");
+        low.as_object_mut().unwrap().remove("gain");
+        (low["fps"], low["fpsKind"]) = (json!("0"), json!("measured"));
+        // a figure of 0 that nobody measured is no figure
+        let light = mod_of(m, "pak05_dir.vpk");
+        (light["fps"], light["fpsKind"]) = (json!("0"), json!("est"));
+    })
+}
+
+#[cfg(not(feature = "practice-only"))]
+fn position_of<'a>(manifest: &'a mut Value, control: &str, position: &str) -> &'a mut Value {
+    let controls = manifest["quality"]["controls"].as_array_mut().unwrap();
+    let c = controls.iter_mut().find(|c| c["id"] == control).unwrap();
+    let positions = c["positions"].as_array_mut().unwrap();
+    positions.iter_mut().find(|p| p["id"] == position).unwrap()
+}
+
+#[cfg(not(feature = "practice-only"))]
+#[test]
+fn the_page_gets_the_packs_figure_for_every_choice() {
+    need_pack!();
+    let pc = Pc::new("row-figures");
+    let s = pc.session_with(all_measured("row-figures").pack()).setup("test");
+    let is = |fps: f64| json!({ "fps": fps, "measured": false });
+    let tested = |fps: f64| json!({ "fps": fps, "measured": true });
+    // under the names the page has for them. What has no figure is not there; rows the app doesn't know are left out
+    assert_eq!(
+        json!(s.row_figures),
+        json!({
+            "textures": { "4": is(0.0), "3": is(0.0), "2": tested(-1.0), "1": is(0.0), "0": tested(-4.0) },
+            "filter": { "bi": is(0.0), "a4": tested(0.0), "a16": tested(-2.0) },
+            "shader": { "low": is(0.0), "high": tested(-8.0) },
+            "snow": { "off": tested(2.0), "falling": tested(-3.0) },
+            "hide": { "off": tested(1.0) },
+            "light": { "sol": tested(-5.0), "game": tested(4.0) },
+        })
+    );
+    assert_eq!(
+        s.measured.as_deref(),
+        Some("Measured on one fast PC. Yours can differ.")
+    );
+    // measured as nothing, no figure that was measured, and a pack that says nothing
+    assert_eq!(s.map_mods.low.fps.as_deref(), Some("0"));
+    assert_eq!(s.map_mods.light.fps.as_deref(), Some(""));
+    let page = serde_json::to_value(&s).unwrap();
+    assert!(page["rowFigures"].is_object() && page["measured"].is_string());
+
+    let bare = measured_pack("row-figures-none", 1, |m| {
+        m["quality"]["controls"] = json!([]);
+        m["quality"]["presets"] = json!([]);
+        // rows alone, while the total is still the old estimate: the line on who measured stays the app's own
+        m["measured"] = json!({ "rows": {} });
+        for file in ["pak04_dir.vpk", "pak05_dir.vpk"] {
+            mod_of(m, file).as_object_mut().unwrap().remove("fps");
+        }
+    });
+    let s = pc.session_with(bare.pack()).setup("test");
+    assert!(s.row_figures.is_empty() && s.measured.is_none());
+    assert_eq!((s.map_mods.low.fps, s.map_mods.light.fps), (None, None));
+}
+
+#[cfg(not(feature = "practice-only"))]
+#[test]
+fn a_choice_counts_with_the_packs_figure() {
+    need_pack!();
+    let _turn = turn();
+    let pc = Pc::new("row-gain");
+    let set = all_measured("row-gain");
+    let mut session = pc.session_with(set.pack());
+    let mut c = choices(&session.setup("test"));
+    let gain = |session: &mut Session, c: &Choices| {
+        let reply = install(session, c);
+        assert!(reply.ok, "{}: {}", reply.title, reply.why);
+        *reply.gain.unwrap()
+    };
+    let near = |a: f64, b: f64| assert!((a - b).abs() < 0.0001, "{a} is not {b}");
+    let first = gain(&mut session, &c);
+    let default = first.total;
+    // the 1% lows of the pack as it is: 1.15 x 1.111 x 1.081 x 1.051 x 1.012 (Low detail map has no figure here)
+    assert_eq!((first.total_low, first.change_low), (Some(0.469), None));
+    // the only thing picked has no figure: the average leaves it out, the 1% lows are not known
+    c.shader = "med".into();
+    let g = gain(&mut session, &c);
+    assert_eq!((g.total, g.total_low), (default, None));
+    c.shader = "low".into();
+    assert_eq!(gain(&mut session, &c).total_low, first.total_low);
+
+    // each with its own part, and the total has all of them
+    c.textures = json!(0);
+    c.filter = "a16".into();
+    c.shader = "high".into();
+    let g = gain(&mut session, &c);
+    assert_eq!(
+        rows(&g),
+        [
+            "settings Shader detail -0.08",
+            "settings Texture resolution (mip bias) -0.04",
+            "settings Filtering -0.02",
+        ]
+    );
+    // nobody knows what these do to the 1% lows
+    assert_eq!(g.total_low, None);
+    let cost = 0.92 * 0.96 * 0.98;
+    near(g.change, cost - 1.0);
+    near(g.total, (1.0 + default) * cost - 1.0);
+
+    // from one figure to another; to one that has none; to one that is 0
+    c.textures = json!(2);
+    let g = gain(&mut session, &c);
+    assert_eq!(rows(&g), ["settings Texture resolution (mip bias) 0.0313"]);
+    c.shader = "med".into();
+    let g = gain(&mut session, &c);
+    assert_eq!(rows(&g), ["settings Shader detail 0.087"]);
+    c.filter = "a4".into();
+    c.textures = json!(4);
+    c.shader = "low".into();
+    let g = gain(&mut session, &c);
+    near(g.total, default);
+    assert_eq!(g.total_low, first.total_low);
+    c.farz = "default".into();
+    assert_eq!(gain(&mut session, &c).total_low, None);
+    c.farz = "6000".into();
+    gain(&mut session, &c);
+
+    // the snow counts only while the map it lies on is in
+    c.snow = "falling".into();
+    c.hide = "off".into();
+    let g = gain(&mut session, &c);
+    assert_eq!(rows(&g), ["settings Snow -0.03", "settings Hideout fix 0.01"]);
+    c.low = "off".into();
+    let g = gain(&mut session, &c);
+    assert_eq!(rows(&g), ["settings Snow 0.0309", "off Low detail map -"]);
+    near(g.total, (1.0 + default) * 1.01 - 1.0);
+
+    // none of the pack's mods is in: there is no map for the snow, and the lighting is the game's own
+    let mods = c.mods.clone();
+    let light = std::mem::replace(&mut c.light, "game".into());
+    c.mods.values_mut().for_each(|on| *on = false);
+    let g = gain(&mut session, &c);
+    near(g.total, 1.12 * 1.03 * 1.01 * 1.04 - 1.0);
+    (c.mods, c.light) = (mods, light);
+
+    // a first install has them all in its one row
+    put(&pc.citadel().join("gameinfo.gi"), STOCK_GI);
+    c.shader = "high".into();
+    let g = gain(&mut session, &c);
+    let settings: Vec<_> = g.rows.iter().filter(|r| r.how == "settings").collect();
+    assert!(g.first && settings.len() == 1, "{g:?}");
+    near(settings[0].avg.unwrap(), 1.12 * 1.03 * 0.92 * 1.01 - 1.0);
+}
+
 /// The pack with two switches of its own, whatever the one under test has.
 #[cfg(not(feature = "practice-only"))]
 fn switch_pack(tag: &str) -> Set {
@@ -1568,6 +1754,13 @@ fn a_switch_shows_again_what_the_pack_hides() {
     let default = game();
     let mut session = pc.session_with(with.pack());
     let s = session.setup("test");
+    // measured as 0 is a figure too: the row says so
+    let zero = switch_pack("switches-zero");
+    zero.manifest(|m| position_of(m, "props", "on")["fps"] = json!("0"));
+    assert_eq!(
+        pc.session_with(zero.pack()).setup("test").switches[1].fps,
+        Some(0.0)
+    );
     let rows_of: Vec<_> = s.switches.iter().map(|x| (x.id.as_str(), x.fps)).collect();
     assert_eq!(rows_of, [("far", Some(-6.0)), ("props", None)]);
     assert_eq!(
@@ -1582,7 +1775,7 @@ fn a_switch_shows_again_what_the_pack_hides() {
     let mut c = choices(&session.setup("test"));
     c.see = picks("on", "off");
     let g = *install(&mut session, &c).gain.unwrap();
-    assert_eq!(rows(&g), ["settings Small things -0.0522"]);
+    assert_eq!(rows(&g), ["settings Small things -0.06"]);
     let line = "r_size_cull_threshold \"";
     let on = default.replace(&format!("{line}1.6\""), &format!("{line}0.8\""));
     assert_ne!(on, default);
@@ -1615,7 +1808,7 @@ fn a_switch_shows_again_what_the_pack_hides() {
     let g = *install(&mut session, &c).gain.unwrap();
     assert_eq!(
         rows(&g),
-        ["settings Small things 0.055", "settings Loose props -"]
+        ["settings Small things 0.0638", "settings Loose props -"]
     );
     c.see = picks("off", "off");
     installed(&mut session, &c);
@@ -1780,7 +1973,8 @@ fn the_packs_figures_agree_with_their_texts() {
         let text = m["fps"].as_str().unwrap_or_default();
         let measured = m["fpsKind"] == "measured" && !text.starts_with('~');
         let gain = m.get("gain");
-        assert_eq!(gain.is_some(), measured, "{}", m["name"]);
+        // measured, and no difference: "0" and no gain
+        assert_eq!(gain.is_some(), measured && text != "0", "{}", m["name"]);
         if let Some(g) = gain {
             let average = g["average"].as_f64().unwrap();
             assert_eq!(format!("{average:+}%"), text, "{}", m["name"]);

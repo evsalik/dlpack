@@ -48,7 +48,7 @@ If the app cannot undo an install, follow `HOW TO RESTORE.txt` in that install's
 
 ## Credits
 
-The config builds on the work of bigego, shintt and congracia, with settings from Sqooky and Pidjan. Several mods come from CompLock. The FPS figures in the app come from CompLock's tests and, where there is no test, from our own estimates. None was measured on your PC.
+The config builds on the work of bigego, shintt and congracia, with settings from Sqooky and Pidjan. Several mods come from CompLock. The FPS figures in the app come with the pack, and "Full list" says who measured them. They are a guide: none was measured on your PC.
 
 [Project Sol](https://github.com/Mesh82023/Deadlock-Project-Sol) is by Mesh82023. It is an optional set of daytime maps, and the app downloads it (about 1 GB) from its author's page.
 
