@@ -1,7 +1,10 @@
 //! Whole flows as the player goes through them: what is pressed, what the window says, what is in the game afterwards.
+use crate::common::server::Server;
 use crate::common::{self, need_pack};
 use crate::desk::Window;
+use crate::mods::whole;
 use crate::pc::{Pc, turn};
+use crate::update::app;
 use dlpack_engine::{Ask, Desk};
 use dlpack_model::flow::{Act, Link};
 use dlpack_model::view::Panel;
@@ -135,4 +138,54 @@ fn an_install_that_crashes_says_so_and_offers_the_details() {
     assert!(window.desk.may_close());
     go(&mut window);
     window.until("the finished screen", is(State::Done));
+}
+
+/// A PC with pack 1.0.0 from the pretend GitHub, on which 1.1.0 is published meanwhile.
+fn with_a_newer_pack(pc: &Pc, server: &Server, runs: &Arc<AtomicBool>) -> Window {
+    server.publish(&whole("1.0.0"), 1, "");
+    app(pc, server).fetch(&mut |_| {}).unwrap();
+    let game = runs.clone();
+    let engine = app(pc, server).with_game(move || game.load(Ordering::SeqCst));
+    let mut window = Window::started(engine);
+    window.until("the first look", |d| d.model().flow.update.up.state == "current");
+    server.publish(&whole("1.1.0"), 2, "");
+    window
+}
+
+fn in_the_game(pc: &Pc) -> String {
+    let setup = app(pc, &Server::new()).setup().unwrap().unwrap();
+    setup.pack_in_game
+}
+
+#[test]
+fn a_pack_that_comes_while_an_install_waits_is_the_one_that_goes_in() {
+    need_pack!();
+    let _turn = turn();
+    let (pc, server) = (Pc::new("flow newer"), Server::new());
+    let runs = Arc::new(AtomicBool::new(true));
+    let mut window = with_a_newer_pack(&pc, &server, &runs);
+    go(&mut window);
+    window.until("the wait", |d| d.view().main.waits);
+    window.desk.act(Action::Flow(Act::Check));
+    window.until("the pack", |d| d.model().flow.update.up.state == "pack");
+    runs.store(false, Ordering::SeqCst);
+    window.until("the finished screen", is(State::Done));
+    assert_eq!(in_the_game(&pc), "1.1.0");
+}
+
+#[test]
+fn a_pack_that_comes_during_an_install_is_taken_into_use_after_it() {
+    need_pack!();
+    let _turn = turn();
+    let (pc, server) = (Pc::new("flow after"), Server::new());
+    let runs = Arc::new(AtomicBool::new(false));
+    let mut window = with_a_newer_pack(&pc, &server, &runs);
+    // both are asked for in the same moment, and the look's answer comes in while the model installs
+    go(&mut window);
+    window.desk.act(Action::Flow(Act::Check));
+    window.until("the finished screen", is(State::Done));
+    window.until("the pack", |d| d.model().flow.update.up.state == "pack");
+    let model = window.desk.model();
+    let packs = (model.pack.pack.as_str(), model.pack.pack_in_game.as_str());
+    assert!(packs == ("1.1.0", "1.0.0"), "{packs:?}");
 }

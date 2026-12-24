@@ -1,4 +1,5 @@
 //! A small pack for the pretend GitHub: made in a moment, and one of its mods is big enough to be fetched in two parts.
+use crate::pc::pack_dir;
 use std::collections::BTreeMap;
 
 /// A VPK that holds one file of `len` bytes, which gzip does not shrink to nothing.
@@ -50,4 +51,17 @@ pub fn pack(version: &str) -> BTreeMap<String, Vec<u8>> {
         ),
         ("addons/pak02_dir.vpk".into(), vpk("sounds/b/z.vsnd_c", 100, 2)),
     ])
+}
+
+/// The same with the repository's own settings files: this one can be installed.
+pub fn whole(version: &str) -> BTreeMap<String, Vec<u8>> {
+    let mut files = pack(version);
+    let dir = pack_dir();
+    for entry in std::fs::read_dir(&dir).unwrap().flatten() {
+        let name = entry.file_name().into_string().unwrap();
+        if entry.path().is_file() && !["manifest.json", "CHANGELOG.txt"].contains(&name.as_str()) {
+            files.insert(name, std::fs::read(entry.path()).unwrap());
+        }
+    }
+    files
 }

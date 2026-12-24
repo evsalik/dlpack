@@ -36,8 +36,9 @@ impl Window {
     /// Sleeps until there is something to do, then looks in.
     pub fn look(&mut self) {
         let next = self.desk.next();
-        let woken = self.woken.recv_timeout(next.unwrap_or(Duration::from_secs(60)));
-        assert!(woken.is_ok() || next.is_some(), "nothing comes");
+        let woken = self.woken.recv_timeout(next.unwrap_or(Duration::from_secs(20)));
+        let main = || self.desk.view().main;
+        assert!(woken.is_ok() || next.is_some(), "nothing comes. {:?}", main());
         self.desk.poll();
     }
 
