@@ -7,6 +7,8 @@ mod common;
 mod desk;
 mod flows;
 mod keep;
+#[cfg(unix)]
+mod left;
 mod mods;
 mod news;
 mod pc;
