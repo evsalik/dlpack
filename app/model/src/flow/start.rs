@@ -93,6 +93,9 @@ pub struct Start {
     pub broke: Broke,
     /// What the last install put in the game, for the finished screen's line.
     pub brought: String,
+    /// The pack that install left in the game. A newer one that arrives on the finished screen does not change
+    /// what was installed (on the page it did).
+    pub has: String,
     /// Why the folder that was just picked is not the game's.
     pub wrong: String,
     /// The setup could not be read at all.

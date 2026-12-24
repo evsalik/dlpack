@@ -5,7 +5,7 @@
 use super::{Bar, Broke, First, Waits, fetch_mods, first, words};
 use crate::action::{Cue, Effect, Focus};
 use crate::flow::engine::{Reply, Step};
-use crate::flow::{Act, Link, Piece, State, Timer, back, full, say, turn_to};
+use crate::flow::{Act, Link, Piece, State, Timer, back, full, say, turn_to, update};
 use crate::model::Model;
 use crate::picks::{Picks, YOURS_MIP};
 use crate::setup::Setup;
@@ -273,6 +273,8 @@ pub(crate) fn installed(
         turn_to(model, State::Failed, None, fx);
         return;
     }
+    // the own mods that were switched off went to the backup, and the setup that is read now no longer has them
+    let gone = model.skins_off(&model.s);
     if let Some(setup) = setup {
         crate::flow::read_setup(model, &setup);
         // the own mods that are left may be named differently than before
@@ -280,8 +282,10 @@ pub(crate) fn installed(
     }
     model.flow.world.gain = reply.gain;
     model.flow.world.notes = reply.notes;
+    model.flow.start.has = model.pack.pack.clone();
     model.flow.start.bar.paint(1.0, 0);
-    full::finish(model, fx);
+    update::installed(model);
+    full::finish(model, gone, fx);
 }
 
 impl Broke {

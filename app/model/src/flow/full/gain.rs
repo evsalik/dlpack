@@ -102,11 +102,21 @@ pub(super) fn gained(model: &Model, g: &Gain) -> GainView {
     let with_figure = room.saturating_sub(rest.len()).max(room - 2);
     let rows: Vec<Row> = fps.into_iter().take(with_figure).chain(rest).take(room).collect();
 
-    let mut words = vec![Piece::text(if whole {
-        "About this much more FPS than the plain game".to_string()
+    // a first install of a pack without any figure: nothing is known, so no number is said (the page wrote "+0%"
+    // and "About this much more FPS than the plain game")
+    let unknown = g.first && same;
+    let (sign, figure) = if unknown {
+        ("", String::new())
     } else {
-        format!("FPS from this {what}")
-    })];
+        (sign, figure)
+    };
+    let mut words = if unknown {
+        Vec::new()
+    } else if whole {
+        vec![Piece::text("About this much more FPS than the plain game")]
+    } else {
+        vec![Piece::text(format!("FPS from this {what}"))]
+    };
     if let Some(low) = low {
         words.push(Piece::Break);
         words.push(Piece::text(format!("1% low {}", points(low))));

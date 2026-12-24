@@ -176,10 +176,11 @@ fn run(name: &str) {
                 "installed" => {
                     let reply = serde_json::from_value(x["reply"].clone()).expect("a reply");
                     let setup = serde_json::from_value(x["setup"].clone()).expect("a setup");
+                    let gone = model.skins_off(&model.s);
                     installed(&mut model, reply, setup);
                     // the window has waited for the bar to fill by now
                     let mut fx = Vec::new();
-                    finish(&mut model, &mut fx);
+                    finish(&mut model, gone, &mut fx);
                     assert!(fx.contains(&Effect::Cue(Cue::Finished)), "{name}: {fx:?}");
                 }
                 "link" | "copied" => {
@@ -269,7 +270,8 @@ fn share_line() {
 #[test]
 fn finished_screen_stands() {
     let mut m = Model::new();
-    finish(&mut m, &mut Vec::new());
+    let gone = m.skins_off(&m.s);
+    finish(&mut m, gone, &mut Vec::new());
     let before = done(&m);
     m.flow.world.whats_new = vec![News::default()];
     m.pack.mods.clear();
@@ -293,7 +295,8 @@ fn finish_takes_the_picks_over() {
     m.s.set("ch", "1080");
     m.s.skins = [("Lash skin".to_string(), true), ("Souls".to_string(), false)].into();
     m.last = true;
-    finish(&mut m, &mut Vec::new());
+    let gone = m.skins_off(&m.s);
+    finish(&mut m, gone, &mut Vec::new());
     assert_eq!(
         (m.s.fresh, m.s.dropped.clone(), m.s.now.as_str()),
         (false, None, "1440×1080")
@@ -322,4 +325,25 @@ fn choice_in_the_game() {
     assert_eq!(of("solv"), None);
     assert_eq!((of("hide"), m.is_new("hide")), (None, true));
     assert!(m.is_new("HUD++") && !m.is_new("Particle Pruning") && !m.is_new("solv") && !m.is_new("preset"));
+}
+
+/// A first install of a pack without any figure: nothing is known of the FPS, so no number is said. The page said
+/// "+0%" and "About this much more FPS than the plain game".
+#[test]
+fn a_first_install_without_figures_has_no_number() {
+    let mut m = Model::new();
+    m.flow.world.gain = Some(crate::flow::Gain {
+        first: true,
+        ..Default::default()
+    });
+    let gone = m.skins_off(&m.s);
+    finish(&mut m, gone, &mut Vec::new());
+    let gain = done(&m).into_iter().find_map(|b| match b {
+        Block::Gain(g) => Some(g),
+        _ => None,
+    });
+    let gain = gain.expect("the gain");
+    assert_eq!((gain.sign.as_str(), gain.figure.as_str()), ("", ""));
+    assert_eq!(gain.words, []);
+    assert_eq!(gain.beside, [Piece::strong("FPS is as before")]);
 }

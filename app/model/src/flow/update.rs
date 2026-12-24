@@ -94,7 +94,8 @@ pub(crate) fn arrow(model: &mut Model, fx: &mut Vec<Effect>) {
 pub(crate) fn report(model: &mut Model, update: Update, setup: Option<Box<Setup>>, fx: &mut Vec<Effect>) {
     let heading = start::words(model).heading;
     let old = std::mem::replace(&mut model.flow.update.up, update.clone());
-    let same = old.state == update.state && old.what == update.what;
+    // an even newer version may come out during a download: then the words change too (the page kept them)
+    let same = old.state == update.state && old.what == update.what && old.version == update.version;
     let pack = update.state == "pack";
     let up = &mut model.flow.update;
     if pack || update.state == "current" && update.stale != Some(true) {
@@ -144,6 +145,22 @@ pub(crate) fn report(model: &mut Model, update: Update, setup: Option<Box<Setup>
     }
     if alone {
         fx.push(Effect::Restart(Box::new(model.s.clone())));
+    }
+}
+
+/// An install has put the pack into the game. One that had been downloaded is no news any more: nothing newer
+/// is known since it came (the page went on saying that it was downloaded).
+pub(crate) fn installed(model: &mut Model) {
+    let up = &mut model.flow.update;
+    if up.up.state == "pack" {
+        up.up = Update {
+            state: "current".into(),
+            at: std::mem::take(&mut up.up.at),
+            ..Update::default()
+        };
+        // it has been read
+        up.bye = true;
+        up.bye_timer += 1;
     }
 }
 

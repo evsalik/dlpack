@@ -49,3 +49,21 @@ everything", the clean-up of old backups. `smoke`: the window as it comes up.
 - The page eased the bar to its place, waited 180 ms before the finished screen and counted the big figure up.
   The runs have the bar and the figure where they end, and the finished screen at once: how things move is the
   window's.
+- Nine things the window says better than the page did. Where a run showed the page's words, the run was changed
+  by hand, sentence by sentence (the runs named in brackets); the others have a test of their own:
+  1. A newer pack that arrives on the finished screen does not change the pack that screen names
+     (`update-done`, `update-pack-waits`).
+  2. "Drop them" while a shared setup is in use ends "Picked. Now press Install" and "Put mine back"
+     (`tests/start.rs`).
+  3. A first install of a pack without any figure says "FPS is as before" without "+0%"
+     (`src/flow/full/tests.rs`).
+  4. No "Updated: Pack ..." when the pack is the one in the game and the only mod it changed is switched off
+     (`full-updated-off`).
+  5. A downloaded pack that was installed is no longer said to be downloaded (`tests/start.rs`).
+  6. When a newer version comes out during a download, the title bar names it (`update-downloading`).
+  7. "Nothing freed" with a capital letter (`back-clean`, `back-clean-away`).
+  8. Undoing an install that only changed picks says "Your game is as it was before", not "Your game has pack
+     ... again" (`back-comes`).
+  9. An own mod that was switched off and went to the backup with this install is named on the finished screen
+     ("HUD (3 files) in the backup"). The page had read the own mods anew by then and never named one
+     (`full-done-change`).

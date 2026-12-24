@@ -310,7 +310,8 @@ pub(crate) fn went_words(model: &Model) -> Words {
                 "The pack is back in your game".to_string()
             } else if u.first {
                 "The game is as it was before the pack".to_string()
-            } else if !u.to.is_empty() {
+            } else if !u.to.is_empty() && u.to != u.pack {
+                // an install that only changed picks brought no pack, so none comes back (the page named it)
                 format!("Your game has pack {} again", u.to)
             } else {
                 "Your game is as it was before".to_string()

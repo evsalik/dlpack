@@ -239,7 +239,12 @@ fn installs(model: &Model, t: &mut Turns) -> Vec<Block> {
     names(&mut out, "On", &t.on);
     names(&mut out, "Off", &t.off);
     // a newer pack that changed none of the mods in this game is named itself
-    let updated = if !news.is_empty() || !waits {
+    // ... unless it is the pack the game has and what it changed is switched off: then nothing is updated (the
+    // page named the pack all the same)
+    let in_game = |name: &String| was.is_some_and(|w| w.mods.contains_key(name));
+    let off = model.pack.pack == model.pack.pack_in_game
+        && model.flow.world.whats_new.iter().any(|m| in_game(&m.name));
+    let updated = if !news.is_empty() || !waits || off {
         news.iter()
             .map(|m| format!("{} v{}", m.name, m.version))
             .collect()
@@ -479,9 +484,10 @@ pub(crate) fn built(model: &mut Model) {
 }
 
 /// An install worked: what is picked is in the game now (the page's `finish`). The engine's gain and notes are
-/// in `world` by now.
-pub(crate) fn finish(model: &mut Model, fx: &mut Vec<Effect>) {
-    model.flow.full.turned = model.turns();
+/// in `world` by now. `gone`: the own mods it moved to the backup. The page asked for them after it had read the
+/// own mods anew, and so never named one on the finished screen.
+pub(crate) fn finish(model: &mut Model, gone: Vec<String>, fx: &mut Vec<Effect>) {
+    model.flow.full.turned = model.turns().map(|t| Turns { gone, ..t });
     let now = model.pack.label(&model.s, "res");
     let s = &mut model.s;
     s.fresh = false;

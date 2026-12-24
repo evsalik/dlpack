@@ -409,7 +409,8 @@ pub(crate) fn cleaned(model: &mut Model, cleaned: Cleaned, fx: &mut Vec<Effect>)
     let mut said = if cleaned.freed > 0 {
         format!("{} freed", room(cleaned.freed))
     } else {
-        "nothing freed".to_string()
+        // a sentence of its own behind the count of backups (the page wrote it small)
+        "Nothing freed".to_string()
     };
     if !cleaned.why.is_empty() {
         said.push_str(". ");

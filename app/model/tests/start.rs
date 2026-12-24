@@ -1,5 +1,5 @@
-//! The start and an install where no run of the page can show it: what host.js says by itself, and answers that
-//! come too late.
+//! What no run of the page can show: what host.js says by itself, answers that come too late, and where the window
+//! says something better than the page did.
 
 use dlpack_model::action::Effect;
 use dlpack_model::flow::{Act, Copied, Fetch, Link, Piece, Reply};
@@ -144,4 +144,87 @@ fn an_install_writes_whole_numbers_as_the_engine_reads_them() {
 #[test]
 fn an_install_leaves_a_mip_bias_of_ones_own() {
     assert_eq!(installs("yours".into())["textures"], "yours");
+}
+
+/// "Drop them" while a shared setup is in use: the setup is offered anew, and there is no "mine" to put back. The
+/// page went on saying "Picked. Now press Install".
+#[test]
+fn drop_them_ends_a_shared_setup() {
+    use dlpack_model::flow::memory::{Given, Pasted, Swap};
+    let given = Given {
+        what: Pasted::Shut,
+        used: Some(Vec::new()),
+    };
+    let mut m = Model::new();
+    m.apply(Action::Load {
+        setup: pc(),
+        picks: None,
+    });
+    m.flow.memory.given = Some(given.clone());
+    m.flow.memory.swap = Some(Swap {
+        mine: m.s.clone(),
+        ids: Vec::new(),
+        aside: None,
+        given,
+    });
+    m.last = true;
+    act(&mut m, Act::Link(Link::Forget));
+    assert_eq!(m.flow.memory.swap, None);
+    assert_eq!(m.flow.memory.given.map(|g| g.used), Some(None));
+}
+
+/// Once a downloaded pack is installed, nothing says any more that it was downloaded: nothing newer is known
+/// since it came. The page went on saying so in the title bar and under "Updates".
+#[test]
+fn an_installed_pack_is_no_longer_announced() {
+    let mut m = Model::new();
+    m.apply(Action::Load {
+        setup: pc(),
+        picks: None,
+    });
+    let newer = Box::new(Setup {
+        pack: "6.7.0".into(),
+        newer: true,
+        ..*pc()
+    });
+    let update = dlpack_model::flow::Update {
+        state: "pack".into(),
+        version: Some("6.7.0".into()),
+        at: "12:05".into(),
+        ..Default::default()
+    };
+    let setup = Some(newer);
+    act(&mut m, Act::Update { update, setup });
+    assert_eq!(
+        dlpack_model::flow::text::plain(&m.view().main.title.line),
+        "Pack 6.7.0 downloaded"
+    );
+    act(&mut m, Act::Go);
+    let run = m.flow.run;
+    act(&mut m, Act::GameClosed { run, closed: true });
+    let after = Box::new(Setup {
+        pack: "6.7.0".into(),
+        pack_in_game: "6.7.0".into(),
+        ..*pc()
+    });
+    let reply = Box::new(Reply {
+        ok: true,
+        ..Default::default()
+    });
+    let setup = Some(after);
+    act(&mut m, Act::Installed { run, reply, setup });
+    assert_eq!(m.flow.state, State::Done);
+    act(&mut m, Act::Link(Link::Again));
+    assert_eq!(m.flow.state, State::Ready);
+    let title = m.view().main.title;
+    let line = dlpack_model::flow::text::plain(&title.line);
+    assert!(!line.contains("downloaded") && title.bye, "{line}");
+    assert_eq!(m.flow.update.up.state, "current");
+    act(&mut m, Act::Link(Link::About));
+    let panel = m.view().main.panel.expect("the versions");
+    let said = serde_json::to_string(&panel).expect("JSON");
+    assert!(
+        said.contains("Nothing newer than pack ") && !said.contains("downloaded"),
+        "{said}"
+    );
 }

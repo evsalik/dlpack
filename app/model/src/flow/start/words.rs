@@ -81,8 +81,13 @@ pub(crate) fn words(model: &Model) -> Words {
             } else {
                 "Ready to play"
             };
+            let pack = if start.has.is_empty() {
+                &model.pack.pack
+            } else {
+                &start.has
+            };
             let has = if start.brought.is_empty() {
-                format!("Your game now has pack {}", model.pack.pack)
+                format!("Your game now has pack {pack}")
             } else {
                 format!("Your game now has {}", start.brought)
             };

@@ -257,6 +257,14 @@ pub(crate) fn recall(model: &mut Model) {
 pub(crate) fn forget(model: &mut Model, fx: &mut Vec<Effect>) {
     model.s = model.full(&model.read);
     model.flow.memory.aside = None;
+    // a shared setup that was in use went with the picks: it is offered anew, and "mine" is what is there now
+    // (the page went on saying "Picked. Now press Install")
+    if let Some(swap) = model.flow.memory.swap.take() {
+        model.flow.memory.given = Some(Given {
+            used: None,
+            ..swap.given
+        });
+    }
     model.last = false;
     fx.push(Effect::Cue(Cue::Heading));
     fx.push(Effect::Focus(Focus::Go));
