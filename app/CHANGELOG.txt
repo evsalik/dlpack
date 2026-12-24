@@ -1,4 +1,4 @@
-1.2.1
+1.2.1 (24 Dec)
 - The mod categories are tabs, with a dot where something is new
 - "Full list" is a tab: what an install changes, what stays
 - "Changes from recommended" shows only those changes
