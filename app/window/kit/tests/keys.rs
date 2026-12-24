@@ -125,3 +125,26 @@ fn space_picks_where_nothing_is_picked(cx: &mut TestAppContext) {
     press(cx, "enter");
     assert_eq!(parts.read_with(cx, |p, _| p.picked), Some(1));
 }
+
+#[gpui::test]
+fn tab_goes_on_from_a_link_that_has_gone(cx: &mut TestAppContext) {
+    let (parts, cx) = &mut parts(cx);
+    press(cx, "tab tab tab tab");
+    assert!(stands_on(cx, id("fine")));
+    press(cx, "enter");
+    assert!(parts.read_with(cx, |p, _| p.fine));
+    press(cx, "tab");
+    assert!(stands_on(cx, id("shadows")));
+}
+
+#[gpui::test]
+fn tab_goes_on_from_a_box_that_enter_was_pressed_in(cx: &mut TestAppContext) {
+    let (parts, cx) = &mut parts(cx);
+    press(cx, "tab tab tab tab tab");
+    assert!(stands_on(cx, id("box")));
+    press(cx, "backspace enter");
+    assert!(!stands_on(cx, id("box")));
+    assert_eq!(parts.read_with(cx, |p, _| p.typed.clone()), [""]);
+    press(cx, "tab");
+    assert!(stands_on(cx, id("last")));
+}

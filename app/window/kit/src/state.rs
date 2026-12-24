@@ -109,6 +109,7 @@ struct State {
     focus: HashMap<Key, FocusHandle>,
     root_focus: Option<FocusHandle>,
     rings: Rings,
+    walked: Walked,
 }
 
 /// Where the focus ring is, for who scrolls: see [`Kit::ring_drawn`].
@@ -121,6 +122,44 @@ struct Rings {
     /// The ring of the picture being made, and that of the one before.
     now: Option<(Key, Bounds<Pixels>)>,
     last: Option<(Key, Bounds<Pixels>)>,
+}
+
+/// The stops of the window in their order, so that Tab goes on where the keyboard was, also when what it
+/// was on has gone: a link that was pressed and is not there any more.
+#[derive(Default)]
+struct Walked {
+    /// The stops of the picture being made, or of the last one while no picture is made.
+    now: Vec<Key>,
+    /// The last stop that had the focus.
+    stood: Option<Key>,
+    /// The stops of the last picture that had `stood`.
+    then: Vec<Key>,
+}
+
+impl Walked {
+    fn next_picture(&mut self) {
+        let drawn = std::mem::take(&mut self.now);
+        if self.stood.is_some_and(|stood| drawn.contains(&stood)) {
+            self.then = drawn;
+        }
+    }
+
+    /// From which stop Tab goes on (`back`: Shift+Tab) when none has the focus: the one the keyboard was on,
+    /// or its nearest neighbour on the side the walk comes from that is still there.
+    fn from(&self, back: bool) -> Option<Key> {
+        let there = |key: &&Key| self.now.contains(key);
+        let stood = self.stood?;
+        if there(&&stood) {
+            return Some(stood);
+        }
+        let at = self.then.iter().position(|key| *key == stood)?;
+        let (before, after) = (&self.then[..at], &self.then[at..]);
+        if back {
+            after.iter().find(there).copied()
+        } else {
+            before.iter().rev().find(there).copied()
+        }
+    }
 }
 
 impl State {
@@ -149,6 +188,7 @@ impl State {
             focus: HashMap::new(),
             root_focus: None,
             rings: Rings::default(),
+            walked: Walked::default(),
         }
     }
 
@@ -267,6 +307,7 @@ impl Kit {
         }
         s.forget_gone();
         s.drawn_at = now;
+        s.walked.next_picture();
         s.rings = Rings {
             last: s.rings.now.take(),
             ..Rings::default()
@@ -674,6 +715,22 @@ impl Kit {
             .clone()
     }
 
+    /// The stop `key` is in this picture, `focused` or not. Every part that is a stop says so, in the order
+    /// of the window.
+    pub(crate) fn stop_drawn(&self, key: Key, focused: bool) {
+        let walked = &mut self.0.borrow_mut().walked;
+        walked.now.push(key);
+        if focused {
+            walked.stood = Some(key);
+        }
+    }
+
+    /// The stop Tab goes on from when nothing has the focus.
+    pub(crate) fn walk_from(&self, back: bool, cx: &mut App) -> Option<FocusHandle> {
+        let from = self.0.borrow().walked.from(back)?;
+        Some(self.focus_handle(from, cx))
+    }
+
     /// Where the last picture had the focus ring, if it was inside [`crate::rings_watched`]: the
     /// stop it belongs to and the ring's box in the window. For a part that scrolls and wants what
     /// has the focus in view. The first picture with the ring at another stop asks for one more.
@@ -741,6 +798,28 @@ pub fn wrap_words(text: &str, width: f32, width_of: impl Fn(&str) -> f32) -> Vec
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_walk_goes_on_beside_what_has_gone() {
+        let key = |n| Key::from("stop").part(n);
+        let keys = |l: &[u64]| l.iter().map(|n| key(*n)).collect::<Vec<_>>();
+        let mut w = Walked {
+            now: keys(&[1, 2, 3, 4]),
+            stood: Some(key(3)),
+            then: Vec::new(),
+        };
+        // it is still there and only has the focus no more: a box that Enter was pressed in
+        assert_eq!((w.from(false), w.from(true)), (Some(key(3)), Some(key(3))));
+        w.next_picture();
+        // others stand in its place: Tab comes to the first of them, Shift+Tab to the one before it
+        w.now = keys(&[1, 2, 7, 8, 4]);
+        assert_eq!((w.from(false), w.from(true)), (Some(key(2)), Some(key(4))));
+        // and pictures later still
+        w.next_picture();
+        w.now = keys(&[1, 7]);
+        assert_eq!((w.from(false), w.from(true)), (Some(key(1)), None));
+        assert_eq!(Walked::default().from(false), None);
+    }
 
     #[test]
     fn the_clock_stops_where_it_stands_and_runs_on_from_there() {

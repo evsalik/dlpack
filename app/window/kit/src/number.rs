@@ -403,6 +403,7 @@ impl RenderOnce for NumberBox {
         let key = Key::new(&self.id);
         let focus = kit.focus_handle(key, cx);
         let focused = focus.is_focused(window);
+        kit.stop_drawn(key, focused);
         let typing = window.use_keyed_state(self.id.clone(), cx, {
             let (focus, given) = (focus.clone(), self.text.clone());
             move |window, cx| Typing::new(focus, given, window, cx)
