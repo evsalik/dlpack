@@ -50,6 +50,8 @@ jobs:
       CARGO_PROFILE_RELEASE_OPT_LEVEL: '1'
       CARGO_PROFILE_DEV_DEBUG: '0'
       CARGO_INCREMENTAL: '0'
+      # cargo's own folder in the home folder, named once: the saved dependencies below keep parts of it
+      CARGO_FOLDER: .cargo
     defaults:
       run:
         working-directory: app
@@ -82,8 +84,8 @@ jobs:
         with:
           path: |
             app/target
-            ~/.cargo/registry/index
-            ~/.cargo/registry/cache
+            ~/${{ env.CARGO_FOLDER }}/registry/index
+            ~/${{ env.CARGO_FOLDER }}/registry/cache
           key: ${{ steps.plan.outputs.deps }}
           restore-keys: ${{ steps.plan.outputs.deps-prefix }}
 
@@ -137,6 +139,6 @@ jobs:
         with:
           path: |
             app/target
-            ~/.cargo/registry/index
-            ~/.cargo/registry/cache
+            ~/${{ env.CARGO_FOLDER }}/registry/index
+            ~/${{ env.CARGO_FOLDER }}/registry/cache
           key: ${{ steps.plan.outputs.deps }}
