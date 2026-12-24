@@ -8,12 +8,13 @@
 //! clock), `wait:MS` (real time), `quit`.
 #![cfg_attr(windows, windows_subsystem = "windows")]
 
+mod finished;
 mod sample;
 
 use std::rc::Rc;
 use std::time::Duration;
 
-use dlpack_flows::{Cues, Head};
+use dlpack_flows::{Cues, FlowPanel, Head};
 use dlpack_kit::gpui::{
     self, App, Bounds, Context, KeyDownEvent, Render, TitlebarOptions, Window, WindowBounds, WindowOptions,
     div, point, prelude::*, px, size,
@@ -93,6 +94,12 @@ fn options() -> Options {
     o
 }
 
+fn names() -> impl Iterator<Item = &'static str> {
+    sample::NAMES.iter().chain(&finished::NAMES).copied()
+}
+
+type Next = Box<dyn Fn(&Action, &mut Window, &mut App)>;
+
 struct Flows {
     name: String,
     main: Rc<MainView>,
@@ -101,20 +108,31 @@ struct Flows {
 
 impl Flows {
     fn show(&mut self, name: &str, with_cue: bool) {
-        if let Some(main) = sample::view(name) {
+        if let Some(main) = sample::view(name).or_else(|| finished::view(name)) {
             self.name = name.into();
             self.main = Rc::new(main);
             if with_cue {
                 self.cues.note(Cue::Heading);
+                if finished::NAMES.contains(&name) {
+                    self.cues.note(Cue::Finished);
+                }
             }
         }
     }
 
     /// The sample `by` places further on, round and round.
     fn leaf(&mut self, by: usize) {
-        let n = sample::NAMES.len();
-        let at = sample::NAMES.iter().position(|x| *x == self.name).unwrap_or(0);
-        self.show(sample::NAMES[(at + by) % n], true);
+        let names: Vec<&str> = names().collect();
+        let at = names.iter().position(|x| *x == self.name).unwrap_or(0);
+        self.show(names[(at + by) % names.len()], true);
+    }
+
+    /// What any press does here.
+    fn next(cx: &Context<Self>) -> Next {
+        Box::new(cx.listener(|this, _, _, cx| {
+            this.leaf(1);
+            cx.notify();
+        }))
     }
 
     fn run(&mut self, step: &Step, cx: &mut Context<Self>) {
@@ -185,8 +203,12 @@ impl Render for Flows {
         kit.frame(window);
         let main = self.main.clone();
         let head = Head::height(&kit, window, &main);
-        let below = Head::room_below(&main, false);
-        let foot = if main.tabs { TABS + 8.0 } else { 0.0 };
+        let below = Head::room_below(&main, main.panel.is_some());
+        let foot = match &main.panel {
+            Some(panel) => FlowPanel::height(&kit, window, panel),
+            None if main.tabs => TABS + 8.0,
+            None => 0.0,
+        };
         let height = TITLE + head + below + foot;
         let wanted = size(px((WIDTH * zoom()).round()), px((height * zoom()).ceil()));
         if window.viewport_size() != wanted {
@@ -202,20 +224,19 @@ impl Render for Flows {
             .on_key_down(cx.listener(|this, ev: &KeyDownEvent, _, cx| {
                 match ev.keystroke.key.as_str() {
                     "right" => this.leaf(1),
-                    "left" => this.leaf(sample::NAMES.len() - 1),
+                    "left" => this.leaf(names().count() - 1),
                     _ => return,
                 }
                 cx.notify();
             }))
             .child(place(0.0).child(title_bar(&kit, window)))
-            .child(
-                place(TITLE).child(Head::new(main.clone()).cues(self.cues).on(cx.listener(
-                    |this, _: &Action, _, cx| {
-                        this.leaf(1);
-                        cx.notify();
-                    },
-                ))),
-            );
+            .child(place(TITLE).child(Head::new(main.clone()).cues(self.cues).on(Self::next(cx))));
+        if let Some(panel) = &main.panel {
+            let panel = FlowPanel::new(Rc::new(panel.clone()))
+                .cues(self.cues)
+                .on(Self::next(cx));
+            all = all.child(place(TITLE + head + below).child(panel));
+        }
         if main.tabs {
             all = all.child(place(TITLE + head + below).child(tabs()));
         }
