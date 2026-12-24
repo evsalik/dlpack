@@ -46,6 +46,9 @@ type Words = (String, f32, f32, f32, String, String, bool);
 struct Page {
     panel: TextPanel,
     height: f32,
+    /// How far the list of versions was scrolled.
+    #[serde(default)]
+    scroll: f32,
     runs: Vec<Words>,
 }
 
@@ -57,8 +60,15 @@ fn font(ty: Type) -> String {
 fn check(name: &str, json: &str) {
     let page: Page = serde_json::from_str(json).expect(name);
     let fonts = Fonts::new();
-    let laid = lay_out(&fonts, &page.panel.blocks);
+    let mut laid = lay_out(&fonts, &page.panel.blocks);
     assert_eq!(laid.height, page.height, "{name}: the height");
+    if let Some(log) = laid.log.take() {
+        assert_eq!(log.opens_at, page.scroll, "{name}: where the versions open");
+        laid.runs.extend(log.runs.into_iter().map(|mut r| {
+            r.y += log.top - page.scroll;
+            r
+        }));
+    }
     let mut letters = 0;
     for (words, left, right, middle, ink, face, selectable) in &page.runs {
         letters += words.chars().filter(|c| !c.is_whitespace()).count();
@@ -165,4 +175,10 @@ pages! {
     whats_new_in_one_version "changes-one";
     whats_new_with_a_new_mod "changes-new";
     news_after_an_update "news";
+    versions_with_a_new_pack "about";
+    versions_with_longer_notes "about-long";
+    all_versions "about-older";
+    versions_after_a_damaged_download "about-failed";
+    versions_with_a_new_app "about-app";
+    versions_nothing_newer "about-current";
 }

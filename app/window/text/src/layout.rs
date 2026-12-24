@@ -37,6 +37,10 @@ const NEW: Type = Type {
 const APART: f32 = 18.0;
 /// "Copy details" keeps the room of "Could not copy".
 const DETAILS_WIDTH: f32 = 6.9 * 13.0;
+/// The versions keep at least this height.
+const LOG_LEAST: f32 = 140.0;
+/// How far the list of all versions reaches past the first earlier one when it opens.
+const LOG_PAST: f32 = 26.0;
 /// The row "Go back" has its two lines' room before the engine's answer is there.
 const WAYS_HEIGHT: f32 = 40.0;
 
@@ -55,6 +59,21 @@ pub struct Laid {
     pub links: Vec<LinkAt>,
     /// Top and height of every block.
     pub blocks: Vec<(f32, f32)>,
+    /// The versions, once "Earlier versions" was pressed.
+    pub log: Option<LogAt>,
+}
+
+/// The list of all versions: it scrolls in the room that the newest two had.
+#[derive(Clone, Debug, PartialEq, Default)]
+pub struct LogAt {
+    pub block: usize,
+    pub top: f32,
+    pub height: f32,
+    /// Everything in it, from its own top.
+    pub runs: Vec<Run>,
+    pub full: f32,
+    /// How far it scrolls by itself when it opens: far enough to show the first earlier version.
+    pub opens_at: f32,
 }
 
 /// Lays out the blocks from top to bottom. A block of a kind this crate does not draw takes no room.
@@ -80,6 +99,8 @@ pub fn lay_out(measure: &dyn Measure, blocks: &[Block]) -> Laid {
                 room + out.say(top + room, say, status) + room
             }
             Block::Item(words) => 4.0 + out.item(top + 4.0, words) + 4.0,
+            Block::Log { scrolls, rows, more } if *scrolls => out.all_versions(n, top, rows, more.as_ref()),
+            Block::Log { rows, more, .. } => out.newest_versions(top, rows, more.as_ref()),
             Block::News(news) => 5.0 + out.news(top + 5.0, news) + 11.0,
             _ => 0.0,
         };
@@ -135,6 +156,58 @@ impl Setter<'_> {
         let mut flow = Flow::new(self.measure, WIDTH);
         flow.words(words, plain(Type::BODY, Ink::Ink));
         flow.lay(0.0, top, Type::BODY, &mut self.laid.runs) as f32 * Type::BODY.line
+    }
+
+    /// The changelogs, one under the other. Returns how far each one reaches.
+    fn versions(&mut self, top: f32, rows: &[Say]) -> Vec<f32> {
+        let mut y = top;
+        let row = |say| {
+            y += 5.0 + self.say(y + 5.0, say, false) + 5.0;
+            y - top
+        };
+        rows.iter().map(row).collect()
+    }
+
+    fn newest_versions(&mut self, top: f32, rows: &[Say], more: Option<&LinkPiece>) -> f32 {
+        let mut height = self.versions(top, rows).last().copied().unwrap_or(0.0);
+        if let Some(l) = more {
+            let link = Say::new("", vec![Piece::Link(l.clone())]);
+            height += self.versions(top + height, &[link])[0];
+        }
+        height.max(LOG_LEAST)
+    }
+
+    /// The same height as before, with all versions in a list of their own.
+    fn all_versions(&mut self, block: usize, top: f32, rows: &[Say], more: Option<&LinkPiece>) -> f32 {
+        // the newest app and the newest pack still stand on top; then came the link
+        let both = rows.len() > 1 && rows[0].name != rows[1].name;
+        let newest = &rows[..rows.len().min(if both { 2 } else { 1 })];
+        let link = 5.0 + LIST.line + 5.0;
+        let outside = std::mem::take(&mut self.laid.runs);
+        let height = (self.versions(0.0, newest).last().map_or(0.0, |h| h + link)).max(LOG_LEAST);
+        self.laid.runs.clear();
+        let mut ends = self.versions(0.0, rows);
+        if let Some(l) = more {
+            let from = ends.last().copied().unwrap_or(0.0);
+            let link = Say::new("", vec![Piece::Link(l.clone())]);
+            ends.push(from + self.versions(from, &[link])[0]);
+        }
+        let mut runs = std::mem::replace(&mut self.laid.runs, outside);
+        runs.iter_mut().for_each(|r| r.block = block);
+        let full = ends.last().copied().unwrap_or(0.0);
+        let next = 2.min(ends.len().saturating_sub(1));
+        let from = if next == 0 { 0.0 } else { ends[next - 1] };
+        let high = ends.get(next).map_or(0.0, |end| end - from);
+        let shows = from + high.min(height * 0.6) - height + LOG_PAST;
+        self.laid.log = Some(LogAt {
+            block,
+            top,
+            height,
+            runs,
+            full,
+            opens_at: shows.max(0.0).min((full - height).max(0.0)),
+        });
+        height
     }
 
     /// A mod's name with its version, and what is new in it. Returns the height without the room around it.
