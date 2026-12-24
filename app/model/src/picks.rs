@@ -85,4 +85,19 @@ impl Picks {
     pub fn fov(&self) -> f64 {
         self.values.get("fov").and_then(Val::num).unwrap_or(f64::NAN)
     }
+
+    /// The choices as the engine takes them for an install (host.js `choices`): without what a setup says besides
+    /// the picks, and a mip bias of the player's own under the engine's word for it, "yours".
+    pub fn for_engine(&self) -> serde_json::Value {
+        let mut json = serde_json::to_value(self).unwrap_or_default();
+        if let Some(map) = json.as_object_mut() {
+            for key in ["fresh", "now", "hz", "dropped", "touched"] {
+                map.shift_remove(key);
+            }
+            if self.values.get("textures").and_then(Val::num) == Some(YOURS_MIP) {
+                map.insert("textures".to_string(), "yours".into());
+            }
+        }
+        json
+    }
 }

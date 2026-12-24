@@ -104,6 +104,27 @@ fn a_whole_number_is_written_without_a_point() {
 }
 
 #[test]
+fn the_choices_as_the_engine_takes_them() {
+    let mut m = model(true, |s| {
+        s["choices"]["textures"] = json!("yours");
+        s["yours"]["textures"] = json!("6");
+    });
+    assert_eq!(
+        m.s.get("textures"),
+        Some(&Val::Num(-1.0)),
+        "the window's number for it"
+    );
+    m.apply(Action::Mod("4:3 menu fixes".into()));
+    let sent = m.s.for_engine();
+    assert_eq!(sent["textures"], "yours");
+    assert_eq!(sent["light"], "brighter");
+    assert_eq!(sent["mods"]["HUD++"], true);
+    for key in ["fresh", "now", "hz", "dropped", "touched"] {
+        assert!(sent.get(key).is_none(), "{key}");
+    }
+}
+
+#[test]
 fn a_first_install_starts_as_the_pack_recommends() {
     let m = model(false, |_| {});
     assert!(m.s.fresh && m.was.is_none());
