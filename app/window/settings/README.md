@@ -13,6 +13,9 @@ else it takes.
 ```rust
 let drawn = dlpack_settings::panel(view.rows.as_ref()?, send.clone(), window, cx);
 // drawn.element is 560 px of the design wide and drawn.height high
+
+// after an action the model can ask for the keyboard: Effect::FocusRow, Effect::FocusSize
+dlpack_settings::focus(&effect, window, cx);
 ```
 
 `send` is `Rc<dyn Fn(Action, &mut Window, &mut App)>`. The height runs from the panel's top edge to the
@@ -23,9 +26,9 @@ The height changes at once when rows come or go.
 
 | File | What |
 |---|---|
-| `lib.rs` | A panel put together: the rows and the foot line |
+| `lib.rs` | A panel put together: the rows and the foot line. `focus` |
 | `row.rs` | What all rows have in common: id, notes, hint, how a new row drops in |
-| `switch.rs`, `choice.rs`, `slide.rs`, `words.rs` | One file for each kind of row: a switch; words to choose from; the voices; notes |
+| `switch.rs`, `choice.rs`, `slide.rs`, `size.rs`, `words.rs` | One file for each kind of row: a switch; words to choose from; the voices and the field of view; the two boxes under "Custom" and why a number was refused; links, headings and notes |
 | `foot.rs`, `fit.rs` | The foot line and its room; names too long for their row |
 
 A new row of the model needs nothing here as long as it is one of these kinds.
@@ -34,6 +37,7 @@ A new row of the model needs nothing here as long as it is one of these kinds.
 
 - A row whose choices have a small gain ("+2.1% FPS") was 43 px high there, because of how a browser stacks
   text of two sizes. Here every such row is 42 px, as the others.
+- What is selected in a box has a grey light, not the browser's blue.
 - A name too long for its row ends in an ellipsis, and the foot line says the whole. There it ran over several
   lines.
 

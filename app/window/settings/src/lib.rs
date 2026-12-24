@@ -16,9 +16,9 @@ mod words;
 use std::rc::Rc;
 
 use dlpack_kit::gpui::{AnyElement, App, Window, div, prelude::*};
-use dlpack_kit::{Column, Fade, Kit, PANEL, z};
-use dlpack_model::Action;
-use dlpack_model::view::RowsPanel;
+use dlpack_kit::{Column, Fade, Key, Kit, PANEL, z};
+use dlpack_model::view::{RowKey, RowsPanel};
+use dlpack_model::{Action, Effect};
 
 use row::Draw;
 
@@ -72,4 +72,20 @@ pub fn panel(view: &RowsPanel, send: Send, window: &mut Window, cx: &mut App) ->
         .child(all)
         .into_any_element();
     Drawn { element, height }
+}
+
+/// Puts the keyboard where the model asks for it: on the choices of a row, or into the box for the
+/// width. Call it after the click that asked and before the next picture; true if it was one of
+/// these two.
+pub fn focus(effect: &Effect, window: &mut Window, cx: &mut App) -> bool {
+    let kit = Kit::of(cx);
+    let id = match effect {
+        Effect::FocusRow(row) => choice::plates_id(&RowKey::Setting(row.clone())),
+        // who goes over the choices by arrow keys stays on them
+        Effect::FocusSize if kit.keys() => return true,
+        Effect::FocusSize => size::width_id(&RowKey::Setting("res".into())),
+        _ => return false,
+    };
+    kit.focus_handle(Key::new(&id), cx).focus(window, cx);
+    true
 }

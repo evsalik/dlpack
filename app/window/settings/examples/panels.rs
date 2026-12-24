@@ -20,7 +20,7 @@ use dlpack_kit::gpui::{
 };
 use dlpack_kit::{Kit, KitOptions, PANEL, col, root, zoom};
 use dlpack_model::{Action, Model, Panel};
-use dlpack_settings::{Send, panel};
+use dlpack_settings::{Send, focus, panel};
 use serde_json::Value;
 
 struct Options {
@@ -104,8 +104,10 @@ struct Panels {
 }
 
 impl Panels {
-    fn act(&mut self, action: Action, cx: &mut Context<Self>) {
-        self.model.apply(action);
+    fn act(&mut self, action: Action, window: &mut Window, cx: &mut Context<Self>) {
+        for effect in self.model.apply(action) {
+            focus(&effect, window, cx);
+        }
         cx.notify();
     }
 }
@@ -114,8 +116,8 @@ impl Render for Panels {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         Kit::of(cx).frame(window);
         let this = cx.entity().downgrade();
-        let send: Send = Rc::new(move |action, _, cx| {
-            this.update(cx, |this, cx| this.act(action, cx)).ok();
+        let send: Send = Rc::new(move |action, window, cx| {
+            this.update(cx, |this, cx| this.act(action, window, cx)).ok();
         });
         let view = self.model.view().rows.expect("a panel with rows is open");
         let drawn = panel(&view, send, window, cx);
@@ -131,14 +133,15 @@ impl Render for Panels {
 }
 
 /// Does what `--then` says once the window is there, and moves a stopped clock on.
-fn then(o: &Options, cx: &mut Context<Panels>) {
+fn then(o: &Options, window: &Window, cx: &mut Context<Panels>) {
     let (then, advance) = (o.then.clone(), o.advance);
-    cx.spawn(async move |this, cx| {
+    cx.spawn_in(window, async move |this, cx| {
         let executor = cx.background_executor().clone();
         let pause = |ms: u64| executor.timer(Duration::from_millis(ms));
         pause(300).await;
         for action in then {
-            this.update(cx, |this, cx| this.act(action, cx)).ok();
+            this.update_in(cx, |this, window, cx| this.act(action, window, cx))
+                .ok();
         }
         // the kit sees a change when the window is drawn: let that happen first
         pause(150).await;
@@ -188,9 +191,9 @@ fn main() {
             is_resizable: false,
             ..Default::default()
         };
-        cx.open_window(window, move |_, cx| {
+        cx.open_window(window, move |window, cx| {
             cx.new(|cx| {
-                then(&o, cx);
+                then(&o, window, cx);
                 Panels { model: model(&o) }
             })
         })
