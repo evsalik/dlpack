@@ -1,0 +1,471 @@
+//! The switch, and the rows whose whole width is the switch's button.
+
+use std::rc::Rc;
+
+use gpui::{
+    AnyElement, App, Div, ElementId, IntoElement, RenderOnce, SharedString, Window, div, linear_color_stop,
+    linear_gradient, prelude::*,
+};
+
+use crate::motion::reveal;
+use crate::paint::painted;
+use crate::root::{Touch, ring, stop};
+use crate::scale::z;
+use crate::state::{Key, Kit};
+use crate::text::{Type, text};
+use crate::theme::{
+    Fade, GOLD, INK, KNOB_OFF, LIGHT_HOVER, LIGHT_PRESSED, MID, WELL, WHITE, col, col_a, mix, thinned,
+};
+
+const ON: u64 = 0x5701;
+const KNOB: u64 = 0x5702;
+const LIGHT: u64 = 0x5703;
+const PRESSED: u64 = 0x5704;
+
+/// The switch alone, 34 x 20: a mustard track with a white knob when on. The knob stretches
+/// the way it will go while it is held, travels with a leading edge and settles with a small
+/// bounce. It only shows; the row around it is the button.
+#[derive(IntoElement)]
+pub struct Switch {
+    key: Key,
+    on: bool,
+    held: bool,
+    fade: Fade,
+}
+
+impl Switch {
+    pub const WIDTH: f32 = 34.0;
+    pub const HEIGHT: f32 = 20.0;
+
+    pub fn new(key: Key) -> Self {
+        Self {
+            key,
+            on: false,
+            held: false,
+            fade: Fade::none(),
+        }
+    }
+    pub fn on(mut self, on: bool) -> Self {
+        self.on = on;
+        self
+    }
+    /// The pointer is held down on its row.
+    pub fn held(mut self, held: bool) -> Self {
+        self.held = held;
+        self
+    }
+    pub fn fade(mut self, fade: Fade) -> Self {
+        self.fade = fade;
+        self
+    }
+}
+
+/// Left and right edge of the knob: at rest and held, off and on.
+fn knob_shape(on: bool, held: bool) -> (f64, f64) {
+    match (on, held) {
+        (false, false) => (4.0, 16.0),
+        (false, true) => (4.0, 19.0),
+        (true, false) => (18.0, 30.0),
+        (true, true) => (15.0, 30.0),
+    }
+}
+
+impl RenderOnce for Switch {
+    fn render(self, _window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let kit = Kit::of(cx);
+        let Self { key, on, held, fade } = self;
+        let share = kit.fade_keys(key.part(ON), if on { 1.0 } else { 0.0 });
+        let want = knob_shape(on, held);
+        let first = (want.0 as f32, want.1 as f32);
+        let (l, r) = kit.with_strip(key.part(KNOB), first, true, |e, start, at_once| {
+            let from = e.target();
+            if from == want {
+                return;
+            }
+            if at_once {
+                e.set(want.0, want.1);
+            } else if from == knob_shape(!on, false) || from == knob_shape(!on, true) {
+                // it was flipped: the knob travels, from wherever it is
+                e.travel(start, want.0, want.1);
+            } else {
+                e.press(start, want.0, want.1, on);
+            }
+        });
+        let track = fade.solid(mix(col(WELL), col(GOLD), share));
+        let knob = fade.solid(mix(col(KNOB_OFF), col(WHITE), share));
+        div()
+            .relative()
+            .flex_none()
+            .w(z(Self::WIDTH))
+            .h(z(Self::HEIGHT))
+            .child(painted(move |b| {
+                b.boxed(0.0, 0.0, 34.0, 20.0, 10.0, track);
+                b.rounded(l, 4.0, r, 16.0, 6.0, knob);
+            }))
+    }
+}
+
+/// A small note in a row: behind the name in a full row, under it in a half row.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Note {
+    pub text: SharedString,
+    /// "New": mustard and a little heavier.
+    pub strong: bool,
+}
+
+impl Note {
+    /// A grey note, such as "partly outdated".
+    pub fn plain(text: impl Into<SharedString>) -> Self {
+        Self {
+            text: text.into(),
+            strong: false,
+        }
+    }
+    /// The mustard "New".
+    pub fn strong(text: impl Into<SharedString>) -> Self {
+        Self {
+            text: text.into(),
+            strong: true,
+        }
+    }
+}
+
+type Flip = Rc<dyn Fn(&bool, &mut Window, &mut App)>;
+
+/// A row that is one switch: name on the left, switch on the right, the whole row the button.
+///
+/// Full width (504 x 42, with a gain before the switch) or half width (236 x 48, two beside
+/// one another, 32 apart). With an explanation it gets taller by [`SwitchRow::room`] as
+/// `opened` goes from 0 to 1.
+#[derive(IntoElement)]
+pub struct SwitchRow {
+    id: ElementId,
+    name: SharedString,
+    on: bool,
+    half: bool,
+    width: Option<f32>,
+    height: Option<f32>,
+    gain: Option<SharedString>,
+    notes: Vec<Note>,
+    after_name: Option<(AnyElement, f32)>,
+    explanation: Rc<[SharedString]>,
+    opened: f32,
+    hint: Option<SharedString>,
+    fade: Fade,
+    waiting: bool,
+    on_flip: Option<Flip>,
+}
+
+impl SwitchRow {
+    pub const FULL_WIDTH: f32 = 504.0;
+    pub const HALF_WIDTH: f32 = 236.0;
+    /// Between two half rows side by side.
+    pub const HALF_GAP: f32 = 32.0;
+    pub const FULL_HEIGHT: f32 = 42.0;
+    pub const HALF_HEIGHT: f32 = 48.0;
+    /// One line of an explanation.
+    pub const LINE: f32 = 18.0;
+
+    pub fn new(id: impl Into<ElementId>, name: impl Into<SharedString>) -> Self {
+        Self {
+            id: id.into(),
+            name: name.into(),
+            on: false,
+            half: false,
+            width: None,
+            height: None,
+            gain: None,
+            notes: Vec::new(),
+            after_name: None,
+            explanation: Rc::from([]),
+            opened: 0.0,
+            hint: None,
+            fade: Fade::none(),
+            waiting: false,
+            on_flip: None,
+        }
+    }
+    pub fn on(mut self, on: bool) -> Self {
+        self.on = on;
+        self
+    }
+    /// A half row: 236 wide, 48 high, its notes under the name.
+    pub fn half(mut self) -> Self {
+        self.half = true;
+        self
+    }
+    /// Another width than the kind's own.
+    pub fn width(mut self, width: f32) -> Self {
+        self.width = Some(width);
+        self
+    }
+    /// The height of the row now, if its neighbour makes it taller than it would be alone.
+    pub fn height(mut self, height: f32) -> Self {
+        self.height = Some(height);
+        self
+    }
+    /// What it gains, before the switch: "+9.7% FPS". Full rows only.
+    pub fn gain(mut self, gain: impl Into<SharedString>) -> Self {
+        self.gain = Some(gain.into());
+        self
+    }
+    pub fn note(mut self, note: Note) -> Self {
+        self.notes.push(note);
+        self
+    }
+    /// Something `width` wide right behind the name, 4 px from it and before the notes: the
+    /// eye that opens a picture. It must stop the press itself, or the row flips.
+    pub fn after_name(mut self, element: impl IntoElement, width: f32) -> Self {
+        self.after_name = Some((element.into_any_element(), width));
+        self
+    }
+    /// The lines of "What they do" under the name, from [`Kit::wrap`] at
+    /// [`SwitchRow::text_width`], and how far they are opened: 0 to 1.
+    pub fn explanation(mut self, lines: Rc<[SharedString]>, opened: f32) -> Self {
+        self.explanation = lines;
+        self.opened = opened;
+        self
+    }
+    /// What the foot line says while the pointer or the focus is on the row.
+    pub fn hint(mut self, hint: impl Into<SharedString>) -> Self {
+        self.hint = Some(hint.into());
+        self
+    }
+    pub fn fade(mut self, fade: Fade) -> Self {
+        self.fade = fade;
+        self
+    }
+    /// The row needs another switch that is off: dimmed, not to be pressed, in its place.
+    pub fn waiting(mut self, waiting: bool) -> Self {
+        self.waiting = waiting;
+        self
+    }
+    /// Called with what the switch should become.
+    pub fn on_flip(mut self, f: impl Fn(&bool, &mut Window, &mut App) + 'static) -> Self {
+        self.on_flip = Some(Rc::new(f));
+        self
+    }
+
+    /// How wide an explanation may be in a row of this width.
+    pub fn text_width(row_width: f32) -> f32 {
+        row_width - Switch::WIDTH - 10.0
+    }
+
+    /// How much taller `lines` lines of explanation make a row when fully open.
+    pub fn room(lines: usize) -> f32 {
+        Self::LINE * lines as f32
+    }
+}
+
+/// The light on a row under the pointer, behind its content: a child of the row, reaching
+/// `out` px beyond it left and right.
+pub fn row_light(strength: f32, top: f32, height: f32, row_width: f32) -> Div {
+    div()
+        .absolute()
+        .left(z(-10.0))
+        .top(z(top))
+        .w(z(row_width + 20.0))
+        .h(z(height))
+        .rounded(z(9.0))
+        .bg(col_a(WHITE, strength))
+}
+
+/// How strong the light on a row is now. None while something opens or shuts.
+pub fn row_light_strength(kit: &Kit, key: Key, hovered: bool, pressed: bool) -> f32 {
+    let hover = kit.fade(key.part(LIGHT), if hovered { 1.0 } else { 0.0 });
+    let press = kit.fade(key.part(PRESSED), if pressed { 1.0 } else { 0.0 });
+    if kit.rolling() {
+        0.0
+    } else {
+        LIGHT_HOVER * hover + (LIGHT_PRESSED - LIGHT_HOVER) * press
+    }
+}
+
+/// An explanation that is uncovered from its top under a soft edge, `opened` of the way.
+/// A child of its row at `left`, `top`; `behind` is the flat colour under it.
+pub fn explanation(
+    lines: &[SharedString],
+    opened: f32,
+    left: f32,
+    top: f32,
+    width: f32,
+    fade: Fade,
+) -> Option<Div> {
+    if opened <= 0.0 || lines.is_empty() {
+        return None;
+    }
+    let full = SwitchRow::room(lines.len());
+    let now = reveal(opened as f64, full as f64);
+    let colour = thinned(fade.ink(col(MID)), now.alpha as f32);
+    let mut text_lines = div()
+        .absolute()
+        .left(z(0.0))
+        .top(z(now.shift as f32))
+        .flex()
+        .flex_col();
+    for line in lines {
+        text_lines = text_lines.child(text(line.clone(), Type::NOTE, colour));
+    }
+    let edge = (now.edge as f32).min(full + now.soft as f32);
+    let mut clip = div()
+        .absolute()
+        .left(z(left))
+        .top(z(top))
+        .w(z(width))
+        .h(z(edge))
+        .overflow_hidden()
+        .child(text_lines);
+    if now.soft > 0.0 {
+        // GPUI has no soft mask: the last px are covered by the colour behind, fading in
+        let mut clear = fade.behind;
+        clear.a = 0.0;
+        clip = clip.child(
+            div()
+                .absolute()
+                .left(z(0.0))
+                .bottom(z(0.0))
+                .w_full()
+                .h(z(now.soft as f32))
+                .bg(linear_gradient(
+                    180.0,
+                    linear_color_stop(clear, 0.0),
+                    linear_color_stop(fade.behind, 1.0),
+                )),
+        );
+    }
+    Some(clip)
+}
+
+impl RenderOnce for SwitchRow {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let kit = Kit::of(cx);
+        let key = Key::new(&self.id);
+        let half = self.half;
+        let w = self
+            .width
+            .unwrap_or(if half { Self::HALF_WIDTH } else { Self::FULL_WIDTH });
+        let lines = self.explanation;
+        let opened = self.opened.clamp(0.0, 1.0);
+        let base = if half {
+            Self::HALF_HEIGHT
+        } else {
+            Self::FULL_HEIGHT
+        };
+        let h = self.height.unwrap_or(base + Self::room(lines.len()) * opened);
+        let top = if half { 8.0 } else { 5.0 };
+        let fade = self.fade;
+        let waiting = self.waiting;
+
+        let hovered = kit.hovered(key) && !waiting;
+        let pressed = kit.pressed(key) && !waiting;
+        let focus = stop(key, window, cx);
+        if focus.ring
+            && let Some(hint) = &self.hint
+        {
+            kit.set_hint_now(key, hint, window);
+        }
+        let on_share = kit.fade(key.part(ON), if self.on && !waiting { 1.0 } else { 0.0 });
+        let hover_share = kit.fade(key, if hovered { 1.0 } else { 0.0 });
+        let light = row_light_strength(&kit, key, hovered, pressed);
+        let name_colour = fade.ink(mix(mix(col(MID), col(INK), on_share), col(WHITE), hover_share));
+        let name_width = kit.width(window, &self.name, Type::NAME);
+        let has_notes = !self.notes.is_empty();
+
+        let light_height = if half {
+            h - 1.0 + if has_notes { 3.0 } else { 0.0 }
+        } else {
+            h - 2.0
+        };
+        let switch_fade = if waiting {
+            Fade {
+                share: fade.share * 0.35,
+                ..fade
+            }
+        } else {
+            fade
+        };
+        let mut row = div()
+            .id(self.id)
+            .relative()
+            .flex_none()
+            .w(z(w))
+            .h(z(h))
+            .child(row_light(light, 1.0, light_height, w))
+            .child(
+                text(self.name.clone(), Type::NAME, name_colour)
+                    .absolute()
+                    .left(z(0.0))
+                    .top(z(top + 5.0)),
+            )
+            .child(
+                div()
+                    .absolute()
+                    .left(z(w - Switch::WIDTH))
+                    .top(z(top + 6.0))
+                    .child(Switch::new(key).on(self.on).held(pressed).fade(switch_fade)),
+            );
+
+        let mut x = name_width;
+        if let Some((element, width)) = self.after_name {
+            row = row.child(div().absolute().left(z(x + 4.0)).top(z(top)).child(element));
+            x += 4.0 + width;
+        }
+        if !half && let Some(gain) = &self.gain {
+            let ty = Type::SMALL;
+            let gw = kit.width(window, gain, ty);
+            let colour = fade.ink(mix(col(MID), col(INK), on_share));
+            row = row.child(
+                text(gain.clone(), ty, colour)
+                    .absolute()
+                    .left(z(w - 44.0 - gw))
+                    .top(z(top + 5.0)),
+            );
+        }
+        let what_h = Self::room(lines.len());
+        let mut note_x = if half { 0.0 } else { x + 12.0 };
+        for note in &self.notes {
+            let colour = fade.ink(col(if note.strong { GOLD } else { MID }));
+            let (ty, y) = match (half, note.strong) {
+                (false, false) => (Type::NOTE, top + 8.0),
+                (false, true) => (Type::NOTE_STRONG, top + 8.0),
+                (true, false) => (Type::NOTE_TIGHT, top + 25.0 + what_h * opened),
+                (true, true) => (Type::NOTE_TIGHT_STRONG, top + 25.0 + what_h * opened),
+            };
+            row = row.child(
+                text(note.text.clone(), ty, colour)
+                    .absolute()
+                    .left(z(note_x))
+                    .top(z(y)),
+            );
+            note_x += kit.width(window, &note.text, ty) + 12.0;
+        }
+        let text_top = if half { 35.0 } else { 32.0 };
+        if let Some(explained) = explanation(&lines, opened, 0.0, text_top, Self::text_width(w), fade) {
+            row = row.child(explained);
+        }
+        if focus.ring {
+            // around the button, which is 32 high when shut
+            row = row.child(
+                div()
+                    .absolute()
+                    .left(z(0.0))
+                    .top(z(top))
+                    .w(z(w))
+                    .h(z(h - 2.0 * top))
+                    .child(ring(6.0, 3.0)),
+            );
+        }
+        if waiting {
+            return row;
+        }
+        let on = self.on;
+        let on_flip = self.on_flip;
+        row.track_focus(&focus.handle)
+            .touch_with_hint(key, self.hint, cx)
+            .on_click(move |_, window, cx| {
+                if let Some(f) = &on_flip {
+                    f(&!on, window, cx);
+                }
+            })
+    }
+}

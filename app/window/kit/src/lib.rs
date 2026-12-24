@@ -9,6 +9,7 @@ mod paint;
 mod root;
 mod scale;
 mod state;
+mod switch;
 mod text;
 mod theme;
 
@@ -20,6 +21,7 @@ pub use paint::{Brush, foot_of_box, painted, rounded, stroke};
 pub use root::{Stop, Touch, ring, root, stop};
 pub use scale::{z, zoom};
 pub use state::{Key, Kit, KitOptions, wrap_words};
+pub use switch::{Note, Switch, SwitchRow, explanation, row_light, row_light_strength};
 pub use text::{
     ARCHIVO_400, ARCHIVO_500, ARCHIVO_600, ARCHIVO_650, ARCHIVO_650_NARROW, Type, figure, text, wrapped,
 };
