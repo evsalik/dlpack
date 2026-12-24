@@ -104,6 +104,14 @@ pub fn presets(manifest: &Value) -> Vec<&Value> {
         .unwrap_or_default()
 }
 
+/// The rows of the window that are no control and can have figures in the manifest's `measured.rows`, with the
+/// choices a figure can be for. "brighter" is not among them: that is a mod with a figure of its own.
+pub const MEASURED_ROWS: [(&str, &[&str]); 3] = [
+    ("snow", &["off", "ground", "falling"]),
+    ("hide", &["on", "off"]),
+    ("light", &["game", "sol"]),
+];
+
 pub fn text(v: &Value, key: &str) -> String {
     str_of(prop(v, key))
 }

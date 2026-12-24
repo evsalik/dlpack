@@ -30,9 +30,20 @@ What `manifest.json` says about recommendations and switches, read by app 1.2.1 
 | a mod | `recommendedAt: ["4:3", "5:4"]` | Recommended, and on after a first install, only at these picture shapes |
 | `choice` | `rec` | What a first install starts with, and the recommended choice unless the mod says `recommended: false` |
 | `rows` | `"fov": {"recommended": [1.9, 2.5]}`, `"res": {"recommended": false}` | The same for the rows that are no mod: a range, or nothing. The app shows the mods' `description` only in a pack that has `rows` |
-| `quality.controls` | `"switch": true` | An on/off switch, which the app shows by itself under Graphics, Fine-tune, "Show more". It needs an `id`, a `name`, a `tip`, the two positions `off` and `on`, and `off` as its `default`. A position gets `fps` (such as `"-6"`) only where somebody measured it. None of its lines may be in `gameinfoPersonal`: those stay as the player has them, so the switch could never be turned off again |
+| `quality.controls` | `"switch": true` | An on/off switch, which the app shows by itself under Graphics, Fine-tune, "Show more". It needs an `id`, a `name`, a `tip`, the two positions `off` and `on`, and `off` as its `default`. None of its lines may be in `gameinfoPersonal`: those stay as the player has them, so the switch could never be turned off again |
 | `sol` | `colorsAbout` | The line that explains the Sol colours row |
 | `sol.colors` | `earlier: [{"sha256": "..."}]` | The files these colours had before. The app knows a player's colours only by the file, so **whoever changes a colour's file adds the old file's SHA-256 here**, or an update puts these players back on Sol's own colours |
+
+Every FPS figure the app shows comes from `manifest.json` too. This is for app 1.3.1 and newer: older apps have some figures built in and add others up differently, so a pack that uses the new keys needs the flag `--min-app 1.3.1`. All figures are percentages, and they multiply. A 0 with `"fpsKind": "measured"` made no difference, and the app says so. No figure means that nobody knows. `dlp-ship --fps 0` takes a mod's figure away, so a measured 0 is written into the file by hand.
+
+| Where | Key | Meaning |
+|---|---|---|
+| a mod | `fps`, `fpsKind`, `gain` | The text of its row, whether it was measured (`"measured"`) or is an estimate (`"est"`), and the numbers the total counts with. A measured `"0"` has no `gain` |
+| a position in `quality.controls` | `fps: "-4"`, `fpsKind` | What this choice does to the FPS against the pack's own. Without `"fpsKind": "measured"` it is an estimate, and the app writes "about" in front. A switch gets `fps` only where somebody measured it |
+| `estimate` | `base`, `farz`, `ext` | The pack's settings against the plain game, and the draw distance (the last two together) |
+| `estimate` | `low` | The settings' part of the 1% lows. The app then shows the 1% low of the whole pack after an install |
+| `measured` | `about` | One line on who measured, and on what. It stands under the total. Without it the app names CompLock's tests |
+| `measured` | `rows: {"snow": {"off": "2"}}` | Measured figures for `snow` (`off`, `ground`, `falling`), `hide` (the Hideout fix: `on`, `off`) and `light` (`game`, `sol`). `snow` and `hide` are against the pack's own choice, `light` is against the game's own lighting: with Project Sol the app takes "Brighter lighting" and its gain out by itself |
 
 `dlp-ship` shows the pack's new number before you confirm. Then it checks the pack, commits it on a branch of its own, opens a pull request and waits for the checks, which usually take two to three minutes for a change to the pack ([why](#what-the-checks-run)). The pull request merges by itself when they pass, and the app sees the change within about five minutes. `dlp-ship --help` lists the flags for scripts.
 
