@@ -96,6 +96,8 @@ pub struct Finished {
     pub failed: bool,
     /// The install failed and everything was put back.
     pub restored: bool,
+    /// The install failed, not everything could be put back, and undoing it can.
+    pub undo: bool,
     pub error: Option<String>,
     pub backup_dir: PathBuf,
     pub backup_count: usize,
@@ -580,13 +582,17 @@ impl Run<'_> {
             .collect()
     }
 
-    /// Writes down what this install changed, so that it can be undone.
-    fn note_undo(&self, record: &Record, maps: Vec<mapback::MapNote>) -> Result<(), String> {
+    /// Writes down what this install changed, so that it can be undone. `mixed`: it failed and some files are still
+    /// changed. False: every file is what it was.
+    fn note_undo(&self, record: &Record, maps: Vec<mapback::MapNote>, mixed: bool) -> Result<bool, String> {
         let ctx = self.ctx;
+        let root = &self.env.backup_root;
         let mut note = journal::Journal {
             pack: ps::str_of(ps::prop(self.manifest, "version")),
-            first: ctx.first_install,
-            build: journal::build_now(&self.env.backup_root, &record.prev, &ctx.citadel),
+            // (what a failed one left is not how it was before the pack)
+            first: ctx.first_install && !journal::left_mixed(root, record.prev.clone()),
+            mixed,
+            build: journal::build_now(root, &record.prev, &ctx.citadel),
             game: ps::show(&ctx.game_path),
             maps,
             made: record.made.clone(),
@@ -595,7 +601,22 @@ impl Run<'_> {
         for (path, copy) in record.touched() {
             note.note(&record.dir, &path, back::kind_of(ctx, &path), copy.as_deref())?;
         }
-        note.write(&record.dir, journal::UNDO)
+        if mixed && note.files.is_empty() {
+            return Ok(false);
+        }
+        note.write(&record.dir, journal::UNDO).map(|()| true)
+    }
+
+    /// After a failed install that could not put everything back: can undoing it do that? Only when it had not come
+    /// to the maps, and every file it may have changed can be read. HOW TO RESTORE.txt stays the way for the rest.
+    fn note_mixed(&self, record: &Record) -> Result<bool, String> {
+        if !(record.map_old.is_empty() && record.map_new.is_empty() && record.map_temps.is_empty()) {
+            return Err("The maps have changed.".into());
+        }
+        self.note_undo(record, Vec::new(), true).inspect_err(|_| {
+            // half a note would be taken for a whole one
+            let _ = std::fs::remove_file(record.dir.join(journal::UNDO));
+        })
     }
 
     /// `Install-Pack`. An error means nothing was changed.
@@ -631,10 +652,17 @@ impl Run<'_> {
         // Anything went wrong: put everything back from the backup.
         let mut restore_problems = Vec::new();
         let mut restored = false;
+        let mut undo = false;
         if failed {
             self.progress("Putting your files back...", 50.0);
             restore_problems = backup::restore(&record);
             restored = restore_problems.is_empty();
+            if !restored {
+                match self.note_mixed(&record) {
+                    Ok(changed) => (undo, restored) = (changed, !changed),
+                    Err(e) => self.log_error("Noting how to undo this failed install", &e),
+                }
+            }
             if restored {
                 backup::close_failed(self, &record);
             }
@@ -645,7 +673,7 @@ impl Run<'_> {
             if let Err(e) = self.write_install_record() {
                 self.log_error("Remembering the picks for the next install", &e);
             }
-            if let Err(e) = self.note_undo(&record, maps) {
+            if let Err(e) = self.note_undo(&record, maps, false) {
                 self.log_error("Noting how to undo this install", &e);
             }
         }
@@ -653,6 +681,7 @@ impl Run<'_> {
         Ok(Finished {
             failed,
             restored,
+            undo,
             error,
             backup_dir: record.dir,
             backup_count,

@@ -509,6 +509,156 @@ fn a_failed_install_does_not_hide_the_one_before() {
     same(&pc.files(), &before);
 }
 
+/// An install that fails at its last check, after which nothing can be done to this file any more.
+fn fails_and_leaves(pc: &Pc, name: &str, pick: impl FnOnce(&mut Window)) -> Box<Finished> {
+    let (name, mut putting_back) = (name.to_string(), false);
+    hooks::set(move |what, path| {
+        putting_back |= what == "verify";
+        if what == "verify" || (putting_back && path.ends_with(&name) && what != "write") {
+            return Err(format!("{what} {name}"));
+        }
+        Ok(())
+    });
+    let Outcome::Finished(f) = pc.try_install(pick) else {
+        panic!()
+    };
+    hooks::clear();
+    assert!(f.failed && f.backup_dir.join(journal::HOW_TO).is_file());
+    f
+}
+
+#[test]
+fn a_failed_install_that_left_files_changed_can_be_undone() {
+    // the first install on this PC, and one over another
+    for again in [false, true] {
+        let mut mixed = 0;
+        for name in [
+            "pak01_dir.vpk",
+            "pak02_dir.vpk",
+            "pak40_dir.vpk",
+            "gameinfo.gi",
+            "autoexec.cfg",
+            "video.txt",
+        ] {
+            let pc = Pc::new("mixed");
+            let first = pc.files();
+            if again {
+                pc.install(|w| w.ticked = Default::default());
+                put(&pc.video(), VIDEO);
+                put(&pc.citadel("cfg/autoexec.cfg"), AUTOEXEC);
+            }
+            let before = pc.files();
+            let f = fails_and_leaves(&pc, name, |_| {});
+            if f.restored {
+                // this one was not changed
+                assert!(!f.undo);
+                same(&pc.files(), &before);
+                continue;
+            }
+            mixed += 1;
+            assert!(f.undo, "{name}");
+            let left = differ(&pc.files(), &before);
+            // (the player's own mod on number 1 waits on number 40)
+            let known = |p: &String| p.ends_with(name) || p.ends_with("pak40_dir.vpk");
+            assert!(!left.is_empty() && left.iter().all(known), "{left:?}");
+            let way = pc.undo_way();
+            assert!(f.backup_dir.ends_with(&way.when));
+            assert_eq!((way.first, way.blocked.as_str()), (!again, ""));
+            assert_eq!((way.changed, way.stays), (vec![], vec![]));
+            // the player's own settings are in this backup when it was the first
+            let theirs = journal::before_pack(&pc.env.backup_root, &pc.ctx().game_path).unwrap();
+            assert_eq!(theirs == f.backup_dir, !again);
+            ok(pc.undo());
+            same(&pc.files(), &before);
+            if again {
+                // and then the install before it, whose two files were changed since
+                assert!(pc.undo_way().first);
+                ok(pc.undo());
+                same(&pc.files(), &first);
+            }
+            assert!(pc.ways().undo.is_none(), "{name}");
+        }
+        assert!(mixed > 2, "{mixed}");
+    }
+}
+
+#[test]
+fn an_install_over_what_a_failed_one_left() {
+    let pc = Pc::new("over");
+    let before = pc.files();
+    // the game's own file is back, so that the next install takes the game for one without the pack
+    let f = fails_and_leaves(&pc, "video.txt", |_| {});
+    assert!(f.undo && pc.ctx().first_install);
+    let left = pc.files();
+    pc.install(|_| {});
+    let root = &pc.env.backup_root;
+    let game = pc.ctx().game_path;
+    // the player's own video.txt is in the older one
+    assert_eq!(journal::before_pack(root, &game).unwrap(), f.backup_dir);
+    let went = ok(pc.remove(true));
+    assert_eq!(std::fs::read_to_string(pc.video()).unwrap(), VIDEO, "{went:?}");
+    // each undo one step back, all the way
+    ok(pc.undo());
+    ok(pc.undo());
+    same(&pc.files(), &left);
+    ok(pc.undo());
+    same(&pc.files(), &before);
+    // the next one is a first install again
+    pc.install(|_| {});
+    assert!(pc.undo_way().first);
+}
+
+#[test]
+fn what_a_failed_install_left_can_be_taken_out_too() {
+    let pc = Pc::new("out");
+    let f = fails_and_leaves(&pc, "pak02_dir.vpk", |_| {});
+    assert!(f.undo && pc.ways().remove.is_some());
+    ok(pc.remove(true));
+    let mut now = pc.files();
+    now.retain(|p, _| p.ends_with("pak02_dir.vpk"));
+    assert!(now.is_empty());
+    assert_eq!(std::fs::read_to_string(pc.video()).unwrap(), VIDEO);
+}
+
+#[test]
+fn the_guards_hold_for_a_failed_install_too() {
+    let pc = Pc::new("guards");
+    assert!(fails_and_leaves(&pc, "pak02_dir.vpk", |_| {}).undo);
+    put(&pc.citadel("addons/pak02_dir.vpk"), skin("haze"));
+    let now = pc.files();
+    assert!(pc.undo_way().blocked.contains("was changed by something else"));
+    let went = pc.undo();
+    assert!(!went.ok && went.untouched);
+    same(&pc.files(), &now);
+}
+
+#[test]
+fn a_failed_install_without_a_whole_note_is_left_to_the_player() {
+    // the maps were changed too
+    let pc = Pc::new("maps");
+    let f = fails_and_leaves(&pc, "dl_midtown.vpk", sol("today"));
+    assert!(!f.restored && !f.undo);
+    assert!(pc.ways().undo.is_none());
+    // the note itself cannot be written
+    let pc = Pc::new("no-note");
+    let mut putting_back = false;
+    hooks::set(move |what, path| {
+        putting_back |= what == "verify";
+        let stuck = path.ends_with("video.txt") || path.ends_with(journal::UNDO);
+        if what == "verify" || (putting_back && stuck) {
+            return Err("no".into());
+        }
+        Ok(())
+    });
+    let Outcome::Finished(f) = pc.try_install(|_| {}) else {
+        panic!()
+    };
+    hooks::clear();
+    assert!(f.failed && !f.restored && !f.undo);
+    assert!(!f.backup_dir.join(journal::UNDO).exists());
+    assert!(pc.ways().undo.is_none());
+}
+
 #[test]
 fn an_install_that_was_cut_off_ends_what_can_be_undone() {
     let pc = Pc::new("cut");

@@ -1,7 +1,7 @@
 //! The backup folders: what each one is for (`undo.json`), which of them can be undone, and clearing out old ones.
 //!
-//! `undo.json` lies in the backup of an install or a removal that worked and says, file by file, which copy is the
-//! file from before and what the file was right after. Once undone it is renamed to `undone.json`. `prev` names the
+//! `undo.json` lies in the backup of an install or a removal that worked, and of a failed install that could not put
+//! everything back. It says, file by file, which copy is the file from before and what the file was right after. Once undone it is renamed to `undone.json`. `prev` names the
 //! folder made before this one: a folder without a note (an older app, an install that was cut off) ends the chain,
 //! since nobody can say any more what was in the game then.
 use super::{digest, fsops, mapback::MapNote};
@@ -69,6 +69,8 @@ pub struct Journal {
     pub pack: String,
     /// The pack was not in the game before.
     pub first: bool,
+    /// The install failed and left some files changed.
+    pub mixed: bool,
     pub game: String,
     pub prev: String,
     pub files: Vec<FileNote>,
@@ -105,8 +107,8 @@ impl Journal {
             })
             .collect();
         json!({
-            "format": 1, "pc": this_pc(), "build": self.build, "what": self.what, "pack": self.pack, "first": self.first, "game": self.game,
-            "prev": self.prev, "files": files,
+            "format": 1, "pc": this_pc(), "build": self.build, "what": self.what, "pack": self.pack, "first": self.first,
+            "mixed": self.mixed, "game": self.game, "prev": self.prev, "files": files,
             "maps": self.maps.iter().map(MapNote::to_json).collect::<Vec<_>>(),
             "made": self.made.iter().map(|p| ps::show(p)).collect::<Vec<_>>(),
         })
@@ -137,6 +139,7 @@ impl Journal {
             what: text(v, "what"),
             pack: text(v, "pack"),
             first: ps::truthy(ps::prop(v, "first")),
+            mixed: ps::truthy(ps::prop(v, "mixed")),
             game: text(v, "game"),
             prev: text(v, "prev"),
             files,
@@ -271,6 +274,14 @@ pub fn chain(root: &Path, game: &Path) -> Vec<(PathBuf, Journal)> {
         out.push((dir, journal));
     }
     out
+}
+
+/// Did the last install before a new backup leave files of the pack behind? `prev` is the folder before that backup.
+pub fn left_mixed(root: &Path, mut prev: String) -> bool {
+    while let Some(done) = Journal::read(&root.join(&prev), UNDONE).filter(|d| d.prev < prev) {
+        prev = done.prev;
+    }
+    Journal::read(&root.join(&prev), UNDO).is_some_and(|j| j.mixed)
 }
 
 /// This install is not to be undone any more.
