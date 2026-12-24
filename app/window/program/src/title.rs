@@ -3,6 +3,8 @@
 //!
 //! 560 x 36 px of the design. Every size in here is measured on the page of app 1.3.x.
 
+mod arrow;
+
 use dlpack_kit::gpui::{
     App, Div, ElementId, MouseButton, Rgba, Stateful, Window, WindowControlArea, div, point, prelude::*, px,
 };
@@ -13,7 +15,7 @@ use dlpack_kit::{
 };
 use dlpack_model::Action;
 use dlpack_model::flow::text::{Piece, plain};
-use dlpack_model::flow::{Act, Link as Linked, TitleView};
+use dlpack_model::flow::{Act, Link as Linked, MainView, TitleView};
 
 use crate::WIDTH;
 use crate::screen::Send;
@@ -30,10 +32,23 @@ const CLOSE: f32 = 518.0;
 /// The line that fades when it has been read, ms.
 const BYE_MS: f64 = 300.0;
 
+/// What the title bar keeps between two pictures.
+#[derive(Default)]
+pub struct Title {
+    turn: arrow::Turn,
+}
+
+impl Title {
+    /// The model says this now.
+    pub fn heard(&mut self, main: &MainView, cx: &App) {
+        self.turn.heard(&main.title.up, Kit::of(cx).now());
+    }
+}
+
 #[derive(Clone, Copy)]
 enum Icon {
-    /// The round arrow.
-    Check,
+    /// The round arrow, or the ring it is while something is downloaded.
+    Check(arrow::Shape),
     Minimise,
     Close,
 }
@@ -42,35 +57,17 @@ impl Icon {
     /// Its lines, in px of the design. The page drew each icon in a small box of its own in the middle of the
     /// button, and put that box on whole screen pixels, a half going up: so does this.
     fn draw(self, b: &mut Brush, colour: Rgba) {
-        // the box's left top in the button, and screen px of the design per unit of the drawing
-        let (left, top, unit) = match self {
-            Icon::Check => (13.5, 10.5, 15.0 / 14.0),
-            Icon::Minimise | Icon::Close => (16.0, 13.0, 1.0),
+        let lines: &[[(f32, f32); 2]] = match self {
+            Icon::Check(shape) => return shape.draw(b, colour),
+            Icon::Minimise => &[[(1.0, 5.0), (9.0, 5.0)]],
+            Icon::Close => &[[(1.5, 1.5), (8.5, 8.5)], [(8.5, 1.5), (1.5, 8.5)]],
         };
-        let whole = |v: f32| (v * b.f + 0.5).floor() / b.f;
-        let (x, y, s) = (whole(b.x + left * b.s), whole(b.y + top * b.s), b.s * unit);
-        let at = |ux: f32, uy: f32| point(px(x + ux * s), px(y + uy * s));
-        let lines: Vec<Vec<(f32, f32)>> = match self {
-            Icon::Minimise => vec![vec![(1.0, 5.0), (9.0, 5.0)]],
-            Icon::Close => vec![vec![(1.5, 1.5), (8.5, 8.5)], vec![(8.5, 1.5), (1.5, 8.5)]],
-            Icon::Check => {
-                // 82 % of a circle, begun 25 degrees past three o'clock, and the arrow's head
-                let arc = (0..=40).map(|n| {
-                    let angle = (25.0 + 360.0 * 0.82 * n as f32 / 40.0).to_radians();
-                    (7.0 + 4.6 * angle.cos(), 7.0 + 4.6 * angle.sin())
-                });
-                vec![arc.collect(), vec![(11.3, 2.1), (11.3, 4.9), (8.5, 4.9)]]
-            }
-        };
-        for line in lines {
-            let mut path = stroke(1.2 * s);
-            for (n, (ux, uy)) in line.into_iter().enumerate() {
-                if n == 0 {
-                    path.move_to(at(ux, uy));
-                } else {
-                    path.line_to(at(ux, uy));
-                }
-            }
+        let (x, y) = (b.whole(b.x + 16.0 * b.s), b.whole(b.y + 13.0 * b.s));
+        let at = |(ux, uy): (f32, f32)| point(px(x + ux * b.s), px(y + uy * b.s));
+        for [from, to] in lines {
+            let mut path = stroke(1.2 * b.s);
+            path.move_to(at(*from));
+            path.line_to(at(*to));
             if let Ok(path) = path.build() {
                 b.window.paint_path(path, colour);
             }
@@ -87,7 +84,13 @@ fn button(id: &'static str, left: f32, icon: Icon, window: &mut Window, cx: &mut
     let focus = stop(key, window, cx);
     let lit = hover.max(press);
     let plate = mix(col_a(FILL, lit), col_a(PRESSED, lit), press);
-    let ink = mix(col(MID), col(INK), if focus.ring { 1.0 } else { hover });
+    // the ring is light whatever the pointer does
+    let ring = if let Icon::Check(shape) = icon {
+        shape.ring
+    } else {
+        0.0
+    };
+    let ink = mix(col(MID), col(INK), if focus.ring { 1.0 } else { hover.max(ring) });
     let ring = focus.ring;
     div()
         .id(id)
@@ -213,12 +216,14 @@ fn flat<'a>(pieces: &'a [Piece], out: &mut Vec<&'a Piece>) {
 
 /// The whole bar. `close`: the player wants the window shut.
 pub fn bar(
-    title: &TitleView,
+    kept: &Title,
+    main: &MainView,
     send: &Send,
     close: impl Fn(&mut Window, &mut App) + 'static,
     window: &mut Window,
     cx: &mut App,
 ) -> Stateful<Div> {
+    let title = &main.title;
     let mut bar = div()
         .id("title-bar")
         .absolute()
@@ -235,7 +240,11 @@ pub fn bar(
     }
     if !title.hidden {
         let send = send.clone();
-        let check = button("title-check", CHECK, Icon::Check, window, cx)
+        if kept.turn.turning() {
+            window.request_animation_frame();
+        }
+        let icon = Icon::Check(arrow::shape(&kept.turn, &title.up, title.share, cx));
+        let check = button("title-check", CHECK, icon, window, cx)
             .on_click(move |_, window, cx| send(Action::Flow(Act::Check), window, cx));
         bar = bar.child(check);
     }

@@ -27,7 +27,8 @@ use crate::args::{Args, Step};
 use crate::screen::{Coming, Send};
 use crate::screens::{Screens, open_panel};
 use crate::scroll::{Scrolled, room};
-use crate::{WIDTH, open, title, win};
+use crate::title::{self, Title};
+use crate::{WIDTH, open, win};
 use dlpack_shell::window::Moved;
 
 const TITLE: f32 = title::HEIGHT;
@@ -50,6 +51,7 @@ pub struct Frame {
     desk: Option<Desk>,
     view: Rc<View>,
     screens: Screens,
+    title: Title,
     send: Send,
     /// What the screens are asked at the next picture.
     asks: Vec<Ask>,
@@ -105,6 +107,7 @@ impl Frame {
         let mut frame = Frame {
             view: Rc::new(view),
             screens: Screens::all(cx),
+            title: Title::default(),
             send: send(frame),
             asks: Vec::new(),
             due: None,
@@ -523,7 +526,8 @@ impl Render for Frame {
         let close = move |_: &mut Window, cx: &mut App| {
             let _ = frame.update(cx, |frame, cx| frame.close(cx));
         };
-        let title = title::bar(&view.main.title, &send, close, window, cx);
+        self.title.heard(&view.main, cx);
+        let title = title::bar(&self.title, &view.main, &send, close, window, cx);
 
         let mut top = TITLE + head.height;
         let whole = root(window, cx)
