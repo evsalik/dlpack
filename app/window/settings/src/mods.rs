@@ -120,8 +120,12 @@ impl Draw<'_> {
         let unroll = self.kit.unroll(told, view.telling, lines.len());
         let mut column = Column::new();
         for (n, line) in lines.into_iter().enumerate() {
+            let row = line.rows[0].0;
             let (height, element) = self.line(line, unroll.p(n) as f32);
             column = column.row(height, element);
+            if let Some((height, element)) = self.picture(row) {
+                column = column.row(height, element);
+            }
         }
         (column, from * (1.0 - come) * ARRIVE_SLIDE as f32)
     }

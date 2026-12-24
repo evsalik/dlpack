@@ -1310,8 +1310,10 @@ version = "0.1.0"
 dependencies = [
  "dlpack-kit",
  "dlpack-model",
+ "dlpack-pictures",
  "gpui_platform",
  "gpui_platform_windows",
+ "image",
  "serde_json",
 ]
 

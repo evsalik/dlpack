@@ -1,20 +1,88 @@
-//! The eye behind the name of a row.
+//! The eye behind the name of a row, and the picture of the game it opens under the row.
 
-use dlpack_kit::gpui::{AnyElement, ElementId, div, prelude::*};
-use dlpack_kit::{Eye, Fade, Key, z};
-use dlpack_model::Action;
-use dlpack_model::view::{RowKey, RowView};
+use std::sync::Arc;
 
+use dlpack_kit::gpui::{AnyElement, App, ElementId, RenderImage, Window, div, prelude::*};
+use dlpack_kit::{Eye, Fade, GamePicture, GentlePanel, Key, Kit, Side, z, zoom};
+use dlpack_model::view::{RowKey, RowView, Sides};
+use dlpack_model::{Action, Val, folder_of};
+use dlpack_pictures::{Album, Pixels, Shown};
+
+use crate::Send;
 use crate::row::{Draw, part};
 
+/// Above and below a picture.
+const OVER: f32 = 5.0;
+const UNDER: f32 = 10.0;
 /// Between two things behind a name.
 const GAP: f32 = 4.0;
+
+/// The field of view has one picture, taken at its widest. A smaller number shows a smaller part
+/// of its middle, as much smaller in width as in height: measured in the game.
+const FOV: &str = "fov";
+const WIDEST: &str = "3";
+const WIDEST_FOV: f64 = 3.0;
+const NARROWEST_FOV: f64 = 1.6;
 
 /// Whether an eye is there is remembered beside its id.
 const THERE: u64 = 0x5e02;
 
-fn eye_id(key: &RowKey) -> ElementId {
+/// The eye of a row, so that the keyboard can be put on it.
+pub fn eye_id(key: &RowKey) -> ElementId {
     part(key, "eye")
+}
+
+fn panel_id(key: &RowKey) -> ElementId {
+    part(key, "picture")
+}
+
+/// What the pictures of a row are called in the list of pictures.
+fn folder(key: &RowKey) -> Option<String> {
+    match key {
+        RowKey::Setting(id) => Some(id.clone()),
+        RowKey::Mod(name) => Some(folder_of(name)),
+        _ => None,
+    }
+}
+
+/// How many times as large as the frame the picture of this field of view is.
+fn closer(fov: &Val) -> f32 {
+    let Val::Num(fov) = fov else { return 1.0 };
+    (WIDEST_FOV / fov.clamp(NARROWEST_FOV, WIDEST_FOV)) as f32
+}
+
+/// The place of a picture in pixels of the screen, `large` times the frame.
+fn pixels(large: f64, window: &Window) -> Pixels {
+    let on_screen = |v: f64| (v * f64::from(zoom() * window.scale_factor())).round() as u32;
+    (
+        on_screen(f64::from(GamePicture::WIDTH) * large),
+        on_screen(f64::from(GamePicture::height(window)) * large),
+    )
+}
+
+/// Shuts gently and keeps the height of both together, if another picture opens in this very
+/// drawing. Before the rows are drawn.
+pub fn one_for_another(rows: &[RowView], kit: &Kit, window: &mut Window, cx: &mut App) {
+    let open = rows.iter().find(|row| row.eye == Some(true));
+    let open = open.map(|row| row.key.clone());
+    let last = window.use_keyed_state("settings-picture", cx, |_, _| None::<RowKey>);
+    let was = last.update(cx, |last, _| std::mem::replace(last, open.clone()));
+    if let (Some(was), Some(open)) = (was, open)
+        && was != open
+    {
+        kit.make_room(Key::new(&panel_id(&was)));
+    }
+}
+
+/// Escape: shuts the open picture and puts the keyboard on its eye. False if none is open.
+pub fn escape(rows: &[RowView], send: &Send, window: &mut Window, cx: &mut App) -> bool {
+    let Some(row) = rows.iter().find(|row| row.eye == Some(true)) else {
+        return false;
+    };
+    let eye = Kit::of(cx).focus_handle(Key::new(&eye_id(&row.key)), cx);
+    eye.focus(window, cx);
+    send(Action::Peek(row.key.clone()), window, cx);
+    true
 }
 
 impl Draw<'_> {
@@ -58,5 +126,111 @@ impl Draw<'_> {
             .fade(fade)
             .on_press(move |window, cx| send(Action::Peek(key.clone()), window, cx));
         Some(eye)
+    }
+
+    /// The picture under a row, with the height it takes now. It has to be asked for in every
+    /// drawing, also for a row that is hidden: a picture that shuts goes on without its row.
+    pub fn picture(&mut self, row: &RowView) -> Option<(f32, AnyElement)> {
+        let folder = folder(&row.key).filter(|_| !row.half)?;
+        let open = row.eye == Some(true);
+        let tall = OVER + GamePicture::height(self.window) + UNDER;
+        let id = panel_id(&row.key);
+        let room = GentlePanel::room(&self.kit, &id, open, tall);
+        // what a picture showed is still drawn while it shuts because it has gone from this PC
+        let last = self
+            .window
+            .use_keyed_state(part(&row.key, "sides"), self.cx, |_, _| None::<Sides>);
+        if row.sides.is_some() {
+            last.update(self.cx, |last, _| last.clone_from(&row.sides));
+        }
+        let sides = last.read(self.cx).clone()?;
+        if room <= 0.0 {
+            if self.on_eye(&row.key) {
+                // read now, they are there when the eye is pressed
+                self.sides(&folder, &sides);
+            }
+            return None;
+        }
+        let picture = self.drawn(row, &folder, sides);
+        let share = self.fade.share;
+        let panel = GentlePanel::new(id, tall).open(open).content(move |reveal| {
+            let picture = picture.alpha(reveal.alpha as f32 * share);
+            div().pt(z(OVER)).child(picture)
+        });
+        Some((room, panel.into_any_element()))
+    }
+
+    /// Whether the pointer or the keyboard is on the eye of this row.
+    fn on_eye(&mut self, key: &RowKey) -> bool {
+        let key = Key::new(&eye_id(key));
+        self.kit.hovered(key)
+            || self.kit.walking() && self.kit.focus_handle(key, self.cx).is_focused(self.window)
+    }
+
+    fn drawn(&mut self, row: &RowView, folder: &str, sides: Sides) -> GamePicture {
+        let [left, right] = self.sides(folder, &sides);
+        let id = part(&row.key, "game");
+        let left = Side::new(left, sides.left_words);
+        if sides.right.is_some() {
+            let name = format!("{}, before and after", row.name);
+            return GamePicture::new(id, name, left).against(Side::new(right, sides.right_words));
+        }
+        let alone = GamePicture::new(id, row.name.clone(), left);
+        if folder == FOV {
+            alone.closer(closer(&sides.left))
+        } else {
+            alone.beside(sides.right_words)
+        }
+    }
+
+    /// The pictures of both sides, as far as they have been read.
+    fn sides(&mut self, folder: &str, sides: &Sides) -> [Option<Arc<RenderImage>>; 2] {
+        let Some(album) = Album::of(self.cx) else {
+            return [None, None];
+        };
+        let (window, cx) = (&*self.window, &*self.cx);
+        let read =
+            |choice: &str, large: f64| match album.picture(folder, choice, pixels(large, window), window, cx)
+            {
+                Shown::Here(picture) => Some(picture),
+                Shown::Coming | Shown::None => None,
+            };
+        if folder == FOV {
+            // as large as the smallest number needs it, so it is read once for all of them
+            return [read(WIDEST, WIDEST_FOV / NARROWEST_FOV), None];
+        }
+        let right = sides.right.as_ref();
+        [
+            read(&sides.left.to_string(), 1.0),
+            right.and_then(|right| read(&right.to_string(), 1.0)),
+        ]
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::row::id;
+
+    #[test]
+    fn the_field_of_view_is_cut_out_of_the_widest_picture() {
+        assert_eq!(closer(&Val::Num(3.0)), 1.0);
+        assert_eq!(closer(&Val::Num(2.4)), 1.25);
+        assert_eq!(closer(&Val::Num(1.6)), 1.875);
+        // the box takes nothing beyond the ends, and the picture shows nothing beyond its edges
+        assert_eq!(closer(&Val::Num(9.0)), 1.0);
+        assert_eq!(closer(&Val::Num(0.0)), 1.875);
+    }
+
+    #[test]
+    fn a_mod_has_its_pictures_under_its_name() {
+        assert_eq!(folder(&RowKey::Mod("HUD++".into())).as_deref(), Some("mod-hud"));
+        assert_eq!(folder(&RowKey::Setting("light".into())).as_deref(), Some("light"));
+        assert_eq!(folder(&RowKey::Fine), None);
+        assert_ne!(
+            eye_id(&RowKey::Mod("light".into())),
+            eye_id(&RowKey::Setting("light".into()))
+        );
+        assert_ne!(id(&RowKey::Fine), eye_id(&RowKey::Fine));
     }
 }

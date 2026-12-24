@@ -46,6 +46,7 @@ pub fn panel(view: &RowsPanel, send: Send, window: &mut Window, cx: &mut App) ->
     let mut head = Column::new();
     let mut rows = Column::new();
     let mut slide = 0.0;
+    picture::one_for_another(&view.rows, &kit, draw.window, draw.cx);
     if let Some(groups) = &view.groups {
         head = head.row(mods::BAR, mods::bar(groups, &send, &kit, draw.window));
         (rows, slide) = draw.mods(groups, &view.rows);
@@ -53,6 +54,9 @@ pub fn panel(view: &RowsPanel, send: Send, window: &mut Window, cx: &mut App) ->
         head = head.space(TOP);
         for row in &view.rows {
             if let Some((height, element)) = draw.row(row) {
+                rows = rows.row(height, element);
+            }
+            if let Some((height, element)) = draw.picture(row) {
                 rows = rows.row(height, element);
             }
         }
@@ -81,6 +85,13 @@ pub fn panel(view: &RowsPanel, send: Send, window: &mut Window, cx: &mut App) ->
         .child(all)
         .into_any_element();
     Drawn { element, height }
+}
+
+/// Escape was pressed: shuts the open picture, if there is one, and puts the keyboard on its eye.
+/// False if there is none, then Escape is free for something else. Call it before anything in the
+/// window hears the key.
+pub fn escape(view: &RowsPanel, send: &Send, window: &mut Window, cx: &mut App) -> bool {
+    picture::escape(&view.rows, send, window, cx)
 }
 
 /// Puts the keyboard where the model asks for it: on the choices of a row, or into the box for the
