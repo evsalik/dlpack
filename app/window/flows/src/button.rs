@@ -8,7 +8,7 @@ use dlpack_kit::gpui::{
 };
 use dlpack_kit::motion::{Bez, FADE_MS, WORD_MS, WORD_RISE, arrived};
 use dlpack_kit::{
-    Brush, FILL, GOLD, GOLD_UP, INK, Key, Kit, ON_GOLD, Touch, Type, WHITE, col, col_a, mix, painted,
+    Brush, FILL, GOLD, GOLD_UP, INK, Key, Kit, ON_GOLD, Place, Touch, Type, WHITE, col, col_a, mix, painted,
     press_share, ring, stop, text, thinned, z,
 };
 use dlpack_model::Action;
@@ -203,7 +203,7 @@ impl RenderOnce for Go {
             text(words, ty, thinned(ink, here as f32))
                 .absolute()
                 .left(z((w - word_w) / 2.0))
-                .top(z(top)),
+                .at(top),
         );
         let focus = stop(key, window, cx);
         if focus.ring {

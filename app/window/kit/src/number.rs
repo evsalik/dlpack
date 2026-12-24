@@ -14,7 +14,7 @@ use gpui::{
 
 use crate::edit::{Edit, scrolled};
 use crate::root::{Touch, ring};
-use crate::scale::{z, zoom};
+use crate::scale::{Place, tall, z, zoom};
 use crate::state::{Key, Kit};
 use crate::text::{Type, text};
 use crate::theme::{Fade, INK, MID, WELL, col, thinned};
@@ -435,7 +435,9 @@ impl RenderOnce for NumberBox {
         if !bare {
             field = field.rounded(z(RADIUS)).bg(fade.solid(col(WELL)));
         }
-        field = field.child(line_of(typing, focus, fade.ink(col(INK))));
+        field = field
+            .child(ears_of(typing.clone(), focus))
+            .child(words_of(typing, fade.ink(col(INK))));
         if focused && !bare {
             field = field.child(ring(RADIUS, 3.0));
         }
@@ -443,13 +445,24 @@ impl RenderOnce for NumberBox {
     }
 }
 
-/// The text of a box with its caret and selection, and the box's ears for the pointer.
-fn line_of(typing: Entity<Typing>, focus: FocusHandle, ink: Rgba) -> impl IntoElement {
+/// The text of a box with its caret and selection, on its own line in the middle of the box.
+fn words_of(typing: Entity<Typing>, ink: Rgba) -> impl IntoElement {
+    let words = canvas(
+        |_, _, _| (),
+        move |bounds: Bounds<Pixels>, _, window, cx| {
+            typing.update(cx, |s, cx| s.paint(bounds, ink, window, cx));
+        },
+    );
+    let above = (NumberBox::HEIGHT - TYPE.line) / 2.0;
+    words.left(z(0.0)).w_full().h(tall(TYPE.line)).at(above)
+}
+
+/// The box's ears for the pointer and the keys that write.
+fn ears_of(typing: Entity<Typing>, focus: FocusHandle) -> impl IntoElement {
     canvas(
         |_, _, _| (),
         move |bounds: Bounds<Pixels>, _, window, cx| {
             window.handle_input(&focus, ElementInputHandler::new(bounds, typing.clone()), cx);
-            typing.update(cx, |s, cx| s.paint(bounds, ink, window, cx));
             window.on_mouse_event({
                 let typing = typing.clone();
                 move |ev: &MouseDownEvent, phase, window, cx| {
@@ -517,7 +530,7 @@ impl Typing {
         let height = z(TYPE.line);
         let from = point(
             bounds.left() + px(whole(SIDE * zoom() - self.moved)),
-            bounds.top() + px(whole(f32::from(bounds.size.height - height) / 2.0)),
+            bounds.top(),
         );
         let caret_box = |x0: f32, x1: f32| {
             let tall = whole(CARET * zoom());
@@ -543,7 +556,7 @@ impl Typing {
                     window.paint_quad(fill(caret_box(x, x), ink));
                 }
             }
-            let _ = line.paint(from, height, TextAlign::Left, None, window, cx);
+            let _ = line.paint(from, TYPE.line_to_draw(), TextAlign::Left, None, window, cx);
         });
         self.line = Some((line, from));
     }
@@ -608,7 +621,7 @@ impl RenderOnce for NumberPair {
                 text(Self::BETWEEN, TYPE, fade.ink(col(MID)))
                     .absolute()
                     .left(z(Self::PAD + Self::EACH))
-                    .top(z(5.0)),
+                    .at(5.0),
             )
             .child(
                 div()

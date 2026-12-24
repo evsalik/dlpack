@@ -1,9 +1,9 @@
 //! What the title bar says about updates, in front of the round arrow. News fades in, good news fades away once
 //! it has been read, and while something is downloaded only the number changes.
 
-use dlpack_kit::gpui::{App, Div, Stateful, Window, div, prelude::*};
+use dlpack_kit::gpui::{App, Window, div, prelude::*};
 use dlpack_kit::motion::{Bez, WORD_MS};
-use dlpack_kit::{BASE, Fade, Key, Kit, Link, MID, Type, col, text, z, z_up};
+use dlpack_kit::{BASE, Fade, Key, Kit, Link, MID, Place, Placed, Type, col, text, z};
 use dlpack_model::Action;
 use dlpack_model::flow::text::{Piece, plain};
 use dlpack_model::flow::{Act, Link as Linked, MainView, State};
@@ -165,7 +165,7 @@ pub fn line(
     send: &Send,
     window: &mut Window,
     cx: &mut App,
-) -> Option<Stateful<Div>> {
+) -> Option<Placed> {
     if main.title.hidden || main.title.line.is_empty() {
         return None;
     }
@@ -193,7 +193,6 @@ pub fn line(
         .occlude()
         .absolute()
         .left(z(END - wide))
-        .top(z_up(super::TEXT_TOP))
         .w(z(wide))
         .h(z(LINE.line));
     let mut left = 0.0;
@@ -213,7 +212,7 @@ pub fn line(
             None => place.child(text(part.words, style(part.share), fade.ink(col(MID)))),
         });
     }
-    Some(line)
+    Some(line.at(super::TEXT_TOP))
 }
 
 #[cfg(test)]

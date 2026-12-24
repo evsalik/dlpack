@@ -5,7 +5,7 @@ use std::rc::Rc;
 
 use dlpack_kit::gpui::{App, Div, IntoElement, RenderOnce, Window, div, prelude::*};
 use dlpack_kit::motion::arrive_wait;
-use dlpack_kit::{Column, Key, Kit, Note, PANEL, SwitchRow, col, z};
+use dlpack_kit::{Column, Key, Kit, Note, PANEL, Place, SwitchRow, col, z};
 use dlpack_model::Action;
 use dlpack_model::flow::{Act, Block, Link, TextPanel};
 use dlpack_text::{Arrival, TextBlocks, link_id};
@@ -106,18 +106,18 @@ impl RenderOnce for FlowPanel {
                 other => other,
             };
             before += run.len();
-            let place = div().absolute().left(z(SIDE)).top(z(0.0));
-            let ours = |place: Div| place.left(z(SIDE + right)).top(z(down)).opacity(share);
+            let place = div().left(z(SIDE));
+            let ours = |what: Div| what.left(z(SIDE + right)).opacity(share).at(down);
             let place = match run {
                 [Block::Gain(gain)] => {
-                    ours(place).child(Gain::new(Rc::new(gain.clone())).finished(self.cues.finished))
+                    ours(place.child(Gain::new(Rc::new(gain.clone())).finished(self.cues.finished)))
                 }
                 [Block::Facts { parts, end }] => {
                     let mut facts = Facts::new(parts, *end);
                     if let Some(on) = &self.on {
                         facts = facts.on(on.clone());
                     }
-                    ours(place).child(facts)
+                    ours(place.child(facts))
                 }
                 [Block::Switch(row)] => {
                     let mut switch = SwitchRow::new("panel-switch", row.label.clone())
@@ -127,14 +127,14 @@ impl RenderOnce for FlowPanel {
                         let act = row.act;
                         switch = switch.on_flip(move |_, window, cx| press(&on, act, window, cx));
                     }
-                    ours(place).child(switch)
+                    ours(place.child(switch))
                 }
                 texts => {
                     let mut blocks = TextBlocks::new(texts).arrival(texts_arrive);
                     if let Some(on) = self.on.clone() {
                         blocks = blocks.on_link(move |link, window, cx| press(&on, *link, window, cx));
                     }
-                    place.child(blocks)
+                    place.child(blocks).at(0.0)
                 }
             };
             rows = rows.row(run_height(&kit, window, run), place);

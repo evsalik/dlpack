@@ -1,7 +1,7 @@
 //! A few pieces of small text, set into lines: the words beside the big figure and the facts at the foot of a panel.
 
 use dlpack_kit::gpui::{AnyElement, Rgba, Window, div, prelude::*};
-use dlpack_kit::{ARCHIVO_500, Kit, Link as KitLink, Type, text, z};
+use dlpack_kit::{ARCHIVO_500, Kit, Link as KitLink, Place, Type, text, z};
 use dlpack_model::Action;
 use dlpack_model::flow::{Act, Link, Piece};
 use dlpack_text::link_id;
@@ -119,7 +119,7 @@ impl Para {
             for run in line {
                 let kind = &self.kinds[run.part];
                 let ty = style(self.ty, kind);
-                let place = div().absolute().left(z(x + run.x)).top(z(y + i as f32 * ty.line));
+                let place = div().left(z(x + run.x));
                 let one = match kind {
                     Kind::Words => place.child(text(run.text.clone(), ty, plain)),
                     Kind::Strong => place.child(text(run.text.clone(), ty, strong)),
@@ -133,7 +133,7 @@ impl Para {
                         place.child(link)
                     }
                 };
-                out.push(one.into_any_element());
+                out.push(one.at(y + i as f32 * ty.line).into_any_element());
             }
         }
         out

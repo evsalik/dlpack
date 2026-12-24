@@ -9,7 +9,7 @@ use gpui::{
 
 use crate::motion::{Bez, PRESS_MS};
 use crate::root::{Touch, ring, stop};
-use crate::scale::{dots, screen, z, zoom};
+use crate::scale::{Place, dots, screen, spot, z, zoom};
 use crate::state::{Key, Kit};
 use crate::text::{Type, text};
 use crate::theme::{Fade, INK, MID, UNDERLINE_REST, WHITE, col, col_a, mix};
@@ -175,7 +175,7 @@ impl RenderOnce for Link {
         };
         let coming = self.coming.filter(|c| c.share < 1.0);
         let pieces = match coming.and_then(|c| Some((c, self.words.split_at_checked(c.letters)?))) {
-            None => vec![one(self.words.clone(), words_w, self.fade)],
+            None => vec![one(self.words.clone(), words_w, self.fade).at(0.0)],
             // the number moves with its own bit of the line, the rest stands still
             Some((c, (number, rest))) => {
                 let at = kit.width(window, number, self.ty);
@@ -184,12 +184,11 @@ impl RenderOnce for Link {
                     ..self.fade
                 };
                 vec![
-                    one(number.to_string().into(), at, faint).top(z((1.0 - c.share) * c.from)),
-                    div().absolute().left(z(at)).top(z(0.0)).child(one(
-                        rest.to_string().into(),
-                        words_w - at,
-                        self.fade,
-                    )),
+                    one(number.to_string().into(), at, faint).at((1.0 - c.share) * c.from),
+                    div()
+                        .left(z(at))
+                        .child(one(rest.to_string().into(), words_w - at, self.fade))
+                        .at(0.0),
                 ]
             }
         };
@@ -367,8 +366,12 @@ impl RenderOnce for LinkedText {
             })
             .collect();
         let mut seen = vec![0usize; self.parts.len()];
-        let mut block = div().id(self.id).flex().flex_col().flex_none().w(z(self.width));
-        for line in lines {
+        let mut block = div()
+            .id(self.id)
+            .flex_none()
+            .w(z(self.width))
+            .h(z(ty.line * lines.len() as f32));
+        for (n, line) in lines.into_iter().enumerate() {
             let mut row = div().flex().flex_row().h(z(ty.line));
             for run in line {
                 let w = kit.width(window, &run.words, ty);
@@ -401,7 +404,7 @@ impl RenderOnce for LinkedText {
                     _ => row = row.child(text(run.words, ty, plain).flex_none().ml(z(left))),
                 }
             }
-            block = block.child(row);
+            block = block.child(spot(0.0, n as f32 * ty.line, row));
         }
         block
     }

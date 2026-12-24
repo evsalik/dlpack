@@ -6,7 +6,7 @@ use gpui::{
 };
 
 use crate::motion::Reveal;
-use crate::scale::z;
+use crate::scale::{Place, tall, z};
 use crate::state::{Key, Kit};
 use crate::theme::{PANEL, col};
 
@@ -77,10 +77,10 @@ impl RenderOnce for GentlePanel {
                 div()
                     .absolute()
                     .left(z(0.0))
-                    .top(z(now.shift as f32))
                     .w_full()
-                    .h(z(self.height))
-                    .child(build(now)),
+                    .h(tall(self.height))
+                    .child(build(now))
+                    .at(now.shift as f32),
             );
         }
         if now.soft > 0.0 {

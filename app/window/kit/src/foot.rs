@@ -3,7 +3,7 @@
 use gpui::{App, Div, IntoElement, RenderOnce, SharedString, Window, div, prelude::*};
 
 use crate::paint::painted;
-use crate::scale::z;
+use crate::scale::{Place, spot, z};
 use crate::state::Kit;
 use crate::text::{Type, text};
 use crate::theme::{Fade, GOLD, GREY, MID, col};
@@ -112,11 +112,11 @@ impl RenderOnce for FootLine {
         let mut foot = div().relative().flex_none().w(z(self.width)).h(z(self.room));
         if let Some(hint) = kit.hint() {
             // at once, without a fade: it follows the pointer
-            let mut lines = div().absolute().left(z(0.0)).top(z(2.0)).flex().flex_col();
-            for line in kit.wrap(window, &hint, Type::NOTE, self.width).iter() {
-                lines = lines.child(text(line.clone(), Type::NOTE, colour));
-            }
-            return foot.child(lines);
+            let lines = kit.wrap(window, &hint, Type::NOTE, self.width);
+            return foot.children(lines.iter().enumerate().map(|(n, line)| {
+                let top = 2.0 + n as f32 * Type::NOTE.line;
+                spot(0.0, top, text(line.clone(), Type::NOTE, colour))
+            }));
         }
         let mut x = 0.0;
         for (marks, words) in self.key {
@@ -124,14 +124,14 @@ impl RenderOnce for FootLine {
                 let (w, h) = m.size();
                 // marks stand a little above the middle of the line, as on the page
                 let top = 2.0 + 8.58 - h / 2.0;
-                foot = foot.child(mark(m, fade).absolute().left(z(x)).top(z(top)));
+                foot = foot.child(mark(m, fade).absolute().left(z(x)).at(top));
                 x += w + 8.0;
             }
             foot = foot.child(
                 text(words.clone(), Type::NOTE, colour)
                     .absolute()
                     .left(z(x))
-                    .top(z(2.0)),
+                    .at(2.0),
             );
             x += kit.width(window, &words, Type::NOTE) + 18.0;
         }

@@ -11,8 +11,8 @@ use dlpack_kit::gpui::{
     App, Div, ElementId, MouseButton, Rgba, Stateful, Window, WindowControlArea, div, point, prelude::*, px,
 };
 use dlpack_kit::{
-    Brush, FILL, INK, Key, Kit, MID, PRESSED, Touch, Type, col, col_a, mix, painted, stop, stroke, text, tip,
-    z, z_up,
+    Brush, FILL, INK, Key, Kit, MID, PRESSED, Place, Touch, Type, col, col_a, mix, painted, stop, stroke,
+    text, tip, z,
 };
 use dlpack_model::Action;
 use dlpack_model::flow::{Act, Link as Linked, MainView, State, TitleView};
@@ -170,17 +170,19 @@ fn about(
                 b.outline([-8.0, 4.0, width + 8.0, HEIGHT - 4.0], 7.0, 2.0, col(INK));
             }
         }))
-        .child(div().absolute().left(z(0.0)).top(z_up(TEXT_TOP)).child(text(
-            "Deadlock Pack",
-            Type::SMALL,
-            ink,
-        )))
+        .child(
+            div()
+                .absolute()
+                .left(z(0.0))
+                .child(text("Deadlock Pack", Type::SMALL, ink))
+                .at(TEXT_TOP),
+        )
         .child(
             div()
                 .absolute()
                 .left(z(name + 4.0))
-                .top(z_up(TEXT_TOP + number.down))
-                .child(text(version, Type::SMALL, number.colour(ink))),
+                .child(text(version, Type::SMALL, number.colour(ink)))
+                .at(TEXT_TOP + number.down),
         )
         .cursor_pointer()
         .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())

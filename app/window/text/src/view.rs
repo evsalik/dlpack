@@ -2,9 +2,11 @@
 
 use std::rc::Rc;
 
-use dlpack_kit::{Fade, GOLD, INK, Key, Kit, MID, PANEL, PRESSED, Type, col, mix, text, z};
+use dlpack_kit::{
+    Fade, GOLD, INK, Key, Kit, MID, PANEL, PRESSED, Place, Placed, Type, col, mix, spot, tall, text, z,
+};
 use dlpack_model::flow::{Block, Link};
-use gpui::{App, Div, ElementId, IntoElement, RenderOnce, Rgba, Window, div, prelude::*};
+use gpui::{App, ElementId, IntoElement, RenderOnce, Rgba, Window, div, prelude::*};
 
 use crate::answer::answered;
 use crate::layout::BODY_LEFT;
@@ -114,9 +116,13 @@ impl RenderOnce for TextBlocks {
         let mut page = div().relative().flex_none().w(z(WIDTH)).h(z(height));
         if let Some((state, log)) = list.zip(log) {
             let (share, right, down) = self.arrival.at(log.block);
-            let place = div().absolute().left(z(right - LEFT)).top(z(log.top + down));
+            let top = log.top + down;
             let fade = Fade::new(share, PANEL);
-            page = page.child(place.child(log_list(log, &in_list, fade, state, window, cx)));
+            page = page.child(spot(
+                right - LEFT,
+                top,
+                log_list(log, &in_list, fade, state, window, cx),
+            ));
         }
         // the link that took another's place, and the list it stands in
         let swap = runs.iter().find_map(|r| {
@@ -165,7 +171,7 @@ impl RenderOnce for TextBlocks {
                     if let Some(f) = self.on_link.clone() {
                         link = link.on_click(move |_, window, cx| f(&act, window, cx));
                     }
-                    div().absolute().left(z(x)).top(z(y)).child(link)
+                    div().absolute().left(z(x)).child(link).at(y)
                 }
             });
         }
@@ -174,14 +180,20 @@ impl RenderOnce for TextBlocks {
 }
 
 /// Words at their place, with what is marked of them behind them.
-pub(crate) fn words_at(run: &Run, (x, y): (f32, f32), mark: Option<(f32, f32)>, ink: Rgba) -> Div {
-    let mut place = div().absolute().left(z(x)).top(z(y));
+pub(crate) fn words_at(run: &Run, (x, y): (f32, f32), mark: Option<(f32, f32)>, ink: Rgba) -> Placed {
+    let mut place = div().left(z(x));
     if run.style.selectable {
         place = place.cursor_text();
     }
     if let Some((left, width)) = mark {
-        let behind = div().absolute().left(z(left)).top(z(0.0));
-        place = place.child(behind.w(z(width)).h(z(run.style.ty.line)).bg(col(PRESSED)));
+        let behind = div().left(z(left));
+        place = place.child(
+            behind
+                .w(z(width))
+                .h(tall(run.style.ty.line))
+                .bg(col(PRESSED))
+                .at(0.0),
+        );
     }
-    place.child(text(run.words.clone(), run.style.ty, ink))
+    place.child(text(run.words.clone(), run.style.ty, ink)).at(y)
 }

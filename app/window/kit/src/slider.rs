@@ -12,7 +12,7 @@ use crate::motion::{Bez, FADE_MS, PRESS_MS};
 use crate::paint::{Brush, painted};
 use crate::plates::row_head;
 use crate::root::{Touch, ring, stop};
-use crate::scale::{z, z_up, zoom};
+use crate::scale::{Place, tall, z, zoom};
 use crate::state::{Key, Kit};
 use crate::switch::{Note, pointed_note, row_light, row_light_strength};
 use crate::text::{Type, text};
@@ -219,19 +219,23 @@ impl RenderOnce for Slider {
         let (well, grey) = (fade.solid(col(WELL)), fade.solid(col(GREY)));
         let (gold, ink) = (fade.solid(col(GOLD)), fade.solid(col(INK)));
         let inside = fade.solid(mix(col(PANEL), col(RING_LIT), lit));
+        // these two have edges on whole pixels, so each has its own true place; the knob glides
+        let track = painted(move |b: &mut Brush| {
+            b.boxed(0.0, 0.0, Self::WIDTH, 4.0, 0.0, well);
+            b.level_line(0.0, x, 0.0, 4.0, grey);
+        });
+        let under = range.map(|(from, to)| {
+            let line = painted(move |b: &mut Brush| b.boxed(from, 0.0, to, 2.0, 1.0, gold));
+            line.w_full().h(tall(2.0)).at(22.0)
+        });
         let picture = painted(move |b: &mut Brush| {
             let round = |b: &mut Brush, x: f32, r: f32, c| b.rounded(x - r, 12.0 - r, x + r, 12.0 + r, r, c);
-            b.boxed(0.0, 10.0, Self::WIDTH, 14.0, 0.0, well);
-            b.level_line(0.0, x, 10.0, 14.0, grey);
             if let Some((x, there)) = game
                 && there > 0.001
             {
                 let r = HALF_KNOB * (MARK_SMALL + (1.0 - MARK_SMALL) * there);
                 round(b, x, r - 0.5, thinned(inside, there));
                 b.circle(x, 12.0, r - 0.5, 1.0, thinned(grey, there));
-            }
-            if let Some((from, to)) = range {
-                b.boxed(from, 22.0, to, 24.0, 1.0, gold);
             }
             if let Some((x, there)) = dot
                 && there > 0.001
@@ -261,6 +265,8 @@ impl RenderOnce for Slider {
             .h(z(Self::HEIGHT))
             .cursor_pointer()
             .track_focus(&focus.handle)
+            .child(track.w_full().h(tall(4.0)).at(10.0))
+            .children(under)
             .child(picture)
             .child(pointer(
                 key,
@@ -452,7 +458,7 @@ impl RenderOnce for SliderRow {
                 let words = text(value, ty, fade.ink(col(INK)))
                     .absolute()
                     .right(z(0.0))
-                    .top(z(5.0));
+                    .at(5.0);
                 (Some(words.into_any_element()), w.max(Self::VALUE))
             }
             (None, None) => (None, -Self::GAP),
@@ -478,18 +484,18 @@ impl RenderOnce for SliderRow {
                 div()
                     .absolute()
                     .left(z(Self::WIDTH - width - Self::GAP - Slider::WIDTH))
-                    .top(z_up(9.0))
-                    .child(slider),
+                    .child(slider)
+                    .at(9.0),
             );
         if let Some(end) = end {
             row = row.child(
                 div()
                     .absolute()
                     .left(z(Self::WIDTH - width))
-                    .top(z_up(5.0))
                     .w(z(width))
-                    .h(z(32.0))
-                    .child(end),
+                    .h(tall(32.0))
+                    .child(end)
+                    .at(5.0),
             );
         }
         row.touch_with_hint(key, hint, cx)
