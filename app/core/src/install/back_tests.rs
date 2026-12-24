@@ -1201,6 +1201,7 @@ fn the_built_in_gameinfo_is_valves_own_for_its_version_only() {
         ("6950", false),
         ("6953", false),
         ("6954", false),
+        ("6956", false),
         ("6951", true),
         ("", true),
     ] {
