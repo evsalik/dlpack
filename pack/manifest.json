@@ -1,6 +1,6 @@
 {
   "title": "Deadlock Pack",
-  "version": "6.7.0 (2026-12-24)",
+  "version": "6.7.1 (2026-12-24)",
   "categories": [
     {
       "id": "qol",
@@ -1017,7 +1017,9 @@
           {
             "id": "on",
             "label": "On",
-            "tip": "the game's own hero models. Costs FPS, not measured.",
+            "tip": "the game's own hero models. A slower graphics card may lose some FPS.",
+            "fps": "0",
+            "fpsKind": "measured",
             "video": {},
             "gameinfo": {
               "sc_screen_size_lod_scale_override": "-1",
@@ -1064,6 +1066,8 @@
             "id": "on",
             "label": "On",
             "tip": "the game's own speed and versions. Their detail stays low.",
+            "fps": "0",
+            "fpsKind": "measured",
             "video": {
               "setting.cl_particle_fallback_base": "0",
               "setting.cl_particle_fallback_multiplier": "0"
@@ -1107,6 +1111,8 @@
             "id": "on",
             "label": "On",
             "tip": "the game's own glow.",
+            "fps": "0",
+            "fpsKind": "measured",
             "video": {},
             "gameinfo": {
               "citadel_trooper_glow_disabled": "0",
@@ -1269,8 +1275,21 @@
     "line": "bind mwheeldown \"+in_innate1; +in_mantle; -in_innate1; -in_mantle\""
   },
   "estimate": {
-    "base": 12,
+    "base": 29.6,
     "farz": 2,
-    "ext": 1
-  }
+    "ext": 1,
+    "low": 19
+  },
+  "measured": {
+    "about": "Measured on one PC, the mods by CompLock. Yours can differ."
+  },
+  "configGains": [
+    {
+      "name": "No particle limit",
+      "fps": "18.4",
+      "was": {
+        "cl_particle_max_count": "800"
+      }
+    }
+  ]
 }
