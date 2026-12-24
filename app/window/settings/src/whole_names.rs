@@ -3,7 +3,7 @@
 use std::collections::HashMap;
 
 use dlpack_kit::{ARCHIVO_400, ARCHIVO_500, ARCHIVO_600, Type};
-use dlpack_model::view::{Control, RowView};
+use dlpack_model::view::{Control, RowKey, RowView};
 use dlpack_model::{Action, Model, Panel, Val};
 use harfrust::{FontRef, ShaperData, UnicodeBuffer};
 use serde_json::{Value, json};
@@ -83,7 +83,7 @@ fn spare(row: &RowView, width: &dyn Fn(&str, Type) -> f32) -> Option<f32> {
         Control::Switch(view) => beside_switch(row, view, width),
         _ => return None,
     };
-    let room = name_room(row, 4.0 + behind_width(0.0), room, width);
+    let room = name_room(row, 4.0 + behind_width(row.waits, 0.0), room, width);
     Some(room - width(&row.name, Type::NAME))
 }
 
@@ -113,5 +113,17 @@ fn a_row_with_an_eye_has_its_whole_name_whatever_is_picked() {
                 check(&mut m, &state);
             }
         }
+    }
+}
+
+#[test]
+fn a_row_that_waits_for_another_switch_has_its_whole_name() {
+    for installed in [true, false] {
+        let mut m = model(installed);
+        m.apply(Action::Flip("low".into()));
+        let rows = rows(&mut m);
+        let snow = rows.iter().find(|row| row.key == RowKey::Setting("snow".into()));
+        assert!(snow.is_some_and(|row| row.waits && !row.notes.is_empty()));
+        check(&mut m, "without the Low detail map");
     }
 }
