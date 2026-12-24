@@ -14,6 +14,7 @@ use dlpack_kit::gpui::{
     WeakEntity, Window, div, prelude::*, px, size,
 };
 use dlpack_kit::{BASE, Dot, Key, Kit, PANEL, Tab, Tabs, col, root, z, zoom};
+use dlpack_lists::{PasteAnywhere, clipboard_text};
 use dlpack_model::action::Focus;
 use dlpack_model::flow::Act;
 use dlpack_model::view::{Panel, TabView};
@@ -186,10 +187,8 @@ impl Frame {
                 desk.act(Action::Flow(Act::Copied { what, ok: true }));
             }
             Ask::ReadClipboard => {
-                let text = cx
-                    .read_clipboard(ClipboardKind::Standard)
-                    .and_then(|item| item.text());
-                desk.act(Action::Flow(Act::Paste(text)));
+                // always an answer, also an empty one: the panel then says that no setup is in the clipboard
+                desk.act(Action::Flow(Act::Paste(Some(clipboard_text(cx)))));
             }
             Ask::PickFolder(_from) => {
                 let options = PathPromptOptions {
@@ -427,6 +426,10 @@ impl Render for Frame {
             .capture_any_mouse_down(cx.listener(|frame, _, _, cx| frame.touch(cx)))
             .capture_key_down(cx.listener(|frame, _, _, cx| frame.touch(cx)))
             .on_key_down(cx.listener(|frame, key, _, cx| frame.key(key, cx)))
+            // Ctrl+V and Shift+Insert, on a Russian keyboard too
+            .on_paste(cx.listener(|frame, text: &String, _, cx| {
+                frame.act(Action::Flow(Act::Paste(Some(text.clone()))), cx);
+            }))
             .child(title)
             .child(div().absolute().left(z(0.0)).top(z(TITLE)).child(head.element));
         if with_tabs {
