@@ -2,6 +2,8 @@
 //! as on the 1.3.x page. The rules are those of the list of versions (`dlpack_text::scroll`). No window is
 //! needed for this.
 
+use dlpack_kit::Key;
+use dlpack_settings::Peek;
 use dlpack_text::scroll::{Scroll, dragged, key, thumb};
 
 /// So much of a panel is always seen, however low the screen.
@@ -31,6 +33,25 @@ impl Cut {
     }
 }
 
+/// Where the panel was when a picture began to open, and how far that was open already.
+#[derive(Clone, Copy, Debug)]
+struct Follow {
+    from: f32,
+    share: f32,
+}
+
+/// Where a panel scrolled to `at` goes so that what lies from `top` to `foot` px in it is seen, `shown` px at a
+/// time: just as far as it takes, as in a browser. Of something higher than there is room for, the top is seen.
+fn reach(at: f32, top: f32, foot: f32, shown: f32) -> f32 {
+    if top < at {
+        top
+    } else if foot > at + shown {
+        top.min(foot - shown)
+    } else {
+        at
+    }
+}
+
 /// How far the open panel is scrolled.
 #[derive(Debug, Default)]
 pub struct Scrolled {
@@ -38,6 +59,10 @@ pub struct Scrolled {
     cut: Option<Cut>,
     /// How far the panel was scrolled in the last picture.
     drawn: f32,
+    /// The picture the panel moves for while it opens.
+    follow: Option<Follow>,
+    /// The picture that was open last.
+    peeked: Option<Key>,
     /// The bar's handle is held: where the pointer took it, and how far the panel was scrolled then.
     held: Option<(f32, f32)>,
 }
@@ -53,7 +78,12 @@ impl Scrolled {
     pub fn place(&mut self, top: f32, shown: Option<f32>, whole: f32, now: f64) -> f32 {
         self.cut = shown.map(|shown| Cut { top, shown, whole });
         let Some(cut) = self.cut else {
-            self.reset();
+            // the picture that opens may make it too high in a moment
+            *self = Scrolled {
+                follow: self.follow,
+                peeked: self.peeked,
+                ..Scrolled::default()
+            };
             return 0.0;
         };
         if self.scroll.at(now) > cut.most() {
@@ -71,6 +101,7 @@ impl Scrolled {
     /// One step of the wheel, `by` px down.
     pub fn wheel(&mut self, by: f32, now: f64) {
         if let Some(cut) = self.cut {
+            self.follow = None;
             self.scroll.wheel(by, cut.most(), now);
         }
     }
@@ -78,6 +109,7 @@ impl Scrolled {
     /// At once, `by` px down: a touchpad.
     pub fn shift(&mut self, by: f32, now: f64) {
         if let Some(cut) = self.cut {
+            self.follow = None;
             self.scroll.jump(self.scroll.at(now) + by, cut.most());
         }
     }
@@ -91,14 +123,49 @@ impl Scrolled {
         let top = top - cut.top + self.drawn - AIR;
         let foot = foot - cut.top + self.drawn + AIR;
         let at = self.scroll.at(now);
-        let to = if top < at {
-            top
-        } else if foot > at + cut.shown {
-            top.min(foot - cut.shown)
-        } else {
+        let to = reach(at, top, foot, cut.shown);
+        if to != at {
+            self.follow = None;
+            self.scroll.jump(to, cut.most());
+        }
+    }
+
+    /// To be called in every picture, before [`Scrolled::place`], with the setting whose picture is open, if
+    /// any. As one opens, the panel moves with it to where both will be seen whole, and no further; after a key
+    /// it is there at once. Once for each time one opens: whoever turns the wheel meanwhile takes over.
+    /// The panel begins `top` px under the window's upper edge, the window can be `tallest` px high.
+    pub fn peek(&mut self, peek: Option<Peek>, top: f32, tallest: f32, now: f64) {
+        let key = peek.map(|peek| peek.key);
+        if self.peeked != key {
+            self.peeked = key;
+            self.follow = peek.map(|peek| Follow {
+                from: self.scroll.at(now),
+                share: peek.share,
+            });
+        }
+        let (Some(peek), Some(follow)) = (peek, self.follow) else {
             return;
         };
-        self.scroll.jump(to, cut.most());
+        let to = match room(tallest, top, peek.whole) {
+            Some(shown) => {
+                let to = reach(follow.from, peek.top - AIR, peek.foot + AIR, shown);
+                to.clamp(0.0, peek.whole - shown)
+            }
+            // all of it will be seen
+            None => 0.0,
+        };
+        let left = 1.0 - follow.share;
+        let gone = if left > 0.0 {
+            ((peek.share - follow.share) / left).clamp(0.0, 1.0)
+        } else {
+            1.0
+        };
+        // the panel may still be too short for this: `place` sees to that, picture by picture
+        self.scroll
+            .jump(follow.from + (to - follow.from) * gone, f32::MAX);
+        if gone >= 1.0 {
+            self.follow = None;
+        }
     }
 
     /// A key that nothing in the window took: the arrows, Page Up and Down, Home and End move the panel.
@@ -111,6 +178,7 @@ impl Scrolled {
             _ => key(name, false, self.scroll.at(now), cut.shown, cut.whole),
         };
         if let Some(to) = to {
+            self.follow = None;
             self.scroll.jump(to, cut.most());
         }
         to.is_some()
@@ -133,6 +201,7 @@ impl Scrolled {
         let (Some(cut), Some((top, long))) = (self.cut, self.handle(now)) else {
             return;
         };
+        self.follow = None;
         let (at, y, page) = (self.scroll.at(now), y - cut.top, cut.shown * 0.875);
         let to = if y < top {
             at - page
@@ -277,6 +346,88 @@ mod tests {
         // the first thing: the very top
         s.show(144.0 + 2.0 - 94.0, 144.0 + 30.0 - 94.0, 0.0);
         assert_eq!(at(&mut s), 0.0);
+    }
+
+    /// A row of 42 px whose picture of 300 opens in a panel that was 480 high, on a screen with room for 400.
+    fn opens(name: &'static str, top: f32, share: f32) -> Option<Peek> {
+        Some(Peek {
+            key: Key::from(name),
+            top,
+            foot: top + 342.0,
+            whole: 780.0,
+            share,
+        })
+    }
+
+    #[test]
+    fn a_picture_that_opens_comes_into_sight_with_its_row() {
+        let mut s = Scrolled::default();
+        let step = |s: &mut Scrolled, peek: Option<Peek>, whole: f32| {
+            s.peek(peek, 144.0, 544.0, 0.0);
+            s.place(144.0, room(544.0, 144.0, whole), whole, 0.0)
+        };
+        assert_eq!(step(&mut s, None, 480.0), 0.0);
+        // the row at 200 px: its picture ends at 542, so the panel goes on by 142 and the air
+        let to = 542.0 + AIR - 400.0;
+        assert_eq!(step(&mut s, opens("a", 200.0, 0.0), 480.0), 0.0);
+        assert_eq!(step(&mut s, opens("a", 200.0, 0.5), 630.0), to / 2.0);
+        assert_eq!(step(&mut s, opens("a", 200.0, 1.0), 780.0), to);
+        // once: the player goes on from there
+        s.shift(-100.0, 0.0);
+        assert_eq!(step(&mut s, opens("a", 200.0, 1.0), 780.0), to - 100.0);
+        // another one above it opens instead: up to its row
+        s.shift(1000.0, 0.0);
+        assert_eq!(step(&mut s, opens("b", 60.0, 0.0), 780.0), 380.0);
+        assert_eq!(step(&mut s, opens("b", 60.0, 1.0), 780.0), 60.0 - AIR);
+        // it shuts and opens again: once more, and from a key at once
+        assert_eq!(step(&mut s, None, 480.0), 60.0 - AIR);
+        s.shift(1000.0, 0.0);
+        assert_eq!(step(&mut s, opens("b", 60.0, 1.0), 780.0), 60.0 - AIR);
+    }
+
+    #[test]
+    fn a_picture_that_makes_the_panel_too_high_is_followed_from_the_start() {
+        let mut s = Scrolled::default();
+        let step = |s: &mut Scrolled, share: f32| {
+            // the last row of a panel that has room until its picture is a third open
+            let whole = 300.0 + 300.0 * share;
+            let peek = Peek {
+                key: Key::from("a"),
+                top: 240.0,
+                foot: 582.0,
+                whole: 600.0,
+                share,
+            };
+            s.peek(Some(peek), 144.0, 544.0, 0.0);
+            let at = s.place(144.0, room(544.0, 144.0, whole), whole, 0.0);
+            (at, (whole - 400.0).max(0.0))
+        };
+        assert_eq!(step(&mut s, 0.0).0, 0.0);
+        assert_eq!(step(&mut s, 0.2).0, 0.0);
+        // never beyond the panel's end as it is now
+        let (at, most) = step(&mut s, 0.5);
+        assert!(at > 0.0 && at <= most, "{at} of {most}");
+        assert_eq!(step(&mut s, 1.0).0, 582.0 + AIR - 400.0);
+    }
+
+    #[test]
+    fn a_picture_that_is_seen_whole_moves_nothing() {
+        let mut s = Scrolled::default();
+        for share in [0.0, 0.4, 1.0] {
+            s.peek(opens("a", 14.0, share), 144.0, 544.0, 0.0);
+            assert_eq!(s.place(144.0, Some(400.0), 480.0 + 300.0 * share, 0.0), 0.0);
+        }
+    }
+
+    #[test]
+    fn the_wheel_takes_over_while_a_picture_opens() {
+        let mut s = Scrolled::default();
+        s.place(144.0, Some(400.0), 780.0, 0.0);
+        s.peek(opens("a", 300.0, 0.0), 144.0, 544.0, 0.0);
+        s.place(144.0, Some(400.0), 780.0, 0.0);
+        s.shift(10.0, 0.0);
+        s.peek(opens("a", 300.0, 0.6), 144.0, 544.0, 0.0);
+        assert_eq!(s.place(144.0, Some(400.0), 780.0, 0.0), 10.0);
     }
 
     #[test]

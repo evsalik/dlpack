@@ -803,7 +803,11 @@ impl Render for Frame {
                     Some(_) => {}
                     None => self.ringed = None,
                 }
-                let cut = room(self.tallest(window, cx), top, panel.height);
+                // a setting's picture that opens takes the panel with it to where all of it is seen
+                let tallest = self.tallest(window, cx);
+                let peek = open.and_then(|panel| self.screens.peek(panel));
+                self.scroll.peek(peek, top, tallest, now);
+                let cut = room(tallest, top, panel.height);
                 let shown = cut.unwrap_or(panel.height);
                 let at = self.scroll.place(top, cut, panel.height, now);
                 if self.scroll.moving(now) {

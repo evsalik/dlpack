@@ -13,6 +13,7 @@ use dlpack_engine::Ask;
 use dlpack_kit::gpui::{AnyElement, App, Window};
 use dlpack_kit::motion::{ARRIVE_DROP, ARRIVE_MS, ARRIVE_SLIDE, ARRIVE_STEP_MS, arrive_wait, arrived};
 use dlpack_model::{Action, View};
+use dlpack_settings::Peek;
 
 /// How a screen says what the player did: `send(Action::Mod(name), window, cx)`, from any handler of the kit.
 /// The window hands the action to the desk and draws the new view.
@@ -78,6 +79,12 @@ pub trait Screen: 'static {
     /// For a panel, just before every [`Screen::draw`]: how it comes in at this picture. Keep it and draw by it.
     /// A screen that leaves this out is simply there.
     fn coming(&mut self, _coming: Coming) {}
+
+    /// For a panel, just after every [`Screen::draw`]: the setting whose picture was open in it. The window moves
+    /// a panel it cannot show whole so that both are seen.
+    fn peek(&self) -> Option<Peek> {
+        None
+    }
 
     /// Something only a window can do, and that may be this screen's: the focus on a row, a link or the width
     /// box, a movement of its own (`Ask::Cue`). Every screen is asked. True: it was this screen's and is done.

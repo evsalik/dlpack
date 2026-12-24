@@ -11,6 +11,7 @@ use dlpack_engine::Ask;
 use dlpack_kit::gpui::{App, Window};
 use dlpack_model::View;
 use dlpack_model::view::Panel;
+use dlpack_settings::Peek;
 
 use crate::screen::{Coming, Drawn, Screen, Send};
 
@@ -72,6 +73,11 @@ impl Screens {
         let screen = self.panels.get_mut(&panel).unwrap_or(&mut self.missing);
         screen.coming(coming);
         screen.draw(view, send, window, cx)
+    }
+
+    /// The setting whose picture was open in this panel when it was drawn.
+    pub fn peek(&self, panel: Panel) -> Option<Peek> {
+        self.panels.get(&panel).and_then(|screen| screen.peek())
     }
 
     /// Escape goes to the open panel. True when it shut something there.

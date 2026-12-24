@@ -158,6 +158,8 @@ The six rules of the kit hold (`kit/README.md`). Besides:
   nothing of this; a list of its own inside the panel keeps the wheel to itself. What the Tab key comes
   to is brought into sight, as a browser does: the panel moves just as far as it takes, once per stop (the
   kit says where the focus ring was drawn, `rings_watched` and `Kit::ring_drawn`).
+  The picture of a setting that opens takes the panel along in the same movement, until its row and all of it
+  are seen (`Screen::peek`).
 - On Windows a new height and, if needed, a new place are one call that does not take the focus, and the
   picture is drawn before the call returns. The window goes up only as far as it must to stay on the screen
   and comes back as it gets shorter, unless the player moved it meanwhile. Windows' own frame lies behind the
