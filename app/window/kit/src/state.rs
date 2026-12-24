@@ -81,6 +81,8 @@ struct State {
     walk: bool,
     /// When the player last did something; a movement that follows starts then, not a picture later.
     acted_at: f64,
+    /// The moment the last picture shows.
+    drawn_at: f64,
     tweens: HashMap<Key, Tween>,
     strips: HashMap<Key, Elastic>,
     gentles: HashMap<Key, Gentle>,
@@ -106,6 +108,7 @@ impl State {
             keys: false,
             walk: false,
             acted_at: -1000.0,
+            drawn_at: 0.0,
             tweens: HashMap::new(),
             strips: HashMap::new(),
             gentles: HashMap::new(),
@@ -232,9 +235,19 @@ impl Kit {
             s.step(now);
         }
         s.forget_gone();
-        if s.moving(now) {
-            window.request_animation_frame();
-        }
+        s.drawn_at = now;
+        // Most movements only begin while this picture is drawn, after this call: so whether
+        // another picture is needed is asked once it is there.
+        let kit = self.clone();
+        window.on_next_frame(move |window, _| {
+            let unfinished = {
+                let s = kit.0.borrow();
+                s.moving(s.drawn_at)
+            };
+            if unfinished {
+                window.refresh();
+            }
+        });
     }
 
     /// Moves a stopped clock on by `ms`, in the 4 ms frames the 1.3.x page was measured with.
