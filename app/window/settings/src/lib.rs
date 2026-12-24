@@ -2,7 +2,7 @@
 //!
 //! [`panel`] draws one from what the model says ([`RowsPanel`]) and hands every click on as an
 //! [`Action`]. What a click means, which row is there and what it says is decided in `app/model`;
-//! here is only how it looks.
+//! here is only how it looks. `README.md` beside this crate says how it is built.
 
 mod fit;
 mod foot;
