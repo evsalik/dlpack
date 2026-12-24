@@ -5,13 +5,14 @@
 
 mod arrow;
 mod line;
+mod version;
 
 use dlpack_kit::gpui::{
     App, Div, ElementId, MouseButton, Rgba, Stateful, Window, WindowControlArea, div, point, prelude::*, px,
 };
 use dlpack_kit::{
-    Brush, FILL, INK, Key, Kit, MID, PRESSED, Touch, Type, col, col_a, mix, painted, stop, stroke, text,
-    thinned, tip, z, z_up,
+    Brush, FILL, INK, Key, Kit, MID, PRESSED, Touch, Type, col, col_a, mix, painted, stop, stroke, text, tip,
+    z, z_up,
 };
 use dlpack_model::Action;
 use dlpack_model::flow::{Act, Link as Linked, MainView, State, TitleView};
@@ -34,6 +35,7 @@ const CLOSE: f32 = 518.0;
 pub struct Title {
     turn: arrow::Turn,
     said: line::Said,
+    before: version::Before,
 }
 
 impl Title {
@@ -42,6 +44,11 @@ impl Title {
         let kit = Kit::of(cx);
         self.turn.heard(&main.title.up, kit.now());
         self.said.heard(main, kit.now(), kit.keys());
+    }
+
+    /// This is the first start after an update: `before` was the version until now.
+    pub fn updated(&mut self, before: &str) {
+        self.before.told(before);
     }
 }
 
@@ -121,20 +128,33 @@ pub fn about_key() -> Key {
 }
 
 /// How wide the name with its space is, and all of it with the version.
-fn widths(title: &TitleView, window: &Window, cx: &App) -> (f32, f32) {
+fn widths(version: &str, window: &Window, cx: &App) -> (f32, f32) {
     let wide = |words: &str| Kit::of(cx).width(window, words, Type::SMALL);
     let name = wide("Deadlock Pack ");
-    (name, name + 4.0 + wide(&title.version))
+    (name, name + 4.0 + wide(version))
 }
 
 /// "Deadlock Pack 2.0.0": opens the versions, or shuts them.
-fn about(title: &TitleView, send: &Send, window: &mut Window, cx: &mut App) -> Stateful<Div> {
+fn about(
+    before: &version::Before,
+    title: &TitleView,
+    send: &Send,
+    window: &mut Window,
+    cx: &mut App,
+) -> Stateful<Div> {
     let kit = Kit::of(cx);
     let key = about_key();
     let focus = stop(key, window, cx);
     let lit = title.open || kit.hovered(key) || focus.ring;
     let ink = mix(col(MID), col(INK), kit.fade(key, if lit { 1.0 } else { 0.0 }));
-    let (name, width) = widths(title, window, cx);
+    let number = before.now(window, cx);
+    let version = if number.old {
+        before.version()
+    } else {
+        &title.version
+    }
+    .to_string();
+    let (name, width) = widths(&version, window, cx);
     let (send, ring) = (send.clone(), focus.ring);
     div()
         .id("title-about")
@@ -159,8 +179,8 @@ fn about(title: &TitleView, send: &Send, window: &mut Window, cx: &mut App) -> S
             div()
                 .absolute()
                 .left(z(name + 4.0))
-                .top(z_up(TEXT_TOP))
-                .child(text(title.version.clone(), Type::SMALL, thinned(ink, 0.75))),
+                .top(z_up(TEXT_TOP + number.down))
+                .child(text(version, Type::SMALL, number.colour(ink))),
         )
         .cursor_pointer()
         .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
@@ -188,8 +208,8 @@ pub fn bar(
         // Windows moves the window by this itself; elsewhere the press does
         .window_control_area(WindowControlArea::Drag)
         .on_mouse_down(MouseButton::Left, |_, window, _| window.start_window_move())
-        .child(about(title, send, window, cx));
-    let end = PAD + widths(title, window, cx).1;
+        .child(about(&kept.before, title, send, window, cx));
+    let end = PAD + widths(&title.version, window, cx).1;
     if let Some(line) = line::line(&kept.said, main, end, send, window, cx) {
         bar = bar.child(line);
     }

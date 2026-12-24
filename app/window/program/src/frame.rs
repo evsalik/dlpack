@@ -16,7 +16,7 @@ use dlpack_kit::gpui::{
 };
 use dlpack_kit::{BASE, Dot, Key, Kit, MID, PANEL, Tab, Tabs, Touch, col, root, z, zoom};
 use dlpack_lists::{PasteAnywhere, clipboard_text};
-use dlpack_model::action::Focus;
+use dlpack_model::action::{Cue, Focus};
 use dlpack_model::flow::Act;
 use dlpack_model::view::{Panel, TabView};
 use dlpack_model::{Action, View};
@@ -224,6 +224,7 @@ impl Frame {
                 })
                 .detach();
             }
+            Ask::Cue(Cue::Version) => self.title.updated(&desk.model().flow.world.about.updated_from),
             Ask::Close => cx.quit(),
             other => self.asks.push(other),
         }
