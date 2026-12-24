@@ -87,6 +87,8 @@ struct State {
     unrolls: HashMap<Key, Unroll>,
     /// What last changed for a key, and when.
     changes: HashMap<Key, (u64, Option<f64>)>,
+    /// The movements that were asked for since the last [`Kit::frame`].
+    asked: HashSet<Key>,
     flags: HashSet<(Key, By)>,
     /// The parts that were drawn since the last [`Kit::frame`] and answer the pointer.
     drawn: HashSet<Key>,
@@ -98,6 +100,28 @@ struct State {
 }
 
 impl State {
+    fn new(clock: Clock) -> Self {
+        Self {
+            clock,
+            keys: false,
+            walk: false,
+            acted_at: -1000.0,
+            tweens: HashMap::new(),
+            strips: HashMap::new(),
+            gentles: HashMap::new(),
+            unrolls: HashMap::new(),
+            changes: HashMap::new(),
+            asked: HashSet::new(),
+            flags: HashSet::new(),
+            drawn: HashSet::new(),
+            hint: None,
+            widths: HashMap::new(),
+            wraps: HashMap::new(),
+            focus: HashMap::new(),
+            root_focus: None,
+        }
+    }
+
     fn now(&self) -> f64 {
         match self.clock {
             Clock::Running(t0) => t0.elapsed().as_secs_f64() * 1000.0,
@@ -124,9 +148,18 @@ impl State {
         }
     }
 
-    /// A part that is not drawn any more never hears that the pointer has left it. It is not
-    /// pointed at, and what the foot line said about it goes with it.
+    /// Forgets the parts that were not in the last picture. A part that is not drawn any more
+    /// never hears that the pointer has left it: it is not pointed at, and what the foot line
+    /// said about it goes with it.
     fn forget_gone(&mut self) {
+        // seen again, a part is in its place at once, as everything is when a panel opens
+        let asked = std::mem::take(&mut self.asked);
+        self.tweens.retain(|key, _| asked.contains(key));
+        self.strips.retain(|key, _| asked.contains(key));
+        self.gentles.retain(|key, _| asked.contains(key));
+        self.unrolls.retain(|key, _| asked.contains(key));
+        self.changes.retain(|key, _| asked.contains(key));
+
         let drawn = std::mem::take(&mut self.drawn);
         let hint = &mut self.hint;
         self.flags.retain(|(key, _)| {
@@ -172,24 +205,7 @@ impl Kit {
         } else {
             Clock::Running(Instant::now())
         };
-        cx.set_global(Kit(Rc::new(RefCell::new(State {
-            clock,
-            keys: false,
-            walk: false,
-            acted_at: -1000.0,
-            tweens: HashMap::new(),
-            strips: HashMap::new(),
-            gentles: HashMap::new(),
-            unrolls: HashMap::new(),
-            changes: HashMap::new(),
-            flags: HashSet::new(),
-            drawn: HashSet::new(),
-            hint: None,
-            widths: HashMap::new(),
-            wraps: HashMap::new(),
-            focus: HashMap::new(),
-            root_focus: None,
-        }))));
+        cx.set_global(Kit(Rc::new(RefCell::new(State::new(clock)))));
         Ok(())
     }
 
@@ -206,7 +222,9 @@ impl Kit {
     }
 
     /// First thing in the root view's `render`: moves the springs on and asks for the next
-    /// picture while anything moves. Without it nothing animates.
+    /// picture while anything moves. Without it nothing animates. What was not drawn since the
+    /// last call is forgotten, so every part on the screen has to be drawn each time: no part of
+    /// the window may be a cached view.
     pub fn frame(&self, window: &mut Window) {
         let mut s = self.0.borrow_mut();
         let now = s.now();
@@ -302,6 +320,7 @@ impl Kit {
         let mut s = self.0.borrow_mut();
         let now = s.now();
         let start = s.start(now);
+        s.asked.insert(key);
         let t = s.tweens.entry(key).or_insert_with(|| Tween::at_rest(to as f64));
         t.go_or_set(start, to as f64, ms, bez, at_once);
         t.value(now) as f32
@@ -326,6 +345,7 @@ impl Kit {
         let now = s.now();
         let start = s.start(now);
         let keys = s.keys;
+        s.asked.insert(key);
         let e = s
             .strips
             .entry(key)
@@ -341,6 +361,7 @@ impl Kit {
         let now = s.now();
         let start = s.start(now);
         let keys = s.keys;
+        s.asked.insert(key);
         let g = s.gentles.entry(key).or_insert_with(|| Gentle::new(open));
         g.set_open(start, open, keys);
         *g
@@ -353,6 +374,7 @@ impl Kit {
         let now = s.now();
         let start = s.start(now);
         let keys = s.keys;
+        s.asked.insert(key);
         let u = s.unrolls.entry(key).or_insert_with(|| Unroll::new(lines, open));
         if u.len() != lines {
             *u = Unroll::new(lines, open);
@@ -370,6 +392,7 @@ impl Kit {
         let now = s.now();
         let start = s.start(now);
         let keys = s.keys;
+        s.asked.insert(key);
         let e = s.changes.entry(key).or_insert((what, None));
         if e.0 != what {
             *e = (what, if keys { None } else { Some(start) });
@@ -549,6 +572,45 @@ pub fn wrap_words(text: &str, width: f32, width_of: impl Fn(&str) -> f32) -> Vec
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn what_is_gone_is_forgotten() {
+        let kit = Kit(Rc::new(RefCell::new(State::new(Clock::Stopped(0.0)))));
+        let (row, fade) = (Key::from("row"), Key::from("fade"));
+        let picture = |drawn: bool| {
+            kit.0.borrow_mut().forget_gone();
+            if drawn {
+                kit.draws(row, None);
+            }
+        };
+        picture(true);
+        kit.set_hovered(row, true);
+        kit.set_hint(row, "Snow".into());
+        kit.fade(fade, 0.0);
+        picture(true);
+        assert!(kit.hovered(row) && kit.hint().is_some());
+        // still asked for: it sets out from where it was
+        assert_eq!(kit.fade(fade, 1.0), 0.0);
+        picture(false);
+        // drawn in the picture before this one
+        assert!(kit.hovered(row));
+        picture(true);
+        assert!(!kit.hovered(row) && kit.hint().is_none());
+        // not asked for in a whole picture: seen again it is there at once
+        assert_eq!(kit.fade(fade, 1.0), 1.0);
+    }
+
+    #[test]
+    fn a_hint_keeps_up_with_its_words() {
+        let kit = Kit(Rc::new(RefCell::new(State::new(Clock::Stopped(0.0)))));
+        let (row, other) = (Key::from("row"), Key::from("other"));
+        kit.draws(row, Some(&"1.8 is about 90° wide.".into()));
+        assert_eq!(kit.hint(), None);
+        kit.set_hint(row, "1.8 is about 90° wide.".into());
+        kit.draws(other, Some(&"Another row.".into()));
+        kit.draws(row, Some(&"2 is about 95° wide.".into()));
+        assert_eq!(kit.hint().as_deref(), Some("2 is about 95° wide."));
+    }
 
     /// Every character 6 px wide.
     fn six(s: &str) -> f32 {
