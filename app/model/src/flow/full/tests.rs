@@ -1,93 +1,17 @@
-//! The page's runs (`full-*` in `tests/traces`) against this area alone. The clicks on the rows, the reading of
-//! the pack's rows and the steps of an install belong to other parts of the crate: here they are done by hand, in
-//! the few lines a run needs, so that the full list, the FPS total and the finished screen are held against the
+//! The page's runs (`full-*` in `tests/traces`) against this area alone. The clicks on the rows and the steps of an
+//! install belong to other parts of the crate: here they are done by hand, in the few lines a run needs, so that the full list, the FPS total and the finished screen are held against the
 //! page word for word whatever those parts do. `tests/runs.rs` replays the same runs through the whole model.
 
 use super::*;
 use crate::action::Action;
 use crate::flow::{Act, News, Reply};
-use crate::pack::{Estimate, Mod, Opt, Pack, Rec, Setting};
+use crate::pack::Pack;
 use crate::setup::Setup;
 use serde_json::{Value, json};
 
-/// The pack's rows and what is known of this PC, as the page's host.js puts them on `P`.
+/// The pack's rows and what is known of this PC.
 fn read(model: &mut Model, setup: &Setup) {
-    let mut p = Pack::built_in();
-    let text = |v: &Value| v.as_str().unwrap_or("").to_string();
-    // the switches for what the pack hides stand behind the draw distance
-    let far = p.settings.iter().position(|d| d.id == "farz").unwrap_or(0);
-    for (i, x) in setup.switches.iter().enumerate() {
-        let row = Setting {
-            id: format!("see-{}", x.id),
-            topic: Topic::Graphics,
-            name: x.name.clone(),
-            mod_name: None,
-            group: None,
-            only: None,
-            start: Val::text("off"),
-            rec: Rec::Is(Val::text("off")),
-            see: Some(x.id.clone()),
-            cost: x.fps.unwrap_or(0.0),
-            ..p.by("low").expect("a switch").clone()
-        };
-        p.settings.insert(far + 1 + i, row);
-    }
-    p.mods = setup
-        .mods
-        .iter()
-        .map(|m| Mod {
-            name: m.name.clone(),
-            group: Group::of(&m.group),
-            tip: m.tip.clone(),
-            fps: m.fps.clone(),
-            old: false,
-            tab: m.tab.as_deref().and_then(Topic::of).unwrap_or(Topic::Mods),
-            about: m.about.clone(),
-            start: m.start,
-            rec: m.recommended,
-            at: m.at.clone(),
-        })
-        .collect();
-    for c in &setup.choice_mods {
-        let opts = c.options.iter().map(|o| Opt {
-            id: Val::Text(text(&o["id"])),
-            label: text(&o["label"]),
-            tip: String::new(),
-            fps: None,
-        });
-        let row = Setting {
-            id: c.id.clone(),
-            topic: Topic::of(&c.tab).unwrap_or(Topic::Mods),
-            group: Some(Group::of(&c.group)),
-            mod_name: Some(c.mod_name.clone()),
-            name: c.name.clone(),
-            start: Val::Text(text(&c.rec)),
-            rec: Rec::Is(Val::Text(text(&c.rec))),
-            opts: opts.collect(),
-            generic: true,
-            ..p.by("flash").expect("a choice").clone()
-        };
-        p.settings.push(row);
-    }
-    for (id, m) in [("low", &setup.map_mods.low), ("light", &setup.map_mods.light)] {
-        if !m.name.is_empty() {
-            p.row_mod.insert(id.to_string(), m.name.clone());
-        }
-    }
-    let share = |k: &str| setup.estimate[k].as_f64().unwrap_or(0.0);
-    p.estimate = Estimate {
-        base: share("base"),
-        farz: share("farz"),
-        ext: share("ext"),
-    };
-    p.figures = setup.figures.clone();
-    p.skins = setup.skins.clone();
-    p.fps_limit = setup.fps_limit.clone();
-    p.pack = setup.pack.clone();
-    p.pack_in_game = setup.pack_in_game.clone();
-    p.newer = setup.newer;
-    p.backup = setup.backup.clone();
-    model.pack = p;
+    model.pack = Pack::read(setup, "").0;
     model.flow.world.whats_new = setup.whats_new.clone();
     model.flow.world.notes.clear();
 }

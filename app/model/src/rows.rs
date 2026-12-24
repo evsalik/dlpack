@@ -10,9 +10,12 @@ fn opt(id: impl Into<Val>, label: &str, tip: &str) -> Opt {
         label: label.to_string(),
         tip: tip.to_string(),
         fps: None,
+        cost: None,
+        measured: false,
     }
 }
 
+/// A choice with a figure of the window's own, for a pack that says nothing of it.
 fn gain(id: impl Into<Val>, label: &str, tip: &str, fps: &str) -> Opt {
     Opt {
         fps: Some(fps.to_string()),
@@ -273,12 +276,12 @@ fn settings() -> Vec<Setting> {
                 opt(
                     "bal",
                     "Balanced",
-                    "Sharper skins and distant floors. Little or no FPS cost.",
+                    "Sharper skins and distant floors. More video memory.",
                 ),
                 opt(
                     "qual",
                     "Quality",
-                    "Sharpest picture, richer light. Costs some FPS and video memory.",
+                    "Sharpest picture, richer light. The most video memory.",
                 ),
             ],
         )

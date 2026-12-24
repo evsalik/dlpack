@@ -887,7 +887,7 @@ fn the_map_rows_are_the_packs_mods() {
 /// host.js `rows()`: where the pack has no such mod or says nothing about it, the window's own words stay.
 #[test]
 fn the_map_rows_without_the_packs_words() {
-    let none = json!({"name": "", "fps": "", "about": "", "recommended": null});
+    let none = json!({"name": "", "fps": null, "about": "", "recommended": null});
     let mut p = Page::with(with(
         first("6.6.0"),
         json!({"mapMods": {"low": none, "light": none}}),

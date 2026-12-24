@@ -35,6 +35,8 @@ fn own_rows(pack: &mut Pack, setup: &Setup) -> Option<Picks> {
         label: label.into(),
         tip: String::new(),
         fps: None,
+        cost: None,
+        measured: false,
     };
     let mut c = setup.choices.clone()?;
     let mut switches = Vec::new();

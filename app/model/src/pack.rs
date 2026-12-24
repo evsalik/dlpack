@@ -112,6 +112,11 @@ pub struct Opt {
     pub tip: String,
     /// The gain or cost, "+2.1%"; "~" in front marks an estimate and is shown as "about".
     pub fps: Option<String>,
+    /// The pack's figure for it, percent: what the total counts with. None where the pack says nothing, also behind
+    /// a figure of the window's own.
+    pub cost: Option<f64>,
+    /// That figure was measured.
+    pub measured: bool,
 }
 
 /// A row with choices, a switch or a slider.
@@ -148,9 +153,9 @@ pub struct Setting {
     pub generic: bool,
     /// A switch for something the pack hides: its id in the pack, the pick is in `Picks::see`.
     pub see: Option<String>,
-    /// What switching it on costs, percent.
+    /// What switching it on does to the FPS, percent.
     pub cost: f64,
-    /// The gain of a switch, as a row shows it.
+    /// The gain of a switch, as a row shows it. "0": measured as nothing.
     pub fps: Option<String>,
 }
 
@@ -161,6 +166,7 @@ pub struct Mod {
     pub group: Group,
     /// One line on what it does.
     pub tip: String,
+    /// "0": measured as nothing.
     pub fps: String,
     pub old: bool,
     pub tab: Topic,
