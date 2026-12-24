@@ -1,0 +1,127 @@
+//! The window's outermost element, and what makes a thing answer the pointer and the keys.
+
+use gpui::{App, Div, KeyDownEvent, MouseButton, SharedString, Stateful, Window, div, prelude::*};
+
+use crate::scale::z;
+use crate::state::{Key, Kit};
+use crate::theme::{INK, col};
+
+/// The outermost element of the window. Every screen's content goes into it.
+///
+/// It notices whether the last input was a key or the pointer, which decides two things
+/// everywhere: after a key changes happen at once ([`Kit::keys`]), and the focus ring shows only
+/// while the player walks by Tab or arrows ([`Kit::walking`]). It also makes Tab and Shift+Tab
+/// move the focus.
+pub fn root(window: &mut Window, cx: &mut App) -> Stateful<Div> {
+    let kit = Kit::of(cx);
+    let focus = kit.root_focus(cx);
+    if window.focused(cx).is_none() {
+        // keys only reach the window's elements once something in it has the focus
+        focus.focus(window, cx);
+    }
+    div()
+        .id("kit-root")
+        .track_focus(&focus)
+        .capture_key_down({
+            let kit = kit.clone();
+            move |ev: &KeyDownEvent, window, _| {
+                if kit.key_down(&ev.keystroke.key) {
+                    window.refresh();
+                }
+            }
+        })
+        .capture_any_mouse_down({
+            let kit = kit.clone();
+            move |_, window, _| {
+                if kit.pointer_down() {
+                    window.refresh();
+                }
+            }
+        })
+        .on_key_down(|ev: &KeyDownEvent, window, cx| {
+            if ev.keystroke.key == "tab" {
+                // what the focus leaves no longer speaks; what it reaches says its own
+                Kit::of(cx).clear_hint();
+                if ev.keystroke.modifiers.shift {
+                    window.focus_prev(cx);
+                } else {
+                    window.focus_next(cx);
+                }
+                cx.stop_propagation();
+            }
+        })
+}
+
+/// Makes an element tell the kit when the pointer is on it and when it is held down on it.
+pub trait Touch: Sized {
+    /// After this, [`Kit::hovered`] and [`Kit::pressed`] answer for `key`, and the window is
+    /// drawn anew when either changes.
+    fn touch(self, key: Key, cx: &App) -> Self;
+
+    /// [`Touch::touch`], and the foot line says `hint` while the pointer is on it.
+    fn touch_with_hint(self, key: Key, hint: Option<SharedString>, cx: &App) -> Self;
+}
+
+impl Touch for Stateful<Div> {
+    fn touch(self, key: Key, cx: &App) -> Self {
+        self.touch_with_hint(key, None, cx)
+    }
+
+    fn touch_with_hint(self, key: Key, hint: Option<SharedString>, cx: &App) -> Self {
+        let kit = Kit::of(cx);
+        let press = |down: bool| {
+            let kit = kit.clone();
+            move |window: &mut Window| {
+                if kit.set_pressed(key, down) {
+                    window.refresh();
+                }
+            }
+        };
+        let (down, up, up_out) = (press(true), press(false), press(false));
+        self.on_hover({
+            let kit = kit.clone();
+            move |on: &bool, window, _| {
+                if *on && let Some(hint) = &hint {
+                    kit.set_hint(key, hint.clone());
+                }
+                if kit.set_hovered(key, *on) || hint.is_some() {
+                    window.refresh();
+                }
+            }
+        })
+        .on_mouse_down(MouseButton::Left, move |_, window, _| down(window))
+        .on_mouse_up(MouseButton::Left, move |_, window, _| up(window))
+        .on_mouse_up_out(MouseButton::Left, move |_, window, _| up_out(window))
+    }
+}
+
+/// A stop for the Tab key, and whether its ring shows now.
+pub struct Stop {
+    pub handle: gpui::FocusHandle,
+    /// The thing has the focus and the player walks by keys: draw [`ring`] on it.
+    pub ring: bool,
+}
+
+/// The Tab stop of the part known by `key`. Give `handle` to the element's `track_focus`.
+pub fn stop(key: Key, window: &Window, cx: &mut App) -> Stop {
+    let kit = Kit::of(cx);
+    let handle = kit.focus_handle(key, cx);
+    let ring = kit.walking() && handle.is_focused(window);
+    Stop { handle, ring }
+}
+
+/// The focus ring: 2 px in the text colour, `gap` px outside the box it is a child of, parallel
+/// to that box's corners of `radius`. A negative `gap` draws it inside, as on the title buttons.
+/// The parent must be positioned (`relative` or `absolute`) and must not clip.
+pub fn ring(radius: f32, gap: f32) -> Div {
+    let out = gap + 2.0;
+    div()
+        .absolute()
+        .left(z(-out))
+        .top(z(-out))
+        .right(z(-out))
+        .bottom(z(-out))
+        .rounded(z((radius + out).max(0.0)))
+        .border(z(2.0))
+        .border_color(col(INK))
+}
