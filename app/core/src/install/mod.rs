@@ -237,13 +237,12 @@ pub mod hooks {
 
 /// Whether to do as the script does in PowerShell 7. Never in a release build: the app follows Windows PowerShell
 /// 5.1, which the script is installed with.
+#[cfg(not(any(test, feature = "test-hooks")))]
 fn powershell7() -> bool {
-    #[cfg(any(test, feature = "test-hooks"))]
-    if hooks::powershell7() {
-        return true;
-    }
     false
 }
+#[cfg(any(test, feature = "test-hooks"))]
+use hooks::powershell7;
 
 #[derive(Clone, Copy)]
 enum Phase {
