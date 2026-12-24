@@ -790,6 +790,8 @@ fn open_window(
         .zoom_hotkeys_enabled(false)
         .browser_accelerator_keys(cfg!(debug_assertions))
         .general_autofill_enabled(false)
+        // so that pasting doesn't ask: only the app's own page runs in here
+        .enable_clipboard_access()
         // Only the app's own page, and no other windows.
         .on_navigation(|url| url.scheme() == "tauri" || url.host_str() == Some("tauri.localhost"))
         .on_new_window(|_, _| NewWindowResponse::Deny);

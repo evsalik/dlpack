@@ -287,6 +287,24 @@
     minimise: () => { call('minimise'); },
     close: async () => { await Promise.race([kept(), new Promise(r => setTimeout(r, 1000))]); call('close'); },
     open: what => { call('open_path', { which: what }); },
+    // The clipboard. False or null when Windows doesn't let the page at it.
+    async copy(text) {
+      try {
+        await navigator.clipboard.writeText(text);
+        return true;
+      } catch (e) {
+        console.error(e);
+        return false;
+      }
+    },
+    async pasted() {
+      try {
+        return await navigator.clipboard.readText();
+      } catch (e) {
+        console.error(e);
+        return null;
+      }
+    },
     // true, false when nothing was picked, or why the picked folder is not the game's
     async chooseFolder() {
       await kept();
