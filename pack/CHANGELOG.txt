@@ -1,8 +1,7 @@
-6.7.0-beta.3 (24 Dec, beta)
-- Mirage's ultimate map is fixed. The fix is inside HUD++, so it has no row of its own: the map opens in the middle of the screen again
-- New, optional: Souls missing for Quickbuy. Shows how many souls you still need for your next quickbuy item
-- New, optional: Parry seconds. Shows the seconds left on your own parry under its icon
-- Test version: none of the three has been seen in the game yet, and their FPS is not measured
+6.7.0 (24 Dec)
+- HUD++: Mirage's ultimate map opens in the middle of the screen again
+- New, off by default: Souls missing for Quickbuy. Shows how many souls you still need for your next quickbuy item
+- New, off by default: Parry seconds. Shows the seconds left on your own parry under its icon
 
 6.6.2 (24 Dec)
 - The limit on particle effects is gone. It cost FPS whenever a fight reached it: without it about 18% more FPS in fights on the PC it was measured on, and effects are no longer left out because of it
