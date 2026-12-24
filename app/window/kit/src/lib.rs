@@ -6,6 +6,7 @@
 
 mod column;
 mod paint;
+mod plates;
 mod root;
 mod scale;
 mod state;
@@ -18,6 +19,7 @@ pub use gpui;
 
 pub use column::Column;
 pub use paint::{Brush, foot_of_box, painted, rounded, stroke};
+pub use plates::{Choice, ChoiceRow, Plates};
 pub use root::{Stop, Touch, ring, root, stop};
 pub use scale::{z, zoom};
 pub use state::{Key, Kit, KitOptions, wrap_words};
