@@ -2,5 +2,6 @@
 //! real game folder. Tests that install need a pack, see ../../../shell/tests/common/mod.rs.
 #[path = "../../../shell/tests/common/mod.rs"]
 mod common;
+mod keep;
 mod pc;
 mod read;

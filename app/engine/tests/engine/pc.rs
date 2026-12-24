@@ -3,6 +3,7 @@
 use crate::common::{self, zip_bytes};
 use dlpack_engine::{Engine, Start};
 use dlpack_shell::setup::{MARKER, Options};
+use dlpack_shell::shortcut::{Menu, StartMenu};
 use dlpack_shell::update::Store;
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
@@ -90,5 +91,33 @@ impl Pc {
     /// Where the app keeps its notes and downloads.
     pub fn store(&self) -> Store {
         Store::new(self.root.clone())
+    }
+
+    /// A Start menu that is a folder of this PC, for the program `app.exe` in it.
+    pub fn menu(&self) -> StartMenu {
+        let exe = self.root.join("app.exe");
+        put(&exe, "MZ");
+        StartMenu::new(Box::new(Pretend(self.menu_entry())), exe, self.store())
+    }
+
+    pub fn menu_entry(&self) -> PathBuf {
+        self.root.join("Deadlock Pack.txt")
+    }
+}
+
+/// A text file with the program's path in it, in place of a shortcut.
+struct Pretend(PathBuf);
+
+impl Menu for Pretend {
+    fn target(&self) -> Result<Option<PathBuf>, String> {
+        Ok(std::fs::read_to_string(&self.0).ok().map(PathBuf::from))
+    }
+
+    fn write(&self, exe: &Path) -> Result<(), String> {
+        std::fs::write(&self.0, exe.to_string_lossy().as_bytes()).map_err(|e| e.to_string())
+    }
+
+    fn delete(&self) -> Result<(), String> {
+        std::fs::remove_file(&self.0).map_err(|e| e.to_string())
     }
 }
