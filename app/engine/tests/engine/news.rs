@@ -2,7 +2,7 @@
 use crate::common::server::Server;
 use crate::desk::Window;
 use crate::mods::pack;
-use crate::pc::Pc;
+use crate::pc::{Pc, soon};
 use crate::update::app;
 use dlpack_engine::Desk;
 use dlpack_model::flow::Act;
@@ -59,13 +59,11 @@ fn the_round_arrow_finishes_its_turn() {
     let clock = Rc::new(Cell::new(5000));
     let now = clock.clone();
     let mut desk = Desk::with_clock(Arc::new(app(&pc, &server)), || {}, move || now.get());
-    let look = |desk: &mut Desk| {
-        for _ in 0..200 {
-            std::thread::sleep(Duration::from_millis(5));
-            desk.poll();
-        }
-    };
-    look(&mut desk);
+    // the answer is here once there is something to wait for on the desk's own clock, which stands still
+    soon("the answer", || {
+        desk.poll();
+        desk.next().is_some()
+    });
     assert_eq!(
         (up(&desk), desk.next()),
         ("checking", Some(Duration::from_millis(900)))
