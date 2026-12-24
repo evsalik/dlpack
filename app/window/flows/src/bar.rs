@@ -50,6 +50,19 @@ pub fn slice(at: (f32, f32), size: (f32, f32), radius: f32, x0: f32, x1: f32) ->
     b.build().ok()
 }
 
+/// The light that runs over the bar, as the page had it: a band whose middle is brightest, running
+/// from one width left of the button to one width right of it. Gives its left end, middle and right
+/// end in shares of the button's width, `ms` after it began.
+pub(crate) fn sheen(ms: f64) -> (f32, f32, f32) {
+    let k = (ms / SHEEN_MS).rem_euclid(1.0) as f32;
+    let from = -1.0 + 2.0 * k;
+    (from + 0.25, from + 0.5, from + 0.75)
+}
+
+const SHEEN_MS: f64 = 2200.0;
+/// How strong the white of its middle is.
+pub(crate) const SHEEN: f32 = 0.141;
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -83,5 +96,13 @@ mod tests {
         assert!(part(-20.0, 0.0).is_none());
         assert!(part(0.0, 1.0).is_some());
         assert!(part(0.0, 400.0).is_some());
+    }
+
+    #[test]
+    fn the_light_comes_in_from_the_left_and_starts_again() {
+        let (left, middle, right) = sheen(0.0);
+        assert_eq!((left, middle, right), (-0.75, -0.5, -0.25));
+        assert_eq!(sheen(1100.0), (0.25, 0.5, 0.75));
+        assert_eq!(sheen(2200.0), sheen(0.0));
     }
 }

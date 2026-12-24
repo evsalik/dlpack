@@ -5,5 +5,7 @@
 //! [`dlpack_model::Action`]. Nothing here decides anything.
 
 mod bar;
+mod button;
 
 pub use bar::slice;
+pub use button::{BUTTON_HEIGHT, BUTTON_WIDTH, GO, Go, OnAction};
