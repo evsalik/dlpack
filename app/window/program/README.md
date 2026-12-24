@@ -183,9 +183,8 @@ repository.
 
 ## Not in it yet
 
-- In the title bar: the round arrow does not turn while updates are looked for and is no ring while
-  something is downloaded; the line about updates comes without the page's fade-in, and a line that is too
-  long is not shortened; the version does not roll over after an update.
+- In the title bar: the line about updates comes without the page's fade-in, and a line that is too long is not
+  shortened; the version does not roll over after an update.
 - In a panel that scrolls, Tab can reach a row that is out of sight: the panel does not follow the focus yet.
 - The program has no manifest and no icon of its own yet: without the manifest Windows stretches it at 150 %.
 - The folder picker cannot start in the game's folder (`Ask::PickFolder` names it; GPUI's own picker takes
