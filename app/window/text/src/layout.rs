@@ -79,6 +79,7 @@ pub fn lay_out(measure: &dyn Measure, blocks: &[Block]) -> Laid {
                 let room = if tight { 4.0 } else { 5.0 };
                 room + out.say(top + room, say, status) + room
             }
+            Block::Item(words) => 4.0 + out.item(top + 4.0, words) + 4.0,
             Block::News(news) => 5.0 + out.news(top + 5.0, news) + 11.0,
             _ => 0.0,
         };
@@ -127,6 +128,13 @@ impl Setter<'_> {
         flow.words(words, plain(LEAD, Ink::Ink));
         let lines = flow.lay(0.0, top + room, LEAD, &mut self.laid.runs);
         room + lines.max(1) as f32 * LEAD.line + 3.0
+    }
+
+    /// One line of the news after an update. Returns the height without the room around it.
+    fn item(&mut self, top: f32, words: &str) -> f32 {
+        let mut flow = Flow::new(self.measure, WIDTH);
+        flow.words(words, plain(Type::BODY, Ink::Ink));
+        flow.lay(0.0, top, Type::BODY, &mut self.laid.runs) as f32 * Type::BODY.line
     }
 
     /// A mod's name with its version, and what is new in it. Returns the height without the room around it.
