@@ -110,7 +110,7 @@ all of them.
 | `Tabs::thick(id)` | The main tabs, 2 px line: `.tab()`, `.open()`, `.spread()`, `.on_pick()` | 48 high |
 | `Tabs::thin(id)` | The groups under them, 1 px line, `.rule(left, width)` for the grey line | 38 high |
 | `Tab::new(name).dot(Dot::Gold).tip("..")`, `Dot::{None, Ink, Gold}` | A tab, its dot, its tooltip |  |
-| `Link::new(id, words)` | A link on one line: `.ty()`, `.lit()`, `.quiet_line()`, `.min_width()`, `.hint()`, `.on_click()` | its line |
+| `Link::new(id, words)` | A link on one line: `.ty()`, `.lit()`, `.quiet_line()`, `.min_width()`, `.coming()` for a number in it that counts on, `.hint()`, `.on_click()` | its line |
 | `LinkedText::new(id, width)` | Text that wraps with links inside: `.plain()`, `.link()`, `.lines(..)` | as many lines as it needs |
 | `FootLine::new(room)` | The line under the rows: the hint of what is pointed at, else the key of the marks (`.key(Mark::Bar, "Recommended")`) | `FootLine::room(..)` |
 | `Mark::{Bar, Dot, Box, Ball}`, `mark(mark, fade)` | The small signs the foot line explains |  |

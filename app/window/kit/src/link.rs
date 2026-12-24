@@ -61,9 +61,19 @@ pub struct Link {
     lit: bool,
     quiet_line: bool,
     min_width: f32,
+    coming: Option<Coming>,
     hint: Option<SharedString>,
     fade: Fade,
     on_click: Option<Click>,
+}
+
+/// The first letters of a link that have just changed and come into their place.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Coming {
+    letters: usize,
+    /// How far they are, 0 to 1, and how far below (or above) their place they set out, px.
+    share: f32,
+    from: f32,
 }
 
 impl Link {
@@ -75,6 +85,7 @@ impl Link {
             lit: false,
             quiet_line: false,
             min_width: 0.0,
+            coming: None,
             hint: None,
             fade: Fade::none(),
             on_click: None,
@@ -98,6 +109,12 @@ impl Link {
     /// At least this wide, the words at its right end: "All off" keeps the room of "All on".
     pub fn min_width(mut self, width: f32) -> Self {
         self.min_width = width;
+        self
+    }
+    /// The first `letters` of the words have changed and are `share` of the way in, from `from` px below
+    /// their place: the number in "3 changes" when it counts on. Give it `motion::arrived`.
+    pub fn coming(mut self, letters: usize, share: f32, from: f32) -> Self {
+        self.coming = Some(Coming { letters, share, from });
         self
     }
     /// What the foot line says while the pointer or the focus is on it.
@@ -140,6 +157,29 @@ impl RenderOnce for Link {
         {
             kit.set_hint_now(key, hint, window);
         }
+        let one = |words: SharedString, width: f32, fade: Fade| {
+            piece(words, self.ty, width, hover.max(lit), line_lit, fade)
+        };
+        let coming = self.coming.filter(|c| c.share < 1.0);
+        let pieces = match coming.and_then(|c| Some((c, self.words.split_at_checked(c.letters)?))) {
+            None => vec![one(self.words.clone(), words_w, self.fade)],
+            // the number moves with its own bit of the line, the rest stands still
+            Some((c, (number, rest))) => {
+                let at = kit.width(window, number, self.ty);
+                let faint = Fade {
+                    share: self.fade.share * c.share,
+                    ..self.fade
+                };
+                vec![
+                    one(number.to_string().into(), at, faint).top(z((1.0 - c.share) * c.from)),
+                    div().absolute().left(z(at)).top(z(0.0)).child(one(
+                        rest.to_string().into(),
+                        words_w - at,
+                        self.fade,
+                    )),
+                ]
+            }
+        };
         let mut link = div()
             .id(self.id)
             .relative()
@@ -147,14 +187,7 @@ impl RenderOnce for Link {
             .w(z(w))
             .h(z(self.ty.line))
             .track_focus(&focus.handle)
-            .child(div().absolute().left(z(w - words_w)).top(z(0.0)).child(piece(
-                self.words,
-                self.ty,
-                words_w,
-                hover.max(lit),
-                line_lit,
-                self.fade,
-            )));
+            .child(div().absolute().left(z(w - words_w)).top(z(0.0)).children(pieces));
         if focus.ring {
             link = link.child(ring(6.0, 3.0));
         }
