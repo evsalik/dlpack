@@ -194,7 +194,10 @@ impl Setter<'_> {
                 Piece::One(l) => flow.whole(|flow| self.pieces(flow, l, look, false)),
                 Piece::Line(l) => {
                     flow.end_line();
-                    self.pieces(flow, l, look, false);
+                    // what Steam's check does, under its link; the lines of "Go back" are the ways themselves
+                    let under = look.kind == SayKind::Ways && !matches!(pieces[0], Piece::Line(_));
+                    let ink = if under { Ink::Mid } else { look.ink };
+                    self.pieces(flow, l, Look { ink, ..look }, false);
                     flow.end_line();
                 }
                 Piece::Break => flow.end_line(),
