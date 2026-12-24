@@ -5,8 +5,9 @@ use dlpack_engine::{Engine, Start};
 use dlpack_shell::setup::{MARKER, Options};
 use dlpack_shell::shortcut::{Menu, StartMenu};
 use dlpack_shell::update::Store;
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
-use std::sync::OnceLock;
+use std::sync::{Mutex, MutexGuard, OnceLock};
 
 pub use crate::common::server::temp;
 
@@ -30,6 +31,12 @@ pub fn pack_dir() -> PathBuf {
     static DIR: OnceLock<PathBuf> = OnceLock::new();
     DIR.get_or_init(|| common::unpack_zip(zip_bytes().unwrap(), &temp("pack")).unwrap())
         .clone()
+}
+
+/// Installs share one lock file, so the tests that install take turns.
+pub fn turn() -> MutexGuard<'static, ()> {
+    static ONE: Mutex<()> = Mutex::new(());
+    ONE.lock().unwrap_or_else(|p| p.into_inner())
 }
 
 pub fn put(path: &Path, bytes: impl AsRef<[u8]>) {
@@ -86,6 +93,24 @@ impl Pc {
             pack: Some(pack_dir()),
             ..self.start()
         })
+        .with_game(|| false)
+    }
+
+    /// Every file of the game and of Steam.
+    pub fn files(&self) -> BTreeMap<PathBuf, Vec<u8>> {
+        fn walk(dir: &Path, out: &mut BTreeMap<PathBuf, Vec<u8>>) {
+            for entry in std::fs::read_dir(dir).into_iter().flatten().flatten() {
+                if entry.path().is_dir() {
+                    walk(&entry.path(), out);
+                } else {
+                    out.insert(entry.path(), std::fs::read(entry.path()).unwrap());
+                }
+            }
+        }
+        let mut out = BTreeMap::new();
+        walk(&self.root.join("game"), &mut out);
+        walk(&self.root.join("steam"), &mut out);
+        out
     }
 
     /// Where the app keeps its notes and downloads.

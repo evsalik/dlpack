@@ -4,6 +4,7 @@
 //! Every call blocks: it reads files, waits for the network or for the game. The window makes them away from its own
 //! thread. Answers have the types of the window's model (`dlpack_model`).
 
+mod change;
 mod keep;
 mod read;
 mod same;
@@ -11,8 +12,10 @@ mod same;
 use dlpack_shell::Mods;
 use dlpack_shell::setup::Options;
 use dlpack_shell::shortcut::{self, StartMenu};
+use dlpack_shell::wait;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::PathBuf;
+use std::sync::atomic::AtomicBool;
 
 pub use dlpack_shell::VERSION;
 
@@ -31,6 +34,10 @@ pub struct Engine {
     drawn: Option<PathBuf>,
     /// None where this start of the app leaves the Start menu alone.
     menu: Option<StartMenu>,
+    /// Is Deadlock running?
+    running: Box<dyn Fn() -> bool + Send + Sync>,
+    /// Something is written to the game, or the program is replaced.
+    changing: AtomicBool,
 }
 
 impl Engine {
@@ -41,6 +48,16 @@ impl Engine {
             mods,
             drawn: start.drawn,
             menu,
+            running: Box::new(wait::game_running),
+            changing: AtomicBool::new(false),
+        }
+    }
+
+    /// The same engine with another answer to whether Deadlock runs, for tests.
+    pub fn with_game(self, running: impl Fn() -> bool + Send + Sync + 'static) -> Engine {
+        Engine {
+            running: Box::new(running),
+            ..self
         }
     }
 
