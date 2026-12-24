@@ -1,4 +1,4 @@
-//! The panels below the head that belong to an install.
+//! The panels below the head that belong to an install: the finished screen.
 
 use std::rc::Rc;
 
@@ -9,6 +9,8 @@ use dlpack_model::flow::{Block, Link, TextPanel};
 
 use crate::button::OnAction;
 use crate::facts::Facts;
+use crate::gain::Gain;
+use crate::head::Cues;
 use crate::para::link_id;
 
 /// Above the first block, beside all of them, and below the last one.
@@ -20,11 +22,13 @@ const FOOT: f32 = 16.0;
 #[derive(IntoElement)]
 pub struct FlowPanel {
     panel: Rc<TextPanel>,
+    cues: Cues,
     on: Option<OnAction>,
 }
 
 fn block_height(kit: &Kit, window: &Window, block: &Block) -> f32 {
     match block {
+        Block::Gain(gain) => Gain::height(kit, window, gain),
         Block::Facts { parts, end } => Facts::height(kit, window, parts, *end),
         _ => 0.0,
     }
@@ -32,7 +36,16 @@ fn block_height(kit: &Kit, window: &Window, block: &Block) -> f32 {
 
 impl FlowPanel {
     pub fn new(panel: Rc<TextPanel>) -> Self {
-        Self { panel, on: None }
+        Self {
+            panel,
+            cues: Cues::default(),
+            on: None,
+        }
+    }
+
+    pub fn cues(mut self, cues: Cues) -> Self {
+        self.cues = cues;
+        self
     }
 
     pub fn on(mut self, on: impl Fn(&Action, &mut Window, &mut App) + 'static) -> Self {
@@ -59,6 +72,9 @@ impl RenderOnce for FlowPanel {
         for block in &self.panel.blocks {
             let place = div().absolute().left(z(SIDE)).top(z(0.0));
             let place = match block {
+                Block::Gain(gain) => {
+                    place.child(Gain::new(Rc::new(gain.clone())).finished(self.cues.finished))
+                }
                 Block::Facts { parts, end } => {
                     let mut facts = Facts::new(parts, *end);
                     if let Some(on) = &self.on {

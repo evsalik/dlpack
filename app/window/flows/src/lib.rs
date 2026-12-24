@@ -7,6 +7,7 @@
 mod bar;
 mod button;
 mod facts;
+mod gain;
 mod head;
 pub mod lines;
 mod panel;
