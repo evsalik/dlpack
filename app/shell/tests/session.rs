@@ -1842,3 +1842,195 @@ mod keeping {
         assert!(pc.session().setup("test").last_picks.is_none());
     }
 }
+
+#[cfg(not(feature = "practice-only"))]
+mod going_back {
+    use super::*;
+    use dlpack_shell::back::{self, GoingBack};
+
+    fn setup(session: &Session) -> Value {
+        serde_json::to_value(session.setup("test")).unwrap()
+    }
+
+    fn ways(session: &mut Session) -> GoingBack {
+        back::going_back(session)
+    }
+
+    fn undo(session: &mut Session) -> Reply {
+        let mut steps = Vec::new();
+        let reply = back::undo(session, &mut |step| steps.push(step));
+        assert!(reply.ok, "{}: {}", reply.title, reply.why);
+        assert!(steps.windows(2).all(|w| w[0].share <= w[1].share), "{steps:?}");
+        assert_eq!(steps.last().unwrap().share, 1.0);
+        reply
+    }
+
+    #[track_caller]
+    fn same(pc: &Pc, before: &BTreeMap<PathBuf, Vec<u8>>) {
+        let now = pc.files();
+        let names: Vec<_> = before
+            .keys()
+            .chain(now.keys())
+            .filter(|k| before.get(*k) != now.get(*k))
+            .collect();
+        assert!(names.is_empty(), "{names:?}");
+    }
+
+    #[test]
+    fn undoing_the_first_install_leaves_a_pc_without_the_pack() {
+        need_pack!();
+        let _t = turn();
+        let pc = Pc::new("undo-first");
+        put(&pc.addon("pak03_dir.vpk"), hero("abrams", 1));
+        let before = pc.files();
+        let mut session = pc.session();
+        let was = setup(&session);
+        assert!(ways(&mut session).undo.is_none() && ways(&mut session).remove.is_none());
+        let c = choices(&session.setup("test"));
+        installed(&mut session, &c);
+        let undoable = ways(&mut session).undo.unwrap();
+        assert_eq!(
+            (undoable.what.as_str(), undoable.first, undoable.to.as_str()),
+            ("install", true, "")
+        );
+        assert_eq!(undoable.pack, session.pack.version);
+        assert!(undoable.changed.is_empty() && undoable.stays.is_empty() && undoable.blocked.is_empty());
+        undo(&mut session);
+        same(&pc, &before);
+        assert_eq!(setup(&session), was);
+        assert_eq!(setup(&pc.session()), was);
+        assert!(!pc.root.join("state.json").exists());
+        assert!(!back::undo(&mut session, &mut |_| {}).ok);
+    }
+
+    #[test]
+    fn undoing_an_update_brings_the_older_pack_back() {
+        need_pack!();
+        let _t = turn();
+        let pc = Pc::new("undo-update");
+        let mut session = pc.session();
+        let old = session.pack.version.clone();
+        let c = choices(&session.setup("test"));
+        installed(&mut session, &c);
+        let set = newer_pack("undo-update");
+        session.use_pack(&set.pack()).unwrap();
+        let (before, was) = (pc.files(), setup(&session));
+        let c = choices(&session.setup("test"));
+        installed(&mut session, &c);
+        assert_ne!(setup(&session), was);
+        let undoable = ways(&mut session).undo.unwrap();
+        assert_eq!(
+            (undoable.first, &undoable.to, &undoable.pack),
+            (false, &old, &session.pack.version)
+        );
+        undo(&mut session);
+        same(&pc, &before);
+        // the app offers the new pack again, as before that install
+        assert_eq!(setup(&session), was);
+        // once more, and the older pack is out too
+        undo(&mut session);
+        assert_eq!(setup(&session)["choices"]["fresh"], json!(true));
+    }
+
+    #[test]
+    fn after_a_removal_nothing_offers_the_pack_again_and_it_can_be_undone() {
+        need_pack!();
+        let _t = turn();
+        let pc = Pc::new("remove");
+        put(&pc.addon("pak03_dir.vpk"), hero("abrams", 1));
+        let mut session = pc.session();
+        let mut c = choices(&session.setup("test"));
+        c.fov = 2.0;
+        installed(&mut session, &c);
+        session.keep_picks(Some(&json!({ "fov": 2.6 })));
+        let (before, was) = (pc.files(), setup(&session));
+        let remove = ways(&mut session).remove.unwrap();
+        assert_eq!((remove.own, remove.sol), (1, 0));
+        assert!(remove.mods > 5 && remove.size > 1_000_000, "{remove:?}");
+        let reply = back::remove(&mut session, true, &mut |_| {});
+        assert!(reply.ok && reply.notes.is_empty(), "{reply:?}");
+        for session in [&session, &pc.session()] {
+            let s = session.setup("test");
+            assert_eq!(serde_json::to_value(&s).unwrap()["dropped"], json!(null));
+            assert_eq!(s.choices["fresh"], json!(true));
+            assert!(s.last_picks.is_none() && s.skins.len() == 1);
+        }
+        let undoable = ways(&mut session).undo.unwrap();
+        assert_eq!(
+            (undoable.what.as_str(), &undoable.to),
+            ("removal", &session.pack.version)
+        );
+        undo(&mut session);
+        same(&pc, &before);
+        let mut now = setup(&session);
+        // picks that were not installed yet are gone, as after an install
+        now["lastPicks"] = was["lastPicks"].clone();
+        assert_eq!(now, was);
+    }
+
+    #[test]
+    fn a_switched_off_pack_can_be_taken_out_too() {
+        need_pack!();
+        let _t = turn();
+        let pc = Pc::new("remove-dropped");
+        let mut session = pc.session();
+        let c = choices(&session.setup("test"));
+        installed(&mut session, &c);
+        put(&pc.citadel().join("gameinfo.gi"), STOCK_GI);
+        assert!(back::remove(&mut session, false, &mut |_| {}).ok);
+        let s = setup(&session);
+        assert_eq!(
+            (&s["dropped"], &s["choices"]["fresh"]),
+            (&json!(null), &json!(true))
+        );
+        assert_eq!(
+            std::fs::read_to_string(pc.citadel().join("gameinfo.gi")).unwrap(),
+            STOCK_GI
+        );
+    }
+
+    #[test]
+    fn what_was_cut_off_is_put_right_at_the_next_start() {
+        need_pack!();
+        let pc = Pc::new("cut-off");
+        let before = pc.files();
+        let _t = turn();
+        // as the library leaves it when the power goes while files change places
+        let gameinfo = pc.citadel().join("gameinfo.gi");
+        std::fs::rename(&gameinfo, pc.citadel().join("gameinfo.gi.dlp_old")).unwrap();
+        put(&gameinfo, "half");
+        let list = json!({ "done": false, "files": [{ "path": gameinfo, "new": true, "old": true }] });
+        put(&pc.root.join("backup/unfinished.json"), list.to_string());
+        pc.session();
+        same(&pc, &before);
+        assert!(!pc.root.join("backup/unfinished.json").exists());
+    }
+
+    #[test]
+    fn old_backups_go_by_the_names_that_were_shown() {
+        need_pack!();
+        let _t = turn();
+        let pc = Pc::new("tidy");
+        for i in 1..=8 {
+            put(
+                &pc.root
+                    .join(format!("backup/2026-01-0{i}_10-00-00/HOW TO RESTORE.txt")),
+                "how",
+            );
+        }
+        let mut session = pc.session();
+        let shown = ways(&mut session).backups;
+        let old = shown.old.unwrap();
+        assert_eq!((shown.count, old.count, old.bytes), (8, 2, 6));
+        assert_eq!(
+            (old.first.as_str(), old.last.as_str()),
+            ("2026-01-02_10-00-00", "2026-01-03_10-00-00")
+        );
+        let done = back::clean(&session, &old.names[..1]);
+        assert_eq!(
+            (done.removed, done.freed, done.left, done.why.as_str()),
+            (1, 3, 0, "")
+        );
+        assert_eq!(ways(&mut session).backups.count, 7);
+    }
+}

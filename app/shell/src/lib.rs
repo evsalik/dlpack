@@ -1,6 +1,7 @@
 //! Deadlock Pack's window, apart from the window itself: what it shows and what it can ask for.
 //! src/main.rs puts a Tauri window on top of it.
 
+pub mod back;
 #[allow(dead_code)]
 mod changelog;
 pub mod fetch;

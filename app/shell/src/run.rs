@@ -1,10 +1,12 @@
 //! One install, from the page's picks to what the page is told afterwards. The library does the work; here are
 //! the guards around it: one install at a time (also across two copies of the app), the PC read again right
 //! before, and a crash that still ends in a message naming the backup.
+use crate::back;
 use crate::fetch::{self, NotReady};
 use crate::gain::{self, Gain};
 use crate::setup::{Choices, Session};
 use dlpack_core::download::HttpDownloader;
+use dlpack_core::env::Env;
 use dlpack_core::install::{self, Event, Options, Outcome, StopReason};
 use dlpack_core::ps;
 use serde::Serialize;
@@ -35,6 +37,9 @@ pub struct Reply {
     /// The saved mods were damaged: the page fetches them again.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub refetch: bool,
+    /// The backup of an install that worked.
+    #[serde(skip)]
+    pub backup: Option<PathBuf>,
 }
 
 pub const LOG_NAME: &str = "install-log.txt";
@@ -42,14 +47,11 @@ pub const LOG_NAME: &str = "install-log.txt";
 /// The builds that go to review only install into a practice folder.
 pub const PRACTICE_ONLY: bool = cfg!(feature = "practice-only");
 
-fn refuse(title: &str, why: impl Into<String>) -> Reply {
+pub(crate) fn refuse(title: &str, why: impl Into<String>) -> Reply {
     Reply {
-        ok: false,
         title: title.into(),
         why: why.into(),
-        notes: Vec::new(),
-        gain: None,
-        refetch: false,
+        ..Reply::default()
     }
 }
 
@@ -69,13 +71,7 @@ pub fn lock() -> Result<File, Reply> {
 }
 
 pub fn install(session: &mut Session, choices: &Choices, on: &mut dyn FnMut(Step)) -> Reply {
-    if PRACTICE_ONLY && session.options.sandbox.is_none() {
-        return refuse(
-            "Nothing was changed",
-            "This test build only installs into a practice folder.",
-        );
-    }
-    let _lock = match lock() {
+    let _lock = match back::ready(session) {
         Ok(file) => file,
         Err(reply) => return reply,
     };
@@ -97,33 +93,34 @@ pub fn install(session: &mut Session, choices: &Choices, on: &mut dyn FnMut(Step
     // The PC may have changed since the window opened: the game may have rewritten its settings.
     session.reload();
     let before = session.in_game(true);
+    let state = session.state();
+    let pack = back::noted_pack(session, &state);
     let mut reply = attempt(session, choices, on);
     session.reload();
     if reply.ok {
+        if let Some(dir) = &reply.backup {
+            back::keep_notes(dir, &pack, &state);
+        }
         reply.gain = Some(Box::new(gain::between(&before, &session.in_game(false))));
         session.remember();
     }
     reply
 }
 
-fn attempt(session: &Session, choices: &Choices, on: &mut dyn FnMut(Step)) -> Reply {
-    let (_, plan) = match session.plan(choices) {
-        Ok(planned) => planned,
-        Err(e) => return refuse("Nothing was changed", e),
-    };
-    let Some(ctx) = &session.ctx else {
-        return refuse("Nothing was changed", "Deadlock was not found.");
-    };
-    let env = &session.env;
-    let log: PathBuf = env.backup_root.join(LOG_NAME);
+/// Runs `work` with the options of every change to the game: its log lies with the backups.
+pub(crate) fn with_options<T>(env: &Env, work: impl FnOnce(&Options) -> T) -> T {
     let _ = std::fs::create_dir_all(&env.backup_root);
-    let options = Options {
+    work(&Options {
         downloader: &HttpDownloader,
         game_running: &install::game_running,
-        log_path: Some(log),
-    };
+        log_path: Some(env.backup_root.join(LOG_NAME)),
+    })
+}
+
+/// The library's events as the page's steps. The bar never goes back.
+pub(crate) fn steps(on: &mut dyn FnMut(Step)) -> impl FnMut(Event) {
     let mut share = 0.0f64;
-    let mut events = |e: Event| {
+    move |e: Event| {
         let (text, left) = match e {
             Event::Status(text) => (text, None),
             Event::Progress { text, percent, left } => {
@@ -136,9 +133,22 @@ fn attempt(session: &Session, choices: &Choices, on: &mut dyn FnMut(Step)) -> Re
             share,
             left,
         });
+    }
+}
+
+fn attempt(session: &Session, choices: &Choices, on: &mut dyn FnMut(Step)) -> Reply {
+    let (_, plan) = match session.plan(choices) {
+        Ok(planned) => planned,
+        Err(e) => return refuse("Nothing was changed", e),
     };
+    let Some(ctx) = &session.ctx else {
+        return refuse("Nothing was changed", "Deadlock was not found.");
+    };
+    let env = &session.env;
     let run = std::panic::AssertUnwindSafe(|| {
-        install::install(ctx, &session.pack.manifest, &plan, env, &options, &mut events)
+        with_options(env, |options| {
+            install::install(ctx, &session.pack.manifest, &plan, env, options, &mut steps(on))
+        })
     });
     let Ok(outcome) = std::panic::catch_unwind(run) else {
         return refuse(
@@ -169,11 +179,9 @@ fn attempt(session: &Session, choices: &Choices, on: &mut dyn FnMut(Step)) -> Re
         }
         Outcome::Finished(f) => Reply {
             ok: true,
-            title: String::new(),
-            why: String::new(),
             notes: f.notes.iter().filter(|n| n.bad).map(|n| n.text.clone()).collect(),
-            gain: None,
-            refetch: false,
+            backup: Some(f.backup_dir),
+            ..Reply::default()
         },
     }
 }

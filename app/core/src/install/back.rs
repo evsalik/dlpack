@@ -498,7 +498,7 @@ impl Bar<'_> {
     }
     fn at(&mut self, text: &'static str, percent: f64) {
         self.text = text;
-        (self.events)(Event::Progress { text, percent });
+        (self.events)(Event::Progress { text, percent, left: None });
     }
     /// `n` bytes of the map at `path` are written.
     fn wrote(&mut self, path: &Path, n: u64) {

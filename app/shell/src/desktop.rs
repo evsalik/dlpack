@@ -2,6 +2,7 @@
 use crate::Args;
 use dlpack_core::download::{Downloader, HttpDownloader};
 use dlpack_shell::Mods;
+use dlpack_shell::back::{self, Cleaned, GoingBack};
 use dlpack_shell::fetch::{self, Fetch};
 use dlpack_shell::pack;
 use dlpack_shell::run::{self, Reply, Step};
@@ -274,24 +275,71 @@ fn opening(start: StartState<'_>) -> Option<String> {
     start.open.clone()
 }
 
+/// Runs what changes the game: one at a time, whatever the page does, and the window stays open meanwhile.
+async fn changing<T: Send + 'static>(
+    shared: &Shared,
+    work: impl FnOnce(&mut Session) -> T + Send + 'static,
+) -> Result<T, String> {
+    if shared.installing.swap(true, Ordering::SeqCst) {
+        return Err("An install is already running.".into());
+    }
+    let done = blocking(shared, work).await;
+    shared.installing.store(false, Ordering::SeqCst);
+    done?.ok_or_else(|| "The mods are not here yet.".to_string())
+}
+
 #[tauri::command]
 async fn install(
     shared: tauri::State<'_, Shared>,
     choices: Choices,
     steps: Channel<Step>,
 ) -> Result<Reply, String> {
-    // one at a time, whatever the page does
-    if shared.installing.swap(true, Ordering::SeqCst) {
-        return Err("An install is already running.".into());
-    }
-    let reply = blocking(&shared, move |s| {
+    let work = move |s: &mut Session| {
         run::install(s, &choices, &mut |step| {
             let _ = steps.send(step);
         })
-    })
-    .await;
-    shared.installing.store(false, Ordering::SeqCst);
-    reply?.ok_or_else(|| "The mods are not here yet.".to_string())
+    };
+    changing(&shared, work).await
+}
+
+/// What can be undone, taken out and cleaned up.
+#[tauri::command]
+async fn going_back(shared: tauri::State<'_, Shared>) -> Result<Option<GoingBack>, String> {
+    blocking(&shared, back::going_back).await
+}
+
+#[tauri::command]
+async fn undo(shared: tauri::State<'_, Shared>, steps: Channel<Step>) -> Result<Reply, String> {
+    let work = move |s: &mut Session| {
+        back::undo(s, &mut |step| {
+            let _ = steps.send(step);
+        })
+    };
+    changing(&shared, work).await
+}
+
+/// `own`: the player's own mods stay.
+#[tauri::command]
+async fn remove(shared: tauri::State<'_, Shared>, own: bool, steps: Channel<Step>) -> Result<Reply, String> {
+    let work = move |s: &mut Session| {
+        back::remove(s, own, &mut |step| {
+            let _ = steps.send(step);
+        })
+    };
+    changing(&shared, work).await
+}
+
+#[tauri::command]
+async fn clean_backups(shared: tauri::State<'_, Shared>, names: Vec<String>) -> Result<Cleaned, String> {
+    changing(&shared, move |s| back::clean(s, &names)).await
+}
+
+/// Only after the player has pressed the link for it.
+#[tauri::command]
+async fn steam_check(shared: tauri::State<'_, Shared>) -> Result<(), String> {
+    blocking(&shared, |s| back::steam_check(s))
+        .await?
+        .unwrap_or(Ok(()))
 }
 
 /// Shows the folder picker and reads the picked folder. False when it was closed without a pick.
@@ -837,6 +885,11 @@ pub fn run(args: Args, started: Instant) {
             use_pack,
             restart,
             install,
+            going_back,
+            undo,
+            remove,
+            clean_backups,
+            steam_check,
             choose_folder,
             keep_picks,
             open_path,

@@ -221,7 +221,7 @@ impl Pc {
         self.with(|o| {
             let steps = RefCell::new(Vec::new());
             let went = back::undo(&ctx, &self.manifest, &self.env, o, &mut |e| {
-                if let Event::Progress { text, percent } = e {
+                if let Event::Progress { text, percent, .. } = e {
                     steps.borrow_mut().push((text.to_string(), percent));
                 }
             });

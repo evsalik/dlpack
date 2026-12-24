@@ -8,6 +8,7 @@
 use crate::Args;
 use dlpack_core::download::{Downloader, HttpDownloader, Response};
 use dlpack_shell::Mods;
+use dlpack_shell::back;
 use dlpack_shell::run::{self, Step};
 use dlpack_shell::setup::Choices;
 use dlpack_shell::update::{self, Store, Update};
@@ -101,6 +102,28 @@ fn answer(mods: &Mods, request: &Value) -> Result<Value, String> {
                 run::install(session, &choices, &mut |step: Step| say(json!({ "step": step })))
             })?;
             serde_json::to_value(reply.ok_or_else(missing)?).map_err(to_value)
+        }
+        "going_back" => match mods.with(back::going_back)? {
+            Some(ways) => serde_json::to_value(ways).map_err(to_value),
+            None => Ok(Value::Null),
+        },
+        "undo" | "remove" => {
+            let own = request["own"].as_bool().unwrap_or(true);
+            let mut step = |step: Step| say(json!({ "step": step }));
+            let reply = mods.with(|s| match cmd {
+                "undo" => back::undo(s, &mut step),
+                _ => back::remove(s, own, &mut step),
+            })?;
+            serde_json::to_value(reply.ok_or_else(missing)?).map_err(to_value)
+        }
+        "clean_backups" => {
+            let names: Vec<String> = serde_json::from_value(request["names"].clone()).map_err(to_value)?;
+            let done = mods.with(|s| back::clean(s, &names))?;
+            serde_json::to_value(done.ok_or_else(missing)?).map_err(to_value)
+        }
+        "steam_check" => {
+            mods.with(|s| back::steam_check(s))?.ok_or_else(missing)??;
+            Ok(Value::Null)
         }
         "keep_picks" => {
             mods.with(|s| s.keep_picks(Some(&request["picks"])))?;

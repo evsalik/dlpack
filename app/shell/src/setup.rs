@@ -91,6 +91,7 @@ impl Session {
         if search {
             session.game = session.find_game();
         }
+        crate::back::at_start(&session);
         session.reload();
         Ok(session)
     }
@@ -130,6 +131,15 @@ impl Session {
         let text = self.state_file().and_then(|f| ps::read_text(&f));
         text.and_then(|t| serde_json::from_str(&t).ok())
             .unwrap_or_default()
+    }
+
+    /// Puts older notes back, or none: then no pack was installed, as far as the app knows.
+    pub(crate) fn set_state(&self, state: Option<&Value>) {
+        let Some(file) = self.state_file() else { return };
+        let _ = match state {
+            Some(state) => std::fs::write(file, state.to_string()),
+            None => std::fs::remove_file(file),
+        };
     }
 
     /// The mods the pack had at the last install made with this app. Empty when there was none.
