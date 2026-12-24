@@ -8,7 +8,7 @@ use gpui::{
 
 use crate::paint::{Brush, painted, stroke};
 use crate::root::{Touch, ring, stop};
-use crate::scale::z;
+use crate::scale::{Place, tall, z};
 use crate::state::{Key, Kit};
 use crate::theme::{FILL, Fade, INK, MID, col, mix, thinned};
 
@@ -115,10 +115,10 @@ impl RenderOnce for Eye {
             div()
                 .absolute()
                 .left(z(BESIDE))
-                .top(z(ROW_TOP + TOP))
                 .w(z(Eye::WIDTH))
-                .h(z(HIGH))
+                .h(tall(HIGH))
                 .child(inside)
+                .at(ROW_TOP + TOP)
         };
         let mut eye = div()
             .id(self.id)
@@ -127,9 +127,8 @@ impl RenderOnce for Eye {
             .aria_expanded(self.open)
             .absolute()
             .left(z(-BESIDE))
-            .top(z(-ROW_TOP))
             .w(z(Eye::WIDTH + 2.0 * BESIDE))
-            .h(z(ROW))
+            .h(tall(ROW))
             .child(plate(picture.into_any_element()));
         if !self.waiting {
             let focus = stop(key, window, cx);
@@ -150,6 +149,10 @@ impl RenderOnce for Eye {
                     }
                 });
         }
-        div().relative().w(z(Eye::WIDTH)).h(z(32.0)).child(eye)
+        div()
+            .relative()
+            .w(z(Eye::WIDTH))
+            .h(z(32.0))
+            .child(eye.at(-ROW_TOP))
     }
 }

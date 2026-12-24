@@ -8,7 +8,7 @@ use gpui::{App, ElementId, IntoElement, RenderOnce, SharedString, Window, div, p
 use crate::motion::{Bez, DOT_MS, DOT_SMALL, GROUP_DOT_MS};
 use crate::paint::painted;
 use crate::root::{Touch, ring, stop};
-use crate::scale::{z, z_up};
+use crate::scale::{Place, z};
 use crate::state::{Key, Kit};
 use crate::text::{Type, text};
 use crate::theme::{FILL, GOLD, INK, MID, col, mix};
@@ -218,7 +218,7 @@ impl RenderOnce for Tabs {
                     text(tab.name.clone(), ty, colour)
                         .absolute()
                         .left(z(0.0))
-                        .top(z_up(text_top)),
+                        .at(text_top),
                 );
 
             // the dot grows a little while it fades in; a mustard one over an ink one changes colour
