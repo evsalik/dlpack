@@ -13,10 +13,12 @@ path = "src/lib.rs"
 dlpack-motion = { path = "../../motion" }
 gpui.workspace = true
 
-# The gallery (examples/gallery.rs) opens a real window, so it needs a platform.
+# The gallery (examples/gallery) opens a real window, so it needs a platform.
 [target.'cfg(target_os = "linux")'.dev-dependencies]
 gpui_platform = { workspace = true, features = ["x11"] }
 
-# Not gpui_platform here: it would bring GPUI's own manifest into the exe as a second one.
+# On Windows the gallery takes GPUI's own manifest, or Windows would stretch its picture at
+# 150 %. The app itself must not: it has a manifest of its own, and two do not go into one exe.
+# These are dev-dependencies, so nothing that depends on the kit gets the feature.
 [target.'cfg(windows)'.dev-dependencies]
-gpui_platform_windows = { workspace = true, features = ["d3d11"] }
+gpui_platform_windows = { workspace = true, features = ["d3d11", "windows-manifest"] }
