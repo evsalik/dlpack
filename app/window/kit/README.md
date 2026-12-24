@@ -112,6 +112,8 @@ all of them.
 | `ChoiceRow::new(id, name, plates)` | A name with choices at the right | 504 x 42 |
 | `Slider::new(id, places)` | A knob on a track: `.share(0.0..1.0)` or `.at(place)`, `.best(Some(Best::At(share)))` for a mustard dot or `Best::Range(from, to)` for a line under it, `.in_game(share)` for the ring, `.on_slide()` with the place, `.hint()`. One Tab stop; arrows, Page up and down, Home and End move it | 190 x 24 |
 | `SliderRow::new(id, name, slider)` | A name with a slider at the right: `.value("75%")` or `.end(element, width)` behind it, `.note()`, `.after_name()`, `.hint()` | 504 x 42 |
+| `NumberBox::new(id, text)` | A box one types into. It shows `text` until it is typed in, then what is typed: `.on_type()` with all of it at every change, `.on_done()` when it is left or Enter is pressed and it is another text. `.hint()`. To put the cursor into it: `kit.focus_handle(Key::new(&id), cx).focus(window, cx)`, which selects everything | 56 x 32 |
+| `NumberPair::new(first, second)` | Two boxes as one field, "1920 × 1080" | `NumberPair::width(window, cx)` x 32 |
 | `Tabs::thick(id)` | The main tabs, 2 px line: `.tab()`, `.open()`, `.spread()`, `.on_pick()` | 48 high |
 | `Tabs::thin(id)` | The groups under them, 1 px line, `.rule(left, width)` for the grey line | 38 high |
 | `Tab::new(name).dot(Dot::Gold).tip("..")`, `Dot::{None, Ink, Gold}` | A tab, its dot, its tooltip |  |
@@ -176,7 +178,7 @@ all of them.
 
 `cargo test` runs the kit's own tests; the movements are tested in `app/motion`.
 
-The gallery takes `--zoom 1.5`, `--at 0,0`, `--group 1..3`, `--told`, `--extras`, `--fields` (sliders, in a
-window of their own), and for a picture of one
+The gallery takes `--zoom 1.5`, `--at 0,0`, `--group 1..3`, `--told`, `--extras`, `--fields` (sliders and
+number boxes, in a window of their own), and for a picture of one
 moment `--virtual --play "what,adv:120"` (steps: `what`, `flip:N`, `pick:ROW:N`, `group:N`, `all`, `picture`,
 `dim`, `adv:MS`, `wait:MS`, `quit`). On Linux the display's scaling is set with `GPUI_X11_SCALE_FACTOR`.

@@ -4,7 +4,7 @@
 //! What it shows is the Mods page as the 1.3.x page drew it, with sample data, so that its
 //! pictures can be laid over pictures of that page. `--extras` adds the parts that page did
 //! not have: links inside wrapped text, a panel that opens gently, a group that dims. `--fields`
-//! shows sliders in a window of their own instead.
+//! shows sliders and number boxes in a window of their own instead.
 //!
 //! `--zoom 1.5` draws it larger, `--at 0,0` places the window (Linux), `--group 3` opens
 //! another group, `--told` starts with the explanations open. `--virtual` stops the clock, so
