@@ -1,4 +1,5 @@
 {
+ "heading": "Your setup is ready",
  "panel": {"panel": "paste", "blocks": [{"lead": {"text": "Picked. Now press Install"}}, {"say": {"name": "Settings", "body": [{"chip": {"line": true, "from": false, "pieces": [{"text": "Lighting from Project Sol to "}, {"strong": "Brighter"}]}}, {"chip": {"line": true, "from": false, "pieces": [{"text": "Field of view from 1.8 to "}, {"strong": "2.2"}]}}, {"chip": {"line": true, "from": false, "pieces": [{"text": "Hero voices from 100% to "}, {"strong": "25%"}]}}], "kind": "plain"}}, {"say": {"name": "On", "body": [{"text": "Small things far away"}], "kind": "plain"}}, {"say": {"name": "Off", "body": [{"text": "HUD++"}], "kind": "plain"}}, {"say": {"name": "Stays as it is", "body": [{"chip": {"line": true, "from": false, "pieces": [{"text": "Resolution, processor type, IAD keybind, 4:3 menu fixes, your own mods"}]}}], "kind": "plain"}}, {"say": {"name": "", "body": [{"link": {"label": "Put mine back", "act": "mine"}}], "kind": "pair"}}]},
  "height": 230,
  "runs": [
