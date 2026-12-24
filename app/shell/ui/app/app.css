@@ -155,6 +155,7 @@ em{font-style:normal;font-size:13px}
 .kv{display:inline-block;margin-right:18px;color:var(--mid)}.kv b{font-weight:400;color:var(--ink)}.kv:not(.line,.from) b{margin-left:4px}.kv.line{display:block;margin:0}
 .past .kv b{color:var(--mid)}   /* what was picked before "Use everything recommended", to be put back */
 .text #hint{min-height:16px;padding:0}
+.pair .link{display:inline-block;text-align:left}.pair .link+.link{margin-left:18px}
 #rows>.say+.lead{padding-top:13px}.lead~.say,#rows>.say:not(:has(#upd,.link),.ways){padding:4px 0}
 
 /* the versions. After "Earlier versions" they scroll in the room they had: the bar stands in the window's margin, so no line breaks differently, and a soft edge shows where there is more */

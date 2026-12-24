@@ -15,11 +15,12 @@ let s, was, aside = null, state, open = null, older = 0, fine = false, group = '
 const nothing = () => ({ view: false, share: 0, pending: [], size: 0, problem: null });
 // a typed number outside these is not taken. `refused` is the row that says so, until something is typed there again
 const LIMITS = { fov: [1.6, 3], res: [480, 16384] }, limits = id => `${LIMITS[id][0]} to ${LIMITS[id][1]} only`, allowed = (id, v) => v >= LIMITS[id][0] && v <= LIMITS[id][1]; let refused = '';
+let given = null, swap = null;   // the setup that was pasted last, and what it took the place of
 let turned = null;   // what the last install changed, for the finished screen
 let first = HOST.empty ? nothing() : null, trying = 0, tries = 0, brought = '';   // trying: when Try again was pressed. brought: what the last install put in the game
 // `x` is the setup as read from the game. A key it leaves out is something this player's pack didn't have yet: that starts as on a first install and is marked "New"
 const full = x => { const { now, res, cw, ch } = { ...P.empty(), ...x }, r = P.empty({ now, res, cw, ch }); return { ...r, ...x, fresh: !!x.fresh, mods: { ...r.mods, ...x.mods }, see: { ...r.see, ...x.see }, options: { ...r.options, ...x.options } }; };
-const take = x => { s = full(x); was = x.fresh || x.dropped ? null : copy(x); read = copy(x); aside = null; last = false; };   // `dropped`: the game loads none of the pack, so nothing of it is in the game
+const take = x => { s = full(x); was = x.fresh || x.dropped ? null : copy(x); read = copy(x); aside = swap = null; last = false; };   // `dropped`: the game loads none of the pack, so nothing of it is in the game
 const notes = (...l) => l.filter(Boolean).map(t => `<span>${t}</span>`).join('');
 const isNew = id => { const d = P.by[id]; return !!was && !(d && d.see) && (!d ? !(id in was.mods) : d.mod ? !(d.mod in was.mods) : !d.only && id !== 'preset' && !(id in was)); };
 const inGame = id => was && !isNew(id) && P.usable(was, id) ? String(P.value(was, id)) : null;   // the choice that is in the game now
@@ -113,7 +114,8 @@ const PANELS = {
     const skins = kinds(P.skins.filter(k => s.skins[k.name]).map(k => k.name)).map(esc).join(', '), gone = was ? '' : skinsOff().map(esc).join(', ');
     return totalLine() + (!was ? '' : changes ? `<p class="lead">This install changes</p>${changes}<p class="lead">The rest stays as it is</p>` : '<p class="lead">Your game already has all of this</p>')
       + Object.entries(P.groups).map(([g, name]) => line(name, mods('mods', g))).join('') + ['map', 'graphics', 'sound'].map(x => line(P.topicOf[x], sets(x))).join('')
-      + line('Your mods', skins) + line('To the backup', gone) + ownShare() + say('Backup', esc(P.backup)); },
+      + line('Your mods', skins) + line('To the backup', gone) + ownShare() + say('Backup', esc(P.backup)) + say('Share', link('copy', 'Copy setup') + link('paste', 'Paste setup') + (swap ? link('mine', 'Put mine back') : ''), '', 'pair'); },
+  paste: () => offered(),
   // only what the next install brings: each mod that changed, with its version and its own lines. The pack's own changelog follows when its version is new
   changes: () => (P.whatsNew || []).map(m => newsOf(m.name, 'v' + m.version, m.lines, m.name in was.mods || !P.mods.some(x => x.name === m.name))).join('') + (P.pack !== P.packInGame || !(P.whatsNew || []).length ? since(P.NEWS.pack, P.packInGame).map(([v, lines]) => newsOf('Pack', v, lines, true)).join('') : ''),
   about: () => `<div class="say"><b>Updates</b><span id="upd">${status()}</span></div>` + versions()
@@ -274,7 +276,7 @@ function sync(first) {
   late = 0; keep(); if (first) rows.classList.add('still');   // on opening, everything is simply there. It only slides when something changes
   for (const b of $$('button', nav)) { const c = mine(b.dataset.t), n = news(b.dataset.t); b.classList.toggle('mine', c.length > 0); b.classList.toggle('fresh', n.length > 0); b.title = [...n.map(x => 'New: ' + x), ...c].join('\n'); b.hidden = b.dataset.t === 'yours' && !Object.keys(s.skins).length; b.setAttribute('aria-expanded', String(open === b.dataset.t)); }
   const t = nav.querySelector('[aria-expanded=true]'); if (t) { const z = $$('button:not([hidden])', nav).pop(); line.style.width = z.offsetLeft + z.offsetWidth + 4 + 'px'; travel(line, t.offsetLeft, t.offsetLeft + t.offsetWidth); } line.offsetWidth; line.classList.toggle('on', !!t);
-  $('#about').setAttribute('aria-expanded', String(open === 'about' || open === 'news')); words(); panel.classList.toggle('text', /plan|full|about|changes|done|ask|went/.test(open)); if (/plan|full/.test(open)) rows.innerHTML = PANELS[open]();
+  $('#about').setAttribute('aria-expanded', String(open === 'about' || open === 'news')); words(); panel.classList.toggle('text', /plan|full|about|changes|done|ask|went|paste/.test(open)); if (/plan|full|paste/.test(open)) rows.innerHTML = PANELS[open]();
   for (const r of $$('[data-in]', rows)) r.hidden = r.dataset.in !== group;
   for (const r of $$('[data-row]', rows)) { const id = r.dataset.row, d = P.by[id];
     if (d.topic !== 'mods') show(r, P.shown(s, id) && (fine || !isFine(id)), first); if (r.hidden) continue;
@@ -400,7 +402,7 @@ const merge = (mine, before, found) => { const out = full(found);
   return out; };
 function adopt() {
   const found = HOST.read(), picked = seenView ? merge(s, seenView, found || P.empty()) : kept && full(seeing(kept));
-  const mine = aside; take(found || P.empty()); aside = mine; seenView = copy(s); if (picked) s = picked; else if (found) recall(); kept = null; known = P.settings.length + P.mods.length;
+  const mine = aside, old = swap; take(found || P.empty()); aside = mine; swap = old; seenView = copy(s); if (picked) s = picked; else if (found) recall(); kept = null; known = P.settings.length + P.mods.length;
   return !!found;
 }
 const PROBLEMS = { offline: () => [tries ? 'Still no connection' : 'No connection', first.view ? missing() : 'The first start needs one to get the mods.'],
@@ -475,7 +477,7 @@ function finish() {
   turned = turns();
   Object.assign(s, { fresh: false, dropped: '', now: P.label(s, 'res'), res: 'keep' }); was = copy(s); for (const [k, on] of Object.entries(was.skins)) if (!on) { delete was.skins[k]; delete s.skins[k]; }
   read = copy(s); last = false;
-  aside = null; become('done'); move($('h1'), { opacity: 0, transform: 'translateY(4px)' }, 200); const b = rows.querySelector('.big > b'); if (!b) return;
+  aside = swap = null; become('done'); move($('h1'), { opacity: 0, transform: 'translateY(4px)' }, 200); const b = rows.querySelector('.big > b'); if (!b) return;
   move(b, { opacity: 0, transform: 'translateY(6px)' }, 300); if (b.closest('.same')) return;   // nothing new to count
   const n = b.querySelector('span'), end = n.textContent, to = +end, tenths = to < 10 ? 1 : 0, from = tenths ? 0 : 10, t0 = performance.now();   // from 10, or in tenths from 0.0, so the % stays where it is
   const tick = t => { const k = Math.min(1, Math.max(0, (t - t0) / 600)); n.textContent = k < 1 ? (from + (to - from) * (1 - (1 - k) ** 3)).toFixed(tenths) : end; if (k < 1 && n.isConnected) requestAnimationFrame(tick); }; n.textContent = from.toFixed(tenths); requestAnimationFrame(tick);
@@ -581,7 +583,7 @@ function update(u) {   // the arrow always finishes its turn, so a quick answer 
 }
 function report(u) {
   const same = up.state === u.state && up.what === u.what; up = u; if (u.state === 'current' && !u.stale || u.state === 'pack') seen = u.at; body.dataset.up = u.state; $('#check').style.setProperty('--p', u.share || 0); clearTimeout(bye); now.classList.remove('bye');
-  if (u.state === 'pack') { s = full(seeing(s)); read = seeing(read); if (was) was = seeing(was); const n = P.settings.length + P.mods.length; if (n !== known) { known = n; led = false; if (open && open !== 'news') build(open); } else if (open === 'changes') rows.innerHTML = PANELS.changes(); }   // picks stay; what the new pack adds starts as on a first install and is marked "New"
+  if (u.state === 'pack') { s = full(seeing(s)); read = seeing(read); if (was) was = seeing(was); const n = P.settings.length + P.mods.length; if (n !== known) { known = n; led = false; if (open && open !== 'news') build(open); } else if (/changes|paste/.test(open)) rows.innerHTML = PANELS[open](); }   // picks stay; what the new pack adds starts as on a first install and is marked "New"
   const alone = u.state === 'restart' && idle && !open && (state === 'ready' || !!first && state !== 'installing'), t = alone ? 'Restarting' : told();
   if (same && now.querySelector('span')) now.querySelector('span').textContent = share(u); else { bar(t); if (t) move(now, { opacity: 0 }); }
   if (/current|closed/.test(u.state) || u.state === 'pack' && state === 'ready') bye = setTimeout(() => now.classList.add('bye'), u.state === 'pack' ? 6000 : 3000);
@@ -610,7 +612,54 @@ async function details(b) {
   const ok = await HOST.details(b.closest('#upd') ? up.why : `${$('h1').textContent}. ${$('#sub').firstChild.textContent.trim()}`), say = t => { b.textContent = t; };
   say(ok ? 'Copied' : 'Could not copy'); clearTimeout(b.back); b.back = setTimeout(say, ok ? 2000 : 4000, 'Copy details');
 }
+
+/* ---------- a setup to share: the picks as a line of text, and what a pasted one would change. shared/setup-code.js has the text ---------- */
+const CODE = window.SETUPCODE; let cameFrom = null, copied = 0;
+async function copySetup() {
+  const b = rows.querySelector('[data-act=copy]'), done = await HOST.copy(CODE.write(P, s, LIMITS.fov));
+  b.style.minWidth = b.offsetWidth + 'px'; b.textContent = done ? 'Copied' : 'Not copied'; clearTimeout(copied); copied = setTimeout(() => { b.textContent = 'Copy setup'; }, 1500);
+}
+// null: the page wasn't let at the clipboard. With Ctrl+V the player hands it over
+function pasted(text) {
+  if (/getting|nonet|lost|installing|ask/.test(state)) return; if (open !== 'paste') cameFrom = nav.querySelector(`[data-t="${open}"]`) ? open : null;
+  given = text === null ? { problem: 'shut' } : CODE.read(text); older = 0; state = body.dataset.state = 'ready'; build('paste'); const b = rows.querySelector('.link'); if (b && byKey.contains('keys')) b.focus();
+}
+function leave() { const b = nav.querySelector(`[data-t="${cameFrom}"]`), keys = byKey.contains('keys'); build(cameFrom); if (keys && b) (rows.querySelector('[data-act=paste]') || b).focus(); }
+const PROBLEM = { none: 'There is no setup in the clipboard. Copy the line your friend sent, then try again.', broken: 'This setup is incomplete. Copy the whole line again.', newer: 'This setup is from a newer app. Update the app first.', shut: 'Press Ctrl+V to paste the setup.' };
+function offered() {
+  if (given.problem) return say('Paste setup', PROBLEM[given.problem], /none|broken/.test(given.problem) ? link('paste', 'Try again') : '');
+  if (given.used) return `<p class="lead">Picked. Now press Install</p>${given.used}${say('', link('mine', 'Put mine back'), '', 'pair')}`;
+  const x = CODE.use(P, s, given, LIMITS.fov), t = between(s, x.next); if (t.ids.length) return `<p class="lead">This setup changes</p>${differs(t, x)}${say('', link('use', 'Use this setup') + link('leave', 'Leave it'), '', 'pair')}`;
+  const out = leftOut(x); return say('Paste setup', `You already have ${out ? 'the rest of ' : ''}this setup picked.`, out ? '' : link('leave', 'Close')) + (out && out + say('', link('leave', 'Close'), '', 'pair'));
+}
+// the picks of `a` that are others in `b`. Texture resolution, filtering and shader detail are one line when both have a preset
+function between(a, b) {
+  const t = { from: [], on: [], off: [], ids: [] }, whole = [a, b].every(x => P.presetOf(x) !== 'mix');
+  for (const d of P.settings) { const id = d.id, old = P.label(a, id), now = P.label(b, id); if (old === now) continue; if (id !== 'preset') t.ids.push(id); if (whole ? PARTS.includes(id) : id === 'preset') continue; if (d.toggle) t[P.value(b, id)].push(d.name); else t.from.push([d.name, low(old), low(now), id]); }
+  for (const { name } of P.mods) if (!P.asChoice[name] && !a.mods[name] !== !b.mods[name]) { t.ids.push(name); t[b.mods[name] ? 'on' : 'off'].push(name); }
+  return t;
+}
+function differs(t, x) {
+  const names = (w, l) => l.length ? say(w, l.map(esc).join(', ')) : '', big = id => id === 'light' && x.next.light === 'sol' && !(was && was.light === 'sol') ? ', a download of 1 GB' : '';
+  const own = [...x.kept.length > 4 ? [`${x.kept.length} picks that are not in this setup`] : x.kept, 'resolution', 'processor type', 'IAD keybind', ...P.mods.filter(CODE.byShape).map(m => m.name), ...s.own.fps === undefined ? [] : ['FPS limit'], ...P.skins.length ? ['your own mods'] : []];
+  return (t.from.length ? say('Settings', t.from.map(([n, a, b, id]) => `<span class="kv line">${esc(n)} from ${esc(a)} to <b>${esc(b)}</b>${big(id)}</span>`).join('')) : '') + names('On', t.on) + names('Off', t.off) + leftOut(x) + say('Stays as it is', `<span class="kv line">${esc(own[0][0].toUpperCase() + own.join(', ').slice(1))}</span>`);
+}
+// what this pack or this PC can't do
+function leftOut(x) {
+  const n = x.unknown, l = [n && `${n} pick${n > 1 ? 's' : ''} ${x.newer ? `from the newer pack ${x.version}. Yours is ${P.pack}` : `your pack doesn't have`}.`, x.noSol && "Project Sol can't be picked on this PC right now."].filter(Boolean);
+  return l.length ? say('Left out', esc(l.join(' '))) : '';
+}
+function putAll(x, to, ids) { for (const id of ids) if (P.by[id]) P.put(x, id, P.value(to, id)); else if (id in x.mods) x.mods[id] = to.mods[id]; return x; }
+// "Put mine back" gives back every pick the setup has changed, as it was before the first of several that were tried. The rest stays as it is by then
+function useSetup() {
+  const x = CODE.use(P, s, given, LIMITS.fov), mine = swap ? putAll(copy(s), swap.mine, swap.ids) : copy(s); given.used = differs(between(s, x.next), x);
+  swap = { mine, ids: between(mine, x.next).ids, aside: swap ? swap.aside : aside, given }; s = x.next; aside = null; sync(); swapped('mine');
+}
+function mineBack() { putAll(s, swap.mine, swap.ids); aside = swap.aside; given = swap.given; given.used = ''; swap = null; if (open === 'paste') sync(); else { cameFrom = open; build('paste'); } swapped('use'); }
+addEventListener('paste', e => { if (e.target.closest?.('.box')) return; e.preventDefault(); pasted(e.clipboardData.getData('text/plain')); });
+
 const ACTS = {
+  copy: copySetup, paste: async () => pasted(await HOST.pasted()), use: useSetup, mine: mineBack, leave,
   plan: () => toggle('plan'), about: () => toggle('about'), changes: () => toggle('changes'), shut: () => toggle(open), older: allVersions, check: () => HOST.check(), restart: () => state !== 'installing' && HOST.restart(copy(s)), fine: () => { fine = true; sync(); rows.querySelector('[data-row=textures] [tabindex="0"]').focus({ focusVisible: false }); }, reset: useRecommended, undo: putBack, forget, again: () => become('ready'), hold,
   what: tell, group: () => { const to = !groupOn(); inGroup().forEach(m => { s.mods[m.name] = to; s.touched[m.name] = true; }); sync(); },
   back: () => question('undo'), out: () => question('remove'), tidy: () => question('clean'), stay, own: keepOwn, steam: steamCheck,
@@ -637,6 +686,7 @@ rows.addEventListener('change', e => { const i = e.target, k = i.dataset.size;
   if (i.id === 'fov') { const v = parseFloat(i.value.replace(',', '.')); if (accept('fov', v)) s.fov = v; i.value = P.label(s, 'fov'); tip(i); }
   if (k) { if (!accept('res', +s[k])) s[k] = s.now.split(/\D+/)[k === 'cw' ? 0 : 1] || (k === 'cw' ? '1920' : '1080'); i.value = s[k]; } sync(); if (k) tip(i); if (refused) move(rows.querySelector(`[data-row=${refused}] .only`), { opacity: 0, transform: 'translateX(-4px)' }); });
 document.addEventListener('keydown', e => {
+  if (e.key === 'Escape' && open === 'paste') return leave();
   if (e.key === 'Escape' && open && /ready|lost|getting|nonet/.test(state)) { const b = nav.querySelector(`[data-t="${open}"]`); toggle(open); return b && b.focus(); }
   if (e.key === 'Enter' && e.target.matches('.box')) return e.target.blur();
   if (e.key === 'Escape' && state === 'ask') return stay();
