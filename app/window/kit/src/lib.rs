@@ -38,7 +38,7 @@ pub use paint::{Brush, foot_of_box, painted, rounded, stroke};
 pub use panel::GentlePanel;
 pub use picture::{GamePicture, Side};
 pub use plates::{Choice, ChoiceRow, Plates};
-pub use root::{Stop, Touch, ring, root, stop};
+pub use root::{Stop, Touch, ring, rings_watched, root, stop};
 pub use scale::{dots, screen, z, z_up, zoom};
 pub use slider::{Best, Slider, SliderRow};
 pub use state::{Key, Kit, KitOptions, wrap_words};
