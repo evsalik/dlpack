@@ -198,7 +198,6 @@ em{font-style:normal;font-size:13px}
 /* going back: a question, then how it went. Its button is grey: mustard is for what goes into the game */
 :is([data-state=ask],[data-state=went]) nav{display:none}:is([data-state=ask],[data-state=went]) #panel{margin-top:24px}
 :is([data-state=ask],[data-state=went],[data-state=nope],[data-back]) #go{background:var(--fill);color:var(--ink)}:is([data-state=ask],[data-state=went],[data-state=nope]) #go:hover{background:#444}[data-back] #go i{background:#5e5e5e;color:var(--ink)}
-#sub span+.link{margin-left:14px}
 .ways .link{display:inline}.ways .line{display:block}.ways i{font-style:normal;color:var(--mid);margin-left:8px}#backups .link{margin-left:14px}#backups .link:first-child{margin-left:0}
 #ways>span{min-height:40px}#steam .line{color:var(--mid)}.say span.line{display:block}.day{display:inline-block;min-width:96px;margin-right:18px}
 

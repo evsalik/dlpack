@@ -476,7 +476,7 @@ const ASK = {
     return (out ? '' : say('Goes out', same ? 'Your picks from that install' : u.pack ? `Pack ${esc(u.pack)}` : 'What that install put in'))
       + say('Comes back', out ? `${to || 'The pack'}, with your picks` : same ? `Your picks from before, still with pack ${esc(u.to)}` : u.first ? 'The game without the pack' : to ? `${to}, with your picks from then` : 'What was in the game before')
       + (u.changed.length ? say('Changed since', `${u.changed.map(esc).join(', ')}. What ${u.changed.length > 1 ? 'they hold' : 'it holds'} now goes to the backup.`) : '')
-      + (u.stays.length ? say('Not undone', lines(u.stays.map(esc))) : '') + say('Backup', 'A copy of how it is now is made first'); }],
+      + (u.stays.length ? say('Not undone', lines(u.stays.map(esc))) : ''); }],
   remove: [() => ['Remove everything?', cancel('The whole pack leaves the game'), 'Remove'], () => {
     const r = back.remove;
     return say('Goes out', `${r.mods ? count(r.mods, 'mod') + ' and all' : 'All'} settings of the pack`) + (r.sol ? say('Project Sol', `Its maps, ${room4(r.sol)}, are not copied. ${r.solBack ? 'The saved download can bring them back.' : 'Getting them back means a new download.'}`) : '')
