@@ -15,7 +15,7 @@ fn install(engine: &Engine) -> (Reply, Vec<Step>) {
 }
 
 #[test]
-fn an_install_puts_the_pack_in_and_the_app_in_the_start_menu() {
+fn an_install_an_undo_and_a_removal() {
     need_pack!();
     let _turn = turn();
     let pc = Pc::new("install");
@@ -31,6 +31,17 @@ fn an_install_puts_the_pack_in_and_the_app_in_the_start_menu() {
     assert_eq!(setup.pack, setup.pack_in_game);
     let installed = pc.files();
     assert_ne!(before, installed);
+
+    let mut steps = 0;
+    let reply = engine.undo(&mut |_| steps += 1).unwrap();
+    assert!(reply.ok && steps > 0, "{}", reply.why);
+    assert!(pc.files() == before);
+
+    assert!(install(&engine).0.ok);
+    let reply = engine.remove(true, &mut |_| {}).unwrap();
+    assert!(reply.ok, "{}", reply.why);
+    assert!(engine.setup().unwrap().unwrap().pack_in_game.is_empty());
+    assert!(!engine.changing());
 }
 
 #[test]
@@ -71,6 +82,7 @@ fn a_second_change_is_refused_while_one_runs() {
     assert!(engine.changing());
     let refused = Err("An install is already running.".to_string());
     assert_eq!(engine.install(&picks, &mut |_| {}), refused);
+    assert_eq!(engine.undo(&mut |_| {}), refused);
     go.send(()).unwrap();
     assert!(first.join().unwrap().unwrap().ok);
     assert!(!engine.changing());

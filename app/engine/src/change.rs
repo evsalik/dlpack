@@ -2,8 +2,8 @@
 //! window does, and a crash in one still ends in an answer that names the backup.
 use crate::{Engine, same::same};
 use dlpack_model::flow::{Reply, Step};
-use dlpack_shell::run;
 use dlpack_shell::setup::{Choices, Session};
+use dlpack_shell::{back, run};
 use serde::Deserialize;
 use serde_json::Value;
 use std::sync::atomic::Ordering;
@@ -54,5 +54,17 @@ impl Engine {
             reply
         };
         same(&self.change(work, run::broke_off)?)
+    }
+
+    /// Undoes the last install or removal.
+    pub fn undo(&self, on: OnStep<'_>) -> Result<Reply, String> {
+        let work = |s: &mut Session| back::undo_with(s, &self.running, &mut steps(on));
+        same(&self.change(work, back::broke_off)?)
+    }
+
+    /// Takes the pack out of the game. `own`: the player's own mods stay.
+    pub fn remove(&self, own: bool, on: OnStep<'_>) -> Result<Reply, String> {
+        let work = |s: &mut Session| back::remove_with(s, own, &self.running, &mut steps(on));
+        same(&self.change(work, back::broke_off)?)
     }
 }
