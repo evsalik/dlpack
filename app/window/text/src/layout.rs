@@ -168,7 +168,7 @@ impl Setter<'_> {
         };
         let strong = Style {
             ink: if look.kind == SayKind::Past {
-                Ink::Mid
+                Ink::Past
             } else {
                 Ink::Ink
             },

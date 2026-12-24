@@ -13,9 +13,11 @@ mod arrival;
 mod flow;
 mod layout;
 mod run;
+mod swapped;
 mod view;
 
 pub use arrival::Arrival;
 pub use layout::{LABEL_WIDTH, LEAD, LIST, Laid, LinkAt, WIDTH, lay_out};
 pub use run::{Ink, Measure, Run, Sep, Style};
+pub use swapped::Swapped;
 pub use view::{TextBlocks, link_id};

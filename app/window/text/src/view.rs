@@ -2,11 +2,11 @@
 
 use std::rc::Rc;
 
-use dlpack_kit::{Fade, GOLD, INK, Kit, MID, PANEL, Type, col, text, z};
+use dlpack_kit::{Fade, GOLD, INK, Kit, MID, PANEL, Type, col, mix, text, z};
 use dlpack_model::flow::{Block, Link};
 use gpui::{App, ElementId, IntoElement, RenderOnce, Rgba, Window, div, prelude::*};
 
-use crate::{Arrival, Ink, Laid, Measure, WIDTH, lay_out};
+use crate::{Arrival, Ink, Laid, Measure, Swapped, WIDTH, lay_out};
 
 /// Measures on the screen the window is on.
 struct OnScreen<'a>(&'a Kit, &'a Window);
@@ -30,6 +30,7 @@ pub fn link_id(act: Link) -> ElementId {
 pub struct TextBlocks {
     blocks: Vec<Block>,
     arrival: Arrival,
+    swapped: Swapped,
     on_link: Option<OnLink>,
 }
 
@@ -38,6 +39,7 @@ impl TextBlocks {
         TextBlocks {
             blocks: blocks.to_vec(),
             arrival: Arrival::There,
+            swapped: Swapped::default(),
             on_link: None,
         }
     }
@@ -45,6 +47,12 @@ impl TextBlocks {
     /// Where the panel's coming in stands.
     pub fn arrival(mut self, arrival: Arrival) -> Self {
         self.arrival = arrival;
+        self
+    }
+
+    /// Milliseconds since the window was told `Cue::Swapped`: the link got other words and rises to its place.
+    pub fn swapped(mut self, ms: Option<f64>) -> Self {
+        self.swapped = Swapped(ms);
         self
     }
 
@@ -63,7 +71,7 @@ impl TextBlocks {
 fn colour(ink: Ink) -> Rgba {
     col(match ink {
         Ink::Ink => INK,
-        Ink::Mid => MID,
+        Ink::Mid | Ink::Past => MID,
         Ink::Gold => GOLD,
     })
 }
@@ -75,12 +83,29 @@ impl RenderOnce for TextBlocks {
             height, runs, links, ..
         } = lay_out(&OnScreen(&kit, window), &self.blocks);
         let mut page = div().relative().flex_none().w(z(WIDTH)).h(z(height));
+        // the link that took another's place, and the list it stands in
+        let swap = runs.iter().find_map(|r| {
+            let act = links[r.style.link?].act;
+            Swapped::link(act).then_some((act, r.block))
+        });
         for run in runs {
-            let (share, right, down) = self.arrival.at(run.block);
+            let (mut share, right, mut down) = self.arrival.at(run.block);
+            let mut ink = colour(run.style.ink);
+            if let Some((act, block)) = swap
+                && run.block == block
+            {
+                if run.style.link.is_some_and(|n| links[n].act == act) {
+                    let (up, under) = self.swapped.rise();
+                    share *= up;
+                    down += under;
+                } else if let Some((from, way)) = self.swapped.value(act, run.style.ink) {
+                    ink = mix(colour(from), ink, way);
+                }
+            }
             let fade = Fade::new(share, PANEL);
             let place = div().absolute().left(z(run.x + right)).top(z(run.y + down));
             page = page.child(match run.style.link {
-                None => place.child(text(run.words, run.style.ty, fade.ink(colour(run.style.ink)))),
+                None => place.child(text(run.words, run.style.ty, fade.ink(ink))),
                 Some(n) => {
                     let act = links[n].act;
                     let mut link = dlpack_kit::Link::new(link_id(act), run.words)

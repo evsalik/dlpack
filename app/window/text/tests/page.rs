@@ -67,7 +67,7 @@ fn check(name: &str, json: &str) {
             let on_line = (r.y + r.style.ty.line / 2.0 - middle).abs() <= 1.0;
             let colour = match r.style.ink {
                 Ink::Ink => "ink",
-                Ink::Mid => "mid",
+                Ink::Mid | Ink::Past => "mid",
                 Ink::Gold => "gold",
             };
             // the page let links in a list be selected with the text around them, but not with the pointer
@@ -126,7 +126,8 @@ pages! {
     full_list_new_pack "full-newpack";
     full_list_many_changes "full-many";
     full_list_after_a_pasted_setup "full-after-paste";
-    plan "plan-mine";
+    plan "plan";
+    plan_with_more_picks "plan-mine";
     plan_after_everything_recommended "plan-reset";
     paste "paste";
     paste_used "paste-used";
