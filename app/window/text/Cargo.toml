@@ -12,3 +12,9 @@ path = "src/lib.rs"
 [dependencies]
 dlpack-kit = { path = "../kit" }
 dlpack-model = { path = "../../model" }
+
+[dev-dependencies]
+# measures the kit's fonts without a window, by the shaper GPUI has on Linux
+harfrust = "0.5"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
