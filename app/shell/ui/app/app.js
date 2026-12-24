@@ -116,13 +116,14 @@ const PANELS = {
   // only what the next install brings: each mod that changed, with its version and its own lines. The pack's own changelog follows when its version is new
   changes: () => (P.whatsNew || []).map(m => newsOf(m.name, 'v' + m.version, m.lines, m.name in was.mods || !P.mods.some(x => x.name === m.name))).join('') + (P.pack !== P.packInGame || !(P.whatsNew || []).length ? since(P.NEWS.pack, P.packInGame).map(([v, lines]) => newsOf('Pack', v, lines, true)).join('') : ''),
   about: () => `<div class="say"><b>Updates</b><span id="upd">${status()}</span></div>` + versions()
-      + (P.path ? say('Game folder', esc(P.path) + (wrong ? `<span class="kv line">${esc(wrong)}</span>` : ''), link('folder', 'Change')) : ''),
+      + (P.path ? say('Game folder', esc(P.path) + (wrong ? `<span class="kv line">${esc(wrong)}</span>` : ''), link('folder', 'Change')) : '') + ways(),
   // once, on the first start after the app has updated itself: everything new since the version it came from
   news: () => `<p class="lead">The app is now ${esc(P.version)}${link('shut', 'Close')}</p>` + since(P.NEWS.app, P.updatedFrom).flatMap(x => x[1]).map(t => `<p class="item">${esc(t)}</p>`).join(''),
   // the finished screen: what this install changed for the FPS, and what the pack gives in all
   done: () => { const k = Object.values(s.skins).filter(Boolean).length;
     return (P.gain ? gained(P.gain) : '')
-      + `<p class="facts"><span>${P.plan(s).count} mods in place</span>${k ? `<span>Your ${k} own mod${k > 1 ? 's' : ''} kept</span>` : ''}</p><p class="facts end"><span>${P.doneText || link('backup', 'Your old files are in the backup')}</span>${link('again', 'Change something')}</p>`; }
+      + `<p class="facts"><span>${P.plan(s).count} mods in place</span>${k ? `<span>Your ${k} own mod${k > 1 ? 's' : ''} kept</span>` : ''}</p><p class="facts end"><span>${P.doneText || link('backup', 'Your old files are in the backup')}</span><span id="undone">${link('back', 'Undo this install')}</span>${link('again', 'Change something')}</p>`; },
+  ask: () => ASK[ask.what][1](), went: () => wentPanel()
 };
 
 // what `x` has other than recommended, line by line
@@ -254,7 +255,7 @@ function sync(first) {
   late = 0; keep(); if (first) rows.classList.add('still');   // on opening, everything is simply there. It only slides when something changes
   for (const b of $$('button', nav)) { const c = mine(b.dataset.t), n = news(b.dataset.t); b.classList.toggle('mine', c.length > 0); b.classList.toggle('fresh', n.length > 0); b.title = [...n.map(x => 'New: ' + x), ...c].join('\n'); b.hidden = b.dataset.t === 'yours' && !Object.keys(s.skins).length; b.setAttribute('aria-expanded', String(open === b.dataset.t)); }
   const t = nav.querySelector('[aria-expanded=true]'); if (t) { const z = $$('button:not([hidden])', nav).pop(); line.style.width = z.offsetLeft + z.offsetWidth + 4 + 'px'; travel(line, t.offsetLeft, t.offsetLeft + t.offsetWidth); } line.offsetWidth; line.classList.toggle('on', !!t);
-  $('#about').setAttribute('aria-expanded', String(open === 'about' || open === 'news')); words(); panel.classList.toggle('text', /plan|full|about|changes|done/.test(open)); if (/plan|full/.test(open)) rows.innerHTML = PANELS[open]();
+  $('#about').setAttribute('aria-expanded', String(open === 'about' || open === 'news')); words(); panel.classList.toggle('text', /plan|full|about|changes|done|ask|went/.test(open)); if (/plan|full/.test(open)) rows.innerHTML = PANELS[open]();
   for (const r of $$('[data-in]', rows)) r.hidden = r.dataset.in !== group;
   for (const r of $$('[data-row]', rows)) { const id = r.dataset.row, d = P.by[id];
     if (d.topic !== 'mods') show(r, P.shown(s, id) && (fine || !isFine(id)), first); if (r.hidden) continue;
@@ -292,7 +293,8 @@ function words() {
     ready: bad ? [bad.title, esc(bad.text), trying ? 'Checking' : 'Try again'] : [s.fresh ? 'Ready to install' : s.dropped ? DROPPED[s.dropped][0] : (!first && newer() ? arrival().join(' ') + ' ready' : last ? 'Your last picks are back' : 'Your setup is ready'), subs(n), 'Install'],
     done: [P.doneTitle || 'Ready to play', `Your game now has ${esc(brought || 'pack ' + P.pack)}`, 'Close'],
     failed: [ended || 'Nothing was changed', `${esc(why)} ${noLog ? '' : link('log', 'Open log')}`, 'Try again'],
-    lost: ['Deadlock not found', esc(wrong) || 'Choose the folder named Deadlock.', 'Choose folder']
+    lost: ['Deadlock not found', esc(wrong) || 'Choose the folder named Deadlock.', 'Choose folder'],
+    ask: state === 'ask' && ASK[ask.what][0](), went: went && wentWords(), nope: [ended || 'Nothing was changed', `${esc(why)} ${link('log', 'Open log')}`, 'Try again']
   }[state]; if (h.textContent !== title) h.textContent = title; const word = go.lastElementChild; if (word.textContent !== act) { if (word.textContent && state !== 'getting') move(word, { transform: 'translateY(6px)', opacity: 0 }); word.textContent = act; }
   if (p.is !== sub) { p.is = sub; p.innerHTML = sub; const t = p.querySelector('.tick'); if (t && counted !== null && counted !== n) move(t, { transform: `translateY(${n > counted ? 6 : -6}px)`, opacity: 0 }); } counted = state === 'ready' ? n : null;
   for (const t of ['plan', 'changes']) { const l = p.querySelector(`[data-act=${t}]`); if (l) l.setAttribute('aria-expanded', String(open === t)); }
@@ -351,10 +353,10 @@ function enter(dir, list) {
 function build(t) {
   meet(); const order = [...Object.keys(P.topicOf), 'full'], dir = order.includes(open) && order.includes(t) ? Math.sign(order.indexOf(t) - order.indexOf(open)) : 0; open = t; refused = ''; if (state !== 'lost') wrong = ''; panel.hidden = !t; panel.scrollTop = 0; panel.classList.remove('scroll'); hint.textContent = ''; aimed = false; if (t === 'graphics') fine = P.settings.some(d => isFine(d.id) && P.changed(s, d.id));
   if (t === 'mods' && !led) { const n = P.mods.find(m => isNew(m.name)); led = true; if (n) group = n.group; }   // the first time, it opens where the new one is
-  unrolled(); rows.classList.toggle('told', telling && t === 'mods'); rows.innerHTML = t ? PANELS[t]() : ''; sync(true); enter(dir, () => $$('#rows>:not([hidden])'));
+  unrolled(); rows.classList.toggle('told', telling && t === 'mods'); rows.innerHTML = t ? PANELS[t]() : ''; sync(true); enter(dir, () => $$('#rows>:not([hidden])')); if (t === 'about') look(); else tidied = '';
 }
 function toggle(t) { if (state === 'installing') return; older = 0; if (!['lost', 'getting', 'nonet'].includes(state)) state = body.dataset.state = 'ready'; build(open === t ? null : t); }   // the title opens "about" at any time, but never interrupts an install
-function become(n, to = n === 'done' ? 'done' : null) { state = body.dataset.state = n; bar(told()); run++; cancelAnimationFrame(raf); go.firstElementChild.style.removeProperty('--p'); build(to); }
+function become(n, to = n === 'done' ? 'done' : null) { state = body.dataset.state = n; if (n === 'installing') back = undefined; bar(told()); run++; cancelAnimationFrame(raf); go.firstElementChild.style.removeProperty('--p'); build(to); }
 
 /* ---------- the first start: the mods are downloaded while the window is already there ---------- */
 const percent = v => Math.round(v * 100) + '%';
@@ -446,6 +448,80 @@ function finish() {
   const tick = t => { const k = Math.min(1, Math.max(0, (t - t0) / 600)); n.textContent = k < 1 ? (from + (to - from) * (1 - (1 - k) ** 3)).toFixed(tenths) : end; if (k < 1 && n.isConnected) requestAnimationFrame(tick); }; n.textContent = from.toFixed(tenths); requestAnimationFrame(tick);
 }
 
+/* ---------- going back: undo the last install, take everything out, delete old backups. Rust does it, HOST.goingBack() says what is possible ---------- */
+// back: its last answer, undefined before there is one (an install makes it old), null when it could not be read. ask: the question on the screen. went: what was done, for the finished screen
+let back, ask = null, went = null, looks = 0, tidied = '';
+const room4 = b => b < 9.995e8 ? Math.max(1, Math.round(b / 1e6)) + ' MB' : (b / 1e9).toFixed(1) + ' GB', count = (n, what) => `${n} ${what}${n === 1 ? '' : 's'}`, lines = l => l.map(t => `<span class="line">${t}</span>`).join('');
+// "2026-12-24_03-12-05", the name of a backup's folder, as "24 Dec" and "24 Dec, 03:12"
+const dayIn = t => { const [y, m, d] = t.split(/\D/); return `${+d} ${'JanFebMarAprMayJunJulAugSepOctNovDec'.substr(m * 3 - 3, 3)}${+y === new Date().getFullYear() ? '' : ' ' + y}`; }, timeIn = t => `${dayIn(t)}, ${t.split(/\D/).slice(3, 5).join(':')}`;
+// the two rows at the end of the versions panel. What is possible is asked when the panel opens and takes a moment: their room is there before the answer
+const waysIn = () => {
+  if (first) return ['', 'Possible once the mods are here.']; if (back === undefined) return ['', '']; if (!back) return [link('backup', 'Open folder'), 'That could not be read just now.'];
+  const { undo: u, remove: r, backups: b } = back, name = u && u.what === 'removal' ? 'Undo the removal' : 'Undo the last install';
+  return [`<span>${b.count ? `${count(b.count, 'backup')}, ${room4(b.bytes)}` : 'None yet'}${tidied ? `. ${esc(tidied)}` : ''}</span>` + (b.count ? ' ' + link('backup', 'Open folder') : '') + (b.old ? ' ' + link('tidy', 'Clean up') : ''),
+    lines([u && (u.blocked ? esc(u.blocked) : link('back', name) + ` <i>${timeIn(u.when)}</i>`), r && link('out', 'Remove everything')].filter(Boolean)) || 'Nothing of the pack is in the game.'];
+};
+const ways = () => { const [b, g] = waysIn(); return `<div class="say ways" id="backups"><b>Backups</b><span>${b}</span></div><div class="say ways" id="ways"><b>Go back</b><span>${g}</span></div>`; };
+// asks what is possible now. False when another answer was asked for meanwhile
+async function look() {
+  if (first) return false; const me = ++looks, r = await HOST.goingBack(); if (me !== looks) return false; back = r;
+  if (open === 'about') waysIn().forEach((t, i) => { const e = $(['#backups>span', '#ways>span'][i]); if (e.is === t) return; const was = e.is === undefined && !e.innerHTML; if (e.innerHTML !== t) { e.innerHTML = t; if (was) move(e, { opacity: 0 }); } e.is = t; });
+  fit(); return true;
+}
+// one question before anything happens. It says what goes and what stays, Cancel and Esc lead back to where it was asked
+const cancel = t => `<span>${t}</span> ${link('stay', 'Cancel')}`;
+const ASK = {
+  undo: [() => [back.undo.what === 'removal' ? 'Undo the removal?' : 'Undo the last install?', cancel('From ' + timeIn(back.undo.when)), 'Undo'], () => {
+    const u = back.undo, out = u.what === 'removal', same = u.pack && u.pack === u.to, to = u.to && 'Pack ' + esc(u.to);
+    return (out ? '' : say('Goes out', same ? 'Your picks from that install' : u.pack ? `Pack ${esc(u.pack)}` : 'What that install put in'))
+      + say('Comes back', out ? `${to || 'The pack'}, with your picks` : same ? `Your picks from before, still with pack ${esc(u.to)}` : u.first ? 'The game without the pack' : to ? `${to}, with your picks from then` : 'What was in the game before')
+      + (u.changed.length ? say('Changed since', `${u.changed.map(esc).join(', ')}. What ${u.changed.length > 1 ? 'they hold' : 'it holds'} now goes to the backup.`) : '')
+      + (u.stays.length ? say('Not undone', lines(u.stays.map(esc))) : '') + say('Backup', 'A copy of how it is now is made first'); }],
+  remove: [() => ['Remove everything?', cancel('The whole pack leaves the game'), 'Remove'], () => {
+    const r = back.remove;
+    return say('Goes out', `${r.mods ? count(r.mods, 'mod') + ' and all' : 'All'} settings of the pack`) + (r.sol ? say('Project Sol', `Its maps, ${room4(r.sol)}, are not copied. ${r.solBack ? 'The saved download can bring them back.' : 'Getting them back means a new download.'}`) : '')
+      + say('Stays', 'Your keybinds and your own lines in autoexec.cfg') + (r.own ? say('Your mods', `<span id="mods">${ownText()}</span>`) : '') + say('Backup', `A copy of about ${room4(r.size)} is made first, so you can undo this`)
+      + (r.own ? only(flip(`data-act="own" aria-checked="${ask.own}"`, 'Keep your own mods', '', String(r.own))) : ''); }],
+  clean: [() => { const o = back.backups.old; return [`Delete ${count(o.count, 'old backup')}?`, cancel(`Frees ${room4(o.bytes)}`), ask.busy ? 'Deleting' : 'Delete']; }, () => {
+    const b = back.backups, o = b.old, n = o.names;
+    return say('Goes', n.length < 9 ? n.map(t => `<span class="day">${timeIn(t)}</span>`).join(' ') : `${o.count} backups from ${dayIn(o.first)} to ${dayIn(o.last)}`) + say('Stays', `The first backup and the newest ones, ${b.count - o.count} in all`) + say('Folder', `${esc(b.dir)}<span class="line">Nothing else in there is touched</span>`); }]
+};
+const ownText = () => ask.own ? 'They stay and keep loading' : 'They go to the backup too';
+async function question(what) {
+  const from = ask && state === 'nope' ? ask.from : open, at = state; if (from !== 'about' || at === 'nope' || !back) { if (!await look() || state !== at) return; }
+  const can = back && { undo: back.undo && !back.undo.blocked, remove: back.remove, clean: back.backups.old }[what];
+  if (!can) { if (at === 'nope') return become('ready', 'about'); const e = $('#undone'); if (e) { e.textContent = (back && back.undo && back.undo.blocked) || "This can't be undone."; fit(); } return; }
+  ask = { what, from, own: true }; become('ask', 'ask'); move($('h1'), { opacity: 0, transform: 'translateY(4px)' }); if (byKey.contains('keys')) $('[data-act=stay]').focus();
+}
+function stay() {
+  if (ask.busy) return; become(ask.from === 'about' ? 'ready' : ask.from, ask.from); move($('h1'), { opacity: 0, transform: 'translateY(4px)' });
+  if (byKey.contains('keys')) { const b = rows.querySelector(`[data-act=${{ undo: 'back', remove: 'out', clean: 'tidy' }[ask.what]}]`); if (b) b.focus(); }
+}
+function keepOwn() { ask.own = !ask.own; check(rows.querySelector('[data-act=own]'), ask.own); $('#mods').textContent = ownText(); }
+async function goBack() {
+  const q = ask, u = back.undo, own = back.remove ? back.remove.own : 0; if (q.busy) return; if (q.what === 'clean') return clean();
+  become('installing'); body.dataset.back = ''; const me = run, p = $('#sub'), h = $('h1'), i = go.firstElementChild; let at = 0; const paint = v => { at = v; fill(i, v); i.textContent = go.lastElementChild.textContent = percent(v); };
+  paint(0); h.textContent = q.what === 'undo' ? 'Undoing' : 'Removing the pack'; p.textContent = p.is = P.busyText || 'Keep Deadlock closed.';
+  const step = (name, share, ms) => { if (me !== run) return; if (h.textContent !== name) { h.textContent = name; move(h, { opacity: 0, transform: 'translateY(4px)' }); } const from = at, t0 = performance.now(); cancelAnimationFrame(raf);
+    const tick = t => { const k = ms ? Math.min(1, Math.max(0, (t - t0) / ms)) : 1; paint(from + (share - from) * k); if (k < 1) raf = requestAnimationFrame(tick); }; raf = requestAnimationFrame(tick); };
+  const r = await (q.what === 'undo' ? HOST.undo(step) : HOST.remove(q.own, step)); delete body.dataset.back; if (me !== run) return;
+  if (!r.ok) { ended = r.title || ''; why = r.why || ''; return become('nope'); }
+  went = { ...q, u, kept: q.what === 'remove' && q.own && own > 0, notes: r.notes || [], steam: '' }; met.clear(); brought = ''; take(HOST.read() || P.empty()); known = P.settings.length + P.mods.length;
+  become('went', 'went'); move(h, { opacity: 0, transform: 'translateY(4px)' }, 200);
+}
+async function clean() {
+  ask.busy = true; go.inert = true; words(); const r = await HOST.cleanBackups(back.backups.old.names); go.inert = false; back = undefined;
+  tidied = r.freed ? room4(r.freed) + ' freed' : 'nothing freed'; if (r.why) tidied += `. ${r.why}`; const t = tidied; become('ready', 'about'); tidied = t;
+}
+const wentWords = () => went.what === 'remove' ? ['The pack is out', went.kept ? 'Only your own mods load now' : 'The game is as Valve ships it', 'Close']
+  : ['Undone', went.u.what === 'removal' ? 'The pack is back in your game' : went.u.first ? 'The game is as it was before the pack' : went.u.to ? `Your game has pack ${esc(went.u.to)} again` : 'Your game is as it was before', 'Close'];
+const wentPanel = () => (went.notes.length ? `<p class="facts"><span>${went.notes.map(esc).join(' ')}</span></p>` : '')
+  + (went.what === 'remove' ? `<div class="say ways" id="steam">${steamRow()}</div>` : '')
+  + `<p class="facts${went.what === 'remove' || went.notes.length ? '' : ' end'}"><span>${link('backup', 'Your old files are in the backup')}</span>${went.what === 'remove' ? `<span id="undone">${link('back', 'Undo')}</span>` : link('again', 'Change something')}</p>`;
+// Steam's own check only ever starts with a press of this link
+const steamRow = () => `<b>Optional</b><span>${went.steam ? esc(went.steam) : link('steam', 'Let Steam check the game files too')}<span class="line">Steam puts changed game files back. It may take a few minutes.${went.kept ? ' Your own mods stop loading then.' : ''}</span></span>`;
+async function steamCheck() { const w = went, r = await HOST.steamCheck(); w.steam = r || 'Steam is checking now. You can close this app.'; if (open === 'went') { $('#steam').innerHTML = steamRow(); fit(); } }
+
 /* ---------- updates: the app and the pack have a version each. host.js does the work and reports it with APP.update() ---------- */
 const now = $('#now'), turning = $('#check svg'); let known = P.settings.length + P.mods.length, up = { state: '' }, seen = '', next = null, timer = 0, bye = 0, idle = true;
 for (const n of ['pointerdown', 'keydown']) addEventListener(n, () => { idle = false; }, true);
@@ -499,13 +575,14 @@ function swapped(act, from) {
 const ACTS = {
   plan: () => toggle('plan'), about: () => toggle('about'), changes: () => toggle('changes'), shut: () => toggle(open), older: allVersions, check: () => HOST.check(), restart: () => state !== 'installing' && HOST.restart(copy(s)), fine: () => { fine = true; sync(); rows.querySelector('[data-row=textures] [tabindex="0"]').focus({ focusVisible: false }); }, reset: useRecommended, undo: putBack, forget, again: () => become('ready'), hold,
   what: tell, group: () => { const to = !groupOn(); inGroup().forEach(m => { s.mods[m.name] = to; s.touched[m.name] = true; }); sync(); },
+  back: () => question('undo'), out: () => question('remove'), tidy: () => question('clean'), stay, own: keepOwn, steam: steamCheck,
   backup: () => HOST.open('backup'), log: () => HOST.open('log'), folder: async () => { const r = await HOST.chooseFolder(); if (!r) return; if (r === true) { met.clear(); take(HOST.read() || s); recall(); return become('ready'); }
     wrong = r; words(); if (open === 'about') rows.innerHTML = PANELS.about(); fit(); move(state === 'lost' ? $('#sub') : rows.querySelector('[data-act=folder]').parentNode.querySelector('.line'), { opacity: 0, transform: 'translateY(4px)' }); }
 };
 document.addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return; const d = b.dataset;
   if (b.id === 'check') return first ? !fetching && fetchMods() : up.state !== 'checking' && up.state !== 'downloading' && HOST.check(); if (d.win) return HOST[d.win](); if (d.t) return toggle(d.t); if (b.id === 'about') return toggle('about'); if (d.act) return ACTS[d.act]();
-  if (b === go) { if (first && first.problem && state === 'ready') return fetchMods(); return { ready: install, failed: install, done: () => HOST.close(), lost: ACTS.folder, getting: () => {}, nonet: fetchMods }[state](); }
+  if (b === go) { if (first && first.problem && state === 'ready') return fetchMods(); return { ready: install, failed: install, done: () => HOST.close(), lost: ACTS.folder, getting: () => {}, nonet: fetchMods, ask: goBack, went: () => HOST.close(), nope: () => question(ask.what), installing: () => {} }[state](); }
   if (d.group) { meet(); const l = Object.keys(P.groups), dir = Math.sign(l.indexOf(d.group) - l.indexOf(group)); group = d.group; unrolled(); hint.textContent = ''; aimed = false; sync(); return dir && enter(dir, () => $$('#rows>[data-in]:not([hidden])')); }
   if (d.id && d.id === refused) refused = '';
   if (d.id) P.put(s, d.id, typed(P.by[d.id], d.v)); else if (d.tog) P.put(s, d.tog, P.value(s, d.tog) === 'on' ? 'off' : 'on'); else if (d.mod) { s.mods[d.mod] = !s.mods[d.mod]; s.touched[d.mod] = true; } else if (d.skin) s.skins[d.skin] = !s.skins[d.skin]; else if (d.own) s.own[d.own] = !s.own[d.own];
@@ -524,6 +601,7 @@ rows.addEventListener('change', e => { const i = e.target, k = i.dataset.size;
 document.addEventListener('keydown', e => {
   if (e.key === 'Escape' && open && /ready|lost|getting|nonet/.test(state)) { const b = nav.querySelector(`[data-t="${open}"]`); toggle(open); return b && b.focus(); }
   if (e.key === 'Enter' && e.target.matches('.box')) return e.target.blur();
+  if (e.key === 'Escape' && state === 'ask') return stay();
   const r = e.target.closest('[role=radio],[role=tab]'); if (!r || !/^Arrow/.test(e.key)) return; e.preventDefault();
   const l = $$('[role=radio],[role=tab]', r.parentNode), n = l[(l.indexOf(r) + (/Right|Down/.test(e.key) ? 1 : l.length - 1)) % l.length]; n.focus(); if (n.dataset.v !== 'custom') return n.click(); s.res = 'custom'; sync(); tip(n);
 });

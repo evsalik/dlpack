@@ -298,6 +298,13 @@
         return String(e);
       }
     },
+    // what can be undone, taken out and cleaned up; null when it can't be read. Rust compares files for it: up to a second
+    goingBack: () => invoke('going_back').catch(e => { console.error(e); return null; }),
+    undo: step => back('undo', {}, step),
+    remove: (own, step) => back('remove', { own }, step),
+    cleanBackups: names => invoke('clean_backups', { names }).catch(e => ({ removed: 0, freed: 0, left: names.length, why: String(e) })),
+    // starts Steam's own check. '' or why it did not
+    steamCheck: () => invoke('steam_check').then(() => '', String),
     async install(setup, step) {
       await reading;
       await kept();
@@ -311,6 +318,28 @@
       }
     }
   };
+
+  // Undo and remove: Rust answers as for an install, and the game is read again afterwards
+  async function back(name, args, step) {
+    await reading;
+    installing = true;
+    const channel = new window.__TAURI__.core.Channel();
+    let share = 0;
+    channel.onmessage = x => { share = Math.max(share, x.share); step(x.name, share, 300); };
+    try {
+      const r = await invoke(name, { ...args, steps: channel });
+      if (r.ok) {
+        P.gain = null;
+        await load().catch(e => console.error(e));
+      }
+      return r;
+    } catch (e) {
+      return { ok: false, title: 'Nothing was changed', why: String(e) };
+    } finally {
+      installing = false;
+      if (waiting) { const u = waiting; waiting = null; setTimeout(takePack, 900, u); }
+    }
+  }
 
   async function run(setup, step) {
     const channel = new window.__TAURI__.core.Channel();
