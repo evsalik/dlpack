@@ -71,7 +71,7 @@ const all = () => Object.keys(P.topicOf).flatMap(mine);
 /* ---------- pieces ---------- */
 const opt = (d, v) => d.opts.find(o => String(o.id) === String(v)), typed = (d, v) => typeof d.start === 'number' ? +v : v;
 const OLD = 'partly outdated', BEHIND = 'Deadlock has updated a few of these files since. It still works.';
-const gain = (f, none) => f === '0' ? none ? `<em>${none}</em>` : '' : f ? `<em>${f.replace('~', 'about ')} FPS</em>` : '';   // none: what the row says when the figure was measured as nothing. Only where one expects FPS from it
+const gain = (f, none) => f === '0' ? none ? `<em>${none}</em>` : '' : f ? `<em>${f.replace('~', 'about ').replace('-', '\u2212')} FPS</em>` : '';   // none: what the row says when the figure was measured as nothing. Only where one expects FPS from it
 const link = (act, t) => `<button class="link" data-act="${act}">${t}</button>`;
 const COPY = link('details', 'Copy details');   // not where nothing is wrong: no connection, another install running
 const row = (d, control) => `<div class="row${control.includes('class="flip"') ? '' : ' lit'}" data-row="${d.id}"${d.group && d.topic === 'mods' ? ` data-in="${d.group}"` : ''}>${control}</div>`;
