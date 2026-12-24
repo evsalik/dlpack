@@ -16,7 +16,7 @@ mod work;
 
 use crate::Engine;
 use dlpack_core::install::log_time;
-use dlpack_model::flow::{Act, Link};
+use dlpack_model::flow::{Act, Link, Piece};
 use dlpack_model::view::Panel;
 use dlpack_model::{Action, Effect, Model, View};
 use keep::Unkept;
@@ -34,6 +34,8 @@ pub use pictures::PictureReader;
 /// What the threads bring back.
 enum News {
     Act(Action),
+    /// What --open names, pressed as the page pressed a button: only if it is there.
+    Press(Action),
     Ask(Ask),
     /// Everything that was asked for before the window was to close is done.
     Kept,
@@ -169,7 +171,7 @@ impl Desk {
             });
             pictures::show(engine, post);
             if let Some(press) = engine.open.as_deref().and_then(press) {
-                post.action(press);
+                post.send(News::Press(press));
             }
         });
     }
@@ -264,8 +266,25 @@ impl Desk {
                 );
                 self.apply(action);
             }
+            News::Press(action) => {
+                if self.offers(&action) {
+                    self.apply(action);
+                }
+            }
             News::Ask(ask) => self.asks.push(ask),
             News::Kept => self.leave(),
+        }
+    }
+
+    /// Whether the window shows what `action` presses. The line under the heading opens the list of changes
+    /// only while something is changed; with everything as recommended it is plain text.
+    fn offers(&self, action: &Action) -> bool {
+        match action {
+            Action::Flow(Act::Link(Link::Plan)) => {
+                let plan = |piece: &Piece| matches!(piece, Piece::Link(link) if link.act == Link::Plan);
+                self.view().main.sub.iter().any(plan)
+            }
+            _ => true,
         }
     }
 
