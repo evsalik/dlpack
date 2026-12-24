@@ -9,10 +9,10 @@ use std::time::Duration;
 
 use dlpack_engine::{Ask, Desk, Engine};
 use dlpack_kit::gpui::{
-    self, ClipboardItem, ClipboardKind, Context, PathPromptOptions, Render, Task, WeakEntity, Window, div,
-    prelude::*, px, size,
+    self, App, ClipboardItem, ClipboardKind, Context, PathPromptOptions, Render, Task, WeakEntity, Window,
+    div, prelude::*, px, size,
 };
-use dlpack_kit::{BASE, Dot, Kit, MID, PANEL, Tab, Tabs, Type, col, root, text, thinned, z, zoom};
+use dlpack_kit::{BASE, Dot, Kit, PANEL, Tab, Tabs, col, root, z, zoom};
 use dlpack_model::flow::Act;
 use dlpack_model::view::{Panel, TabView};
 use dlpack_model::{Action, View};
@@ -20,10 +20,9 @@ use dlpack_model::{Action, View};
 use crate::args::{Args, Step};
 use crate::screen::Send;
 use crate::screens::{Screens, open_panel};
-use crate::{WIDTH, open};
+use crate::{WIDTH, open, title};
 
-/// The title bar.
-const TITLE: f32 = 36.0;
+const TITLE: f32 = title::HEIGHT;
 const PAD: f32 = 28.0;
 /// Between the head and the tabs.
 const ABOVE_TABS: f32 = 14.0;
@@ -232,21 +231,6 @@ impl Frame {
         }
     }
 
-    fn title(&self) -> impl IntoElement + use<> {
-        let version = self.view.main.title.version.clone();
-        div().relative().flex_none().h(z(TITLE)).child(
-            div()
-                .absolute()
-                .left(z(PAD))
-                .top(z(7.0))
-                .flex()
-                .flex_row()
-                .gap(z(4.0))
-                .child(text("Deadlock Pack", Type::SMALL, col(MID)))
-                .child(text(version, Type::SMALL, thinned(col(MID), 0.75))),
-        )
-    }
-
     fn tabs(&self) -> impl IntoElement + use<> {
         let shown: Vec<&TabView> = self.view.tabs.iter().filter(|tab| !tab.hidden).collect();
         let panels: Vec<Panel> = shown.iter().map(|tab| tab.panel).collect();
@@ -321,6 +305,12 @@ impl Render for Frame {
         let with_tabs = view.main.tabs;
         let panel = open_panel(&view).map(|panel| self.screens.draw_panel(panel, &view, &send, window, cx));
 
+        let frame = cx.entity().downgrade();
+        let close = move |_: &mut Window, cx: &mut App| {
+            let _ = frame.update(cx, |frame, cx| frame.close(cx));
+        };
+        let title = title::bar(&view.main.title, &send, close, window, cx);
+
         let mut top = TITLE + head.height;
         let mut all = root(window, cx)
             .size_full()
@@ -329,14 +319,7 @@ impl Render for Frame {
             .bg(col(BASE))
             .capture_any_mouse_down(cx.listener(|frame, _, _, cx| frame.touch(cx)))
             .capture_key_down(cx.listener(|frame, _, _, cx| frame.touch(cx)))
-            .child(
-                div()
-                    .absolute()
-                    .left(z(0.0))
-                    .top(z(0.0))
-                    .w(z(WIDTH))
-                    .child(self.title()),
-            )
+            .child(title)
             .child(div().absolute().left(z(0.0)).top(z(TITLE)).child(head.element));
         if with_tabs {
             top += ABOVE_TABS;
