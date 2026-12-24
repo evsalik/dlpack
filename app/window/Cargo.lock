@@ -1393,6 +1393,7 @@ dependencies = [
  "dlpack-text",
  "gpui_platform",
  "gpui_platform_windows",
+ "log",
  "raw-window-handle",
  "serde_json",
 ]

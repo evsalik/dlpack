@@ -164,6 +164,24 @@ The six rules of the kit hold (`kit/README.md`). Besides:
   that passed in the test window. The rules themselves are those of app 1.3.x in `dlpack_shell::window`.
 - Elsewhere GPUI's own resize is used and the window is not moved.
 
+## When no window opens
+
+GPUI draws with Direct3D 11. Without a graphics card or its driver (a virtual machine, a remote desktop) it
+takes the software adapter that Windows has for that, and the window opens, only slower. When that is missing
+or refuses too, or something between the program and Windows is broken, `no_window.rs` takes over until the
+first picture is on the screen:
+
+- The player gets a message box of Windows: what happened, what to do, and a button to the releases page.
+- The cause and GPUI's last lines, with the graphics card in them, go to `install-log.txt` in the backup folder.
+- The program ends with code 3.
+- After an update (`--drawn`) there is no box and the file is never written. The older version that waits for
+  it sees the program end, is back in its place at once and says so itself.
+- Where nobody could see a box (a service, SSH) there is only the log and the code.
+
+`DLP_NO_WINDOW=graphics` makes a healthy PC fail with GPUI's words where it starts Direct3D,
+`DLP_NO_WINDOW=session` lets GPUI refuse the window itself. It is an environment variable so that an older version
+hands it on to the one it starts.
+
 ## Trying a screen out
 
 - `--view <file>` draws one `View` from a JSON file, with no engine behind it. A press changes nothing; the

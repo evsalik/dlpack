@@ -1,4 +1,4 @@
-//! What is due once the window's first picture is on the screen.
+//! What is due once the window's first picture is on the screen, or once it is clear that there will be none.
 use crate::{Engine, VERSION, caught};
 use dlpack_shell::{fetch, run, update};
 
@@ -21,5 +21,16 @@ impl Engine {
                 let _ = menu.started(|| run::lock().ok());
             }
         });
+    }
+
+    /// No window opened and none will: `why` goes to the log of the installs, a line each. True: it is there.
+    pub fn no_window(&self, why: &[String]) -> bool {
+        caught(|| run::note_no_window(&self.mods.options, why)).unwrap_or(false)
+    }
+
+    /// An older version started this one and waits for its window. When this one ends without, that one goes back to
+    /// its place and says so in its own window.
+    pub fn old_version_waits(&self) -> bool {
+        self.drawn.is_some()
     }
 }
