@@ -2,17 +2,19 @@
 
 use std::rc::Rc;
 
-use dlpack_kit::{Fade, GOLD, INK, Key, Kit, MID, PANEL, Type, col, mix, text, z};
+use dlpack_kit::{Fade, GOLD, INK, Key, Kit, MID, PANEL, PRESSED, Type, col, mix, text, z};
 use dlpack_model::flow::{Block, Link};
-use gpui::{App, ElementId, IntoElement, RenderOnce, Rgba, Window, div, prelude::*};
+use gpui::{App, Div, ElementId, IntoElement, RenderOnce, Rgba, Window, div, prelude::*};
 
 use crate::answer::answered;
 use crate::layout::BODY_LEFT;
-use crate::log::{LEFT, follow, log_list};
+use crate::log::{LEFT, follow, log_list, scrolled};
+use crate::marks::{self, answers, marked, seen};
+use crate::run::Run;
 use crate::{Arrival, Ink, Laid, Measure, Swapped, WIDTH, lay_out};
 
 /// Measures on the screen the window is on.
-struct OnScreen<'a>(&'a Kit, &'a Window);
+pub(crate) struct OnScreen<'a>(pub &'a Kit, pub &'a Window);
 
 impl Measure for OnScreen<'_> {
     fn width(&self, words: &str, ty: Type) -> f32 {
@@ -89,14 +91,32 @@ impl RenderOnce for TextBlocks {
             log,
             ..
         } = lay_out(&OnScreen(&kit, window), &self.blocks);
+        let list = self
+            .blocks
+            .iter()
+            .any(|b| matches!(b, Block::Log { .. }))
+            .then(|| follow(log.as_ref(), window, cx));
+        let at = list
+            .as_ref()
+            .zip(log.as_ref())
+            .map_or(0.0, |(s, log)| scrolled(s, log, cx));
+        let seen = Rc::new(seen(&runs, log.as_ref(), at));
+        let marks = marks::state(&seen, window, cx);
+        let mut marked = marked(&marks, &seen, &kit, window, cx);
+        // the list's words stand between those above it and those below it
+        let above = log
+            .as_ref()
+            .map_or(0, |log| runs.partition_point(|r| r.block < log.block));
+        let in_list: Vec<_> = marked
+            .drain(above..above + log.as_ref().map_or(0, |l| l.runs.len()))
+            .collect();
+
         let mut page = div().relative().flex_none().w(z(WIDTH)).h(z(height));
-        if self.blocks.iter().any(|b| matches!(b, Block::Log { .. })) {
-            let state = follow(log.as_ref(), window, cx);
-            if let Some(log) = log {
-                let (share, right, down) = self.arrival.at(log.block);
-                let place = div().absolute().left(z(right - LEFT)).top(z(log.top + down));
-                page = page.child(place.child(log_list(log, Fade::new(share, PANEL), state, window, cx)));
-            }
+        if let Some((state, log)) = list.zip(log) {
+            let (share, right, down) = self.arrival.at(log.block);
+            let place = div().absolute().left(z(right - LEFT)).top(z(log.top + down));
+            let fade = Fade::new(share, PANEL);
+            page = page.child(place.child(log_list(log, &in_list, fade, state, window, cx)));
         }
         // the link that took another's place, and the list it stands in
         let swap = runs.iter().find_map(|r| {
@@ -109,7 +129,7 @@ impl RenderOnce for TextBlocks {
             .enumerate()
             .map(|(n, block)| answered(&kit, n, block))
             .collect();
-        for run in runs {
+        for (run, mark) in runs.into_iter().zip(marked) {
             let (mut share, right, mut down) = self.arrival.at(run.block);
             let mut ink = colour(run.style.ink);
             if let Some((act, block)) = swap
@@ -127,9 +147,9 @@ impl RenderOnce for TextBlocks {
                 share *= answered[run.block];
             }
             let fade = Fade::new(share, PANEL);
-            let place = div().absolute().left(z(run.x + right)).top(z(run.y + down));
+            let (x, y) = (run.x + right, run.y + down);
             page = page.child(match run.style.link {
-                None => place.child(text(run.words, run.style.ty, fade.ink(ink))),
+                None => words_at(&run, (x, y), mark, fade.ink(ink)),
                 Some(n) => {
                     let act = links[n].act;
                     let mut link = dlpack_kit::Link::new(link_id(act), run.words)
@@ -145,10 +165,23 @@ impl RenderOnce for TextBlocks {
                     if let Some(f) = self.on_link.clone() {
                         link = link.on_click(move |_, window, cx| f(&act, window, cx));
                     }
-                    place.child(link)
+                    div().absolute().left(z(x)).top(z(y)).child(link)
                 }
             });
         }
-        page
+        answers(page, marks, seen, cx)
     }
+}
+
+/// Words at their place, with what is marked of them behind them.
+pub(crate) fn words_at(run: &Run, (x, y): (f32, f32), mark: Option<(f32, f32)>, ink: Rgba) -> Div {
+    let mut place = div().absolute().left(z(x)).top(z(y));
+    if run.style.selectable {
+        place = place.cursor_text();
+    }
+    if let Some((left, width)) = mark {
+        let behind = div().absolute().left(z(left)).top(z(0.0));
+        place = place.child(behind.w(z(width)).h(z(run.style.ty.line)).bg(col(PRESSED)));
+    }
+    place.child(text(run.words.clone(), run.style.ty, ink))
 }

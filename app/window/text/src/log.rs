@@ -1,6 +1,6 @@
 //! The list of all versions, scrolling in the room that the newest two had.
 
-use dlpack_kit::{Fade, Key, Kit, MID, PANEL, Touch, col, col_a, ring, stop, text, z, zoom};
+use dlpack_kit::{Fade, Key, Kit, MID, PANEL, Touch, col, col_a, ring, stop, z, zoom};
 use gpui::{
     AnyElement, App, Bounds, ElementId, Entity, KeyDownEvent, MouseButton, MouseDownEvent, MouseMoveEvent,
     MouseUpEvent, Pixels, ScrollDelta, ScrollEvent, Window, canvas, div, linear_color_stop, linear_gradient,
@@ -10,7 +10,7 @@ use gpui::{
 use crate::WIDTH;
 use crate::layout::LogAt;
 use crate::scroll::{Scroll, dragged, key, thumb};
-use crate::view::colour;
+use crate::view::{colour, words_at};
 
 /// The list reaches this far to the left of its words, for the focus ring.
 pub const LEFT: f32 = 10.0;
@@ -65,9 +65,17 @@ pub fn follow(log: Option<&LogAt>, window: &mut Window, cx: &mut App) -> Entity<
     state
 }
 
+/// How far the list is scrolled in this picture.
+pub fn scrolled(state: &Entity<LogState>, log: &LogAt, cx: &App) -> f32 {
+    let at = state.read(cx).scroll.at(Kit::of(cx).now());
+    at.clamp(0.0, (log.full - log.height).max(0.0))
+}
+
 /// The list as high as `log` says, [`LEFT`] px to the left of its words.
+/// `marks`: what is marked of each stretch of its words.
 pub fn log_list(
     log: LogAt,
+    marks: &[Option<(f32, f32)>],
     fade: Fade,
     state: Entity<LogState>,
     window: &mut Window,
@@ -76,22 +84,20 @@ pub fn log_list(
     let kit = Kit::of(cx);
     let now = kit.now();
     let (height, full, most) = (log.height, log.full, (log.full - log.height).max(0.0));
-    let (at, held) = {
-        let s = state.read(cx);
-        if s.scroll.moving(now) {
-            window.request_animation_frame();
-        }
-        (s.scroll.at(now).clamp(0.0, most), s.held.is_some())
-    };
+    if state.read(cx).scroll.moving(now) {
+        window.request_animation_frame();
+    }
+    let at = scrolled(&state, &log, cx);
+    let held = state.read(cx).held.is_some();
     let id = log_id();
     let focus = stop(Key::new(&id), window, cx);
 
     let mut words = div().absolute().left(z(LEFT)).top(z(-at));
-    for run in log.runs {
+    for (run, mark) in log.runs.into_iter().zip(marks) {
         let seen = run.y + run.style.ty.line > at && run.y < at + height;
         if seen {
-            let place = div().absolute().left(z(run.x)).top(z(run.y));
-            words = words.child(place.child(text(run.words, run.style.ty, fade.ink(colour(run.style.ink)))));
+            let ink = fade.ink(colour(run.style.ink));
+            words = words.child(words_at(&run, (run.x, run.y), *mark, ink));
         }
     }
     let list = div()

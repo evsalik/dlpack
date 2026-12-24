@@ -15,6 +15,7 @@ mod flow;
 mod keys;
 mod layout;
 mod log;
+mod marks;
 mod run;
 mod scroll;
 mod select;
