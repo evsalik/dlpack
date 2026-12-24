@@ -1,6 +1,6 @@
 {
   "title": "Deadlock Pack",
-  "version": "6.6.0 (2026-12-24)",
+  "version": "6.6.1 (2026-12-24)",
   "categories": [
     {
       "id": "qol",
@@ -30,8 +30,14 @@
       "fpsKind": "est",
       "fpsNote": "Menu layouts only.",
       "category": "qol",
-      "version": 3,
+      "version": 4,
       "changes": [
+        {
+          "version": 4,
+          "lines": [
+            "Updated for the new Deadlock build (6956): the Christmas Broker's description shows in Street Brawl's own draft again, as in the game."
+          ]
+        },
         {
           "version": 3,
           "lines": [
