@@ -5,7 +5,7 @@ use crate::pc::{Pc, pack_dir, put};
 use crate::update::app;
 use dlpack_engine::{Ask, Desk, Engine, Start, VERSION};
 use dlpack_model::flow::back::Known;
-use dlpack_model::flow::{Act, Copied, Link, Update};
+use dlpack_model::flow::{Act, Copied, Link, Piece, Update};
 use dlpack_model::view::Panel;
 use dlpack_model::{Action, State};
 use serde_json::{Value, json};
@@ -317,4 +317,31 @@ fn the_app_can_start_with_something_open() {
     assert_eq!(open("graphics"), (Some(Panel::Graphics), State::Ready));
     assert_eq!(open("about"), (Some(Panel::About), State::Ready));
     assert_eq!(open("install").1, State::Installing);
+}
+
+#[test]
+fn the_changes_open_at_the_start_only_where_the_window_has_a_link_to_them() {
+    need_pack!();
+    let open = |pc: &Pc, pack: Option<std::path::PathBuf>| {
+        let mut window = Window::started(Engine::new(Start {
+            pack,
+            open: Some("plan".into()),
+            ..pc.start()
+        }));
+        // the press comes right behind the first reading; a wrong one gets the time to show
+        std::thread::sleep(std::time::Duration::from_millis(100));
+        window.desk.poll();
+        let plan = |piece: &Piece| matches!(piece, Piece::Link(link) if link.act == Link::Plan);
+        (
+            window.desk.view().main.sub.iter().any(plan),
+            window.desk.model().ui.open,
+        )
+    };
+    // a PC that differs from what the pack recommends: "5 changes from recommended" is a link, and it is pressed
+    let (pc, server) = (Pc::new("open plan changed"), Server::new());
+    server.publish(&pack("1.0.0"), 1, "");
+    app(&pc, &server).fetch(&mut |_| {}).unwrap();
+    assert_eq!(open(&pc, None), (true, Some(Panel::Plan)));
+    // everything as recommended: the line is plain text and there is nothing to press, as on the 1.3.x page
+    assert_eq!(open(&Pc::new("open plan plain"), Some(pack_dir())), (false, None));
 }
