@@ -7532,3 +7532,4 @@ pak99_dir.vpk	sounds/music/music_stinger_ks_09.vsnd_c	42505bff
 pak99_dir.vpk	sounds/music/music_stinger_ks_10.vsnd_c	619e6f26
 pak28_dir.vpk	soundevents/base/dialog_base_events.vsndevts_c	f6aba5bc
 pak14_dir.vpk	panorama/layout/hud_quickbuy.vxml_c	5fc4d2d9
+pak16_dir.vpk	panorama/layout/hud_ability_panels_container.vxml_c	36a221d2
