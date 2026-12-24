@@ -169,7 +169,7 @@ em{font-style:normal;font-size:13px}
 
 /* the finished screen */
 .big{flex:0 0 172px;padding:6px 0 4px}.big>b{display:block;font-size:60px;line-height:58px;font-weight:650;font-stretch:78%;letter-spacing:-.01em;color:var(--gold);font-variant-numeric:tabular-nums}
-.big p{font-size:13px;line-height:18px;color:var(--mid);margin-top:8px}.big p b{font-weight:500;color:var(--ink)}:is(.same,.less)>b{color:var(--ink)}
+.big p{font-size:13px;line-height:18px;color:var(--mid);margin-top:8px}:is(.same,.less)>b{color:var(--ink)}.same>b{font-size:30px;line-height:32px;letter-spacing:0}/* words, two lines */
 .bars{flex:1 1 260px;align-self:center;display:grid;grid-template-columns:auto 1fr auto;gap:4px 12px;align-items:center;font-size:13px;line-height:20px;padding:0;list-style:none}
 .bars li{display:contents}.bars i{height:6px;border-radius:3px;background:var(--gold);width:var(--w);clip-path:inset(0 0 0 0 round 3px);animation:grow .5s cubic-bezier(.25,1,.5,1) backwards;animation-delay:calc(.15s + var(--n)*40ms)}@keyframes grow{from{clip-path:inset(0 100% 0 0 round 3px)}}
 .bars li:not(:has(i))>span{grid-column:1/-1}.bars small{font-size:13px;color:var(--mid);margin-left:8px}.bars .more{color:var(--mid)}.bars .less i{background:var(--ink)}.bars em{text-align:right;font-variant-numeric:tabular-nums}.bars p{grid-column:1/-1;color:var(--mid)}

@@ -581,6 +581,7 @@ impl Session {
                 .map(|m| quality::text(m, "about"))
                 .filter(|line| !line.is_empty()),
             figures: gain::averages(&self.pack.manifest),
+            fps_now: self.in_game(true).share(),
             whats_new: self.whats_new(),
             last_picks: None,
         };
@@ -921,6 +922,9 @@ pub struct Setup {
     pub measured: Option<String>,
     /// The mods that have a measured figure, [name, percent], in the pack's order.
     pub figures: Vec<(String, f64)>,
+    /// What the game has now against the plain game, as a share, by the pack's figures. None: nothing of the pack is
+    /// in it.
+    pub fps_now: Option<f64>,
     pub whats_new: Vec<News>,
     /// Picks from the last start that were not installed, as the page gave them.
     pub last_picks: Option<Value>,

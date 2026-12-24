@@ -138,5 +138,5 @@ window.PACK = (() => {
   const steps = s => [['Backing up your files', 700], ['Adding mods', 1500], ['Writing settings', 1000], ...(s.light === 'sol' ? [['Placing the Project Sol maps', 1500]] : []), ['Checking every file', 900]];
 
   return { settings, by, mods, groups, PRESETS, empty, topicOf, asChoice, estimate, presetOf, usable, shown, value, good, advice, follow, changed, changes, off, added, label, recLabel, put, reset, degrees, configFps, steps,
-    figures: [], source: '', measured: false, version: '', path: '', backup: '', skins: [], LOG: { items: [], older: [] }, plan: () => ({ on: [], extra: [], kept: [], gone: [], count: 0, screen: [], look: [], fight: [] }) };   // from host.js
+    figures: [], fpsNow: null, source: '', measured: false, version: '', path: '', backup: '', skins: [], LOG: { items: [], older: [] }, plan: () => ({ on: [], extra: [], kept: [], gone: [], count: 0, screen: [], look: [], fight: [] }) };   // from host.js
 })();
