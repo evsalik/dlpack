@@ -316,6 +316,33 @@ mod installs {
         );
     }
 
+    #[test]
+    fn a_running_game_stops_the_install_before_the_first_change_and_the_page_is_told_why() {
+        need_pack!();
+        let _t = turn();
+        let pc = Pc::new("running");
+        let mut session = pc.session();
+        let c = choices(&session.setup("test"));
+        let before = pc.files();
+        // already there when the install begins, or started while Project Sol was downloading
+        for free in [0, 1] {
+            let looks = std::cell::Cell::new(0);
+            let running = || looks.replace(looks.get() + 1) >= free;
+            let reply = run::install_with(&mut session, &c, &running, &mut |_| {});
+            assert!(!reply.ok && reply.running && !reply.refetch, "{reply:?}");
+            assert_eq!(looks.get(), free + 1);
+            assert_eq!(reply.title, "Deadlock is running");
+            assert!(pc.files() == before, "something was written");
+        }
+        let reply = run::install_with(&mut session, &c, &|| false, &mut |_| {});
+        assert!(reply.ok && !reply.running, "{reply:?}");
+        // what stops an install for another reason is not taken for the game
+        let mut none = c.clone();
+        none.cpu = "no such value".into();
+        let reply = run::install_with(&mut session, &none, &|| false, &mut |_| {});
+        assert!(!reply.running, "{reply:?}");
+    }
+
     /// Two of the pack's mods that are on, whatever today's pack calls them.
     fn two_mods(c: &Choices) -> (String, String) {
         let mut names = c.mods.iter().filter(|m| *m.1).map(|m| m.0.clone());

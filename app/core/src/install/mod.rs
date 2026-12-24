@@ -128,6 +128,12 @@ pub fn split_row(row: &str) -> (&str, &str) {
     }
 }
 
+/// Is this the game's program? The app itself is called DeadlockPack.exe.
+#[cfg_attr(not(windows), allow(dead_code))]
+fn is_game(program: &str) -> bool {
+    ps::eq_ci(program, "deadlock.exe") || ps::eq_ci(program, "project8.exe")
+}
+
 /// `Test-GameRunning`: is a process called deadlock or project8 running? (Always false anywhere but Windows.)
 pub fn game_running() -> bool {
     #[cfg(windows)]
@@ -169,7 +175,7 @@ pub fn game_running() -> bool {
                     .position(|&c| c == 0)
                     .unwrap_or(entry.exe_file.len());
                 let name = String::from_utf16_lossy(&entry.exe_file[..len]);
-                found = ps::eq_ci(&name, "deadlock.exe") || ps::eq_ci(&name, "project8.exe");
+                found = is_game(&name);
                 more = Process32NextW(snapshot, &mut entry);
             }
             CloseHandle(snapshot);
@@ -848,6 +854,32 @@ mod tests {
         shared::<Plan>();
         shared::<Env>();
         shared::<Outcome>();
+    }
+
+    #[test]
+    fn only_the_game_itself_counts_as_the_game() {
+        for name in [
+            "deadlock.exe",
+            "Deadlock.exe",
+            "DEADLOCK.EXE",
+            "project8.exe",
+            "Project8.exe",
+        ] {
+            assert!(is_game(name), "{name}");
+        }
+        for name in [
+            "DeadlockPack.exe",
+            "deadlockpack.exe",
+            "DeadlockPack-1.3.0.exe",
+            "deadlock",
+            "deadlock.exe.bak",
+            "my deadlock.exe",
+            "project8_launcher.exe",
+            "steam.exe",
+            "",
+        ] {
+            assert!(!is_game(name), "{name}");
+        }
     }
 
     #[test]

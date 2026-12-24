@@ -5,11 +5,13 @@ use crate::back;
 use crate::fetch::{self, NotReady};
 use crate::gain::{self, Gain};
 use crate::setup::{Choices, Session};
+use crate::wait;
 use dlpack_core::download::HttpDownloader;
 use dlpack_core::env::Env;
-use dlpack_core::install::{self, Event, Options, Outcome, StopReason};
+use dlpack_core::install::{self, Event, Options, Outcome};
 use dlpack_core::ps;
 use serde::Serialize;
+use std::cell::Cell;
 use std::fs::File;
 use std::path::PathBuf;
 
@@ -40,6 +42,9 @@ pub struct Reply {
     /// The saved mods were damaged: the page fetches them again.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub refetch: bool,
+    /// Deadlock runs, so nothing was changed: the page waits until it is closed and asks again.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub running: bool,
     /// The backup of an install that worked.
     #[serde(skip)]
     pub backup: Option<PathBuf>,
@@ -74,6 +79,16 @@ pub fn lock() -> Result<File, Reply> {
 }
 
 pub fn install(session: &mut Session, choices: &Choices, on: &mut dyn FnMut(Step)) -> Reply {
+    install_with(session, choices, &wait::game_running, on)
+}
+
+/// `running`: is Deadlock running? Asked before anything is downloaded, and again right before the first change.
+pub fn install_with(
+    session: &mut Session,
+    choices: &Choices,
+    running: &dyn Fn() -> bool,
+    on: &mut dyn FnMut(Step),
+) -> Reply {
     let _lock = match back::ready(session) {
         Ok(file) => file,
         Err(reply) => return reply,
@@ -98,7 +113,7 @@ pub fn install(session: &mut Session, choices: &Choices, on: &mut dyn FnMut(Step
     let before = session.in_game(true);
     let state = session.state();
     let pack = back::noted_pack(session, &state);
-    let mut reply = attempt(session, choices, on);
+    let mut reply = attempt(session, choices, running, on);
     session.reload();
     if reply.ok {
         if let Some(dir) = &reply.backup {
@@ -111,11 +126,11 @@ pub fn install(session: &mut Session, choices: &Choices, on: &mut dyn FnMut(Step
 }
 
 /// Runs `work` with the options of every change to the game: its log lies with the backups.
-pub(crate) fn with_options<T>(env: &Env, work: impl FnOnce(&Options) -> T) -> T {
+pub(crate) fn with_options<T>(env: &Env, running: &dyn Fn() -> bool, work: impl FnOnce(&Options) -> T) -> T {
     let _ = std::fs::create_dir_all(&env.backup_root);
     work(&Options {
         downloader: &HttpDownloader,
-        game_running: &install::game_running,
+        game_running: running,
         log_path: Some(env.backup_root.join(LOG_NAME)),
     })
 }
@@ -139,7 +154,12 @@ pub(crate) fn steps(on: &mut dyn FnMut(Step)) -> impl FnMut(Event) {
     }
 }
 
-fn attempt(session: &Session, choices: &Choices, on: &mut dyn FnMut(Step)) -> Reply {
+fn attempt(
+    session: &Session,
+    choices: &Choices,
+    running: &dyn Fn() -> bool,
+    on: &mut dyn FnMut(Step),
+) -> Reply {
     let (_, plan) = match session.plan(choices) {
         Ok(planned) => planned,
         Err(e) => return refuse("Nothing was changed", e),
@@ -148,8 +168,15 @@ fn attempt(session: &Session, choices: &Choices, on: &mut dyn FnMut(Step)) -> Re
         return refuse("Nothing was changed", "Deadlock was not found.");
     };
     let env = &session.env;
+    // Only the first of the two looks has a reason of its own. After either of them the install goes no further when
+    // the game runs, so what the last one said is why it stopped.
+    let runs = Cell::new(false);
+    let look = || {
+        runs.set(running());
+        runs.get()
+    };
     let run = std::panic::AssertUnwindSafe(|| {
-        with_options(env, |options| {
+        with_options(env, &look, |options| {
             install::install(ctx, &session.pack.manifest, &plan, env, options, &mut steps(on))
         })
     });
@@ -164,10 +191,11 @@ fn attempt(session: &Session, choices: &Choices, on: &mut dyn FnMut(Step)) -> Re
     };
     match outcome {
         Outcome::Refused(errors) => refuse("Nothing was changed", errors.join(" ")),
-        Outcome::Stopped(s) => match s.reason {
-            StopReason::GameRunning => refuse("Deadlock is running", "Close the game, then try again."),
-            StopReason::Download | StopReason::Install => refuse("Nothing was changed", s.body),
+        Outcome::Stopped(_) if runs.get() => Reply {
+            running: true,
+            ..refuse("Deadlock is running", "Close the game, then try again.")
         },
+        Outcome::Stopped(s) => refuse("Nothing was changed", s.body),
         Outcome::Finished(f) if f.failed => {
             let mut why = f.error.clone().unwrap_or_default();
             if f.restored {

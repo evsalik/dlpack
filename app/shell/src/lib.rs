@@ -13,6 +13,7 @@ mod pc;
 pub mod run;
 pub mod setup;
 pub mod update;
+pub mod wait;
 pub mod webview2;
 pub mod window;
 

@@ -254,6 +254,8 @@
     invoke('fetch', { events }).catch(e => pass({ state: 'failed', why: String(e) }));
   }
 
+  let waits = 0;   // the number of the newest wait for the game
+
   window.HOST = {
     empty: false,   // true at the start when no mods are on this PC yet
     fetch: fetchPack,
@@ -323,6 +325,23 @@
     cleanBackups: names => invoke('clean_backups', { names }).catch(e => ({ removed: 0, freed: 0, left: names.length, why: String(e) })),
     // starts Steam's own check. '' or why it did not
     steamCheck: () => invoke('steam_check').then(() => '', String),
+    // Resolves to true once Deadlock is closed, at once when it isn't running, or to false when the wait was called off.
+    // `on` is called if there is something to wait for. `seen`: an install has just found the game running.
+    async gameClosed(on, seen) {
+      const turn = ++waits;
+      try {
+        if (seen || await invoke('game_running')) {
+          on();
+          if (!await invoke('wait_for_game', { turn })) return false;
+        }
+      } catch (e) {
+        console.error(e);
+        await new Promise(r => setTimeout(r, 2000));   // the install looks for the game itself, so it may go on
+      }
+      await reading;   // a pack that came in meanwhile is the one that is installed
+      return true;
+    },
+    stopWaiting: () => { call('stop_waiting', { turn: waits }); },
     async install(setup, step) {
       await reading;
       await kept();

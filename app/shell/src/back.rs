@@ -5,6 +5,7 @@
 use crate::fetch::{self, NotReady};
 use crate::run::{self, Reply, Step, refuse};
 use crate::setup::{Session, record_id};
+use crate::wait;
 use dlpack_core::install::back::{self, Went};
 use dlpack_core::install::journal;
 use dlpack_core::ps::{self, prop, str_of};
@@ -218,7 +219,10 @@ fn go(
                 ..Reply::default()
             }
         }
-        Ok(w) if w.running => refuse("Deadlock is running", "Close the game, then try again."),
+        Ok(w) if w.running => Reply {
+            running: true,
+            ..refuse("Deadlock is running", "Close the game, then try again.")
+        },
         Ok(w) if w.untouched => refuse("Nothing was changed", w.why),
         Ok(w) => refuse(
             "Not all files were put back",
@@ -234,7 +238,7 @@ fn go(
 
 pub fn undo(session: &mut Session, on: &mut dyn FnMut(Step)) -> Reply {
     let work = |s: &Session, on: &mut dyn FnMut(Step)| match &s.ctx {
-        Some(ctx) => run::with_options(&s.env, |o| {
+        Some(ctx) => run::with_options(&s.env, &wait::game_running, |o| {
             back::undo(ctx, &s.pack.manifest, &s.env, o, &mut run::steps(on))
         }),
         None => Went::default(),
@@ -265,7 +269,7 @@ pub fn remove(session: &mut Session, own: bool, on: &mut dyn FnMut(Step)) -> Rep
     let state = session.state();
     let pack = noted_pack(session, &state);
     let work = move |s: &Session, on: &mut dyn FnMut(Step)| match &s.ctx {
-        Some(ctx) => run::with_options(&s.env, |o| {
+        Some(ctx) => run::with_options(&s.env, &wait::game_running, |o| {
             back::remove(ctx, &s.pack.manifest, &s.env, own, o, &mut run::steps(on))
         }),
         None => Went::default(),

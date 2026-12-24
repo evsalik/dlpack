@@ -8,6 +8,7 @@ use dlpack_shell::pack;
 use dlpack_shell::run::{self, Reply, Step};
 use dlpack_shell::setup::{Choices, Session, Setup};
 use dlpack_shell::update::{self, Store, SwapError, Update};
+use dlpack_shell::wait::{self, Waits};
 use dlpack_shell::window::{self, Moved, START_HEIGHT, Screen, WIDTH};
 use serde::Serialize;
 use serde_json::Value;
@@ -340,6 +341,28 @@ async fn steam_check(shared: tauri::State<'_, Shared>) -> Result<(), String> {
     blocking(&shared, |s| back::steam_check(s))
         .await?
         .unwrap_or(Ok(()))
+}
+
+#[tauri::command]
+async fn game_running() -> Result<bool, String> {
+    tauri::async_runtime::spawn_blocking(wait::game_running)
+        .await
+        .map_err(|e| e.to_string())
+}
+
+/// Returns when the game is closed: true, or false when `stop_waiting` called wait `turn` off. The window can be
+/// closed meanwhile, nothing is being written: `installing` stays off, and the wait ends with the program.
+#[tauri::command]
+async fn wait_for_game(waits: tauri::State<'_, Arc<Waits>>, turn: u64) -> Result<bool, String> {
+    let waits = waits.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || waits.closed(turn, wait::EVERY, &wait::game_running))
+        .await
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn stop_waiting(waits: tauri::State<'_, Arc<Waits>>, turn: u64) {
+    waits.stop(turn);
 }
 
 /// Shows the folder picker and reads the picked folder. False when it was closed without a pick.
@@ -872,6 +895,7 @@ pub fn run(args: Args, started: Instant) {
         .manage(shared)
         .manage(start)
         .manage(Home::default())
+        .manage(Arc::new(Waits::default()))
         .manage(Bench {
             file: args.bench,
             started,
@@ -892,6 +916,9 @@ pub fn run(args: Args, started: Instant) {
             remove,
             clean_backups,
             steam_check,
+            game_running,
+            wait_for_game,
+            stop_waiting,
             choose_folder,
             keep_picks,
             open_path,

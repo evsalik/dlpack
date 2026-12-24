@@ -415,26 +415,38 @@ const STAY = 600, STILL = 10000;   // how long a step's name stays at least, and
 const timeLeft = n => n < 1 ? 'Less than a minute left.' : n < 90 ? `About ${n} min left.` : `About ${Math.round(n / 60)} hours left.`;
 async function install() {
   const from = open; become('installing'); const me = run; let at = 0; const paint = v => { at = v; fill(go.firstElementChild, v); go.firstElementChild.textContent = go.lastElementChild.textContent = percent(v); };
-  const p = $('#sub');
+  const p = $('#sub'), calm = () => { delete body.dataset.waits; if (p.contains(document.activeElement)) go.focus(); };   // "Install later" goes: the focus doesn't go with it
   if (first) {   // pressed before the mods are all here: it waits for them, then installs
     body.dataset.waits = ''; $('h1').textContent = 'Getting the last mods'; p.innerHTML = p.is = `The install then starts by itself. ${link('hold', 'Install later')}`; paint(first.share);
     const got = await new Promise(done => { waits = { done, from, paint }; fetchMods(); });
-    if (me !== run) return; delete body.dataset.waits; if (!got.ok) { ended = got.title; why = got.why; noLog = true; return become('failed'); }   // nothing was installed: there is no log
+    if (me !== run) return; calm(); if (!got.ok) { ended = got.title; why = got.why; noLog = true; return become('failed'); }   // nothing was installed: there is no log
   }
-  brought = !newer() || P.pack !== P.packInGame ? '' : /^\d|^An /.test(arrival()[0]) ? 'the latest mods' : arrival()[0]; paint(0); const quiet = P.busyText || 'Keep Deadlock closed.'; p.textContent = p.is = quiet;
+  const quiet = P.busyText || 'Keep Deadlock closed.';
   // the headline names the step and moves only when another one begins, the number is on the button. A step that is over before it can be read is left out
-  let since = 0, wait = 0; const title = name => { clearTimeout(wait); const h = $('h1'), left = since + STAY - performance.now(); if (me !== run || h.textContent === name) return; if (left > 0) wait = setTimeout(title, left, name); else { since = performance.now(); h.textContent = name; move(h, { opacity: 0, transform: 'translateY(4px)' }); } };
+  let since = 0, wait = 0; const title = name => { clearTimeout(wait); const h = $('h1'), left = since + STAY - performance.now(); if (me !== run || waits || h.textContent === name) return; if (left > 0) wait = setTimeout(title, left, name); else { since = performance.now(); h.textContent = name; move(h, { opacity: 0, transform: 'translateY(4px)' }); } };
   // how long a long download still takes, behind the quiet line, so nothing in front of it moves. It goes when the line stands still for a while
-  let gone = 0; const ahead = left => { clearTimeout(gone); if (me !== run) return; const t = left === undefined ? quiet : `${P.busyText ? 'A practice copy.' : quiet} ${timeLeft(left)}`; if (p.textContent !== t) p.textContent = p.is = t; if (left !== undefined) gone = setTimeout(ahead, STILL); };
-  const r = await HOST.install(copy(s), (name, share, ms, left) => { if (me !== run) return; title(name); ahead(left); const from = at, t0 = performance.now(); cancelAnimationFrame(raf);
-    const tick = t => { const k = ms ? Math.min(1, Math.max(0, (t - t0) / ms)) : 1; paint(from + (share - from) * k); if (k < 1) raf = requestAnimationFrame(tick); }; raf = requestAnimationFrame(tick); });
+  let gone = 0; const ahead = left => { clearTimeout(gone); if (me !== run || waits) return; const t = left === undefined ? quiet : `${P.busyText ? 'A practice copy.' : quiet} ${timeLeft(left)}`; if (p.textContent !== t) p.textContent = p.is = t; if (left !== undefined) gone = setTimeout(ahead, STILL); };
+  // Deadlock runs: the same wait, until it is closed. It may also have been started while Project Sol was downloading, then the install stops before the first change and this waits again
+  const closed = async seen => {
+    await HOST.gameClosed(() => {
+      cancelAnimationFrame(raf); clearTimeout(wait); clearTimeout(gone); waits = { from, done: HOST.stopWaiting }; body.dataset.waits = ''; const h = $('h1'); h.textContent = 'Close Deadlock first'; move(h, { opacity: 0, transform: 'translateY(4px)' });
+      p.innerHTML = p.is = `The install then starts by itself. ${link('hold', 'Install later')}`; paint(0); go.firstElementChild.textContent = ''; go.lastElementChild.textContent = 'Waiting';   // nobody knows how long: no share
+    }, seen);
+    if (me !== run) return false; waits = null; calm(); return true;
+  };
+  let r; do {
+    if (!await closed(!!r)) return;
+    brought = !newer() || P.pack !== P.packInGame ? '' : /^\d|^An /.test(arrival()[0]) ? 'the latest mods' : arrival()[0]; paint(0); p.textContent = p.is = quiet;
+    r = await HOST.install(copy(s), (name, share, ms, left) => { if (me !== run || waits) return; title(name); ahead(left); const from = at, t0 = performance.now(); cancelAnimationFrame(raf);
+      const tick = t => { const k = ms ? Math.min(1, Math.max(0, (t - t0) / ms)) : 1; paint(from + (share - from) * k); if (k < 1) raf = requestAnimationFrame(tick); }; raf = requestAnimationFrame(tick); });
+  } while (me === run && r.running);
   if (later) { later = false; HOST.check(); }
   if (me !== run) return; if (!r.ok) { ended = r.title || ''; why = r.why || ''; noLog = false; if (r.lost && !first) first = nothing(); return become('failed'); }
   cancelAnimationFrame(raf); paint(1); await new Promise(r => setTimeout(r, 180)); if (me !== run) return; finish();
 }
 // "Install later": back to the settings, to the tab that was open. The download goes on, and the title bar says how far it is
 function hold() {
-  const w = waits; if (!w) return; waits = null; delete body.dataset.waits; become('ready', w.from); onTheWay(); w.done({ ok: true });   // become() has ended that install
+  const w = waits; if (!w) return; waits = null; delete body.dataset.waits; become('ready', w.from); onTheWay(); w.done({ ok: true }); if (later) { later = false; HOST.check(); }   // become() has ended that install
   move($('h1'), { opacity: 0, transform: 'translateY(4px)' }); if (byKey.contains('keys')) go.focus();
 }
 // the good part, seen once per install: the figure counts up as it comes in, the bars run out one after another

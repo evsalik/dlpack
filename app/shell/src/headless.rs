@@ -4,7 +4,8 @@
 //! (and the request's "id", if it had one). An install sends a {"step": ...} line for every step before its answer.
 //! A fetch runs on its own and sends {"fetch": ...} lines, then {"ok":null,"cmd":"fetch"}: other requests are
 //! answered meanwhile. DLP_UPDATE_SERVER names a server on this PC to ask instead of GitHub; without it nothing is
-//! looked for. DLP_FETCH_DELAY_MS holds back each big download.
+//! looked for. DLP_FETCH_DELAY_MS holds back each big download. A wait for the game runs on its own as well; a build
+//! with test-server takes the game to run while the file named by DLP_GAME_RUNNING is there.
 use crate::Args;
 use dlpack_core::download::{Downloader, HttpDownloader, Response};
 use dlpack_shell::Mods;
@@ -12,6 +13,7 @@ use dlpack_shell::back;
 use dlpack_shell::run::{self, Step};
 use dlpack_shell::setup::Choices;
 use dlpack_shell::update::{self, Store, Update};
+use dlpack_shell::wait::{self, Waits};
 use serde_json::{Value, json};
 use std::io::{BufRead, Write};
 use std::path::PathBuf;
@@ -135,6 +137,7 @@ fn answer(mods: &Mods, request: &Value) -> Result<Value, String> {
                 .ok_or_else(missing)??;
             Ok(json!(true))
         }
+        "game_running" => Ok(json!(wait::game_running())),
         other => Err(format!("unknown command {other}")),
     }
 }
@@ -153,7 +156,8 @@ fn fetch(mods: &Mods) {
 
 pub fn run(args: Args) {
     let mods = Arc::new(Mods::new(args.options, args.pack));
-    let mut fetches = Vec::new();
+    let waits = Arc::new(Waits::default());
+    let mut threads = Vec::new();
     for line in std::io::stdin().lock().lines() {
         let Ok(line) = line else { break };
         let request: Value = serde_json::from_str(&line).unwrap_or_default();
@@ -166,10 +170,24 @@ pub fn run(args: Args) {
         };
         if request["cmd"] == "fetch" {
             let (mods, done) = (mods.clone(), tagged(json!({ "ok": null })));
-            fetches.push(std::thread::spawn(move || {
+            threads.push(std::thread::spawn(move || {
                 fetch(&mods);
                 say(done);
             }));
+            continue;
+        }
+        let turn = request["turn"].as_u64().unwrap_or_default();
+        if request["cmd"] == "wait_for_game" {
+            let (waits, mut done) = (waits.clone(), tagged(json!({ "ok": null })));
+            threads.push(std::thread::spawn(move || {
+                done["ok"] = json!(waits.closed(turn, wait::EVERY, &wait::game_running));
+                say(done);
+            }));
+            continue;
+        }
+        if request["cmd"] == "stop_waiting" {
+            waits.stop(turn);
+            say(tagged(json!({ "ok": null })));
             continue;
         }
         say(tagged(match answer(&mods, &request) {
@@ -177,7 +195,8 @@ pub fn run(args: Args) {
             Err(e) => json!({ "error": e }),
         }));
     }
-    for thread in fetches {
+    waits.stop(u64::MAX);
+    for thread in threads {
         let _ = thread.join();
     }
 }
