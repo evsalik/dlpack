@@ -11,9 +11,11 @@ A mod and config pack for Deadlock, and a small Windows app that installs it. Th
 
 1. Download [DeadlockPack.exe](../../releases/latest/download/DeadlockPack.exe) from the [latest release](../../releases/latest).
 2. Run it. There is nothing to set up. The first start downloads the mods (about 20 MB).
-3. Close Deadlock, pick what you want, and press Install.
+3. Pick what you want and press Install. If Deadlock is open, the app waits until you close it.
 
 The app starts from what is in your game now, and keeps picks you have not installed yet. If it cannot find Deadlock, choose the folder yourself. The app remembers it.
+
+The first install puts the app in the Start menu, so Windows search finds it. To give a friend your setup, open "Full list" and press "Copy setup". They press "Paste setup" there and see what would change before they use it.
 
 ## Windows warnings
 
@@ -34,7 +36,15 @@ Without a connection the app works with the mods it already has. Only the first 
 
 ## Backups
 
-Before an install changes your files, they are copied to `Documents\DeadlockPack backup`, one folder per install. If an install fails, the app puts them back. To put them back yourself, follow `HOW TO RESTORE.txt` in that install's folder.
+Before an install changes your files, they are copied to `Documents\DeadlockPack backup`, one folder per install. If an install fails, the app puts them back.
+
+Press the app's name at the top of the window for these:
+
+- **Undo the last install** puts your game back to how it was before that install. It works for installs made with app 1.3.0 or later.
+- **Remove everything** takes the whole pack out. Your own mods stay unless you say otherwise. A copy is made first, so this can be undone too.
+- **Clean up** deletes old backups. The first and the newest ones stay.
+
+If the app cannot undo an install, follow `HOW TO RESTORE.txt` in that install's folder.
 
 ## Credits
 

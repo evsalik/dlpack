@@ -21,6 +21,11 @@ The program holds no mods: it downloads the files `../mods.json` lists into `%LO
 development, a `pack` folder next to the program is used instead. The app keeps its notes in the same `DeadlockPack` folder:
 `state.json` (the last install), `game-folder.txt` and `last-picks.json` (picks not installed yet).
 
+Every install and every removal makes a folder in `Documents\DeadlockPack backup`, with an `undo.json` that lists each
+file it changed, before and after. After an undo the file is called `undone.json`. A file the pack writes for the first
+time must be known to `core/src/install/backup.rs` and to `removal` in `core/src/install/back.rs`, or "Remove
+everything" leaves it behind. Errors from `core/` get their words for the player in `shell/src/trouble.rs`.
+
 On Windows:
 
     cargo build --release -p dlpack-shell
