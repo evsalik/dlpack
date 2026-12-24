@@ -1,9 +1,9 @@
 //! The backup folders: what each one is for (`undo.json`), which of them can be undone, and clearing out old ones.
 //!
 //! `undo.json` lies in the backup of an install or a removal that worked, and of a failed install that could not put
-//! everything back. It says, file by file, which copy is the file from before and what the file was right after. Once undone it is renamed to `undone.json`. `prev` names the
-//! folder made before this one: a folder without a note (an older app, an install that was cut off) ends the chain,
-//! since nobody can say any more what was in the game then.
+//! everything back. It says, file by file, which copy is the file from before and what the file was right after. Once
+//! undone it is renamed to `undone.json`. `prev` names the folder made before this one: a folder without a note (an
+//! older app, an install that was cut off) ends the chain, since nobody can say any more what was in the game then.
 use super::{digest, fsops, mapback::MapNote};
 use crate::ps::{self, eq_ci, pj};
 use crate::valve;

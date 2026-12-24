@@ -434,12 +434,9 @@ fn valves_own(ctx: &Context, env: &Env, have: &[u8]) -> (Vec<u8>, bool) {
         all.push((valve::without_addons_bytes(have.to_vec()), true));
     }
     let backups = journal::valve_gameinfos(&env.backup_root).into_iter();
-    let built_in = (valve::GAMEINFO.to_vec(), valve::GAMEINFO_BUILD.to_string());
-    all.extend(
-        backups
-            .chain([built_in])
-            .map(|(file, of)| (file, !now.is_empty() && of == now)),
-    );
+    all.extend(backups.map(|(file, of)| (file, !now.is_empty() && of == now)));
+    let built_in = valve::GAMEINFO_BUILDS.contains(&now.as_str());
+    all.push((valve::GAMEINFO.to_vec(), built_in));
     let lists = steam::Lists::read(&ctx.game_path, env.steam_path.as_deref());
     let says: Vec<Option<bool>> = all.iter().map(|(file, _)| lists.has(file)).collect();
     let at = |ok: &dyn Fn(usize) -> bool| (0..all.len()).find(|i| ok(*i));
