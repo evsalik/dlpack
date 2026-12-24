@@ -17,6 +17,7 @@ mod layout;
 mod log;
 mod run;
 mod scroll;
+mod select;
 mod swapped;
 mod view;
 
