@@ -1,0 +1,9 @@
+//! What the window shows while the pack is fetched, installed, undone and taken out: the head with
+//! its big button, and the panels that belong to those states.
+//!
+//! Everything here is drawn from the model's [`dlpack_model::flow::MainView`] and answers with a
+//! [`dlpack_model::Action`]. Nothing here decides anything.
+
+mod bar;
+
+pub use bar::slice;

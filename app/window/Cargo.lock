@@ -928,6 +928,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "dlpack-flows"
+version = "0.1.0"
+dependencies = [
+ "dlpack-kit",
+ "gpui",
+ "gpui_platform",
+ "gpui_platform_windows",
+]
+
+[[package]]
 name = "dlpack-kit"
 version = "0.1.0"
 dependencies = [
