@@ -8,6 +8,8 @@ mod desk;
 mod flows;
 mod keep;
 #[cfg(unix)]
+mod laid;
+#[cfg(unix)]
 mod left;
 mod mods;
 mod news;
