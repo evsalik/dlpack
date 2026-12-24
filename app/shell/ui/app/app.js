@@ -186,22 +186,31 @@ function gained(g) {
 // what the pack gives in all. Not said where the big figure is that very number, nor where there is nothing to say
 const against = g => g.first && !still(g) || still(g) && flat(g.total) ? '' : `<span id="against">About ${flat(g.total) ? 'the same FPS as' : `${points(g.total)} FPS against`} the plain game${g.totalLow ? `, 1% low ${points(g.totalLow)}` : ''}</span>`;
 
-/* ---------- the FPS of what is picked right now, while choosing ---------- */
+/* ---------- the FPS of what is picked right now, while choosing: what Install would change ---------- */
 // The sum gain.rs makes of what is in the game, made of what Install will put in: the finished screen then shows this very number. The figures come from host.js, [name, percent], those of a newer pack as soon as it is here.
 // null when nothing that is picked has a figure: then there is no number anywhere. Only a pack that was measured can say that it makes no difference
 const goesIn = name => name === HOST.rowMod('low') ? s.low === 'on' : name === HOST.rowMod('light') ? s.light === 'brighter' : name === HOST.rowMod('voice') ? s.voice < 100 : !!s.mods[name];
-function total() {
+function sum() {
   const sets = P.configFps(s), l = P.figures.filter(([name]) => goesIn(name)); if (!sets && !l.length && !P.measured) return null;
-  const x = l.reduce((f, [, v]) => f * (1 + v / 100), 1 + sets / 100) - 1; return Math.sign(x) * Math.round(Math.abs(x) * 10000) / 10000;
+  return l.reduce((f, [, v]) => f * (1 + v / 100), 1 + sets / 100) - 1;
 }
+const four = x => x === null ? x : Math.sign(x) * Math.round(Math.abs(x) * 10000) / 10000;   // as gain.rs rounds
+const total = () => four(sum());
+// What Install would change against the game as it is now (P.fpsNow, null when nothing of the pack is in there: then the plain game is what it counts from).
+// With nothing left of what had a figure it is a loss, not no number
+const change = () => { const x = sum(), now = P.fpsNow || 0; return four(x === null && !now ? x : (1 + (x || 0)) / (1 + now) - 1); };
+const packIn = () => typeof P.fpsNow === 'number';
 const flat = x => Math.abs(x) < FLAT;
-// the first line of "Full list", and further down the part of it that no switch shows
-const totalLine = () => { const x = total(); return x === null ? '' : say('FPS', `<span class="kv line">About ${flat(x) ? 'the same as' : `<b>${points(x)}</b> against`} the plain game</span><span class="kv line">${esc(P.source)}</span>`); };
+// the first lines of "Full list": the change, then the total, quieter. Further down the part of the total that no switch shows
+const totalLine = () => {
+  const x = total(), d = change(), kv = t => `<span class="kv line">About ${t}</span>`, all = x === null ? '' : kv(`${flat(x) ? 'the same as' : `${packIn() ? points(x) : `<b>${points(x)}</b>`} against`} the plain game`);
+  return d === null ? '' : say('FPS', (packIn() ? kv(flat(d) ? '<b>the same</b> as in your game now' : `<b>${points(d)}</b> against your game as it is now`) : '') + all + `<span class="kv line">${esc(P.source)}</span>`); };
 const ownShare = () => { const x = P.configFps(s, ['snow', 'light']) / 100; return x ? say('Config files', `<span class="kv line">About ${points(x)} FPS by themselves, part of the total above</span>`) : ''; };
-// The same behind the line under the headline, on every tab. Beside "What's new" and a pack that is switched off there is no room for it
-const counts = () => state === 'ready' && !(first ? first.problem : newer() || s.dropped) && total() !== null;
+// The change behind the line under the headline, on every tab, and the total for whoever points at it. Beside a pack that is switched off there is no room for it
+const counts = () => state === 'ready' && !(first ? first.problem : s.dropped) && change() !== null;
 function tally() {
-  const e = $('#total'), x = counts() ? total() : null, t = x === null ? '' : flat(x) ? 'about the same FPS' : `about <span class="tick">${points(x)}</span> FPS`, old = e.of; e.of = x;
+  const e = $('#total'), x = counts() ? change() : null, all = total(), t = x === null ? '' : flat(x) ? packIn() ? 'same FPS as now' : 'about the same FPS' : `about <span class="tick">${points(x)}</span> FPS`, old = e.of; e.of = x;
+  e.title = packIn() ? 'Against your game as it is now' + (all === null || flat(all) ? '' : `. In all about ${points(all)} against the plain game`) : 'Against the plain game';
   if (e.is === t) return; e.is = t; e.innerHTML = t; const n = e.querySelector('.tick'); if (n && typeof old === 'number') move(n, { transform: `translateY(${x > old ? 6 : -6}px)`, opacity: 0 });
 }
 
@@ -315,10 +324,10 @@ const DROPPED = { gameinfo: ['The pack is switched off', 'Install puts it back.'
 const wasPicked = () => aside && changesOf(mineAgain()) !== changesOf(s);   // picks that "Use everything recommended" has set aside and that can come back
 // how this setup differs from the recommended one. With nothing to show it is plain text, not a link
 const setup = n => n || wasPicked() ? link('plan', `<span class="tick">${n}</span> change${n === 1 ? '' : 's'} from recommended`) : `<span>${P.plan(s).count} mods, recommended settings</span>`;
-// the line under the heading when Install is there. It stays one line: next to two other things, the FPS of it all among them, the changes are only counted
+// the line under the heading when Install is there. It stays one line: next to two other things, the FPS among them, the changes are only counted, and next to the FPS and two links they are left out. Words that are no link make room, too
 function subs(n) {
-  const l = [!first && newer() && link('changes', "What's new"), s.dropped && `<span>${DROPPED[s.dropped][1]}</span>`, last && link('forget', s.fresh || s.dropped || newer() ? 'Drop last picks' : 'Drop them')].filter(Boolean), full = setup(n);
-  return l.join('') + (l.length > 1 || last && counts() ? full.replace(' from recommended', '').replace(/^<span>.*/, '') : s.dropped && full.startsWith('<span>') ? '' : full);
+  const l = [!first && newer() && link('changes', "What's new"), s.dropped && `<span>${DROPPED[s.dropped][1]}</span>`, last && link('forget', s.fresh || s.dropped || newer() ? 'Drop last picks' : 'Drop them')].filter(Boolean), full = setup(n), sum = counts();
+  return l.join('') + (sum && l.length > 1 ? '' : l.length > 1 || l.length && sum ? full.replace(' from recommended', '').replace(/^<span>.*/, '') : s.dropped && full.startsWith('<span>') ? '' : full);
 }
 // what went wrong, under the heading, and what helps
 const broke = r => { ended = r.title || ''; why = r.why || ''; noLog = !!r.nolog; fault = !!r.fault; mixed = !!r.mixed; undoable = !!r.undo; }, broken = () => ({ title: ended, why, nolog: noLog, fault, mixed, undo: undoable });

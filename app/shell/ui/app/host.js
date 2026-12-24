@@ -129,6 +129,7 @@
     P.version = r.practice ? `${about.version} · Practice` : about.version;
     P.pack = r.pack;
     P.packInGame = r.packInGame;
+    P.fpsNow = r.fpsNow;   // what the game has now against the plain game, a share. null: nothing of the pack is in it
     P.newer = r.newer;
     P.solStale = r.solStale;   // a Sol map in the game is for an older version of the game's map
     P.whatsNew = r.whatsNew || [];

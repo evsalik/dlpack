@@ -1500,6 +1500,51 @@ fn each_install_shows_what_it_changed() {
     assert_eq!(got, ["change", "changeLow", "first", "rows", "total", "totalLow"]);
 }
 
+/// What the window counts from while choosing: the very figure the next install is measured against.
+#[cfg(not(feature = "practice-only"))]
+#[test]
+fn the_setup_says_what_the_game_has_now() {
+    need_pack!();
+    let _turn = turn();
+    let pc = Pc::new("gain-now");
+    let first = measured_pack("gain-now-a", 1, |_| {});
+    let mut session = pc.session_with(first.pack());
+    // nothing of the pack is in there, so everything counts from the plain game
+    let before = session.setup("test");
+    assert_eq!(before.fps_now, None);
+
+    let mut c = choices(&before);
+    let near = |a: Option<f64>, b: f64| a.is_some_and(|a| (a - b).abs() < 0.00005);
+    let total = install(&mut session, &c).gain.unwrap().total;
+    let now = session.setup("test").fps_now;
+    assert!(near(now, total), "{now:?}, {total}");
+
+    // another setup, and the next install starts from exactly there
+    c.mods.insert("HUD++".into(), false);
+    let g = install(&mut session, &c).gain.unwrap();
+    let then = session.setup("test").fps_now;
+    assert!(near(then, g.total), "{then:?}, {}", g.total);
+    let step = (1.0 + then.unwrap()) / (1.0 + now.unwrap()) - 1.0;
+    assert!(near(Some(step), g.change), "{step}, {}", g.change);
+
+    // a newer pack is here and not installed: the older version of a mod counts with the figure it went in with
+    let second = measured_pack("gain-now-b", 2, |m| {
+        bump(m, "pak15_dir.vpk", 1);
+        mod_of(m, "pak15_dir.vpk")["gain"] = figure(20.0, 10.0);
+    });
+    let mut session = pc.session_with(second.pack());
+    assert!(near(session.setup("test").fps_now, g.total));
+
+    // Deadlock updated itself and loads none of it
+    put(&pc.citadel().join("gameinfo.gi"), STOCK_GI);
+    session.reload();
+    assert_eq!(session.setup("test").fps_now, None);
+
+    // the page reads it under this name
+    let page = serde_json::to_value(session.setup("test")).unwrap();
+    assert!(page.get("fpsNow").is_some_and(Value::is_null));
+}
+
 /// The pack's own config got faster: whoever still has the old line gains it with the update, whatever they picked.
 #[cfg(not(feature = "practice-only"))]
 #[test]
