@@ -2,7 +2,9 @@
 
 use std::rc::Rc;
 
-use gpui::{App, ElementId, IntoElement, RenderOnce, SharedString, Window, div, prelude::*};
+use gpui::{
+    AnyElement, App, ElementId, IntoElement, RenderOnce, Rgba, SharedString, Window, div, prelude::*,
+};
 
 use crate::motion::{Bez, PRESS_MS, PRESSED_SCALE};
 use crate::paint::painted;
@@ -329,6 +331,58 @@ impl RenderOnce for Plates {
     }
 }
 
+/// What stands at the left of a row 42 high: its name, what comes right behind it, its notes.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn row_head(
+    row: Key,
+    name: SharedString,
+    colour: Rgba,
+    after_name: Option<(AnyElement, f32)>,
+    notes: &[Note],
+    fade: Fade,
+    window: &Window,
+    cx: &App,
+) -> Vec<AnyElement> {
+    let kit = Kit::of(cx);
+    let mut x = kit.width(window, &name, Type::NAME);
+    let mut head = vec![
+        text(name, Type::NAME, colour)
+            .absolute()
+            .left(z(0.0))
+            .top(z(10.0))
+            .into_any_element(),
+    ];
+    if let Some((element, width)) = after_name {
+        head.push(
+            div()
+                .absolute()
+                .left(z(x + 4.0))
+                .top(z(5.0))
+                .child(element)
+                .into_any_element(),
+        );
+        x += 4.0 + width;
+    }
+    for (n, note) in notes.iter().enumerate() {
+        x += 12.0;
+        let ty = if note.strong {
+            Type::NOTE_STRONG
+        } else {
+            Type::NOTE
+        };
+        let colour = fade.ink(col(if note.strong { GOLD } else { MID }));
+        head.push(
+            note_words(row, n, note, ty, colour, cx)
+                .absolute()
+                .left(z(x))
+                .top(z(13.0))
+                .into_any_element(),
+        );
+        x += kit.width(window, &note.text, ty);
+    }
+    head
+}
+
 /// A row with a name on the left and choices on the right. Not a button itself: it only lights
 /// up under the pointer. 504 x 42, and taller by its explanation as `opened` goes to 1.
 #[derive(IntoElement)]
@@ -339,6 +393,7 @@ pub struct ChoiceRow {
     width: f32,
     height: Option<f32>,
     notes: Vec<Note>,
+    after_name: Option<(AnyElement, f32)>,
     explanation: Rc<[SharedString]>,
     opened: f32,
     hint: Option<SharedString>,
@@ -357,6 +412,7 @@ impl ChoiceRow {
             width: 504.0,
             height: None,
             notes: Vec::new(),
+            after_name: None,
             explanation: Rc::from([]),
             opened: 0.0,
             hint: None,
@@ -374,6 +430,12 @@ impl ChoiceRow {
     }
     pub fn note(mut self, note: Note) -> Self {
         self.notes.push(note);
+        self
+    }
+    /// Something `width` wide right behind the name, 4 px from it and before the notes, as in a
+    /// [`crate::SwitchRow`].
+    pub fn after_name(mut self, element: impl IntoElement, width: f32) -> Self {
+        self.after_name = Some((element.into_any_element(), width));
         self
     }
     /// The lines of "What they do", across the row's whole width, and how far they are opened.
@@ -423,7 +485,6 @@ impl RenderOnce for ChoiceRow {
         } else {
             fade.ink(mix(col(INK), col(WHITE), hover_share))
         };
-        let mut x = kit.width(window, &self.name, Type::NAME) + 12.0;
         let mut row = div()
             .id(self.id)
             .relative()
@@ -431,27 +492,16 @@ impl RenderOnce for ChoiceRow {
             .w(z(w))
             .h(z(h))
             .child(row_light(light, 1.0, h - 2.0, w))
-            .child(
-                text(self.name.clone(), Type::NAME, name_colour)
-                    .absolute()
-                    .left(z(0.0))
-                    .top(z(10.0)),
-            );
-        for (n, note) in self.notes.iter().enumerate() {
-            let ty = if note.strong {
-                Type::NOTE_STRONG
-            } else {
-                Type::NOTE
-            };
-            let colour = fade.ink(col(if note.strong { GOLD } else { MID }));
-            row = row.child(
-                note_words(key, n, note, ty, colour, cx)
-                    .absolute()
-                    .left(z(x))
-                    .top(z(13.0)),
-            );
-            x += kit.width(window, &note.text, ty) + 12.0;
-        }
+            .children(row_head(
+                key,
+                self.name,
+                name_colour,
+                self.after_name,
+                &self.notes,
+                fade,
+                window,
+                cx,
+            ));
         row = row.child(
             div()
                 .absolute()
