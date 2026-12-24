@@ -6,7 +6,7 @@ use std::io::Write;
 use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use dlpack_engine::{Ask, Desk, Engine};
 use dlpack_kit::gpui::{
@@ -24,6 +24,7 @@ use dlpack_pictures::Album;
 use dlpack_text::{BAR_EDGE, BAR_WIDTH, THUMB, THUMB_HOVER, WHEEL_LINE};
 
 use crate::args::{Args, Step};
+use crate::pipe::{self, Heard, In, Out, Pace, Pipe, Said, Seen, Waiting};
 use crate::screen::{Coming, Send};
 use crate::screens::{Screens, open_panel};
 use crate::scroll::{Scrolled, room};
@@ -73,6 +74,8 @@ pub struct Frame {
     asked: Option<(i32, i32)>,
     /// How far the panel is scrolled, on a screen too low for all of it.
     scroll: Scrolled,
+    /// `--test`: the lines that come in from outside and the answers they wait for.
+    pipe: Option<Pipe>,
 }
 
 impl Frame {
@@ -103,6 +106,26 @@ impl Frame {
             let pictures = desk.pictures();
             Album::install(cx, Arc::new(move |row, choice| pictures.read(row, choice)));
         }
+        let pipe = args.test.then(|| {
+            let heard = pipe::listen();
+            cx.spawn(async move |frame, cx| {
+                while let Ok(heard) = heard.recv().await {
+                    if frame.update(cx, |frame, cx| frame.heard(heard, cx)).is_err() {
+                        break;
+                    }
+                }
+            })
+            .detach();
+            // what was said is written before the program is gone
+            cx.on_app_quit(|frame, _| {
+                if let Some(pipe) = &mut frame.pipe {
+                    pipe.finish();
+                }
+                async {}
+            })
+            .detach();
+            Pipe::new(Out::stdout())
+        });
         let frame = cx.entity().downgrade();
         let mut frame = Frame {
             view: Rc::new(view),
@@ -122,6 +145,7 @@ impl Frame {
             home: Rc::default(),
             asked: None,
             scroll: Scrolled::default(),
+            pipe,
             desk,
         };
         if !args.play.is_empty() {
@@ -170,6 +194,10 @@ impl Frame {
             let file = std::fs::OpenOptions::new().create(true).append(true).open(file);
             let _ = file.and_then(|mut file| writeln!(file, "{line}"));
         }
+        // with a pipe: what no line asked for is said too, once it is drawn
+        if let Some(pipe) = &mut self.pipe {
+            pipe.news |= pipe.waiting.is_none();
+        }
         if !self.opened && self.desk.as_ref().is_none_or(Desk::started) {
             self.opened = true;
             let (frame, at) = (cx.entity(), self.at);
@@ -195,7 +223,12 @@ impl Frame {
     /// What only a window can do. What needs the window's parts waits for the next picture.
     fn answer(&mut self, ask: Ask, cx: &mut Context<Frame>) {
         let Some(desk) = &mut self.desk else { return };
+        if let Some(pipe) = &mut self.pipe {
+            pipe.asks.push(serde_json::json!(ask));
+        }
         match ask {
+            // whoever drives the window by the pipe answers with a line of its own
+            Ask::PickFolder(_) if self.pipe.is_some() => {}
             Ask::Copy { what, text } => {
                 cx.write_clipboard(ClipboardKind::Standard, ClipboardItem::new_string(text));
                 desk.act(Action::Flow(Act::Copied { what, ok: true }));
@@ -304,6 +337,155 @@ impl Frame {
         if self.screens.escape(&view, &send, window, cx) {
             cx.stop_propagation();
         }
+    }
+
+    /// A line came in on the pipe, or nobody writes any more.
+    fn heard(&mut self, heard: Heard, cx: &mut Context<Frame>) {
+        let Some(pipe) = &mut self.pipe else { return };
+        match heard {
+            Heard::Line(line) => pipe.hear(line),
+            Heard::End => pipe.ended = true,
+        }
+        self.next_line(cx);
+    }
+
+    /// Does the pipe's next line, if the one before it has its answer. The answer waits for the picture.
+    fn next_line(&mut self, cx: &mut Context<Frame>) {
+        loop {
+            let Some(pipe) = &mut self.pipe else { return };
+            let Some((re, line)) = pipe.turn() else {
+                if pipe.over() {
+                    cx.quit();
+                }
+                return;
+            };
+            let word = match In::read(&line) {
+                Ok(word) => word,
+                Err(why) => {
+                    pipe.say(pipe::error(re, &why));
+                    continue;
+                }
+            };
+            let mut waiting = Waiting::new(re, pipe.pictures);
+            match &word {
+                In::View => waiting.whole = true,
+                In::Rest => waiting.rest = true,
+                In::Wait(ms) => waiting.until = Some(waiting.since + Duration::from_millis(*ms)),
+                In::Quit => return cx.quit(),
+                _ => {}
+            }
+            // from here on what changes belongs to this line
+            pipe.waiting = Some(waiting);
+            match word {
+                In::Act(action) => self.act(*action, cx),
+                In::Picked(folder) => {
+                    if let Some(desk) = &mut self.desk {
+                        desk.picked(folder);
+                    }
+                    self.after(cx);
+                }
+                In::Close => self.close(cx),
+                In::Clock(pace) => {
+                    let kit = Kit::of(cx);
+                    match pace {
+                        Pace::Stopped => kit.stop(),
+                        Pace::Running => kit.run(),
+                    }
+                    self.stopped_clock = pace == Pace::Stopped;
+                    self.wait(cx);
+                }
+                In::Adv(ms) => {
+                    Kit::of(cx).advance(ms);
+                    self.poll(cx);
+                }
+                In::Painted | In::View | In::Wait(_) | In::Rest | In::Quit => {}
+            }
+            cx.notify();
+            let (asked, patience) = (
+                waiting.until.map(|until| until - waiting.since),
+                waiting.patience(),
+            );
+            cx.spawn(async move |frame, cx| {
+                let executor = cx.background_executor().clone();
+                if let Some(asked) = asked {
+                    executor.timer(asked).await;
+                    let _ = frame.update(cx, |_, cx| cx.notify());
+                }
+                executor.timer(patience - asked.unwrap_or_default()).await;
+                // no picture came, as in a window that is minimised: the answer goes out without one
+                let _ = frame.update(cx, |frame, cx| {
+                    if frame
+                        .pipe
+                        .as_ref()
+                        .and_then(|pipe| pipe.waiting)
+                        .map(|waiting| waiting.re)
+                        == Some(re)
+                    {
+                        frame.say(false, cx);
+                        frame.next_line(cx);
+                    }
+                });
+            })
+            .detach();
+            return;
+        }
+    }
+
+    /// Whether anything is still on its way: a movement of the kit, the panel's scrolling, the window's size.
+    fn moving(&self, cx: &App) -> bool {
+        let kit = Kit::of(cx);
+        let unsettled = self
+            .pipe
+            .as_ref()
+            .and_then(|pipe| pipe.seen)
+            .is_some_and(|seen| !seen.settled);
+        kit.moving() || self.scroll.moving(kit.now()) || unsettled
+    }
+
+    /// The picture with this number has been on the screen: what waited for it is said on the pipe.
+    fn shown(&mut self, picture: u64, cx: &mut Context<Frame>) {
+        // on a stopped clock a movement only goes on when it is moved by hand
+        let moving = self.moving(cx) && !Kit::of(cx).stopped();
+        let Some(pipe) = &mut self.pipe else { return };
+        pipe.ready = true;
+        match pipe.waiting {
+            Some(waiting) if waiting.due(picture, moving, Instant::now()) => self.say(true, cx),
+            // not yet: the next picture asks again
+            Some(_) => cx.notify(),
+            None if pipe.news => self.say(true, cx),
+            None => {}
+        }
+        self.next_line(cx);
+    }
+
+    /// A line goes out on the pipe: the answer to the line that waits, or news.
+    fn say(&mut self, drawn: bool, cx: &mut Context<Frame>) {
+        let (kit, moving) = (Kit::of(cx), self.moving(cx));
+        let Some(pipe) = &mut self.pipe else { return };
+        let waiting = pipe.waiting.take();
+        pipe.news = false;
+        let main = &self.view.main;
+        let desk = match &self.desk {
+            Some(desk) => {
+                let model = desk.model();
+                serde_json::json!({ "main": main, "open": model.ui.open, "picks": model.s })
+            }
+            None => serde_json::json!({ "main": main, "open": open_panel(&self.view), "picks": null }),
+        };
+        let said = Said {
+            re: waiting.map(|waiting| waiting.re),
+            desk,
+            asks: &std::mem::take(&mut pipe.asks),
+            seen: pipe.seen,
+            now: kit.now(),
+            stopped: kit.stopped(),
+            moving,
+            drawn,
+            view: waiting
+                .filter(|waiting| waiting.whole)
+                .map(|_| serde_json::json!(&*self.view)),
+        };
+        pipe.say(said.line());
     }
 
     fn run(&mut self, step: &Step, cx: &mut Context<Frame>) {
@@ -436,6 +618,33 @@ impl Frame {
                     cx.notify();
                 }),
             )
+    }
+
+    /// With a pipe: what this picture is drawn into, and a word on the pipe once it has been on the screen.
+    fn seen(&mut self, goal: f32, window: &mut Window, cx: &mut Context<Frame>) {
+        let Some(pipe) = &mut self.pipe else { return };
+        let (inside, at, scale) = (
+            window.viewport_size(),
+            window.bounds().origin,
+            window.scale_factor(),
+        );
+        let pixels = |v: gpui::Pixels| (f32::from(v) * scale).round() as i32;
+        let height = pixels(inside.height);
+        pipe.pictures += 1;
+        pipe.seen = Some(Seen {
+            width: pixels(inside.width),
+            height,
+            x: pixels(at.x),
+            y: pixels(at.y),
+            scale: scale * zoom(),
+            design: (WIDTH, goal),
+            // within Windows' thin edge and a pixel of rounding
+            settled: (height as f32 - goal * zoom() * scale).abs() <= 8.0,
+        });
+        if pipe.waiting.is_some() || pipe.news || !pipe.ready {
+            let picture = pipe.pictures;
+            cx.on_next_frame(window, move |frame, _, cx| frame.shown(picture, cx));
+        }
     }
 
     fn tabs(&self) -> impl IntoElement + use<> {
@@ -617,6 +826,10 @@ impl Render for Frame {
         };
 
         self.fit(height, window, cx);
+        if self.pipe.is_some() {
+            let goal = height.min(self.tallest(window, cx));
+            self.seen(goal, window, cx);
+        }
         if let Some(desk) = &mut self.desk {
             // only the first one that shows something counts, the desk sees to that
             cx.on_next_frame(window, |frame, _, _| {

@@ -5,7 +5,7 @@ use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 use std::hash::{Hash, Hasher};
 use std::rc::Rc;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use dlpack_motion::{Bez, Elastic, FADE_MS, Gentle, Tween, Unroll};
 use gpui::{App, ElementId, FocusHandle, Global, SharedString, TextRun, Window, black, font};
@@ -268,7 +268,7 @@ impl Kit {
     }
 
     /// Whether the clock stands, for pictures of one moment.
-    pub(crate) fn stopped(&self) -> bool {
+    pub fn stopped(&self) -> bool {
         matches!(self.0.borrow().clock, Clock::Stopped(_))
     }
 
@@ -285,6 +285,22 @@ impl Kit {
             s.clock = Clock::Stopped(t);
             s.step(t);
         }
+    }
+
+    /// Stops a running clock where it stands, for pictures of one moment: from here on only
+    /// [`Kit::advance`] moves it.
+    pub fn stop(&self) {
+        let mut s = self.0.borrow_mut();
+        let now = s.now();
+        s.clock = Clock::Stopped(now);
+    }
+
+    /// Lets a stopped clock run on from where it stands.
+    pub fn run(&self) {
+        let mut s = self.0.borrow_mut();
+        let Clock::Stopped(t) = s.clock else { return };
+        let began = Instant::now().checked_sub(Duration::from_secs_f64(t.max(0.0) / 1000.0));
+        s.clock = Clock::Running(began.unwrap_or_else(Instant::now));
     }
 
     /// Whether anything of the kit is moving.
@@ -680,6 +696,31 @@ pub fn wrap_words(text: &str, width: f32, width_of: impl Fn(&str) -> f32) -> Vec
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_clock_stops_where_it_stands_and_runs_on_from_there() {
+        let kit = Kit(Rc::new(RefCell::new(State::new(Clock::Running(Instant::now())))));
+        // a running clock is not moved by hand
+        kit.advance(5000.0);
+        assert!(!kit.stopped() && kit.now() < 4000.0);
+        kit.stop();
+        let stood = kit.now();
+        assert!(kit.stopped());
+        std::thread::sleep(Duration::from_millis(15));
+        assert_eq!(kit.now(), stood);
+        kit.advance(120.0);
+        assert_eq!(kit.now(), stood + 120.0);
+        kit.run();
+        assert!(!kit.stopped());
+        let now = kit.now();
+        assert!(
+            now >= stood + 120.0 && now < stood + 4000.0,
+            "{now} after {stood}"
+        );
+        // running already: nothing happens
+        kit.run();
+        assert!(kit.now() >= now);
+    }
 
     #[test]
     fn what_is_gone_is_forgotten() {
