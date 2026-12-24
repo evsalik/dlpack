@@ -32,4 +32,12 @@ are not installed.
 - `expect.goingBack` is what 1.3.2 says can be undone, on the PC of 1.2.1 too, which knew no undo. `expect.undone` is
   what 1.3.2's own undo made of its PC: the setup after it, and the checksum of every file of the game and of Steam.
 
+## After a removal, a game update, and a change that was cut off
+
+`states.json.gz` has the same form and holds more PCs of 1.3.2, by what happened there. Each began as the one in
+`left.json.gz`. The released program then removed the pack, or was killed at a chosen step of an install, an undo or a
+removal; for the game update Valve's own gameinfo.gi was put into the game. `expect.setup` and `expect.goingBack` are
+what 1.3.2 said when it was started there, `expect.game` the checksums of the game's and Steam's files after that
+start, which puts right what was cut off, and `expect.undone` the same after its undo (null: nothing to undo).
+
 **Never change a file in here**, only add what another version left.

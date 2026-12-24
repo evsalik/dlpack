@@ -4,12 +4,13 @@
 //!
 //! Such a PC is no practice folder. Its places come from the environment, so every case runs as a program of its own
 //! with its own. Away from Windows only: there the documents folder is not a variable.
-use crate::common::server::Server;
+use crate::common::server::{Server, sha};
 use crate::desk::Window;
 use crate::laid::{Left, engine, here, same_answers, same_picks, undo};
 use crate::pc::soon;
 use dlpack_engine::{Start, VERSION};
 use serde_json::json;
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 const LEFT: Left = Left {
@@ -116,4 +117,68 @@ fn what_1_3_2_left() {
     on("1.3.2", "this_pc_is_read", false);
     on("1.3.2", "practice_leaves_it_alone", false);
     on("1.3.2", "the_picks_come_along", true);
+}
+
+/// More PCs that app 1.3.2 left: after a removal, after a game update, and where a change of the game was cut off.
+const STATES: Left = Left {
+    packed: include_bytes!("left/states.json.gz"),
+    ..LEFT
+};
+
+/// The checksums of the files of the game and of Steam, as they are in the place where the old version read them.
+fn game(root: &Path) -> BTreeMap<String, String> {
+    let (mut files, mut dirs) = (BTreeMap::new(), vec![root.join("Steam")]);
+    while let Some(dir) = dirs.pop() {
+        for path in std::fs::read_dir(dir).unwrap().map(|e| e.unwrap().path()) {
+            if path.is_dir() {
+                dirs.push(path);
+                continue;
+            }
+            let bytes = std::fs::read(&path).unwrap();
+            let bytes = match std::str::from_utf8(&bytes) {
+                Ok(text) => text.replace(root.to_str().unwrap(), LEFT.place).into_bytes(),
+                Err(_) => bytes,
+            };
+            let name = path.strip_prefix(root).unwrap().to_str().unwrap();
+            files.insert(name.to_string(), sha(&bytes));
+        }
+    }
+    files
+}
+
+/// It is read as the old version read it, what was cut off is put right in the same way, and the undo leads to the
+/// same files.
+#[test]
+fn it_goes_on_from_there() {
+    let Some((root, expect)) = here() else { return };
+    let app = engine(&root, &Server::new(), Start::default());
+    same_answers(&app, &expect);
+    assert_eq!(json!(game(&root)), expect["game"]);
+    if !expect["undone"].is_null() {
+        assert!(app.undo(&mut |_| {}).unwrap().ok);
+        assert_eq!(json!(game(&root)), expect["undone"]);
+    }
+}
+
+#[test]
+fn after_a_removal() {
+    STATES.on("removed, own mods kept", "it_goes_on_from_there", false);
+    STATES.on("removed, own mods too", "it_goes_on_from_there", false);
+}
+
+#[test]
+fn after_a_game_update() {
+    STATES.on("switched off by a game update", "it_goes_on_from_there", false);
+}
+
+#[test]
+fn after_a_change_that_was_cut_off() {
+    for state in [
+        "an install was cut off",
+        "an undo was cut off",
+        "an undo was cut off at the end",
+        "a removal was cut off",
+    ] {
+        STATES.on(state, "it_goes_on_from_there", false);
+    }
 }
