@@ -198,10 +198,10 @@ fn a_failed_update_says_why_and_tries_again() {
 fn picking_goes_on_with_a_new_pack() {
     let mut p = Page::open(Who::Yours);
     p.arrives(newer(setup(Who::Yours), "6.5.0-beta.9", 0..1), "12:41");
-    assert_eq!(p.sub_links(), ["What's new", "2 changes from recommended"]);
+    assert_eq!(p.sub_links(), ["What's new", "2 changes"]);
     look_again(&mut p, "12:45");
     p.tab(Panel::Map).pick("snow", "ground");
-    assert_eq!(p.sub_links(), ["What's new", "1 change from recommended"]);
+    assert_eq!(p.sub_links(), ["What's new", "1 change"]);
     assert_eq!(p.heading(), "Pack 6.5.0-beta.9 is ready");
 }
 

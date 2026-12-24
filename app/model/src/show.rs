@@ -45,14 +45,17 @@ fn capital(text: &str) -> String {
     }
 }
 
-/// "+2.1% FPS", "about -1% FPS". `none`: what the row says when the figure was measured as nothing, only where one
-/// expects FPS from it.
+/// "+2.1% FPS", "about −1% FPS" with a real minus sign. `none`: what the row says when the figure was measured as
+/// nothing, only where one expects FPS from it.
 fn gain(fps: Option<&str>, none: Option<&str>) -> Option<String> {
     match fps {
         Some("0") => none.map(str::to_string),
-        fps => fps
-            .filter(|f| !f.is_empty())
-            .map(|f| format!("{} FPS", f.replacen('~', "about ", 1))),
+        fps => fps.filter(|f| !f.is_empty()).map(|f| {
+            format!(
+                "{} FPS",
+                f.replacen('~', "about ", 1).replacen('-', "\u{2212}", 1)
+            )
+        }),
     }
 }
 

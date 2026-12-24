@@ -5,7 +5,7 @@ use dlpack_model::flow::{
 };
 use dlpack_model::view::Panel;
 
-pub const NAMES: [&str; 11] = [
+pub const NAMES: [&str; 12] = [
     "finished-first",
     "finished-low",
     "finished-nothing",
@@ -15,6 +15,7 @@ pub const NAMES: [&str; 11] = [
     "finished-mix",
     "finished-many",
     "finished-update-figure",
+    "finished-update-config",
     "finished-update-plain",
     "finished-unknown",
 ];
@@ -46,8 +47,8 @@ fn new_mods() -> [BarView; 2] {
     [line("Hideout fix", "new"), line("No air move indicator", "new")]
 }
 
-/// The figure of a change, and what the pack gives in all: "+2.6", what brought it, its 1 % low, the total.
-fn change(figure: &str, from: &str, low: &str, total: &str, bars: Vec<BarView>) -> GainView {
+/// The figure of a change: "+2.6", what brought it, its 1 % low.
+fn change(figure: &str, from: &str, low: &str, bars: Vec<BarView>) -> GainView {
     let less = figure.starts_with('\u{2212}');
     let mut words = vec![Piece::text(format!("FPS from this {from}"))];
     if !low.is_empty() {
@@ -58,39 +59,32 @@ fn change(figure: &str, from: &str, low: &str, total: &str, bars: Vec<BarView>) 
         sign: figure.chars().take(1).collect(),
         figure: figure.chars().skip(1).collect(),
         words,
-        beside: vec![
-            Piece::strong(format!("About {total}")),
-            Piece::Break,
-            Piece::text("against the plain game"),
-        ],
+        beside: Vec::new(),
         bars,
         more: None,
         source: SOURCE.into(),
     }
 }
 
-/// The figure of the whole pack: a first install, or one that changed nothing for the FPS.
-fn whole(figure: &str, same: bool, bars: Vec<BarView>) -> GainView {
+/// An install that changed nothing for the FPS.
+fn same(bars: Vec<BarView>) -> GainView {
     GainView {
-        trend: if same { Trend::Same } else { Trend::More },
-        sign: "+".into(),
-        figure: figure.into(),
-        words: vec![Piece::text("About this much more FPS than the plain game")],
-        beside: if same {
-            vec![Piece::strong("FPS is as before")]
-        } else {
-            Vec::new()
-        },
+        trend: Trend::Same,
+        beside: vec![Piece::strong("FPS is as before")],
         bars,
-        more: None,
         source: SOURCE.into(),
+        ..GainView::default()
     }
 }
 
-fn done(has: &str, mods: u32, own: u32, gain: GainView) -> MainView {
+/// The finished screen. `all`: what the pack gives in all, "" where the figure says it.
+fn done(has: &str, mods: u32, own: u32, all: &str, gain: GainView) -> MainView {
     let mut kept = vec![vec![Piece::text(format!("{mods} mods in place"))]];
     if own > 0 {
         kept.push(vec![Piece::text(format!("Your {own} own mods kept"))]);
+    }
+    if !all.is_empty() {
+        kept.push(vec![Piece::text(format!("About {all} the plain game"))]);
     }
     let ways = [
         (Link::Backup, "Your old files are in the backup"),
@@ -133,30 +127,50 @@ fn first() -> GainView {
     let bars = bars
         .iter()
         .map(|(name, p)| bar(name, "", *p, 15.0, *name == "Settings"));
-    whole("52", false, bars.collect())
+    GainView {
+        trend: Trend::More,
+        sign: "+".into(),
+        figure: "52".into(),
+        words: vec![Piece::text("About this much more FPS than the plain game")],
+        bars: bars.collect(),
+        source: SOURCE.into(),
+        ..GainView::default()
+    }
 }
 
 pub fn view(name: &str) -> Option<MainView> {
     let with_new = |first: BarView| [vec![first], new_mods().into()].concat();
     Some(match name {
-        "finished-first" => done(PACK, 17, 0, first()),
-        // as app 1.3.1 says it
+        "finished-first" => done(PACK, 17, 0, "", first()),
+        // as a measured pack says it
         "finished-low" => {
             let mut gain = first();
             gain.figure = "76".into();
             gain.words
                 .extend([Piece::Break, Piece::text("1% low about +54%")]);
             gain.source = "Measured on one PC, the mods by CompLock. Yours can differ.".into();
-            done(PACK, 17, 0, gain)
+            done(PACK, 17, 0, "", gain)
         }
-        "finished-nothing" => done(PACK, 20, 3, whole("49", true, new_mods().into())),
+        "finished-nothing" => done(PACK, 20, 3, "+49% FPS against", same(new_mods().into())),
         "finished-settings" => {
             let bars = with_new(bar("Draw distance", "", -2.6, 15.0, true));
-            done(PACK, 20, 3, change("\u{2212}2.6", "install", "", "+45%", bars))
+            done(
+                PACK,
+                20,
+                3,
+                "+45% FPS against",
+                change("\u{2212}2.6", "install", "", bars),
+            )
         }
         "finished-settings-up" => {
             let bars = vec![bar("Draw distance", "", 2.7, 15.0, true)];
-            done(PACK, 20, 3, change("+2.7", "install", "", "+49%", bars))
+            done(
+                PACK,
+                20,
+                3,
+                "+49% FPS against",
+                change("+2.7", "install", "", bars),
+            )
         }
         "finished-off" => {
             let bars = with_new(bar("HUD++", "off", -7.3, 15.0, false));
@@ -164,7 +178,8 @@ pub fn view(name: &str) -> Option<MainView> {
                 PACK,
                 19,
                 3,
-                change("\u{2212}7.3", "install", "\u{2212}7.5%", "+38%", bars),
+                "+38% FPS against",
+                change("\u{2212}7.3", "install", "about \u{2212}7.5%", bars),
             )
         }
         "finished-mix" => {
@@ -174,9 +189,9 @@ pub fn view(name: &str) -> Option<MainView> {
                 line("HUD++", "updated"),
             ];
             bars.extend(new_mods());
-            let mut gain = change("\u{2212}6.9", "update", "\u{2212}8.9%", "+38%", bars);
+            let mut gain = change("\u{2212}6.9", "update", "about \u{2212}8.9%", bars);
             gain.more = Some("and 2 more".into());
-            done("the latest mods", 20, 3, gain)
+            done("the latest mods", 20, 3, "+38% FPS against", gain)
         }
         "finished-many" => {
             let mut bars = vec![
@@ -185,17 +200,34 @@ pub fn view(name: &str) -> Option<MainView> {
                 line("HUD++", "updated"),
             ];
             bars.extend(new_mods());
-            let mut gain = change("\u{2212}15", "update", "\u{2212}14%", "+26%", bars);
+            let mut gain = change("\u{2212}15", "update", "about \u{2212}14%", bars);
             gain.more = Some("and 6 more".into());
-            done("the latest mods", 12, 3, gain)
+            done("the latest mods", 12, 3, "the same FPS as", gain)
         }
         "finished-update-figure" => {
             let bars = with_new(bar("HUD++", "updated", 2.6, 15.0, false));
-            done("HUD++ v4", 20, 3, change("+2.6", "update", "+3.1%", "+49%", bars))
+            done(
+                "HUD++ v4",
+                20,
+                3,
+                "+49% FPS against",
+                change("+2.6", "update", "about +3.1%", bars),
+            )
+        }
+        // what the pack's config gained, with the total and its 1 % low in one line
+        "finished-update-config" => {
+            let bars = vec![bar("No particle limit", "", 18.0, 18.0, true)];
+            let mut gain = change("+18", "update", "", bars);
+            gain.source = "Measured on one PC, the mods by CompLock. Yours can differ.".into();
+            let mut main = done("pack 6.7.1", 17, 3, "+76% FPS against", gain);
+            if let Some(Block::Facts { parts, .. }) = main.panel.as_mut().map(|p| &mut p.blocks[1]) {
+                parts[2] = vec![Piece::text("About +76% FPS against the plain game, 1% low +54%")];
+            }
+            main
         }
         "finished-update-plain" => {
             let bars = with_new(line("HUD++", "updated"));
-            done("HUD++ v4", 20, 3, whole("49", true, bars))
+            done("HUD++ v4", 20, 3, "+49% FPS against", same(bars))
         }
         // nothing is known of the FPS, and the engine left a word: both are rare
         "finished-unknown" => {
@@ -203,10 +235,7 @@ pub fn view(name: &str) -> Option<MainView> {
                 "Resolution",
                 "from 1920\u{d7}1080 to 2560\u{d7}1440 at 165 Hz",
             )];
-            let mut gain = whole("", true, bars);
-            gain.sign = String::new();
-            gain.words = Vec::new();
-            let mut main = done(PACK, 20, 3, gain);
+            let mut main = done(PACK, 20, 3, "", same(bars));
             if let Some(Block::Facts { parts, .. }) = main.panel.as_mut().and_then(|p| p.blocks.last_mut()) {
                 parts[0].insert(0, Piece::text("One old backup could not be deleted. "));
                 parts[1].clear();

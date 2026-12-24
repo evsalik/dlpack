@@ -419,7 +419,7 @@ impl RenderOnce for Head {
                 .relative()
                 .w(z(width))
                 .h(z(TOTAL.line))
-                .tooltip(tip("Against the plain game"));
+                .tooltip(tip(main.total_tip.clone()));
             let mut x = 0.0;
             for (words, is_number) in total_pieces(&main) {
                 let (there, from) = if is_number { total } else { (1.0, 0.0) };

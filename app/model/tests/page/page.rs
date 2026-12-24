@@ -536,9 +536,9 @@ pub enum Ask {
 /// The figure on the finished screen.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Figure {
-    /// "+49%", "−3%".
+    /// "+49%", "−3%", or the words in its place.
     pub number: String,
-    /// The words beside it: "FPS from this install", "1% low +8%".
+    /// The words under it: "FPS from this install", "1% low about +8%".
     pub words: Vec<String>,
     pub bars: Vec<Bar>,
     /// "and 3 more", "" when all are listed.
@@ -687,15 +687,14 @@ impl Page {
 
     pub fn figure(&self) -> Option<Figure> {
         let gain = self.gain()?;
-        let words = [words_of(&gain.words), words_of(&gain.beside)].join(" | ");
         let bar = |b: &flow::BarView| Bar {
             name: b.name.clone(),
             word: b.word.clone().unwrap_or_default(),
             gain: b.figure.clone().unwrap_or_default(),
         };
         Some(Figure {
-            number: format!("{}{}%", gain.sign, gain.figure),
-            words: words
+            number: big(&gain),
+            words: words_of(&gain.words)
                 .split(" | ")
                 .filter(|w| !w.is_empty())
                 .map(str::to_string)
@@ -703,6 +702,18 @@ impl Page {
             bars: gain.bars.iter().map(bar).collect(),
             more: gain.more.unwrap_or_default(),
         })
+    }
+
+    /// The small line on the finished screen: what the pack gives in all, "" where it says nothing.
+    pub fn in_all(&self) -> String {
+        let facts = self.blocks().into_iter().find_map(|block| match block {
+            Block::Facts { parts, end: false } => Some(parts),
+            _ => None,
+        });
+        let all: Vec<String> = facts.unwrap_or_default().iter().map(|p| words_of(p)).collect();
+        all.into_iter()
+            .find(|text| text.ends_with("the plain game") || text.contains("the plain game, "))
+            .unwrap_or_default()
     }
 
     /// A click on the big button.
@@ -1017,12 +1028,17 @@ pub struct Entry {
     pub lines: Vec<String>,
 }
 
+/// The figure with its sign, or what stands in its place.
+fn big(gain: &GainView) -> String {
+    if gain.figure.is_empty() {
+        words_of(&gain.beside)
+    } else {
+        format!("{}{}%", gain.sign, gain.figure)
+    }
+}
+
 fn gain_lines(gain: &GainView) -> Vec<String> {
-    let mut out = vec![
-        format!("{}{}%", gain.sign, gain.figure),
-        words_of(&gain.words),
-        words_of(&gain.beside),
-    ];
+    let mut out = vec![big(gain), words_of(&gain.words)];
     for bar in &gain.bars {
         let parts = [Some(bar.name.clone()), bar.word.clone(), bar.figure.clone()];
         out.push(parts.into_iter().flatten().collect::<Vec<_>>().join(" "));

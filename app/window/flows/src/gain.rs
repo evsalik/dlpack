@@ -1,11 +1,14 @@
-//! What an install has brought: the big figure, which counts up as the screen comes, and the bars of what it is
-//! made of, which grow one after another.
+//! What an install has changed: the big figure, which counts up as the screen comes, and the bars of what it is
+//! made of, which grow one after another. When it changed nothing, words stand in the figure's place.
 
 use std::rc::Rc;
 
 use dlpack_kit::gpui::{App, IntoElement, RenderOnce, Window, div, prelude::*};
 use dlpack_kit::motion::Bez;
-use dlpack_kit::{Fade, GOLD, INK, Key, Kit, MID, PANEL, Type, col, figure, painted, text, z};
+use dlpack_kit::{
+    ARCHIVO_650_NARROW, Fade, GOLD, INK, Key, Kit, MID, PANEL, Type, col, figure, painted, text, z,
+};
+use dlpack_model::flow::text::plain;
 use dlpack_model::flow::{BarView, GainView, Piece, Trend};
 
 use crate::para::Para;
@@ -18,7 +21,7 @@ const BARS: f32 = WIDTH - LEFT - BESIDE;
 /// Above the figure and below the words under it.
 const TOP: f32 = 6.0;
 const FOOT: f32 = 4.0;
-/// Above each paragraph under the figure.
+/// Above the words under the figure.
 const UNDER: f32 = 8.0;
 /// Between the figure's letters: the page had them 1 % of their size closer.
 const CLOSER: f32 = -0.6;
@@ -28,6 +31,14 @@ const COLUMN_GAP: f32 = 12.0;
 /// Between a name and the word behind it.
 const WORD_GAP: f32 = 8.0;
 const BAR: f32 = 6.0;
+
+/// What stands in the figure's place, on two lines.
+const STATEMENT: Type = Type {
+    family: ARCHIVO_650_NARROW,
+    size: 30.0,
+    line: 32.0,
+    ..Type::HEADING
+};
 
 /// A line of the bars.
 const LINE: Type = Type {
@@ -80,8 +91,10 @@ struct Line {
 }
 
 struct Layout {
-    /// The paragraphs under the figure and where they begin.
-    words: Vec<(f32, Para)>,
+    /// The words in place of the figure.
+    statement: Para,
+    /// The words under the figure and where they begin.
+    words: (f32, Para),
     lines: Vec<Line>,
     /// The column of the names that have a bar, and the one of the figures.
     names: f32,
@@ -99,22 +112,30 @@ fn name_width(kit: &Kit, window: &Window, bar: &BarView) -> f32 {
     kit.width(window, &bar.name, LINE) + word
 }
 
+/// "FPS is as before", all in the letters of the figure.
+fn statement(gain: &GainView) -> Vec<Piece> {
+    if gain.figure.is_empty() {
+        vec![Piece::text(plain(&gain.beside))]
+    } else {
+        Vec::new()
+    }
+}
+
 impl Layout {
     fn of(kit: &Kit, window: &Window, gain: &GainView) -> Layout {
         let mut y = TOP;
-        if !gain.figure.is_empty() {
-            y += Type::FIGURE.line;
+        let statement = Para::new(kit, window, &statement(gain), STATEMENT, LEFT);
+        y += if gain.figure.is_empty() {
+            statement.height()
+        } else {
+            Type::FIGURE.line
+        };
+        let words = Para::new(kit, window, &gain.words, Type::NOTE, LEFT);
+        if words.height() > 0.0 {
+            y += UNDER;
         }
-        let mut words = Vec::new();
-        for pieces in [&gain.words, &gain.beside] {
-            let para = Para::new(kit, window, pieces, Type::NOTE, LEFT);
-            if para.height() > 0.0 {
-                y += UNDER;
-                let height = para.height();
-                words.push((y, para));
-                y += height;
-            }
-        }
+        let words = (y, words);
+        y += words.1.height();
         let left = y + FOOT;
 
         let with_bar = || gain.bars.iter().filter(|b| b.share.is_some());
@@ -158,6 +179,7 @@ impl Layout {
         let bars = (top + source.height()).max(LINE_GAP);
         let height = left.max(bars);
         Layout {
+            statement,
             words,
             lines,
             names,
@@ -210,26 +232,22 @@ impl RenderOnce for Gain {
         let place = |x: f32, y: f32| div().absolute().left(z(x)).top(z(y));
         let mut all = div().relative().flex_none().w(z(WIDTH)).h(z(at.height));
 
-        if !gain.figure.is_empty() {
-            // nothing new to count
-            let number = if gain.trend == Trend::Same {
-                gain.figure.clone()
-            } else {
-                counted(&gain.figure, ms)
-            };
-            let there = Bez::OUT.at((ms / RISE_MS).min(1.0)) as f32;
+        let there = Bez::OUT.at((ms / RISE_MS).min(1.0)) as f32;
+        let top = TOP + (1.0 - there) * RISE;
+        let rising = Fade::new(there, PANEL);
+        if gain.figure.is_empty() {
+            all = all.children(
+                at.statement
+                    .draw(0.0, top, rising.ink(ink), rising.ink(ink), None),
+            );
+        } else {
+            let number = counted(&gain.figure, ms);
             let colour = if gain.trend == Trend::More { col(GOLD) } else { ink };
             let words = format!("{}{number}%", gain.sign);
-            all = all.child(place(0.0, TOP + (1.0 - there) * RISE).child(figure(
-                &words,
-                Type::FIGURE,
-                Fade::new(there, PANEL).ink(colour),
-                CLOSER,
-            )));
+            all = all.child(place(0.0, top).child(figure(&words, Type::FIGURE, rising.ink(colour), CLOSER)));
         }
-        for (y, para) in &at.words {
-            all = all.children(para.draw(0.0, *y, mid, ink, None));
-        }
+        let (y, words) = &at.words;
+        all = all.children(words.draw(0.0, *y, mid, ink, None));
 
         let x = LEFT + BESIDE;
         let room = BARS - at.names - at.amounts - 2.0 * COLUMN_GAP;

@@ -239,12 +239,13 @@ pub struct GainView {
     pub trend: Trend,
     /// "+" or "−" (U+2212).
     pub sign: String,
-    /// The number without sign and percent, "4.2". It counts up when the screen comes. "" when nothing is known
-    /// of the FPS: then there is no number and no sign, only `beside`.
+    /// The number without sign and percent, "4.2": what this install changed. It counts up when the screen comes.
+    /// "" when it changed nothing: then there is no number, no sign and no `words`, and `beside` stands in the
+    /// figure's place.
     pub figure: String,
-    /// Beside the figure: "FPS from this install", and "1% low +3%" on a second line when that is known.
+    /// Under the figure: "FPS from this install", and "1% low about +3%" on a second line when that is known.
     pub words: Vec<Piece>,
-    /// The second, smaller statement: "FPS is as before", or "About +12%" over "against the plain game".
+    /// "FPS is as before", when there is no figure. Empty with one.
     pub beside: Vec<Piece>,
     pub bars: Vec<BarView>,
     /// "and 3 more", when not every line has room.

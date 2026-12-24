@@ -160,8 +160,8 @@ fn the_heading_says_what_happened() {
             "last picks and a new pack",
             new,
             "Pack 6.6.0 is ready",
-            "What's new Drop last picks 13 changes",
-            None,
+            "What's new Drop last picks",
+            Some("about +6.8% FPS"),
         ),
         (
             "before the first install",

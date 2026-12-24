@@ -223,6 +223,8 @@ pub struct Pack {
     /// The pack version in use, and the one in the game ("" when not known).
     pub pack: String,
     pub pack_in_game: String,
+    /// What the game has now against the plain game, as a share. None: nothing of the pack is in it.
+    pub fps_now: Option<f64>,
     pub newer: bool,
     pub practice: bool,
     pub path: String,
