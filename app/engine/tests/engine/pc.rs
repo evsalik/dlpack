@@ -8,6 +8,7 @@ use dlpack_shell::update::Store;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard, OnceLock};
+use std::time::{Duration, Instant};
 
 pub use crate::common::server::temp;
 
@@ -42,6 +43,15 @@ pub fn turn() -> MutexGuard<'static, ()> {
 pub fn put(path: &Path, bytes: impl AsRef<[u8]>) {
     std::fs::create_dir_all(path.parent().unwrap()).unwrap();
     std::fs::write(path, bytes).unwrap();
+}
+
+/// Looks again and again until it is so. The end is only there for what never comes: a slow PC takes its time.
+pub fn soon(what: &str, mut so: impl FnMut() -> bool) {
+    let end = Instant::now() + Duration::from_secs(60);
+    while !so() {
+        assert!(Instant::now() < end, "waited for: {what}");
+        std::thread::sleep(Duration::from_millis(5));
+    }
 }
 
 pub struct Pc {
