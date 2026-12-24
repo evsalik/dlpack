@@ -87,3 +87,33 @@ fn an_entry_whose_program_is_gone_gets_this_one() {
         std::fs::read_to_string(pc.menu_entry()).is_ok_and(|e| Path::new(&e) == own)
     });
 }
+
+/// The reason goes where the installs write theirs, so "Open log" and "Copy details" of the version that comes
+/// back show it.
+#[test]
+fn why_no_window_opened_is_in_the_log() {
+    let pc = Pc::new("no window");
+    // on a PC without any mods too: nothing has made the folder yet
+    let engine = Engine::new(pc.start());
+    assert!(engine.no_window(&["no window: no\r\ngraphics".into(), "second".into()]));
+    let log = std::fs::read_to_string(pc.root.join("backup/install-log.txt")).unwrap();
+    let lines: Vec<&str> = log.lines().collect();
+    assert_eq!(lines.len(), 2, "a reason is one line: {log}");
+    assert!(lines[0].ends_with("  no window: no graphics"), "{log}");
+    assert!(lines[1].ends_with("  second"), "{log}");
+}
+
+#[test]
+fn a_folder_that_is_no_practice_folder_gets_no_log() {
+    let pc = Pc::new("no window, no practice");
+    std::fs::remove_file(pc.root.join(dlpack_shell::setup::MARKER)).unwrap();
+    assert!(!Engine::new(pc.start()).no_window(&["no".into()]));
+    assert!(!pc.root.join("backup").exists());
+}
+
+#[test]
+fn only_a_version_that_was_started_by_another_leaves_the_words_to_it() {
+    let pc = Pc::new("started by");
+    assert!(Engine::new(restarted(&pc, None)).old_version_waits());
+    assert!(!Engine::new(pc.start()).old_version_waits());
+}

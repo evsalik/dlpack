@@ -5,7 +5,7 @@ use crate::back;
 use crate::details;
 use crate::fetch::{self, NotReady};
 use crate::gain::{self, Gain};
-use crate::setup::{Choices, Session};
+use crate::setup::{self, Choices, Session};
 use crate::trouble::{self, Places};
 use crate::wait;
 use dlpack_core::download::HttpDownloader;
@@ -96,12 +96,26 @@ pub fn broke_off(raw: &str) -> Reply {
 
 /// A line in the install log, beside the library's.
 pub(crate) fn note(log: &Path, text: &str) {
+    let _ = write_note(log, text);
+}
+
+fn write_note(log: &Path, text: &str) -> std::io::Result<()> {
     let line = format!("{}  {text}\r\n", install::log_time());
-    let _ = File::options()
+    File::options()
         .append(true)
         .create(true)
-        .open(log)
-        .and_then(|mut f| f.write_all(line.as_bytes()));
+        .open(log)?
+        .write_all(line.as_bytes())
+}
+
+/// Why no window opened, in the same log. It needs no pack and no session: there may be neither. True: it is there.
+pub fn note_no_window(options: &setup::Options, why: &[String]) -> bool {
+    let Some(dir) = setup::backup_root(options) else {
+        return false;
+    };
+    let log = dir.join(LOG_NAME);
+    let one_line = |text: &String| text.split_whitespace().collect::<Vec<_>>().join(" ");
+    std::fs::create_dir_all(&dir).is_ok() && why.iter().all(|why| write_note(&log, &one_line(why)).is_ok())
 }
 
 /// Held while an install runs, or while the program is replaced. The file stays; the lock on it goes with the
