@@ -21,7 +21,7 @@
 - A new mod, or a new choice for one: the same, then pick `n`, or `+` after the mod.
 - Edited configs (`gameinfo.gi`, `autoexec.cfg`, `video.txt`, `manifest.json`): save them in `pack/`, then double-click `dlp-ship.exe` and say which number the pack gets.
 
-What `manifest.json` says about recommendations, read by app 1.2.1 and newer (older apps go by `default` alone, so such a pack needs `minApp` 1.2.1):
+What `manifest.json` says about recommendations and switches, read by app 1.2.1 and newer (older apps go by `default` alone, so such a pack needs `minApp` 1.2.1):
 
 | Where | Key | Meaning |
 |---|---|---|
@@ -30,6 +30,7 @@ What `manifest.json` says about recommendations, read by app 1.2.1 and newer (ol
 | a mod | `recommendedAt: ["4:3", "5:4"]` | Recommended, and on after a first install, only at these picture shapes |
 | `choice` | `rec` | What a first install starts with, and the recommended choice unless the mod says `recommended: false` |
 | `rows` | `"fov": {"recommended": [1.9, 2.5]}`, `"res": {"recommended": false}` | The same for the rows that are no mod: a range, or nothing. The app shows the mods' `description` only in a pack that has `rows` |
+| `quality.controls` | `"switch": true` | An on/off switch, which the app shows by itself under Graphics, Fine-tune, "Show more". It needs an `id`, a `name`, a `tip`, the two positions `off` and `on`, and `off` as its `default`. A position gets `fps` (such as `"-6"`) only where somebody measured it. None of its lines may be in `gameinfoPersonal`: those stay as the player has them, so the switch could never be turned off again |
 | `sol` | `colorsAbout` | The line that explains the Sol colours row |
 | `sol.colors` | `earlier: [{"sha256": "..."}]` | The files these colours had before. The app knows a player's colours only by the file, so **whoever changes a colour's file adds the old file's SHA-256 here**, or an update puts these players back on Sol's own colours |
 
