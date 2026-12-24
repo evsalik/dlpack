@@ -1,12 +1,12 @@
 //! The panels of text with sample views, for pictures and for trying them by hand.
 //!
 //! `cargo run -p dlpack-lists --example lists -- --show paste` opens one of the samples (`samples.rs` has their
-//! names). A link goes to the sample that the real program would show then, or does nothing.
+//! names). Ctrl+V shows a pasted setup. A link goes to the sample that the real program would show then, or does
+//! nothing.
 //!
 //! `--zoom 1.5` draws it larger, `--at 0,0` places the window (Linux). `--virtual` stops the clock, so that
-//! `--play` decides the moment: `--play "show:plan-mine,adv:80"`. Steps: `show:NAME`, `press:LINK` (its name in the model, `reset`),
-//! `adv:MS` (stopped clock),
-//! `wait:MS` (real time), `quit`.
+//! `--play` decides the moment: `--play "show:plan-mine,press:reset,adv:80"`. Steps: `show:NAME`, `press:LINK`
+//! (its name in the model), `adv:MS` (stopped clock), `wait:MS` (real time), `quit`.
 #![cfg_attr(windows, windows_subsystem = "windows")]
 
 mod samples;
@@ -14,7 +14,7 @@ mod samples;
 use std::time::Duration;
 
 use dlpack_kit::{BASE, INK, Key, Kit, KitOptions, MID, Tab, Tabs, Type, col, root, text, z, zoom};
-use dlpack_lists::ListPanel;
+use dlpack_lists::{ListPanel, PasteAnywhere, clipboard_text};
 use dlpack_model::flow::Link;
 use dlpack_model::view::Panel;
 use dlpack_text::Arrival;
@@ -107,7 +107,10 @@ impl Gallery {
     }
 
     /// Where the real program would be after a press on this link.
-    fn press(&mut self, link: Link) {
+    fn press(&mut self, link: Link, cx: &App) {
+        if link == Link::Paste {
+            return self.show(samples::pasted(&clipboard_text(cx)));
+        }
         if let Some((name, swapped)) = samples::after(self.shown, link) {
             self.swapped += u64::from(swapped);
             self.show(name);
@@ -153,6 +156,10 @@ impl Render for Gallery {
             None => Arrival::There,
         };
         root(window, cx)
+            .on_paste(cx.listener(|this, text: &String, _, cx| {
+                this.show(samples::pasted(text));
+                cx.notify();
+            }))
             .size_full()
             .relative()
             .overflow_hidden()
@@ -165,7 +172,7 @@ impl Render for Gallery {
                     .arrival(arrival)
                     .swapped(kit.since_change(Key::from("swapped"), self.swapped))
                     .on_link(cx.listener(|this, link: &Link, _, cx| {
-                        this.press(*link);
+                        this.press(*link, cx);
                         cx.notify();
                     })),
             )
@@ -193,7 +200,7 @@ fn play(steps: Vec<Step>, cx: &mut Context<Gallery>) {
                 }
                 Step::Press(link) => {
                     let _ = this.update(cx, |this, cx| {
-                        this.press(link);
+                        this.press(link, cx);
                         cx.notify();
                     });
                     still = 150;

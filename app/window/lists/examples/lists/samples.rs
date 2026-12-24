@@ -21,6 +21,7 @@ macro_rules! samples {
 samples! {
     "full-changes" "full-first" "full-same" "full-newpack" "full-many"
     "plan" "plan-mine" "plan-reset"
+    "paste" "paste-used" "paste-none" "paste-broken" "paste-same" "full-after-paste"
 }
 
 pub fn read(name: &str) -> Option<(&'static str, Sample)> {
@@ -28,11 +29,23 @@ pub fn read(name: &str) -> Option<(&'static str, Sample)> {
     Some((name, serde_json::from_str(json).expect(name)))
 }
 
+/// What a pasted text leads to. The real program reads it; here anything will do.
+pub fn pasted(text: &str) -> &'static str {
+    if text.trim().is_empty() {
+        "paste-none"
+    } else {
+        "paste"
+    }
+}
+
 /// What is shown after a press on a link, and whether the link took another's place then (`Cue::Swapped`).
 pub fn after(shown: &str, link: Link) -> Option<(&'static str, bool)> {
     Some(match (shown, link) {
         ("plan-mine", Link::Reset) => ("plan-reset", true),
         ("plan-reset", Link::Undo) => ("plan-mine", true),
+        ("paste", Link::Use) => ("paste-used", true),
+        ("paste-used" | "full-after-paste", Link::Mine) => ("paste", true),
+        ("paste" | "paste-used", Link::Leave) => ("full-changes", false),
         _ => return None,
     })
 }

@@ -3,6 +3,8 @@
 //!
 //! The model writes them ([`TextPanel`]); here they are drawn and answer the pointer. Nothing is decided here.
 
+mod paste;
+
 use std::rc::Rc;
 
 use dlpack_kit::{Column, Kit, PANEL, Type, col, text, z};
@@ -14,6 +16,8 @@ use gpui::{App, IntoElement, RenderOnce, Window, div, prelude::*};
 /// The room above the first block and beside all of them.
 const TOP: f32 = 14.0;
 const SIDE: f32 = 28.0;
+
+pub use paste::{PasteAnywhere, clipboard_text};
 
 type OnLink = Rc<dyn Fn(&Link, &mut Window, &mut App)>;
 
