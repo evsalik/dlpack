@@ -18,18 +18,25 @@ impl Draw<'_> {
     pub fn choice(&mut self, row: &RowView, view: &ChoiceView) -> (f32, AnyElement) {
         let always = row.what.as_ref().filter(|what| what.always);
         let Some(what) = always else {
-            return (ChoiceRow::HEIGHT, self.choice_row(row, view).into_any_element());
+            let choice = self.choice_row(row, view);
+            return (choice.tall(), choice.into_any_element());
         };
         let lines = self.kit.wrap(self.window, &what.text, Type::NOTE, ROW);
-        let height = ALWAYS_TOP + Type::NOTE.line * lines.len() as f32 + ALWAYS_FOOT;
+        let choice = self.choice_row(row, view);
+        // choices with a gain are higher than 32, and what is under them stands lower by that
+        let top = ALWAYS_TOP + choice.tall() - ChoiceRow::HEIGHT;
+        let height = top + Type::NOTE.line * lines.len() as f32 + ALWAYS_FOOT;
         let colour = self.fade.ink(col(MID));
         let said = lines
             .iter()
-            .fold(div().absolute().left(z(0.0)).top(z(ALWAYS_TOP)), |said, line| {
+            .fold(div().absolute().left(z(0.0)).top(z(top)), |said, line| {
                 said.child(text(line.clone(), Type::NOTE, colour))
             });
-        let row = self.choice_row(row, view).height(height);
-        let both = div().relative().size_full().child(row).child(said);
+        let both = div()
+            .relative()
+            .size_full()
+            .child(choice.height(height))
+            .child(said);
         (height, both.into_any_element())
     }
 

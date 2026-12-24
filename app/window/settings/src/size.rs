@@ -33,10 +33,13 @@ impl Draw<'_> {
         let words = self.refusal(key, size.refused.as_deref());
         if !size.shown {
             let choice = self.choice_row(row, view);
-            return (ChoiceRow::HEIGHT, choice.into_any_element());
+            return (choice.tall(), choice.into_any_element());
         }
-        let height = ChoiceRow::HEIGHT + ROOM;
-        let choice = self.choice_row(row, view).height(height);
+        let choice = self.choice_row(row, view);
+        // choices with small words are higher than 32, and the boxes stand lower by that
+        let more = choice.tall() - ChoiceRow::HEIGHT;
+        let height = ChoiceRow::HEIGHT + more + ROOM;
+        let choice = choice.height(height);
         let fade = Fade {
             share: self.fade.share * come,
             ..self.fade
@@ -47,7 +50,7 @@ impl Draw<'_> {
         )
         .fade(fade);
         let width = NumberPair::width(self.window, self.cx);
-        let top = TOP - (1.0 - come) * ARRIVE_DROP as f32;
+        let top = TOP + more - (1.0 - come) * ARRIVE_DROP as f32;
         let mut all = div()
             .relative()
             .size_full()
