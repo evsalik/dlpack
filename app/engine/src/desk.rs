@@ -10,6 +10,7 @@ mod keep;
 mod later;
 mod leave;
 mod line;
+mod update;
 mod work;
 
 use crate::Engine;
@@ -24,6 +25,7 @@ use std::sync::Arc;
 use std::sync::atomic::AtomicUsize;
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::time::{Duration, Instant};
+use update::Arrow;
 
 pub use ask::Ask;
 
@@ -89,6 +91,7 @@ pub struct Desk {
     unkept: Option<Unkept>,
     /// How many changes to the game are asked for and not done.
     changes: Arc<AtomicUsize>,
+    arrow: Arrow,
     /// The window is to close, at this time at the latest.
     leaving: Option<u64>,
     line: Line,
@@ -124,6 +127,7 @@ impl Desk {
             asks: Vec::new(),
             unkept: None,
             changes: Arc::default(),
+            arrow: Arrow::default(),
             leaving: None,
             line: Line::new(),
             post,
@@ -193,6 +197,10 @@ impl Desk {
             self.apply(Action::Flow(act));
             news = true;
         }
+        if let Some((_, update, setup)) = self.arrow.held.take_if(|(at, ..)| *at <= (self.clock)()) {
+            self.pass_on(update, setup);
+            news = true;
+        }
         if self.unkept.as_ref().is_some_and(|k| k.at <= self.now()) {
             self.flush();
         }
@@ -206,13 +214,9 @@ impl Desk {
     /// How long until [`Desk::poll`] has something to do by itself. None: not before it is woken.
     pub fn next(&self) -> Option<Duration> {
         let kept = self.unkept.as_ref().map(|k| k.at);
-        let at = self
-            .later
-            .next()
-            .into_iter()
-            .chain(kept)
-            .chain(self.leaving)
-            .min()?;
+        let held = self.arrow.held.as_ref().map(|(at, ..)| *at);
+        let due = [self.later.next(), kept, held, self.leaving];
+        let at = due.into_iter().flatten().min()?;
         Some(Duration::from_millis(at.saturating_sub(self.now())))
     }
 
@@ -227,6 +231,7 @@ impl Desk {
             News::Act(Action::Flow(done @ Act::Installed { .. })) if worked(&done) => {
                 self.later.add(self.now() + FULL, done);
             }
+            News::Act(Action::Flow(Act::Update { update, setup })) => self.report(update, setup),
             News::Act(action) => {
                 self.started |= matches!(
                     action,
@@ -270,6 +275,9 @@ impl Desk {
             | Effect::Install { .. }
             | Effect::Undo { .. }
             | Effect::Remove { .. } => self.change(effect),
+            Effect::Fetch | Effect::Check { .. } | Effect::UsePack(_) => {
+                self.update(effect);
+            }
             other => self.answer(other),
         }
     }

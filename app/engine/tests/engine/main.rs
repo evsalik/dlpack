@@ -8,6 +8,7 @@ mod desk;
 mod flows;
 mod keep;
 mod mods;
+mod news;
 mod pc;
 mod read;
 #[cfg(unix)]
