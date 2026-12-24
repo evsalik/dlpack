@@ -1,0 +1,320 @@
+use crate::common::server::Server;
+use crate::common::{self, need_pack};
+use crate::mods::pack;
+use crate::pc::{Pc, pack_dir, put};
+use crate::update::app;
+use dlpack_engine::{Ask, Desk, Engine, Start, VERSION};
+use dlpack_model::flow::back::Known;
+use dlpack_model::flow::{Act, Copied, Link, Update};
+use dlpack_model::view::Panel;
+use dlpack_model::{Action, State};
+use serde_json::{Value, json};
+use std::cell::Cell;
+use std::rc::Rc;
+use std::sync::Arc;
+use std::sync::mpsc::{Receiver, channel};
+use std::time::{Duration, Instant};
+
+/// A desk, and what a window's thread does with it: it sleeps until it is woken, then looks in.
+pub struct Window {
+    pub desk: Desk,
+    woken: Receiver<()>,
+}
+
+impl Window {
+    pub fn new(engine: Engine) -> Window {
+        let (wake, woken) = channel();
+        let wake = move || {
+            let _ = wake.send(());
+        };
+        Window {
+            desk: Desk::new(Arc::new(engine), wake),
+            woken,
+        }
+    }
+
+    /// Sleeps until there is something to do, then looks in.
+    pub fn look(&mut self) {
+        let next = self.desk.next();
+        let woken = self.woken.recv_timeout(next.unwrap_or(Duration::from_secs(20)));
+        let main = || self.desk.view().main;
+        assert!(woken.is_ok() || next.is_some(), "nothing comes. {:?}", main());
+        self.desk.poll();
+    }
+
+    /// Looks in until it is so.
+    pub fn until(&mut self, what: &str, so: impl Fn(&Desk) -> bool) {
+        let end = Instant::now() + Duration::from_secs(60);
+        while !so(&self.desk) {
+            let main = || self.desk.view().main;
+            assert!(Instant::now() < end, "waited for: {what}. {:?}", main());
+            self.look();
+        }
+    }
+
+    /// What the window has to do itself, once there is something.
+    pub fn asks(&mut self) -> Vec<Ask> {
+        loop {
+            let asks = self.desk.asks();
+            if !asks.is_empty() {
+                return asks;
+            }
+            self.look();
+        }
+    }
+
+    pub fn started(engine: Engine) -> Window {
+        let mut window = Window::new(engine);
+        window.until("the start", Desk::started);
+        window
+    }
+
+    pub fn heading(&self) -> String {
+        self.desk.view().main.heading
+    }
+}
+
+#[test]
+fn a_start_reads_this_pc() {
+    need_pack!();
+    let pc = Pc::new("desk");
+    let mut window = Window::new(pc.with_pack().with_menu(pc.menu()));
+    assert!(!window.desk.started());
+    window.until("the start", Desk::started);
+    let view = window.desk.view().main;
+    assert_eq!(
+        (view.state, view.heading.as_str()),
+        (State::Ready, "Ready to install")
+    );
+    assert_eq!(view.title.version, format!("{VERSION} · Practice"));
+    let menu = |desk: &Desk| desk.model().flow.world.start_menu.clone();
+    window.until("the Start menu", |desk| menu(desk).is_some());
+    assert_eq!(menu(&window.desk).as_deref(), Some("out"));
+}
+
+#[test]
+fn a_start_without_mods_gets_them() {
+    let pc = Pc::new("desk empty");
+    let window = Window::started(Engine::new(pc.start()));
+    assert_eq!(window.desk.view().main.state, State::Getting);
+}
+
+#[test]
+fn a_start_that_cannot_read_the_pack_says_so() {
+    let pc = Pc::new("desk unreadable");
+    let window = Window::started(Engine::new(Start {
+        pack: Some(pc.root.join("no pack here")),
+        ..pc.start()
+    }));
+    assert_eq!(window.heading(), "The pack could not be read");
+}
+
+#[test]
+fn a_start_after_a_restart_has_the_picks_of_before() {
+    let (pc, server) = (Pc::new("desk picks"), Server::new());
+    server.publish(&pack("1.0.0"), 1, "");
+    app(&pc, &server).fetch(&mut |_| {}).unwrap();
+    put(&pc.root.join("picks.json"), r#"{"fov":2.35}"#);
+    let window = Window::started(Engine::new(Start {
+        drawn: Some(pc.root.join("up-1")),
+        ..pc.start()
+    }));
+    assert_eq!(window.desk.model().s.fov(), 2.35);
+}
+
+/// A window of a PC with a pack, and its clock, which only the test moves.
+fn on_a_clock(pc: &Pc) -> (Desk, Rc<Cell<u64>>) {
+    let clock = Rc::new(Cell::new(5000));
+    let now = clock.clone();
+    let mut desk = Desk::with_clock(Arc::new(pc.with_pack()), || {}, move || now.get());
+    while !desk.started() {
+        std::thread::sleep(Duration::from_millis(5));
+        desk.poll();
+    }
+    desk.asks();
+    (desk, clock)
+}
+
+#[test]
+fn what_is_due_after_a_while_comes_at_its_time() {
+    need_pack!();
+    let pc = Pc::new("desk clock");
+    let (mut desk, clock) = on_a_clock(&pc);
+    let current = Update {
+        state: "current".into(),
+        ..Update::default()
+    };
+    desk.act(Action::Flow(Act::Update {
+        update: current,
+        setup: None,
+    }));
+    // good news in the title bar fades when it has been read
+    let fades = |desk: &Desk| desk.view().main.title.bye;
+    assert_eq!(desk.next(), Some(Duration::from_millis(3000)));
+    clock.set(7999);
+    desk.poll();
+    assert!(!fades(&desk));
+    clock.set(8000);
+    assert!(desk.poll() && fades(&desk));
+    assert_eq!(desk.next(), None);
+    assert!(!desk.poll());
+}
+
+#[test]
+fn what_only_the_window_can_do_is_asked_of_it_once() {
+    need_pack!();
+    let pc = Pc::new("desk asks");
+    let (mut desk, _) = on_a_clock(&pc);
+    desk.act(Action::Toggle(Panel::Full));
+    desk.act(Action::Flow(Act::Link(Link::Copy)));
+    let asks = desk.asks();
+    let copied = |a: &Ask| matches!(a, Ask::Copy { what: Copied::Setup, text } if text.starts_with("DLP1"));
+    assert!(asks.iter().any(copied), "{asks:?}");
+    assert_eq!(desk.asks(), []);
+    desk.act(Action::Flow(Act::Link(Link::Paste)));
+    assert_eq!(desk.asks(), [Ask::ReadClipboard]);
+    desk.act(Action::Fine);
+    assert_eq!(desk.asks(), [Ask::FocusRow("textures".into())]);
+}
+
+/// What the next start finds. It may still be on its way to the disk.
+fn kept(pc: &Pc) -> Value {
+    let engine = pc.with_pack();
+    let last = || engine.setup().unwrap().unwrap().last_picks;
+    let mut looks = (0..200).map(|_| {
+        std::thread::sleep(Duration::from_millis(20));
+        last()
+    });
+    looks.find_map(|kept| kept).expect("kept")
+}
+
+fn pick(id: &str, value: &str) -> Action {
+    Action::Pick {
+        id: id.into(),
+        value: value.into(),
+    }
+}
+
+#[test]
+fn picks_are_kept_once_it_is_quiet() {
+    need_pack!();
+    let pc = Pc::new("desk keep");
+    put(&pc.root.join("game/game/citadel/addons/pak07_dir.vpk"), "a skin");
+    let (mut desk, clock) = on_a_clock(&pc);
+    let skin = desk.model().pack.skins[0].clone();
+    let on = desk.model().s.skins[&skin.name];
+    desk.act(pick("bind", "e"));
+    clock.set(5300);
+    desk.act(Action::Skin(skin.name.clone()));
+    clock.set(5699);
+    desk.poll();
+    assert_eq!(desk.next(), Some(Duration::from_millis(1)));
+    clock.set(5700);
+    assert!(!desk.poll(), "nothing to draw");
+    assert_eq!(desk.next(), None);
+    let kept = kept(&pc);
+    assert_eq!(kept["skins"], json!({ &skin.name: !on }));
+    assert_eq!(kept["files"], json!({ &skin.name: skin.file }));
+    assert_eq!(kept["bind"], "e");
+}
+
+#[test]
+fn closing_keeps_the_last_picks_first() {
+    need_pack!();
+    let pc = Pc::new("desk close");
+    let mut window = Window::started(pc.with_pack());
+    window.desk.asks();
+    window.desk.act(pick("bind", "e"));
+    window.desk.close();
+    assert_eq!(window.asks(), [Ask::Close]);
+    let last = pc.with_pack().setup().unwrap().unwrap().last_picks;
+    assert_eq!(last, Some(json!({"bind": "e"})));
+}
+
+#[test]
+fn closing_does_not_wait_longer_than_a_second() {
+    need_pack!();
+    let pc = Pc::new("desk slow");
+    let (go, gate) = channel::<()>();
+    let gate = std::sync::Mutex::new(gate);
+    // what is asked for next takes as long as the test wants
+    let menu = pc.slow_menu(move || {
+        let _ = gate.lock().unwrap().recv();
+    });
+    let clock = Rc::new(Cell::new(0));
+    let now = clock.clone();
+    let mut desk = Desk::with_clock(Arc::new(pc.with_pack().with_menu(menu)), || {}, move || now.get());
+    while !desk.started() {
+        std::thread::sleep(Duration::from_millis(5));
+        desk.poll();
+    }
+    desk.asks();
+    desk.close();
+    clock.set(999);
+    desk.poll();
+    assert_eq!(
+        (desk.asks(), desk.next()),
+        (vec![], Some(Duration::from_millis(1)))
+    );
+    clock.set(1000);
+    assert!(desk.poll());
+    assert_eq!(desk.asks(), [Ask::Close]);
+    drop(go);
+}
+
+#[test]
+fn the_window_stays_while_something_waits_to_be_deleted() {
+    need_pack!();
+    let pc = Pc::new("desk stays");
+    let (go, gate) = channel::<()>();
+    let gate = std::sync::Mutex::new(gate);
+    let menu = pc.slow_menu(move || {
+        let _ = gate.lock().unwrap().recv();
+    });
+    let mut window = Window::started(pc.with_pack().with_menu(menu));
+    for i in 1..=7 {
+        put(
+            &pc.root
+                .join(format!("backup/2026-01-0{i}_10-00-00/HOW TO RESTORE.txt")),
+            "how",
+        );
+    }
+    // the line is held up by the Start menu, then by nothing until the question is there
+    go.send(()).unwrap();
+    window.desk.act(Action::Toggle(Panel::About));
+    window.until("what can be undone", |d| {
+        matches!(d.model().flow.back.known, Known::Is(_))
+    });
+    window.desk.act(Action::Flow(Act::Link(Link::Tidy)));
+    window.until("the question", |d| d.view().main.state == State::Ask);
+    window.desk.act(Action::Flow(Act::Link(Link::Menu)));
+    window.desk.act(Action::Flow(Act::Go));
+    window.desk.asks();
+    assert!(!window.desk.may_close());
+    window.desk.close();
+    drop(go);
+    window.until("the answer", |d| d.view().main.state == State::Ready);
+    assert!(window.desk.may_close() && !window.desk.asks().contains(&Ask::Close));
+}
+
+#[test]
+fn the_app_can_start_with_something_open() {
+    need_pack!();
+    let open = |what: &str| {
+        let pc = Pc::new(what);
+        let start = Start {
+            pack: Some(pack_dir()),
+            open: Some(what.into()),
+            ..pc.start()
+        };
+        let mut window = Window::started(Engine::new(start).with_game(|| true));
+        window.until(what, |d| {
+            d.model().ui.open.is_some() || d.view().main.state != State::Ready
+        });
+        let model = window.desk.model();
+        (model.ui.open, model.flow.state)
+    };
+    assert_eq!(open("graphics"), (Some(Panel::Graphics), State::Ready));
+    assert_eq!(open("about"), (Some(Panel::About), State::Ready));
+    assert_eq!(open("install").1, State::Installing);
+}
