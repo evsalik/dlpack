@@ -1,6 +1,7 @@
 //! The window's model: the pack's rows, what is picked, what is in the game, and which tab is open.
 
 use crate::action::{Action, Effect};
+use crate::flow::Flow;
 use crate::pack::{Group, Pack};
 use crate::picks::Picks;
 use crate::view::{Panel, View};
@@ -52,6 +53,8 @@ pub struct Model {
     /// Picks from the last start are in `s`.
     pub last: bool,
     pub ui: Ui,
+    /// The state the window is in, and what belongs to it.
+    pub flow: Flow,
 }
 
 impl Default for Model {
@@ -72,12 +75,21 @@ impl Model {
             last: false,
             pack,
             ui: Ui::default(),
+            flow: Flow::default(),
         }
     }
 
     /// Takes an action and says what has to happen outside the model.
     pub fn apply(&mut self, action: Action) -> Vec<Effect> {
-        crate::act::apply(self, action)
+        if !crate::flow::allows(self, &action) {
+            return Vec::new();
+        }
+        let mut effects = match action.clone() {
+            Action::Flow(act) => crate::flow::apply(self, act),
+            other => crate::act::apply(self, other),
+        };
+        crate::flow::after(self, &action, &mut effects);
+        effects
     }
 
     /// What is on the screen now.

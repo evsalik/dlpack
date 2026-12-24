@@ -69,9 +69,9 @@ pub enum Action {
     /// That box is left or Enter is pressed. Outside 480 to 16384 it gets the game's size back.
     SizeDone(Side),
 
-    // ---- the whole setup ----
-    /// "Use everything recommended".
-    Reset,
+    // ---- the states ----
+    /// Anything about where an install stands: see [`crate::flow::Act`].
+    Flow(crate::flow::Act),
 }
 
 /// What the window or the engine has to do after an action. The model itself touches nothing.

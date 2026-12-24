@@ -61,6 +61,8 @@ impl Panel {
 /// The whole window.
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Default)]
 pub struct View {
+    /// The state, the heading, the big button, the title bar.
+    pub main: crate::flow::MainView,
     /// The tabs under the heading.
     pub tabs: Vec<TabView>,
     /// The open panel with rows of settings. None while no tab is open or a panel of text is.

@@ -48,6 +48,7 @@ pub(crate) fn apply(model: &mut Model, action: Action) -> Vec<Effect> {
             model.take(x);
             Vec::new()
         }
+        Action::Flow(_) => Vec::new(),
         _ => Vec::new(),
     }
 }
