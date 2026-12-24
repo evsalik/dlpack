@@ -193,9 +193,10 @@ const flat = x => Math.abs(x) < FLAT;
 // the first line of "Full list", and further down the part of it that no switch shows
 const totalLine = () => { const x = total(); return x === null ? '' : say('FPS', `<span class="kv line">About ${flat(x) ? 'the same as' : `<b>${points(x)}</b> against`} the plain game</span>`); };
 const ownShare = () => { const x = P.configFps(s) / 100; return x ? say('Config files', `<span class="kv line">About ${points(x)} FPS by themselves, part of the total above</span>`) : ''; };
-// The same behind the line under the headline, on every tab. Beside "What's new" there is no room for it
+// The same behind the line under the headline, on every tab. Beside "What's new" and a pack that is switched off there is no room for it
+const counts = () => state === 'ready' && !(first ? first.problem : newer() || s.dropped) && total() !== null;
 function tally() {
-  const e = $('#total'), x = state === 'ready' && !(first ? first.problem : newer()) ? total() : null, t = x === null ? '' : flat(x) ? 'about the same FPS' : `about <span class="tick">${points(x)}</span> FPS`, old = e.of; e.of = x;
+  const e = $('#total'), x = counts() ? total() : null, t = x === null ? '' : flat(x) ? 'about the same FPS' : `about <span class="tick">${points(x)}</span> FPS`, old = e.of; e.of = x;
   if (e.is === t) return; e.is = t; e.innerHTML = t; const n = e.querySelector('.tick'); if (n && typeof old === 'number') move(n, { transform: `translateY(${x > old ? 6 : -6}px)`, opacity: 0 });
 }
 
@@ -309,10 +310,10 @@ const DROPPED = { gameinfo: ['The pack is switched off', 'Install puts it back.'
 const wasPicked = () => aside && changesOf(mineAgain()) !== changesOf(s);   // picks that "Use everything recommended" has set aside and that can come back
 // how this setup differs from the recommended one. With nothing to show it is plain text, not a link
 const setup = n => n || wasPicked() ? link('plan', `<span class="tick">${n}</span> change${n === 1 ? '' : 's'} from recommended`) : `<span>${P.plan(s).count} mods, recommended settings</span>`;
-// the line under the heading when Install is there. It stays one line: next to two other things the changes are only counted
+// the line under the heading when Install is there. It stays one line: next to two other things, the FPS of it all among them, the changes are only counted
 function subs(n) {
   const l = [!first && newer() && link('changes', "What's new"), s.dropped && `<span>${DROPPED[s.dropped][1]}</span>`, last && link('forget', s.fresh || s.dropped || newer() ? 'Drop last picks' : 'Drop them')].filter(Boolean), full = setup(n);
-  return l.join('') + (l.length > 1 ? full.replace(' from recommended', '').replace(/^<span>.*/, '') : s.dropped && full.startsWith('<span>') ? '' : full);
+  return l.join('') + (l.length > 1 || last && counts() ? full.replace(' from recommended', '').replace(/^<span>.*/, '') : s.dropped && full.startsWith('<span>') ? '' : full);
 }
 // what went wrong, under the heading, and what helps
 const failure = () => `${esc(why)} <span class="one">${mixed ? link('backup', 'Open backup') : noLog ? '' : link('log', 'Open log')}${fault ? COPY : ''}</span>`;
