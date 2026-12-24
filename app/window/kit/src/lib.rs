@@ -5,6 +5,7 @@
 //! [`Kit::frame`] first in its `render`, and write every length with [`z`].
 
 mod column;
+mod edit;
 mod foot;
 mod link;
 mod paint;
