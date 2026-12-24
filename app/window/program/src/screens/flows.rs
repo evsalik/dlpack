@@ -10,8 +10,9 @@ use dlpack_kit::gpui::{App, Window, prelude::*};
 use dlpack_model::View;
 use dlpack_model::action::Focus;
 use dlpack_model::flow::{Block, Link, Piece};
+use dlpack_text::Arrival;
 
-use crate::screen::{Drawn, Screen, Send};
+use crate::screen::{Coming, Drawn, Screen, Send};
 
 /// Whether this link stands in the text.
 fn holds(pieces: &[Piece], link: Link) -> bool {
@@ -75,9 +76,14 @@ impl Screen for Head {
 pub struct Panel {
     cues: Cues,
     focus: Option<Link>,
+    coming: Coming,
 }
 
 impl Screen for Panel {
+    fn coming(&mut self, coming: Coming) {
+        self.coming = coming;
+    }
+
     fn draw(&mut self, view: &View, send: &Send, window: &mut Window, cx: &mut App) -> Drawn {
         let kit = Kit::of(cx);
         let panel = view.main.panel.clone().expect("the open panel has blocks");
@@ -91,6 +97,11 @@ impl Screen for Panel {
             height: FlowPanel::height(&kit, window, &panel),
             element: FlowPanel::new(Rc::new(panel))
                 .cues(self.cues)
+                .arrival(match self.coming {
+                    Coming::There => Arrival::There,
+                    Coming::Beside { ms, side } => Arrival::Beside { ms, side },
+                    Coming::Below { ms } => Arrival::Below { ms },
+                })
                 .on(move |action, window, cx| send(action.clone(), window, cx))
                 .into_any_element(),
         }

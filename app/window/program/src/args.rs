@@ -23,7 +23,7 @@
 use std::path::PathBuf;
 
 use dlpack_engine::Start;
-use dlpack_model::Action;
+use dlpack_model::{Action, View};
 
 #[derive(Clone, Debug)]
 pub enum Step {
@@ -32,6 +32,9 @@ pub enum Step {
     Advance(f64),
     /// Real time, ms.
     Wait(u64),
+    /// Another view from a JSON file takes the fixed one's place (`--view` only): for a picture of how one
+    /// screen follows another without an engine.
+    View(Box<View>),
     Quit,
 }
 
@@ -43,6 +46,7 @@ impl Step {
             "act" => Step::Act(serde_json::from_str(value).ok()?),
             "adv" => Step::Advance(value.parse().ok()?),
             "wait" => Step::Wait(value.parse().ok()?),
+            "view" => Step::View(serde_json::from_str(&std::fs::read_to_string(value).ok()?).ok()?),
             "quit" => Step::Quit,
             _ => return None,
         })

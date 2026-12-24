@@ -28,7 +28,7 @@ impl Screens {
         // the head, then the panels: `screens.panel(Panel::Mods, mods::Mods);`
         let mut screens = Screens::new(flows::Head::default());
         for panel in Panel::TABS {
-            screens.panel(panel, settings::Settings);
+            screens.panel(panel, settings::Settings::default());
         }
         screens.panel(Panel::Done, flows::Panel::default());
         screens.panel(Panel::Ask, flows::Panel::default());

@@ -11,9 +11,9 @@ use dlpack_lists::ListPanel;
 use dlpack_model::action::{Cue, Focus};
 use dlpack_model::flow::{Act, Link};
 use dlpack_model::{Action, View};
-use dlpack_text::{holds_link, link_id};
+use dlpack_text::{Arrival, holds_link, link_id};
 
-use crate::screen::{Drawn, Screen, Send};
+use crate::screen::{Coming, Drawn, Screen, Send};
 
 /// One for all of its panels: clone it for each line in `screens.rs`.
 #[derive(Clone, Default)]
@@ -25,9 +25,15 @@ struct Asked {
     swapped: u64,
     /// The link that is to get the focus, if it stands in the panel of the next picture.
     focus: Option<Link>,
+    /// How the panel comes in at the next picture.
+    coming: Coming,
 }
 
 impl Screen for Lists {
+    fn coming(&mut self, coming: Coming) {
+        self.0.borrow_mut().coming = coming;
+    }
+
     fn draw(&mut self, view: &View, send: &Send, window: &mut Window, cx: &mut App) -> Drawn {
         let kit = Kit::of(cx);
         let main = &view.main;
@@ -46,6 +52,11 @@ impl Screen for Lists {
         let send = send.clone();
         let element = ListPanel::new(panel, &main.hint)
             .swapped(kit.since_change(Key::from("lists-swapped"), asked.swapped))
+            .arrival(match asked.coming {
+                Coming::There => Arrival::There,
+                Coming::Beside { ms, side } => Arrival::Beside { ms, side },
+                Coming::Below { ms } => Arrival::Below { ms },
+            })
             .on_link(move |link, window, cx| send(Action::Flow(Act::Link(*link)), window, cx));
         Drawn {
             height: ListPanel::height(&kit, window, panel),

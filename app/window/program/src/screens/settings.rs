@@ -3,16 +3,23 @@
 use dlpack_engine::Ask;
 use dlpack_kit::gpui::{App, Window};
 use dlpack_model::{Effect, View};
-use dlpack_settings::{focus, panel};
+use dlpack_settings::{focus, panel_coming};
 
-use crate::screen::{Drawn, Screen, Send};
+use crate::screen::{Coming, Drawn, Screen, Send};
 
-pub struct Settings;
+/// How its panel comes in at the next picture.
+#[derive(Default)]
+pub struct Settings(Coming);
 
 impl Screen for Settings {
+    fn coming(&mut self, coming: Coming) {
+        self.0 = coming;
+    }
+
     fn draw(&mut self, view: &View, send: &Send, window: &mut Window, cx: &mut App) -> Drawn {
         let rows = view.rows.as_ref().expect("the open panel has rows");
-        let drawn = panel(rows, send.clone(), window, cx);
+        let coming = self.0;
+        let drawn = panel_coming(rows, send.clone(), &|nth| coming.at(nth), window, cx);
         Drawn {
             height: drawn.height,
             element: drawn.element,

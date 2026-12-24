@@ -3,11 +3,12 @@
 
 use std::rc::Rc;
 
-use dlpack_kit::gpui::{App, IntoElement, RenderOnce, Window, div, prelude::*};
+use dlpack_kit::gpui::{App, Div, IntoElement, RenderOnce, Window, div, prelude::*};
+use dlpack_kit::motion::arrive_wait;
 use dlpack_kit::{Column, Key, Kit, Note, PANEL, SwitchRow, col, z};
 use dlpack_model::Action;
 use dlpack_model::flow::{Act, Block, Link, TextPanel};
-use dlpack_text::{TextBlocks, link_id};
+use dlpack_text::{Arrival, TextBlocks, link_id};
 
 use crate::button::OnAction;
 use crate::facts::Facts;
@@ -24,6 +25,7 @@ const FOOT: f32 = 16.0;
 pub struct FlowPanel {
     panel: Rc<TextPanel>,
     cues: Cues,
+    arrival: Arrival,
     on: Option<OnAction>,
 }
 
@@ -55,12 +57,19 @@ impl FlowPanel {
         Self {
             panel,
             cues: Cues::default(),
+            arrival: Arrival::There,
             on: None,
         }
     }
 
     pub fn cues(mut self, cues: Cues) -> Self {
         self.cues = cues;
+        self
+    }
+
+    /// How the panel comes in at this picture: its blocks as one piece from the side, or one after another.
+    pub fn arrival(mut self, arrival: Arrival) -> Self {
+        self.arrival = arrival;
         self
     }
 
@@ -85,18 +94,30 @@ impl RenderOnce for FlowPanel {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let kit = Kit::of(cx);
         let mut rows = Column::new().space(TOP);
+        let mut before = 0;
         for run in runs(&self.panel.blocks) {
+            // a block of ours comes in as one thing: nothing in it lies on something else, so GPUI's own
+            // opacity will do. Texts are told, and count their blocks themselves from where they begin.
+            let (share, right, down) = self.arrival.at(before);
+            let texts_arrive = match self.arrival {
+                Arrival::Below { ms } => Arrival::Below {
+                    ms: ms - arrive_wait(before),
+                },
+                other => other,
+            };
+            before += run.len();
             let place = div().absolute().left(z(SIDE)).top(z(0.0));
+            let ours = |place: Div| place.left(z(SIDE + right)).top(z(down)).opacity(share);
             let place = match run {
                 [Block::Gain(gain)] => {
-                    place.child(Gain::new(Rc::new(gain.clone())).finished(self.cues.finished))
+                    ours(place).child(Gain::new(Rc::new(gain.clone())).finished(self.cues.finished))
                 }
                 [Block::Facts { parts, end }] => {
                     let mut facts = Facts::new(parts, *end);
                     if let Some(on) = &self.on {
                         facts = facts.on(on.clone());
                     }
-                    place.child(facts)
+                    ours(place).child(facts)
                 }
                 [Block::Switch(row)] => {
                     let mut switch = SwitchRow::new("panel-switch", row.label.clone())
@@ -106,10 +127,10 @@ impl RenderOnce for FlowPanel {
                         let act = row.act;
                         switch = switch.on_flip(move |_, window, cx| press(&on, act, window, cx));
                     }
-                    place.child(switch)
+                    ours(place).child(switch)
                 }
                 texts => {
-                    let mut blocks = TextBlocks::new(texts);
+                    let mut blocks = TextBlocks::new(texts).arrival(texts_arrive);
                     if let Some(on) = self.on.clone() {
                         blocks = blocks.on_link(move |link, window, cx| press(&on, *link, window, cx));
                     }

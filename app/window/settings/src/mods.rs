@@ -96,7 +96,7 @@ impl Line<'_> {
 
 impl Draw<'_> {
     /// The rows of the open kind, and how far they stand beside their place while they come in.
-    pub fn mods(&mut self, view: &GroupsBar, rows: &[RowView]) -> (Column, f32) {
+    pub fn mods(&mut self, view: &GroupsBar, rows: &[RowView], at: crate::Arrive) -> (Column, f32) {
         let open = view.tabs.iter().position(|tab| tab.open).unwrap_or(0);
         let side = self
             .window
@@ -119,9 +119,16 @@ impl Draw<'_> {
         let told = Key::from("settings-told").part(open as u64);
         let unroll = self.kit.unroll(told, view.telling, lines.len());
         let mut column = Column::new();
+        // the line with the kinds was the first thing of the panel
+        let mut nth = 1;
         for (n, line) in lines.into_iter().enumerate() {
+            let (share, right, down) = at(nth);
+            nth += line.rows.len();
+            let whole = self.fade;
+            self.fade.share *= share;
             let (height, element) = self.line(line, unroll.p(n) as f32);
-            column = column.row(height, element);
+            self.fade = whole;
+            column = column.row(height, crate::row::beside(element, right, down, height));
         }
         (column, from * (1.0 - come) * ARRIVE_SLIDE as f32)
     }
