@@ -380,6 +380,25 @@ fn the_custom_size() {
 }
 
 #[test]
+fn the_custom_size_is_never_half() {
+    // a game that runs at a size of the list comes with no numbers for the two boxes
+    let mut m = model(true, |v| {
+        v["choices"]["res"] = json!("1920x1080");
+        v["choices"]["cw"] = json!("");
+        v["choices"]["ch"] = json!("");
+    });
+    m.apply(Action::Toggle(Panel::Graphics));
+    m.apply(pick("res", "custom"));
+    assert_eq!(m.pack.label(&m.s, "res"), "1920×1080", "both boxes begin filled");
+    m.apply(Action::Size {
+        side: Side::Width,
+        text: "99".into(),
+    });
+    m.apply(Action::SizeDone(Side::Width));
+    assert_eq!(m.pack.label(&m.s, "res"), "1920×1080", "refused: still whole");
+}
+
+#[test]
 fn the_mods_tab() {
     let mut m = model(true, |_| {});
     m.apply(Action::Toggle(Panel::Mods));
