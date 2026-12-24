@@ -82,7 +82,14 @@ fn run(name: &str) {
     let setup: Setup = serde_json::from_value(trace["world"]["setup"].clone()).expect("a setup");
     read(&mut model, &setup);
     model.take(setup.choices.clone().expect("the game's setup"));
+    let mut gone = None;
     for (n, step) in trace["steps"].as_array().expect("steps").iter().enumerate() {
+        // the bar has stood full since the step before
+        if let Some(gone) = gone.take() {
+            let mut fx = Vec::new();
+            finish(&mut model, gone, &mut fx);
+            assert!(fx.contains(&Effect::Cue(Cue::Finished)), "{name}: {fx:?}");
+        }
         for act in step["acts"].as_array().expect("acts") {
             if act == "go" {
                 let update = model.newer() && model.pack.pack == model.pack.pack_in_game;
@@ -100,12 +107,8 @@ fn run(name: &str) {
                 "installed" => {
                     let reply = serde_json::from_value(x["reply"].clone()).expect("a reply");
                     let setup = serde_json::from_value(x["setup"].clone()).expect("a setup");
-                    let gone = model.skins_off(&model.s);
+                    gone = Some(model.skins_off(&model.s));
                     installed(&mut model, reply, setup);
-                    // the window has waited for the bar to fill by now
-                    let mut fx = Vec::new();
-                    finish(&mut model, gone, &mut fx);
-                    assert!(fx.contains(&Effect::Cue(Cue::Finished)), "{name}: {fx:?}");
                 }
                 "link" | "copied" => {
                     let act: Act = serde_json::from_value(act.clone()).expect("an act");
