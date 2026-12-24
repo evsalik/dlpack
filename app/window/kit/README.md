@@ -81,6 +81,9 @@ all of them.
 | `root(window, cx)` | The outermost element of the window |
 | `z(v)`, `zoom()` | A length of the design as a GPUI length; the factor |
 | `z_up(v)` | A place of the design on the screen's pixel the page had it on: a half goes up as in Chrome (with `z` GPUI lets it go down, 1 px higher at 150 % for an odd place). For one thing standing on such a place, not for what is stacked |
+| `thing.at(top)`, `spot(x, y, thing)` | Puts a thing at its true place under the top of what it stands in. GPUI rounds each `z(..)` by itself, so places in one another lose up to 2 px of the screen at 125 %; these are added up exactly and rounded once, as in Chrome. For every place that is not 0. Call it last: what comes back takes no children any more |
+| `tall(v)` | A height that goes with `at`: for what has an edge or a colour. Only right after it stands `at` its place |
+| `at_corner(up)` | The window's whole content: what all true places are counted from |
 | `screen()`, `dots(n)` | The display's scaling of the window being drawn; a length of so many of the screen's own pixels |
 | `Key`, `Key::new(&id)`, `key.part(n)`, `Key::from("name")` | What a part or a movement is known by |
 | `kit.advance(ms)` | Moves a stopped clock on, in 4 ms steps |
