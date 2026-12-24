@@ -19,7 +19,8 @@ impl Draw<'_> {
     pub fn switch_row(&mut self, row: &RowView, view: &SwitchView) -> SwitchRow {
         let id = id(&row.key);
         let ring = coming(Key::new(&id), row.coming, row.half, self.fade, self.cx);
-        let ring_room = ring.as_ref().map_or(0.0, |(_, width)| 4.0 + width);
+        let behind = self.behind_name(row, ring);
+        let behind_room = behind.as_ref().map_or(0.0, |(_, width)| 4.0 + width);
         let gain = view.gain.as_ref().filter(|_| !row.half);
         let gain = gain.map_or(0.0, |words| {
             10.0 + self.kit.width(self.window, words, Type::SMALL)
@@ -29,7 +30,7 @@ impl Draw<'_> {
         } else {
             SwitchRow::FULL_WIDTH
         };
-        let (name, hint) = self.name(row, ring_room, width - Switch::WIDTH - gain);
+        let (name, hint) = self.name(row, behind_room, width - Switch::WIDTH - gain);
         let mut switch = SwitchRow::new(id, name)
             .on(view.on)
             .waiting(row.waits)
@@ -37,8 +38,8 @@ impl Draw<'_> {
         if let Some(gain) = &view.gain {
             switch = switch.gain(gain.clone());
         }
-        if let Some((ring, width)) = ring {
-            switch = switch.after_name(ring, width);
+        if let Some((behind, width)) = behind {
+            switch = switch.after_name(behind, width);
         }
         for note in notes(&row.notes) {
             switch = switch.note(note);

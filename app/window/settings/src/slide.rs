@@ -17,7 +17,7 @@ impl Draw<'_> {
                 send(Action::Slide { id, step }, window, cx);
             });
         }
-        let row = self.slider_row(row, slider).value(view.text.clone());
+        let row = self.slider_row(row, slider, None).value(view.text.clone());
         (SliderRow::HEIGHT, row.into_any_element())
     }
 
@@ -49,22 +49,22 @@ impl Draw<'_> {
         // the words behind the name, or none: they need no room of their own
         let words = refused.map(|n| n.text.as_str());
         let words = self.refusal(Key::new(&part(&row.key, "refused")), words);
-        let mut slider = self.slider_row(row, slider).end(number, NumberBox::WIDTH);
-        if let Some((words, width)) = words {
-            slider = slider.after_name(
-                div().pt(dlpack_kit::z(5.0)).pl(dlpack_kit::z(8.0)).child(words),
-                width + 8.0,
-            );
-        }
+        let words = words.map(|(words, width)| {
+            let words = div().pt(dlpack_kit::z(5.0)).pl(dlpack_kit::z(8.0)).child(words);
+            (words.into_any_element(), width + 8.0)
+        });
+        let slider = self.slider_row(row, slider, words).end(number, NumberBox::WIDTH);
         (SliderRow::HEIGHT, slider.into_any_element())
     }
 
-    fn slider_row(&mut self, row: &RowView, slider: Slider) -> SliderRow {
+    /// `words` stand behind the name and take the place of the ring.
+    fn slider_row(&mut self, row: &RowView, slider: Slider, words: Option<(AnyElement, f32)>) -> SliderRow {
         let id = id(&row.key);
         let ring = coming(Key::new(&id), row.coming, false, self.fade, self.cx);
+        let behind = self.behind_name(row, words.or(ring));
         let mut slider = SliderRow::new(id, row.name.clone(), slider).fade(self.fade);
-        if let Some((ring, width)) = ring {
-            slider = slider.after_name(ring, width);
+        if let Some((behind, width)) = behind {
+            slider = slider.after_name(behind, width);
         }
         for note in notes(&row.notes) {
             slider = slider.note(note);

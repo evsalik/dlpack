@@ -53,14 +53,15 @@ impl Draw<'_> {
         }
         let id = id(&row.key);
         let ring = coming(Key::new(&id), row.coming, false, self.fade, self.cx);
-        let ring_room = ring.as_ref().map_or(0.0, |(_, width)| 4.0 + width);
+        let behind = self.behind_name(row, ring);
+        let behind_room = behind.as_ref().map_or(0.0, |(_, width)| 4.0 + width);
         // the choices have 12 px free inside them, so a name may come closer than to a switch
-        let (name, hint) = self.name(row, ring_room, ROW - plates_width + 8.0);
+        let (name, hint) = self.name(row, behind_room, ROW - plates_width + 8.0);
         let mut choice = ChoiceRow::new(id, name, plates)
             .waiting(row.waits)
             .fade(self.fade);
-        if let Some((ring, width)) = ring {
-            choice = choice.after_name(ring, width);
+        if let Some((behind, width)) = behind {
+            choice = choice.after_name(behind, width);
         }
         for note in notes(&row.notes) {
             choice = choice.note(note);

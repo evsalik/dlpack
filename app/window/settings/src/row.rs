@@ -64,8 +64,8 @@ impl<'a> Draw<'a> {
         }
     }
 
-    /// The name as it fits into `room` px beside its notes and its ring, and the row's hint.
-    pub fn name(&mut self, row: &RowView, ring: f32, room: f32) -> (SharedString, Option<SharedString>) {
+    /// The name as it fits into `room` px beside its notes and `behind` px right behind it, and the row's hint.
+    pub fn name(&mut self, row: &RowView, behind: f32, room: f32) -> (SharedString, Option<SharedString>) {
         let beside: f32 = notes(&row.notes)
             .map(|note| {
                 let ty = if note.strong {
@@ -77,7 +77,7 @@ impl<'a> Draw<'a> {
             })
             .sum();
         // in a half row the notes stand under the name
-        let beside = if row.half { ring } else { ring + beside };
+        let beside = if row.half { behind } else { behind + beside };
         let (name, cut) = self.fitting(&row.name, room - beside - 10.0);
         if !cut {
             return (name, hint(&row.hint));
