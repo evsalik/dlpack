@@ -4,18 +4,20 @@
 //! What it shows is the Mods page as the 1.3.x page drew it, with sample data, so that its
 //! pictures can be laid over pictures of that page. `--extras` adds the parts that page did
 //! not have: links inside wrapped text, a panel that opens gently, a group that dims. `--fields`
-//! shows sliders and number boxes in a window of their own instead, `--pictures` rows with an eye.
+//! shows sliders and number boxes in a window of their own instead, `--pictures` rows with an eye and the
+//! picture it opens, drawn from made-up scenes.
 //!
 //! `--zoom 1.5` draws it larger, `--at 0,0` places the window (Linux), `--group 3` opens
 //! another group, `--told` starts with the explanations open. `--virtual` stops the clock, so
 //! that `--play` decides the moment: `--play "what,adv:120,flip:2,adv:60"`. Steps: `what`,
-//! `flip:N`, `pick:ROW:N`, `group:N`, `all`, `picture`, `dim`, `eye:ROW` (with
-//! `--pictures`), `adv:MS` (stopped clock), `wait:MS` (real time), `quit`.
+//! `flip:N`, `pick:ROW:N`, `group:N`, `all`, `picture`, `dim`, `eye:ROW` and
+//! `late` (with `--pictures`; `late` = the pictures are still being read, once more = they have come), `adv:MS` (stopped clock), `wait:MS` (real time), `quit`.
 #![cfg_attr(windows, windows_subsystem = "windows")]
 
 mod fields;
 mod pictures;
 mod sample;
+mod scene;
 
 use std::time::Duration;
 
@@ -46,6 +48,7 @@ enum Step {
     Picture,
     Dim,
     Eye(usize),
+    Late,
     Advance(f64),
     Wait(u64),
     Quit,
@@ -65,6 +68,7 @@ impl Step {
             "picture" => Step::Picture,
             "dim" => Step::Dim,
             "eye" => Step::Eye(n()?),
+            "late" => Step::Late,
             "adv" => Step::Advance(n()? as f64),
             "wait" => Step::Wait(n()? as u64),
             "quit" => Step::Quit,
@@ -212,7 +216,7 @@ impl Plays for Gallery {
             Step::All => self.switch_all(),
             Step::Picture => self.picture = !self.picture,
             Step::Dim => self.dim = !self.dim,
-            Step::Eye(_) | Step::Advance(_) | Step::Wait(_) | Step::Quit => {}
+            Step::Eye(_) | Step::Late | Step::Advance(_) | Step::Wait(_) | Step::Quit => {}
         }
     }
 }
