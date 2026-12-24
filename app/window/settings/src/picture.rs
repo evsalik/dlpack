@@ -60,6 +60,11 @@ fn pixels(large: f64, window: &Window) -> Pixels {
     )
 }
 
+/// How wide the eye of a row and something `other` wide behind it are together.
+pub fn behind_width(other: f32) -> f32 {
+    Eye::WIDTH + if other > 0.0 { GAP + other } else { 0.0 }
+}
+
 /// Shuts gently and keeps the height of both together, if another picture opens in this very
 /// drawing. Before the rows are drawn.
 pub fn one_for_another(rows: &[RowView], kit: &Kit, window: &mut Window, cx: &mut App) {
@@ -95,15 +100,10 @@ impl Draw<'_> {
         let Some(eye) = self.eye(row) else { return other };
         let at = |left: f32| div().absolute().left(z(left)).top(z(0.0));
         let both = div().relative().h(z(32.0));
-        let (width, both) = match other {
-            Some((other, wide)) => {
-                let left = Eye::WIDTH + GAP;
-                (
-                    left + wide,
-                    both.child(at(left).w(z(wide)).h(z(32.0)).child(other)),
-                )
-            }
-            None => (Eye::WIDTH, both),
+        let width = behind_width(other.as_ref().map_or(0.0, |(_, wide)| *wide));
+        let both = match other {
+            Some((other, wide)) => both.child(at(width - wide).w(z(wide)).h(z(32.0)).child(other)),
+            None => both,
         };
         let both = both.w(z(width)).child(at(0.0).child(eye));
         Some((both.into_any_element(), width))

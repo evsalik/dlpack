@@ -15,6 +15,9 @@ mod slide;
 mod switch;
 mod words;
 
+#[cfg(test)]
+mod whole_names;
+
 use std::rc::Rc;
 
 use dlpack_kit::gpui::{AnyElement, App, Window, div, prelude::*};

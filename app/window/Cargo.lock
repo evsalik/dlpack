@@ -1339,6 +1339,7 @@ dependencies = [
  "dlpack-pictures",
  "gpui_platform",
  "gpui_platform_windows",
+ "harfrust 0.5.2",
  "image",
  "serde_json",
 ]
