@@ -119,7 +119,8 @@ const PANELS = {
   // only what the next install brings: each mod that changed, with its version and its own lines. The pack's own changelog follows when its version is new
   changes: () => (P.whatsNew || []).map(m => newsOf(m.name, 'v' + m.version, m.lines, m.name in was.mods || !P.mods.some(x => x.name === m.name))).join('') + (P.pack !== P.packInGame || !(P.whatsNew || []).length ? since(P.NEWS.pack, P.packInGame).map(([v, lines]) => newsOf('Pack', v, lines, true)).join('') : ''),
   about: () => `<div class="say"><b>Updates</b><span id="upd">${status()}</span></div>` + versions()
-      + (P.path ? say('Game folder', esc(P.path) + (wrong ? `<span class="kv line">${esc(wrong)}</span>` : ''), link('folder', 'Change')) : '') + ways(),
+      + (P.path ? say('Game folder', esc(P.path) + (wrong ? `<span class="kv line">${esc(wrong)}</span>` : ''), link('folder', 'Change')) : '')
+      + (P.startMenu ? say('Start menu', `<span id="menu">${inMenu()}</span>`, link('menu', menuAct())) : '') + ways(),
   // once, on the first start after the app has updated itself: everything new since the version it came from
   news: () => `<p class="lead">The app is now ${esc(P.version)}${link('shut', 'Close')}</p>` + since(P.NEWS.app, P.updatedFrom).flatMap(x => x[1]).map(t => `<p class="item">${esc(t)}</p>`).join(''),
   // the finished screen: what this install changed for the FPS, and what the pack gives in all
@@ -128,6 +129,13 @@ const PANELS = {
       + `<p class="facts"><span>${P.plan(s).count} mods in place</span>${k ? `<span>Your ${k} own mod${k > 1 ? 's' : ''} kept</span>` : ''}</p><p class="facts end"><span>${P.doneText || link('backup', 'Your old files are in the backup')}</span><span id="undone">${link('back', 'Undo this install')}</span>${link('again', 'Change something')}</p>`; },
   ask: () => ASK[ask.what][1](), went: () => wentPanel()
 };
+
+// P.startMenu comes from host.js: 'in', 'out', or nothing where the app has no say in it. The link stays where it is, only the words change
+const inMenu = () => P.startMenu === 'in' ? 'Deadlock Pack is in there.' : 'Deadlock Pack is not in there.', menuAct = () => P.startMenu === 'in' ? 'Remove' : 'Add it';
+async function setMenu() {
+  const done = await HOST.startMenu(P.startMenu !== 'in'), t = $('#menu'); if (!t || !P.startMenu) return;
+  t.textContent = done ? inMenu() : 'Windows did not allow that.'; $('[data-act=menu]').textContent = menuAct(); move(t.parentNode, { opacity: 0 });
+}
 
 // what `x` has other than recommended, line by line
 function changesOf(x, name, act, cls) {
@@ -663,7 +671,7 @@ const ACTS = {
   plan: () => toggle('plan'), about: () => toggle('about'), changes: () => toggle('changes'), shut: () => toggle(open), older: allVersions, check: () => HOST.check(), restart: () => state !== 'installing' && HOST.restart(copy(s)), fine: () => { fine = true; sync(); rows.querySelector('[data-row=textures] [tabindex="0"]').focus({ focusVisible: false }); }, reset: useRecommended, undo: putBack, forget, again: () => become('ready'), hold,
   what: tell, group: () => { const to = !groupOn(); inGroup().forEach(m => { s.mods[m.name] = to; s.touched[m.name] = true; }); sync(); },
   back: () => question('undo'), out: () => question('remove'), tidy: () => question('clean'), stay, own: keepOwn, steam: steamCheck,
-  details, backup: () => HOST.open('backup'), log: () => HOST.open('log'), folder: async () => { const r = await HOST.chooseFolder(); if (!r) return; if (r === true) { met.clear(); take(HOST.read() || s); recall(); return become('ready'); }
+  details, menu: setMenu, backup: () => HOST.open('backup'), log: () => HOST.open('log'), folder: async () => { const r = await HOST.chooseFolder(); if (!r) return; if (r === true) { met.clear(); take(HOST.read() || s); recall(); return become('ready'); }
     wrong = r; words(); if (open === 'about') rows.innerHTML = PANELS.about(); fit(); move(state === 'lost' ? $('#sub') : rows.querySelector('[data-act=folder]').parentNode.querySelector('.line'), { opacity: 0, transform: 'translateY(4px)' }); }
 };
 document.addEventListener('click', e => {

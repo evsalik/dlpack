@@ -45,6 +45,8 @@ serde_json = { version = "1", features = ["preserve_order"] }
 tauri = { version = "2.13", default-features = false, features = ["wry", "custom-protocol", "common-controls-v6", "compression"] }
 rfd = { version = "0.18", default-features = false }
 windows-registry = "0.6"
+# the version Tauri brings along
+windows = { version = "0.62.2", features = ["Win32_Storage_FileSystem", "Win32_System_Com", "Win32_UI_Shell"] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
 tauri = { version = "2.13", default-features = false, features = ["wry", "custom-protocol", "x11", "compression"], optional = true }

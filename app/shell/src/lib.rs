@@ -13,6 +13,7 @@ pub mod pack;
 mod pc;
 pub mod run;
 pub mod setup;
+pub mod shortcut;
 pub mod trouble;
 pub mod update;
 pub mod wait;

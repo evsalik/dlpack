@@ -292,6 +292,16 @@
     minimise: () => { call('minimise'); },
     close: async () => { await Promise.race([kept(), new Promise(r => setTimeout(r, 1000))]); call('close'); },
     open: what => { call('open_path', { which: what }); },
+    // puts the app into the Start menu or takes it out. False when Windows didn't allow it
+    async startMenu(on) {
+      try {
+        P.startMenu = await invoke('set_start_menu', { on });
+        return true;
+      } catch (e) {
+        console.error(e);
+        return false;
+      }
+    },
     // The clipboard. False or null when Windows doesn't let the page at it.
     async copy(text) {
       try {
@@ -410,6 +420,7 @@
       }
       return r;
     }
+    startMenu();   // the first install makes the entry
     // read what is in the game now: the own mods that are left may be named differently than before
     const practice = P.doneTitle;
     try {
@@ -426,6 +437,9 @@
     P.doneText = r.notes.length ? `${r.notes.map(esc).join(' ')} <button class="link" data-act="backup">Your old files are in the backup</button>` : '';
     return r;
   }
+
+  // whether the app is in the Start menu: 'in', 'out', or null where the versions panel says nothing about it
+  async function startMenu() { P.startMenu = await call('start_menu') || null; }
 
   document.addEventListener('contextmenu', e => e.preventDefault());
 
@@ -460,6 +474,7 @@
     script.src = 'app.js';   // starts once the setup is known
     script.onload = async () => {
       painted('ready');
+      await startMenu();
       const want = await invoke('opening');
       if (!want) return;
       await document.fonts.ready;

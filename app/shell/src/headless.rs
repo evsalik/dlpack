@@ -5,12 +5,14 @@
 //! A fetch runs on its own and sends {"fetch": ...} lines, then {"ok":null,"cmd":"fetch"}: other requests are
 //! answered meanwhile. DLP_UPDATE_SERVER names a server on this PC to ask instead of GitHub; without it nothing is
 //! looked for. DLP_FETCH_DELAY_MS holds back each big download. A wait for the game runs on its own as well; a build
-//! with test-server takes the game to run while the file named by DLP_GAME_RUNNING is there.
+//! with test-server takes the game to run while the file named by DLP_GAME_RUNNING is there, and has the folder named
+//! by DLP_START_MENU play the Start menu.
 use crate::Args;
 use dlpack_core::download::{Downloader, HttpDownloader, Response};
 use dlpack_shell::back;
 use dlpack_shell::run::{self, Step};
 use dlpack_shell::setup::Choices;
+use dlpack_shell::shortcut::StartMenu;
 use dlpack_shell::trouble::{self, Places};
 use dlpack_shell::update::{self, Store, Update};
 use dlpack_shell::wait::{self, Waits};
@@ -40,6 +42,39 @@ fn server() -> Option<update::Redirect<HttpDownloader>> {
         inner: HttpDownloader,
         server,
     })
+}
+
+/// A text file with the program's path in it, in place of a shortcut.
+#[cfg(feature = "test-server")]
+struct Pretend(PathBuf);
+
+#[cfg(feature = "test-server")]
+impl dlpack_shell::shortcut::Menu for Pretend {
+    fn target(&self) -> Result<Option<PathBuf>, String> {
+        match std::fs::read_to_string(&self.0) {
+            Ok(text) => Ok(Some(text.into())),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+            Err(e) => Err(e.to_string()),
+        }
+    }
+
+    fn write(&self, exe: &std::path::Path) -> Result<(), String> {
+        std::fs::write(&self.0, exe.to_string_lossy().as_bytes()).map_err(|e| e.to_string())
+    }
+
+    fn delete(&self) -> Result<(), String> {
+        std::fs::remove_file(&self.0).map_err(|e| e.to_string())
+    }
+}
+
+fn start_menu(mods: &Mods) -> Option<StartMenu> {
+    #[cfg(feature = "test-server")]
+    if let Some(dir) = std::env::var_os("DLP_START_MENU") {
+        let file = PathBuf::from(dir).join("Deadlock Pack.txt");
+        let exe = std::env::current_exe().ok()?;
+        return Some(StartMenu::new(Box::new(Pretend(file)), exe, mods.store.clone()?));
+    }
+    dlpack_shell::shortcut::of_this_start(mods.store.as_ref(), mods.options.sandbox.is_some(), false)
 }
 
 fn say(line: Value) {
@@ -86,7 +121,7 @@ fn updates(mods: &Mods, store: &Store, request: &Value) -> Option<Result<Value, 
     }))
 }
 
-fn answer(mods: &Mods, request: &Value) -> Result<Value, String> {
+fn answer(mods: &Mods, menu: Option<&StartMenu>, request: &Value) -> Result<Value, String> {
     let to_value = |e: serde_json::Error| e.to_string();
     let cmd = request["cmd"].as_str().unwrap_or_default();
     if let Some(store) = &mods.store
@@ -110,10 +145,19 @@ fn answer(mods: &Mods, request: &Value) -> Result<Value, String> {
         "install" => {
             let choices: Choices = serde_json::from_value(request["choices"].clone()).map_err(to_value)?;
             let reply = mods.with(|session| {
-                run::install(session, &choices, &mut |step: Step| say(json!({ "step": step })))
+                let reply = run::install(session, &choices, &mut |step: Step| say(json!({ "step": step })));
+                if let Some(menu) = menu.filter(|_| reply.ok) {
+                    menu.installed(&session.env.backup_root.join(run::LOG_NAME));
+                }
+                reply
             })?;
             serde_json::to_value(reply.ok_or_else(missing)?).map_err(to_value)
         }
+        "start_menu" => Ok(json!(menu.and_then(StartMenu::state))),
+        "set_start_menu" => match menu {
+            Some(menu) => Ok(json!(menu.set(request["on"] == true)?)),
+            None => Ok(Value::Null),
+        },
         "going_back" => match mods.with(back::going_back)? {
             Some(ways) => serde_json::to_value(ways).map_err(to_value),
             None => Ok(Value::Null),
@@ -168,6 +212,10 @@ pub fn run(args: Args) {
     let mods = Arc::new(Mods::new(args.options, args.pack));
     let waits = Arc::new(Waits::default());
     let mut threads = Vec::new();
+    let menu = start_menu(&mods);
+    if let Some(menu) = &menu {
+        let _ = menu.started(|| run::lock().ok());
+    }
     for line in std::io::stdin().lock().lines() {
         let Ok(line) = line else { break };
         let request: Value = serde_json::from_str(&line).unwrap_or_default();
@@ -200,7 +248,7 @@ pub fn run(args: Args) {
             say(tagged(json!({ "ok": null })));
             continue;
         }
-        say(tagged(match answer(&mods, &request) {
+        say(tagged(match answer(&mods, menu.as_ref(), &request) {
             Ok(value) => json!({ "ok": value }),
             Err(e) => json!({ "error": e }),
         }));

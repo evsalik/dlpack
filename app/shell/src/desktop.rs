@@ -8,6 +8,7 @@ use dlpack_shell::fetch::{self, Fetch};
 use dlpack_shell::pack;
 use dlpack_shell::run::{self, Reply, Step};
 use dlpack_shell::setup::{Choices, Session, Setup};
+use dlpack_shell::shortcut::{self, StartMenu};
 use dlpack_shell::trouble::{self, Places};
 use dlpack_shell::update::{self, Store, SwapError, Update};
 use dlpack_shell::wait::{self, Waits};
@@ -37,6 +38,8 @@ struct Shared {
     mods: Arc<Mods>,
     installing: Arc<AtomicBool>,
     checking: Arc<AtomicBool>,
+    /// None where this start of the app leaves the Start menu alone.
+    menu: Option<Arc<StartMenu>>,
 }
 
 /// The command line, as far as the window needs it.
@@ -313,10 +316,15 @@ async fn install(
     choices: Choices,
     steps: Channel<Step>,
 ) -> Result<Reply, String> {
+    let menu = shared.menu.clone();
     let work = move |s: &mut Session| {
-        run::install(s, &choices, &mut |step| {
+        let reply = run::install(s, &choices, &mut |step| {
             let _ = steps.send(step);
-        })
+        });
+        if let Some(menu) = menu.filter(|_| reply.ok) {
+            menu.installed(&s.env.backup_root.join(run::LOG_NAME));
+        }
+        reply
     };
     changing(&shared, work, run::broke_off).await
 }
@@ -382,6 +390,28 @@ async fn wait_for_game(waits: tauri::State<'_, Arc<Waits>>, turn: u64) -> Result
 #[tauri::command]
 fn stop_waiting(waits: tauri::State<'_, Arc<Waits>>, turn: u64) {
     waits.stop(turn);
+}
+
+/// Whether the app is in the Start menu: "in", "out", or null where the page has nothing to offer.
+#[tauri::command]
+async fn start_menu(shared: tauri::State<'_, Shared>) -> Result<Option<&'static str>, String> {
+    let Some(menu) = shared.menu.clone() else {
+        return Ok(None);
+    };
+    tauri::async_runtime::spawn_blocking(move || menu.state())
+        .await
+        .map_err(|e| e.to_string())
+}
+
+/// Puts the app into the Start menu or takes it out. Gives what is so afterwards.
+#[tauri::command]
+async fn set_start_menu(shared: tauri::State<'_, Shared>, on: bool) -> Result<Option<&'static str>, String> {
+    let Some(menu) = shared.menu.clone() else {
+        return Ok(None);
+    };
+    tauri::async_runtime::spawn_blocking(move || menu.set(on))
+        .await
+        .map_err(|e| e.to_string())?
 }
 
 /// Shows the folder picker and reads the picked folder. False when it was closed without a pick.
@@ -578,6 +608,12 @@ fn painted(
         && let (Some(store), Ok(_lock)) = (&start.store, run::lock())
     {
         fetch::tidy(store, shared.mods.in_use().as_deref());
+    }
+    // the program may have been moved since the last start
+    if stage == "ready"
+        && let Some(menu) = shared.menu.clone()
+    {
+        tauri::async_runtime::spawn_blocking(move || menu.started(|| run::lock().ok()));
     }
     let Some(file) = &bench.file else { return };
     let ms = since_start(bench.started).as_millis() as u64;
@@ -891,10 +927,17 @@ pub fn run(args: Args, started: Instant) {
     }
     let bench_file = args.bench.clone();
     let scale = args.scale;
+    let mods = Mods::new(args.options, args.pack);
+    let menu = shortcut::of_this_start(
+        mods.store.as_ref(),
+        mods.options.sandbox.is_some(),
+        args.bench.is_some(),
+    );
     let shared = Shared {
-        mods: Arc::new(Mods::new(args.options, args.pack)),
+        mods: Arc::new(mods),
         installing: Arc::default(),
         checking: Arc::default(),
+        menu: menu.map(Arc::new),
     };
     let start = Arc::new(Start {
         open: args.open,
@@ -939,6 +982,8 @@ pub fn run(args: Args, started: Instant) {
             game_running,
             wait_for_game,
             stop_waiting,
+            start_menu,
+            set_start_menu,
             choose_folder,
             keep_picks,
             open_path,
