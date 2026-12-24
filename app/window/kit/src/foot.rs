@@ -60,7 +60,7 @@ pub fn mark(mark: Mark, fade: Fade) -> Div {
 pub struct FootLine {
     width: f32,
     room: f32,
-    key: Vec<(Mark, SharedString)>,
+    key: Vec<(Vec<Mark>, SharedString)>,
     fade: Fade,
 }
 
@@ -78,8 +78,13 @@ impl FootLine {
         self
     }
     /// One entry of the key: `.key(Mark::Bar, "Recommended")`. Only for marks that show.
-    pub fn key(mut self, mark: Mark, words: impl Into<SharedString>) -> Self {
-        self.key.push((mark, words.into()));
+    pub fn key(self, mark: Mark, words: impl Into<SharedString>) -> Self {
+        self.keys([mark], words)
+    }
+    /// Several marks that mean the same, before one word: a line under a choice and a dot on a
+    /// slider are both "Recommended".
+    pub fn keys(mut self, marks: impl IntoIterator<Item = Mark>, words: impl Into<SharedString>) -> Self {
+        self.key.push((marks.into_iter().collect(), words.into()));
         self
     }
     pub fn fade(mut self, fade: Fade) -> Self {
@@ -114,17 +119,21 @@ impl RenderOnce for FootLine {
             return foot.child(lines);
         }
         let mut x = 0.0;
-        for (m, words) in self.key {
-            let (w, h) = m.size();
-            // marks stand a little above the middle of the line, as on the page
-            let top = 2.0 + 8.58 - h / 2.0;
-            foot = foot.child(mark(m, fade).absolute().left(z(x)).top(z(top))).child(
+        for (marks, words) in self.key {
+            for m in marks {
+                let (w, h) = m.size();
+                // marks stand a little above the middle of the line, as on the page
+                let top = 2.0 + 8.58 - h / 2.0;
+                foot = foot.child(mark(m, fade).absolute().left(z(x)).top(z(top)));
+                x += w + 8.0;
+            }
+            foot = foot.child(
                 text(words.clone(), Type::NOTE, colour)
                     .absolute()
-                    .left(z(x + w + 8.0))
+                    .left(z(x))
                     .top(z(2.0)),
             );
-            x += w + 8.0 + kit.width(window, &words, Type::NOTE) + 18.0;
+            x += kit.width(window, &words, Type::NOTE) + 18.0;
         }
         foot
     }

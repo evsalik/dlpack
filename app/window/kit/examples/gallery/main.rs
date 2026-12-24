@@ -3,7 +3,8 @@
 //!
 //! What it shows is the Mods page as the 1.3.x page drew it, with sample data, so that its
 //! pictures can be laid over pictures of that page. `--extras` adds the parts that page did
-//! not have: links inside wrapped text, a panel that opens gently, a group that dims.
+//! not have: links inside wrapped text, a panel that opens gently, a group that dims. `--fields`
+//! shows sliders and number boxes in a window of their own instead.
 //!
 //! `--zoom 1.5` draws it larger, `--at 0,0` places the window (Linux), `--group 3` opens
 //! another group, `--told` starts with the explanations open. `--virtual` stops the clock, so
@@ -12,6 +13,7 @@
 //! `wait:MS` (real time), `quit`.
 #![cfg_attr(windows, windows_subsystem = "windows")]
 
+mod fields;
 mod sample;
 
 use std::time::Duration;
@@ -75,6 +77,7 @@ struct Options {
     group: usize,
     told: bool,
     extras: bool,
+    fields: bool,
     stopped_clock: bool,
     play: Vec<Step>,
 }
@@ -86,6 +89,7 @@ fn options() -> Options {
         group: 0,
         told: false,
         extras: false,
+        fields: false,
         stopped_clock: false,
         play: Vec::new(),
     };
@@ -107,6 +111,7 @@ fn options() -> Options {
                 match flag {
                     "--told" => o.told = true,
                     "--extras" => o.extras = true,
+                    "--fields" => o.fields = true,
                     "--virtual" => o.stopped_clock = true,
                     _ => {}
                 }
@@ -662,27 +667,30 @@ fn main() {
             bounds.origin = point(px(x as f32), px(y as f32));
         }
         let options = options.clone();
-        cx.open_window(
-            WindowOptions {
-                window_bounds: Some(WindowBounds::Windowed(bounds)),
-                titlebar: Some(TitlebarOptions {
-                    title: Some("Deadlock Pack kit".into()),
-                    appears_transparent: true,
-                    ..Default::default()
-                }),
-                is_resizable: false,
+        let window = WindowOptions {
+            window_bounds: Some(WindowBounds::Windowed(bounds)),
+            titlebar: Some(TitlebarOptions {
+                title: Some("Deadlock Pack kit".into()),
+                appears_transparent: true,
                 ..Default::default()
-            },
-            move |_, cx| {
+            }),
+            is_resizable: false,
+            ..Default::default()
+        };
+        if options.fields {
+            cx.open_window(window, |_, cx| cx.new(|_| fields::Fields::new()))
+                .detach();
+        } else {
+            cx.open_window(window, move |_, cx| {
                 cx.new(|cx| {
                     if !options.play.is_empty() {
                         run_script(options.play.clone(), cx);
                     }
                     Gallery::new(&options)
                 })
-            },
-        )
-        .detach();
+            })
+            .detach();
+        }
         cx.activate(true);
     });
 }
