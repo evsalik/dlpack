@@ -7,7 +7,6 @@
   const designMods = P.mods.map(m => ({ ...m }));
   const designRows = P.settings.map(d => ({ rec: undefined, ...d, opts: d.opts.slice() }));   // with every key: a later pack may not have what this one put there
   const designOpts = Object.fromEntries(designRows.map(d => [d.id, d.opts]));
-  const designEstimate = { ...P.estimate };
   // text from the pack that goes into the page's HTML: no markup of its own
   const plain = t => String(t).replace(/[<>"]/g, '');
   // the map rows belong to a mod each, though they are choices of their own
@@ -71,8 +70,12 @@
     for (const name of Object.keys(P.asChoice)) delete P.asChoice[name];
     for (const d of P.settings) if (d.mod) P.asChoice[d.mod] = d.id;
 
-    Object.assign(P.estimate, designEstimate, r.estimate);
     const { low, light } = r.mapMods, row = P.by;
+    // what the pack gives no figure for counts nothing, as in gain.rs
+    for (const k of Object.keys(P.estimate)) { const n = (r.estimate || {})[k]; P.estimate[k] = Number.isFinite(n) ? n : 0; }
+    P.figures = r.figures;
+    if (low.name) rowMod.low = low.name;
+    if (light.name) rowMod.light = light.name;
     row.light.opts = row.light.opts.map(o => o.id === 'brighter' ? { ...o, tip: light.about || o.tip, fps: plain(light.fps) || o.fps } : o);
     if (low.fps) row.low.fps = plain(low.fps);
     row.low.more = low.about;

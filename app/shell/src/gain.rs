@@ -39,6 +39,15 @@ impl Figure {
     }
 }
 
+/// Every mod with a figure and its average, percent, in the pack's order. The page makes the same sum of the ones
+/// that are picked as `InGame::factor` makes of the ones in the game.
+pub fn averages(manifest: &Value) -> Vec<(String, f64)> {
+    ModEntry::all(manifest)
+        .into_iter()
+        .filter_map(|m| Figure::of(&m).map(|f| (m.name, f.average)))
+        .collect()
+}
+
 /// A pack mod the game loads.
 #[derive(Debug, Clone)]
 pub struct Loaded {

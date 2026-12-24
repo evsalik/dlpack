@@ -37,6 +37,8 @@ h1{font-size:26px;line-height:32px;font-weight:600;text-wrap:balance}
 #sub{color:var(--mid);min-height:22px;margin-top:2px}
 [data-state=installing] main>div{min-width:0}[data-state=installing] h1{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}/* one line for every step, whatever a map is called: nothing under it moves */
 [data-state=installing]:not([data-waits]) #sub{white-space:nowrap;font-variant-numeric:tabular-nums}
+/* the FPS of all that is picked: small and grey, at the right edge of that line, so it stands still when the words before it get longer or shorter */
+main>div{flex:1 1 auto}#under{display:flex;align-items:baseline}#total{flex:none;margin-left:auto;padding-left:14px;font-size:13px;line-height:16px;color:var(--mid);white-space:nowrap;font-variant-numeric:tabular-nums}#total:empty{display:none}
 .link{color:var(--mid);text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:4px;text-decoration-color:#ffffff40;transition:color var(--hover),text-decoration-color var(--hover)}
 .link:hover,.link[aria-expanded=true]{color:var(--ink);text-decoration-color:currentColor}
 .tick{display:inline-block;text-decoration:inherit}

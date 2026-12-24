@@ -111,9 +111,9 @@ const PANELS = {
     const sets = tab => { const mix = P.presetOf(s) === 'mix', l = P.settings.filter(d => !d.mod && d.topic === tab && P.usable(s, d.id) && here(d.id) && !(d.toggle && P.value(s, d.id) === 'off') && (mix ? d.id !== 'preset' : !PARTS.includes(d.id))).map(d => [d.name, P.label(s, d.id) + (d.id === 'res' && !was && s.res === 'keep' ? ', kept' : '')]);
       if (tab === 'graphics' && s.hz) l.splice(1, 0, ['Refresh rate', `${s.hz} Hz${was ? '' : ', kept'}`]); if (tab === 'graphics' && s.own.fps) l.push(['Your FPS limit', String(P.fpsLimit || 240)]); const m = mods(tab); return kv(l) + (m ? `<span class="kv line"><b>${m}</b></span>` : ''); };
     const skins = kinds(P.skins.filter(k => s.skins[k.name]).map(k => k.name)).map(esc).join(', '), gone = was ? '' : skinsOff().map(esc).join(', ');
-    return (!was ? '' : changes ? `<p class="lead">This install changes</p>${changes}<p class="lead">The rest stays as it is</p>` : '<p class="lead">Your game already has all of this</p>')
+    return totalLine() + (!was ? '' : changes ? `<p class="lead">This install changes</p>${changes}<p class="lead">The rest stays as it is</p>` : '<p class="lead">Your game already has all of this</p>')
       + Object.entries(P.groups).map(([g, name]) => line(name, mods('mods', g))).join('') + ['map', 'graphics', 'sound'].map(x => line(P.topicOf[x], sets(x))).join('')
-      + line('Your mods', skins) + line('To the backup', gone) + say('Config files', `<span class="kv">About <b>+${P.configFps(s)}% FPS</b></span>`) + say('Backup', esc(P.backup)); },
+      + line('Your mods', skins) + line('To the backup', gone) + ownShare() + say('Backup', esc(P.backup)); },
   // only what the next install brings: each mod that changed, with its version and its own lines. The pack's own changelog follows when its version is new
   changes: () => (P.whatsNew || []).map(m => newsOf(m.name, 'v' + m.version, m.lines, m.name in was.mods || !P.mods.some(x => x.name === m.name))).join('') + (P.pack !== P.packInGame || !(P.whatsNew || []).length ? since(P.NEWS.pack, P.packInGame).map(([v, lines]) => newsOf('Pack', v, lines, true)).join('') : ''),
   about: () => `<div class="say"><b>Updates</b><span id="upd">${status()}</span></div>` + versions()
@@ -169,6 +169,24 @@ function gained(g) {
     + `<ul class="bars">${rows.map((r, i) => { const some = Math.abs(r.avg || 0) >= FLAT, word = g.first || !r.word ? '' : `<small>${esc(r.word)}</small>`;
       return `<li class="${r.avg < 0 ? 'less' : ''}"><span>${esc(r.name)}${word}</span>${some ? `<i style="--w:${Math.abs(r.avg) / most * 100}%;--n:${i}"></i><em>${r.how === 'settings' ? 'about ' : ''}${points(r.avg)}</em>` : ''}</li>`; }).join('')}`
     + `${all > rows.length ? `<li><span class="more">and ${all - rows.length} more</span></li>` : ''}<p>From CompLock's tests and our estimate for the settings, not measured on this PC</p></ul>`;
+}
+
+/* ---------- the FPS of what is picked right now, while choosing ---------- */
+// The sum gain.rs makes of what is in the game, made of what Install will put in: the finished screen then shows this very number. The figures come from host.js, [name, percent], those of a newer pack as soon as it is here.
+// null when nothing that is picked has a figure: then there is no number anywhere
+const goesIn = name => name === HOST.rowMod('low') ? s.low === 'on' : name === HOST.rowMod('light') ? s.light === 'brighter' : name === HOST.rowMod('voice') ? s.voice < 100 : !!s.mods[name];
+function total() {
+  const sets = P.configFps(s), l = P.figures.filter(([name]) => goesIn(name)); if (!sets && !l.length) return null;
+  const x = l.reduce((f, [, v]) => f * (1 + v / 100), 1 + sets / 100) - 1; return Math.sign(x) * Math.round(Math.abs(x) * 10000) / 10000;
+}
+const flat = x => Math.abs(x) < FLAT;
+// the first line of "Full list", and further down the part of it that no switch shows
+const totalLine = () => { const x = total(); return x === null ? '' : say('FPS', `<span class="kv line">About ${flat(x) ? 'the same as' : `<b>${points(x)}</b> against`} the plain game</span>`); };
+const ownShare = () => { const x = P.configFps(s) / 100; return x ? say('Config files', `<span class="kv line">About ${points(x)} FPS by themselves, part of the total above</span>`) : ''; };
+// The same behind the line under the headline, on every tab. Beside "What's new" there is no room for it
+function tally() {
+  const e = $('#total'), x = state === 'ready' && !(first ? first.problem : newer()) ? total() : null, t = x === null ? '' : flat(x) ? 'about the same FPS' : `about <span class="tick">${points(x)}</span> FPS`, old = e.of; e.of = x;
+  if (e.is === t) return; e.is = t; e.innerHTML = t; const n = e.querySelector('.tick'); if (n && typeof old === 'number') move(n, { transform: `translateY(${x > old ? 6 : -6}px)`, opacity: 0 });
 }
 
 const newsOf = (name, v, lines, known) => `<div class="mod"><b>${esc(name)}</b><small>${notes(esc(v), !known && '<b>New</b>')}</small>${lines.map(t => `<p>${esc(t)}</p>`).join('')}</div>`;
@@ -289,7 +307,7 @@ function subs(n) {
 // what went wrong, under the heading, and what helps
 const failure = () => `${esc(why)} <span class="one">${mixed ? link('backup', 'Open backup') : noLog ? '' : link('log', 'Open log')}${fault ? COPY : ''}</span>`;
 function words() {
-  if (state === 'installing') return; const n = all().length, h = $('h1'), p = $('#sub'), bad = first && first.problem, what = bad && esc(bad.text) + (bad.fault ? ' ' + COPY : '');
+  tally(); if (state === 'installing') return; const n = all().length, h = $('h1'), p = $('#sub'), bad = first && first.problem, what = bad && esc(bad.text) + (bad.fault ? ' ' + COPY : '');
   const [title, sub, act] = {
     getting: ['Getting the mods', `Only the first time${first && first.size ? `, about ${Math.max(1, Math.round(first.size / 1e6))} MB` : ''}.`, first && percent(first.share)],
     nonet: [bad && bad.title, what, trying ? 'Checking' : 'Try again'],

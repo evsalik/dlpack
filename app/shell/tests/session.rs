@@ -1686,6 +1686,90 @@ fn the_draw_distance_moves_both_of_its_lines() {
     }
 }
 
+/// While choosing, the page makes the total itself: from these figures and from what an install would put in.
+#[test]
+fn the_page_gets_every_figure_that_counts() {
+    need_pack!();
+    let pc = Pc::new("figures");
+    let set = measured_pack("figures", 1, |m| {
+        mod_of(m, "pak28_dir.vpk")["gain"] = figure(-1.5, 0.0);
+        // none of these is a figure
+        mod_of(m, "pak06_dir.vpk")["gain"] = figure(0.0, 1.0);
+        mod_of(m, "pak07_dir.vpk")["gain"] = json!({ "average": "3" });
+        mod_of(m, "pak09_dir.vpk")["gain"] = figure(-100.0, 0.0);
+    });
+    let s = pc.session_with(set.pack()).setup("test");
+    // in the pack's order, so that the page multiplies them in the same one
+    let given: Vec<(String, f64)> = manifest_of(&set.pack())["mods"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|m| {
+            let figure = FIGURES.iter().find(|f| f.0 == m["file"]).map(|f| f.1);
+            let figure = figure.or((m["file"] == "pak28_dir.vpk").then_some(-1.5));
+            Some((m["name"].as_str()?.to_string(), figure?))
+        })
+        .collect();
+    assert_eq!(given.len(), FIGURES.len() + 1);
+    assert_eq!(s.figures, given);
+    // the rows of the Map tab are not in the mod list: the page has to know which mod each one is
+    let name = |file: &str| mod_of(&mut manifest_of(&set.pack()), file)["name"].clone();
+    assert_eq!(json!(s.map_mods.low.name), name("pak04_dir.vpk"));
+    assert_eq!(json!(s.map_mods.light.name), name("pak05_dir.vpk"));
+    assert_eq!(serde_json::to_value(&s).unwrap()["figures"][0], json!(given[0]));
+
+    // a pack without figures gives none
+    let bare = measured_pack("figures-none", 1, |m| {
+        m.as_object_mut().unwrap().remove("estimate");
+        for mod_ in m["mods"].as_array_mut().unwrap() {
+            mod_.as_object_mut().unwrap().remove("gain");
+        }
+    });
+    let s = pc.session_with(bare.pack()).setup("test");
+    assert!(s.figures.is_empty() && s.estimate.is_null(), "{:?}", s.figures);
+}
+
+/// Project Sol has no figure, takes the place of Brighter lighting, and leaves the Low detail map in, also with the
+/// colours of its own: what the page counts then.
+#[test]
+fn project_sol_goes_in_instead_of_brighter_lighting() {
+    need_pack!();
+    let pc = Pc::new("sol-figures");
+    let valve = pc.citadel().join("maps/dl_midtown.vpk");
+    put(&valve, "the game's map");
+    let set = measured_pack("sol-figures", 1, |m| {
+        let maps = m["sol"]["maps"].as_array_mut().unwrap();
+        maps.retain(|x| x["id"] == "dl_midtown");
+        maps[0]["signature"] = json!(dlpack_core::maps::map_signature(&valve).unwrap());
+    });
+    let session = pc.session_with(set.pack());
+    let s = session.setup("test");
+    assert!(s.sol, "Sol is offered");
+    let files = |c: &Choices| -> Vec<String> {
+        let (_, plan) = session.plan(c).unwrap();
+        let has = |file: &str| plan.mods.iter().any(|m| m.file == file);
+        let with_figure = FIGURES.iter().map(|f| f.0).filter(|f| has(f));
+        with_figure.map(str::to_string).collect()
+    };
+    let mut c = choices(&s);
+    assert_eq!(files(&c), FIGURES.map(|f| f.0));
+    c.light = "sol".into();
+    let without_light = ["pak02_dir.vpk", "pak13_dir.vpk", "pak15_dir.vpk", "pak04_dir.vpk"];
+    for color in &s.sol_colors {
+        c.solc = color.id.clone();
+        assert_eq!(files(&c), without_light, "{}", color.id);
+    }
+    // neither the snow nor the light of the game's own map changes that
+    for snow in ["off", "falling"] {
+        c.snow = snow.into();
+        assert_eq!(files(&c), without_light, "{snow}");
+    }
+    c.low = "off".into();
+    assert_eq!(files(&c), without_light[..3]);
+    c.light = "game".into();
+    assert_eq!(files(&c), without_light[..3]);
+}
+
 /// The figures in the repository's own manifest are numbers the app reads, and agree with the old texts.
 #[test]
 fn the_packs_figures_agree_with_their_texts() {

@@ -1,6 +1,6 @@
 //! What the window shows and what it picks: this PC's setup as one flat set of choices (PACK.settings in the
 //! page's model), and the library's `Window` for any such set. Nothing here writes anywhere.
-use crate::gain::{Figure, InGame, Loaded};
+use crate::gain::{self, Figure, InGame, Loaded};
 use crate::keep;
 use crate::pack::{self, Pack};
 use crate::pc;
@@ -202,10 +202,7 @@ impl Session {
         let variants = last
             .as_ref()
             .map(|c| json!({ "flash": c.flash, "voice": c.voice, "options": c.options }));
-        let figures: BTreeMap<String, f64> = ModEntry::all(&self.pack.manifest)
-            .into_iter()
-            .filter_map(|m| Figure::of(&m).map(|f| (m.name, f.average)))
-            .collect();
+        let figures: BTreeMap<String, f64> = gain::averages(&self.pack.manifest).into_iter().collect();
         let state = json!({ "mods": names, "pack": self.pack.version, "record": record,
             "serial": self.pack.serial, "versions": versions, "figures": figures, "picks": variants, "last": last });
         let _ = std::fs::write(file, state.to_string());
@@ -546,6 +543,7 @@ impl Session {
                 .filter(|e| e.is_object())
                 .cloned()
                 .unwrap_or_default(),
+            figures: gain::averages(&self.pack.manifest),
             whats_new: self.whats_new(),
             last_picks: None,
         };
@@ -778,6 +776,7 @@ pub struct ChoiceMod {
 /// The mod behind a row of the Map tab.
 #[derive(Serialize, Debug, Clone, Default)]
 pub struct MapMod {
+    pub name: String,
     pub fps: String,
     pub about: String,
     /// None when the pack doesn't say.
@@ -868,6 +867,8 @@ pub struct Setup {
     pub rows: Value,
     /// The manifest's FPS estimate of the settings, or null.
     pub estimate: Value,
+    /// The mods that have a measured figure, [name, percent], in the pack's order.
+    pub figures: Vec<(String, f64)>,
     pub whats_new: Vec<News>,
     /// Picks from the last start that were not installed, as the page gave them.
     pub last_picks: Option<Value>,
@@ -964,6 +965,7 @@ fn map_mods(manifest: &Value) -> MapMods {
             fps: fps_of(&m),
             about: long_text(manifest, &m),
             recommended: recommended(&m),
+            name: m.name,
         })
         .unwrap_or_default()
     };
