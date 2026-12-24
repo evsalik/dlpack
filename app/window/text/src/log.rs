@@ -212,11 +212,7 @@ fn bar(
                 let state = state.clone();
                 move |bounds, _, cx| state.update(cx, |s, _| s.bar = bounds)
             },
-            move |_, (), window, _| {
-                if held {
-                    follow_pointer(state, (height, full), window);
-                }
-            },
+            move |_, (), window, _| follow_pointer(state, (height, full), window),
         )
         .absolute()
         .size_full()
@@ -255,6 +251,9 @@ fn bar(
 fn follow_pointer(state: Entity<LogState>, (height, full): (f32, f32), window: &mut Window) {
     let up = state.clone();
     window.on_mouse_event(move |ev: &MouseMoveEvent, _, window, cx| {
+        if state.read(cx).held.is_none() {
+            return;
+        }
         let released = ev.pressed_button != Some(MouseButton::Left);
         state.update(cx, |s, _| {
             let Some((from, at)) = s.held else { return };
@@ -268,7 +267,7 @@ fn follow_pointer(state: Entity<LogState>, (height, full): (f32, f32), window: &
         window.refresh();
     });
     window.on_mouse_event(move |ev: &MouseUpEvent, _, window, cx| {
-        if ev.button == MouseButton::Left {
+        if ev.button == MouseButton::Left && up.read(cx).held.is_some() {
             up.update(cx, |s, _| s.held = None);
             window.refresh();
         }
