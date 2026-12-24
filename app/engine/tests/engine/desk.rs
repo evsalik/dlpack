@@ -1,7 +1,7 @@
 use crate::common::server::Server;
 use crate::common::{self, need_pack};
 use crate::mods::pack;
-use crate::pc::{Pc, pack_dir, put};
+use crate::pc::{Pc, pack_dir, put, soon};
 use crate::update::app;
 use dlpack_engine::{Ask, Desk, Engine, Start, VERSION};
 use dlpack_model::flow::back::Known;
@@ -125,11 +125,13 @@ fn a_start_after_a_restart_has_the_picks_of_before() {
 fn on_a_clock(pc: &Pc) -> (Desk, Rc<Cell<u64>>) {
     let clock = Rc::new(Cell::new(5000));
     let now = clock.clone();
-    let mut desk = Desk::with_clock(Arc::new(pc.with_pack()), || {}, move || now.get());
-    while !desk.started() {
-        std::thread::sleep(Duration::from_millis(5));
+    let engine = pc.with_pack().with_menu(pc.menu());
+    let mut desk = Desk::with_clock(Arc::new(engine), || {}, move || now.get());
+    // the word on the Start menu is the last thing a start brings: nothing comes by itself after it
+    soon("the start", || {
         desk.poll();
-    }
+        desk.model().flow.world.start_menu.is_some()
+    });
     desk.asks();
     (desk, clock)
 }
@@ -180,11 +182,8 @@ fn what_only_the_window_can_do_is_asked_of_it_once() {
 fn kept(pc: &Pc) -> Value {
     let engine = pc.with_pack();
     let last = || engine.setup().unwrap().unwrap().last_picks;
-    let mut looks = (0..200).map(|_| {
-        std::thread::sleep(Duration::from_millis(20));
-        last()
-    });
-    looks.find_map(|kept| kept).expect("kept")
+    soon("the kept picks", || last().is_some());
+    last().unwrap()
 }
 
 fn pick(id: &str, value: &str) -> Action {
@@ -243,10 +242,10 @@ fn closing_does_not_wait_longer_than_a_second() {
     let clock = Rc::new(Cell::new(0));
     let now = clock.clone();
     let mut desk = Desk::with_clock(Arc::new(pc.with_pack().with_menu(menu)), || {}, move || now.get());
-    while !desk.started() {
-        std::thread::sleep(Duration::from_millis(5));
+    soon("the start", || {
         desk.poll();
-    }
+        desk.started()
+    });
     desk.asks();
     desk.close();
     clock.set(999);
