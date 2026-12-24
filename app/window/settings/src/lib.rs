@@ -9,6 +9,7 @@ mod fit;
 mod foot;
 mod row;
 mod switch;
+mod words;
 
 use std::rc::Rc;
 

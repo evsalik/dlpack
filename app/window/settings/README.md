@@ -25,13 +25,15 @@ The height changes at once when rows come or go.
 |---|---|
 | `lib.rs` | A panel put together: the rows and the foot line |
 | `row.rs` | What all rows have in common: id, notes, hint, how a new row drops in |
-| `switch.rs` | The rows that are switches |
+| `switch.rs`, `choice.rs`, `words.rs` | One file for each kind of row: a switch; words to choose from; notes |
 | `foot.rs`, `fit.rs` | The foot line and its room; names too long for their row |
 
 A new row of the model needs nothing here as long as it is one of these kinds.
 
 ## What is not as on the page
 
+- A row whose choices have a small gain ("+2.1% FPS") was 43 px high there, because of how a browser stacks
+  text of two sizes. Here every such row is 42 px, as the others.
 - A name too long for its row ends in an ellipsis, and the foot line says the whole. There it ran over several
   lines.
 
