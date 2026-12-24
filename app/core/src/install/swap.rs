@@ -2,13 +2,11 @@
 //! new is written beside its place first, under another name, then the files change places by renaming, which takes
 //! moments. A list on the disk says how far it got, so a run that was cut off (no power, the program ended) is put
 //! right at the next start: see `recover`.
-use super::{digest, fsops};
+use super::{digest, fsops, fsops::settle, journal};
 use crate::ps;
 use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
 
-/// Lies beside the backups while files are changing places.
-const LIST: &str = "unfinished.json";
 const NEW: &str = ".dlp_new";
 const OLD: &str = ".dlp_old";
 
@@ -41,13 +39,21 @@ fn beside(path: &Path, end: &str) -> PathBuf {
     PathBuf::from(name)
 }
 
-/// On the disk, not only in its memory: a list or a file that is lost with the power would be no help.
-fn settle(path: &Path) -> Result<(), String> {
-    std::fs::File::options()
-        .write(true)
-        .open(path)
-        .and_then(|f| f.sync_all())
-        .map_err(|e| fsops::explain(path, e))
+/// Lies beside the backups while files are changing places. Each PC that shares the folder has its own.
+fn list_in(root: &Path) -> PathBuf {
+    root.join(match journal::this_pc().as_str() {
+        "" => "unfinished.json".into(),
+        pc => format!("unfinished {pc}.json"),
+    })
+}
+
+/// To know a file again. Reading a map of 1 GB would take too long: its length has to do.
+fn mark(path: &Path) -> Option<String> {
+    let long = fsops::length(path).ok().filter(|_| path.is_file())?;
+    if long > 64 << 20 {
+        return Some(format!("{long} bytes"));
+    }
+    journal::sha(path).ok()?
 }
 
 fn delete(path: &Path) -> Result<(), String> {
@@ -66,16 +72,22 @@ fn rename(from: &Path, to: &Path) -> Result<(), String> {
 fn note(root: &Path, done: bool, changes: &[Change]) -> Result<(), String> {
     let files: Vec<Value> = changes
         .iter()
-        .map(|c| json!({ "path": ps::show(&c.path), "new": !matches!(c.want, Want::Gone), "old": c.path.is_file() || beside(&c.path, OLD).is_file() }))
+        .map(|c| {
+            json!({
+                "path": ps::show(&c.path), "old": c.path.is_file() || beside(&c.path, OLD).is_file(),
+                "new": !matches!(c.want, Want::Gone), "mark": mark(&beside(&c.path, NEW)),
+            })
+        })
         .collect();
-    let list = root.join(LIST);
+    let list = list_in(root);
     let temp = beside(&list, NEW);
     fsops::make_dir(root)?;
     fsops::step("list", &list)?;
     std::fs::write(&temp, json!({ "done": done, "files": files }).to_string())
         .map_err(|e| fsops::explain(&temp, e))?;
     settle(&temp)?;
-    std::fs::rename(&temp, &list).map_err(|e| fsops::explain(&list, e))
+    std::fs::rename(&temp, &list).map_err(|e| fsops::explain(&list, e))?;
+    settle(&list)
 }
 
 fn stage(change: &Change, on: &mut dyn FnMut(u64)) -> Result<(), String> {
@@ -95,7 +107,7 @@ fn stage(change: &Change, on: &mut dyn FnMut(u64)) -> Result<(), String> {
         }
         Want::Copy(from, sha) => {
             fsops::copy(from, &temp)?;
-            // the copy keeps the time and attributes; a read-only one can't be settled
+            // (the copy keeps the time and attributes)
             fsops::clear_read_only(&temp)?;
             if !digest::hex(&digest::sha256(&temp)?).eq_ignore_ascii_case(sha) {
                 return Err(format!("{} is damaged.", from.display()));
@@ -139,6 +151,15 @@ pub fn apply(root: &Path, changes: &[Change], on: &mut dyn FnMut(&Path, u64)) ->
                 rename(&beside(&c.path, NEW), &c.path)?;
             }
         }
+        // the game can be on another disk than the list, which must not say more than is true there
+        for c in changes {
+            let gone = matches!(c.want, Want::Gone);
+            settle(&if gone {
+                beside(&c.path, OLD)
+            } else {
+                c.path.clone()
+            })?;
+        }
         note(root, true, changes)
     })();
     if let Err(why) = result {
@@ -151,12 +172,12 @@ pub fn apply(root: &Path, changes: &[Change], on: &mut dyn FnMut(&Path, u64)) ->
         }
         // the list stays when something could not be put back: the next start tries again
         if problems.is_empty() {
-            let _ = delete(&root.join(LIST));
+            let _ = delete(&list_in(root));
         }
         return Err(Broken { why, problems });
     }
     if changes.iter().all(|c| delete(&beside(&c.path, OLD)).is_ok()) {
-        let _ = delete(&root.join(LIST));
+        let _ = delete(&list_in(root));
     }
     Ok(())
 }
@@ -177,35 +198,78 @@ fn put_back(path: &Path, fresh: bool) -> Result<(), String> {
 
 /// Is there one to finish?
 pub fn unfinished(root: &Path) -> bool {
-    root.join(LIST).is_file()
+    list_in(root).is_file()
+}
+
+/// A file that somebody else has put here since goes to a folder of its own beside the backups.
+fn set_aside(root: &Path, path: &Path) -> Result<(), String> {
+    let dir = root.join(format!("kept_{}", super::clock::stamp()));
+    fsops::make_dir(&dir)?;
+    let leaf = path.file_name().unwrap_or_default().to_string_lossy();
+    let to = std::iter::once(leaf.to_string())
+        .chain((2..).map(|n| format!("{n} {leaf}")))
+        .map(|name| dir.join(name))
+        .find(|to| !to.exists())
+        .unwrap_or_default();
+    fsops::copy(path, &to)?;
+    settle(&to)?;
+    delete(path)
+}
+
+fn below(path: &Path, dir: &Path) -> bool {
+    let (path, dir) = (ps::show(path).to_lowercase(), ps::show(dir).to_lowercase());
+    path.strip_prefix(&dir)
+        .is_some_and(|p| p.starts_with(['\\', '/']))
 }
 
 /// Finishes a run of `apply` that was cut off: back to how everything was, or, when all files had changed places
-/// already, forward. True when there was one. Never while an install or another run is under way.
-pub fn recover(root: &Path) -> Result<bool, String> {
-    let list = root.join(LIST);
+/// already, forward. True when there was one. Never while an install or another run is under way. `game` is the game
+/// folder, once it is known: when files are out of reach the list waits for them, unless the game is elsewhere now.
+pub fn recover(root: &Path, game: Option<&Path>) -> Result<bool, String> {
+    let list = list_in(root);
     let _ = delete(&beside(&list, NEW));
-    let Some(text) = ps::read_text(&list) else {
+    if !list.is_file() {
         return Ok(false);
-    };
-    let note: Value = serde_json::from_str(&text).unwrap_or_default();
+    }
+    let damaged = || format!("{} can't be read.", list.display());
+    let text = ps::read_text(&list).ok_or_else(damaged)?;
+    let note: Value = serde_json::from_str(&text).map_err(|_| damaged())?;
     let done = ps::truthy(ps::prop(&note, "done"));
-    let files = ps::list(ps::prop(&note, "files"));
-    // a game on a drive that is not there now: the list waits for it
-    for f in files.iter().filter(|f| ps::truthy(ps::prop(f, "old"))) {
-        let path = PathBuf::from(ps::str_of(ps::prop(f, "path")));
-        if !path.parent().is_some_and(Path::is_dir) {
-            return Err(format!("{} can't be reached.", path.display()));
+    let files: Vec<(PathBuf, &Value)> = ps::list(ps::prop(&note, "files"))
+        .into_iter()
+        .map(|f| (PathBuf::from(ps::str_of(ps::prop(f, "path"))), f))
+        .collect();
+    let is = |f: &Value, key: &str| ps::truthy(ps::prop(f, key));
+    let away = files
+        .iter()
+        .find(|(p, f)| !done && is(f, "old") && !p.parent().is_some_and(Path::is_dir));
+    if let Some((path, _)) = away {
+        match game.filter(|g| g.is_dir()) {
+            None => return Err(format!("{} can't be reached.", path.display())),
+            Some(game) if !files.iter().any(|(p, _)| below(p, game)) => {
+                let to = beside(&list, &format!(" {}", super::clock::stamp()));
+                std::fs::rename(&list, &to).map_err(|e| fsops::explain(&list, e))?;
+                return Ok(false);
+            }
+            Some(_) => {}
         }
     }
-    for f in files.into_iter().rev() {
-        let path = PathBuf::from(ps::str_of(ps::prop(f, "path")));
-        let is = |key: &str| ps::truthy(ps::prop(f, key));
-        if !done {
-            put_back(&path, is("new") && !is("old"))?;
+    for (path, f) in files.iter().rev() {
+        let (new, old) = (beside(path, NEW), beside(path, OLD));
+        if !done && path.is_file() {
+            let placed = is(f, "new") && !new.is_file();
+            let ours = placed && mark(path).as_deref() == Some(&ps::str_of(ps::prop(f, "mark")));
+            if old.is_file() && !ours {
+                set_aside(root, path)?;
+            }
+            if old.is_file() || (ours && !is(f, "old")) {
+                put_back(path, true)?;
+            }
+        } else if !done {
+            put_back(path, false)?;
         }
-        delete(&beside(&path, NEW))?;
-        delete(&beside(&path, OLD))?;
+        delete(&new)?;
+        delete(&old)?;
     }
     delete(&list)?;
     Ok(true)
@@ -341,7 +405,7 @@ mod tests {
                 }
                 // only tidying up was left
                 Ok(()) => {
-                    recover(&t.root.join("backup")).unwrap();
+                    recover(&t.root.join("backup"), None).unwrap();
                     assert_eq!(files(&t.game()), t.after(), "step {n}");
                 }
             }
@@ -363,7 +427,7 @@ mod tests {
                 break;
             }
             assert!(run.is_err());
-            let finished = recover(&t.root.join("backup")).unwrap();
+            let finished = recover(&t.root.join("backup"), None).unwrap();
             let mut now = files(&t.game());
             if !finished {
                 // it had only written beside the files so far
@@ -386,22 +450,66 @@ mod tests {
     fn the_list_waits_while_the_game_is_out_of_reach() {
         let t = Try::new("drive");
         let before = files(&t.game());
+        cut_off(&t);
+        let away = t.root.join("away");
+        std::fs::rename(t.game(), &away).unwrap();
+        assert!(
+            recover(&t.root.join("backup"), None)
+                .unwrap_err()
+                .ends_with("can't be reached.")
+        );
+        std::fs::rename(&away, t.game()).unwrap();
+        assert!(recover(&t.root.join("backup"), None).unwrap());
+        assert_eq!(files(&t.game()), before);
+    }
+
+    /// Ends the program before the last of the four files changes places.
+    fn cut_off(t: &Try) {
         hooks::set(|what, p| {
             assert!(what != "move" || !p.ends_with("d"), "the program ends");
             Ok(())
         });
         assert!(std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| t.run())).is_err());
         hooks::clear();
-        let away = t.root.join("away");
-        std::fs::rename(t.game(), &away).unwrap();
-        assert!(
-            recover(&t.root.join("backup"))
-                .unwrap_err()
-                .ends_with("can't be reached.")
-        );
-        std::fs::rename(&away, t.game()).unwrap();
-        assert!(recover(&t.root.join("backup")).unwrap());
-        assert_eq!(files(&t.game()), before);
+    }
+
+    #[test]
+    fn what_others_wrote_after_the_cut_off_is_kept() {
+        let t = Try::new("others");
+        let before = files(&t.game());
+        cut_off(&t);
+        for name in ["a", "b", "sub/c"] {
+            std::fs::write(t.game().join(name), format!("Steam's {name}")).unwrap();
+        }
+        let root = t.root.join("backup");
+        assert!(recover(&root, None).unwrap());
+        let mut now = files(&t.game());
+        // nothing was there before: it stays where it is
+        assert_eq!(now.remove(&t.game().join("sub/c")).unwrap(), b"Steam's sub/c");
+        assert_eq!(now, before);
+        let kept: Vec<Vec<u8>> = files(&root).into_values().collect();
+        assert_eq!(kept, [b"Steam's a", b"Steam's b"]);
+    }
+
+    #[test]
+    fn a_game_that_has_moved_does_not_stop_the_app_for_good() {
+        let t = Try::new("moved");
+        cut_off(&t);
+        let (root, moved) = (t.root.join("backup"), t.root.join("Games"));
+        std::fs::rename(t.game(), &moved).unwrap();
+        assert!(recover(&root, None).is_err() && recover(&root, Some(&t.game())).is_err());
+        assert!(!recover(&root, Some(&moved)).unwrap());
+        assert!(!unfinished(&root) && files(&root).len() == 1);
+    }
+
+    #[test]
+    fn a_list_that_cannot_be_read_is_not_taken_for_none() {
+        let t = Try::new("list");
+        cut_off(&t);
+        let (root, now) = (t.root.join("backup"), files(&t.game()));
+        std::fs::write(list_in(&root), "{").unwrap();
+        assert!(recover(&root, None).unwrap_err().ends_with("can't be read."));
+        assert!(unfinished(&root) && files(&t.game()) == now);
     }
 
     #[test]

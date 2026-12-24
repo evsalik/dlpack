@@ -535,7 +535,7 @@ fn at_every_step(tag: &str, prepare: impl Fn(&Pc), run: impl Fn(&Pc) -> back::We
                 break;
             }
             assert_eq!(went.is_err(), end);
-            back::recover(&pc.env).unwrap();
+            back::recover(&pc.env, None).unwrap();
             let mut now = pc.files();
             // what was written beside the files before anything changed is no trouble: the next run replaces it
             // An empty folder may be left too.
@@ -902,10 +902,11 @@ fn links_are_never_followed() {
     std::os::unix::fs::symlink(pc.root.join("private"), root.join("2026-01-02_10-00-00/game")).unwrap();
     std::fs::remove_dir_all(root.join("2026-01-03_10-00-00")).unwrap();
     std::os::unix::fs::symlink(pc.root.join("private"), root.join("2026-01-03_10-00-00")).unwrap();
-    let old = journal::backups(root, None).old.unwrap();
+    let old = journal::backups(root, Some(&pc.root.join("game"))).old.unwrap();
     assert_eq!(old.names, ["2026-01-04_10-00-00"]);
     let all: Vec<String> = pc.backups();
-    assert_eq!(journal::clean(root, None, &all).removed, 1);
+    assert_eq!(journal::clean(root, None, &all).removed, 0);
+    assert_eq!(journal::clean(root, Some(&pc.root.join("game")), &all).removed, 1);
     assert_eq!(
         std::fs::read_to_string(pc.root.join("private/1.txt")).unwrap(),
         "mine"
@@ -932,9 +933,63 @@ fn a_removal_cut_off_while_copying_does_not_hide_the_install() {
         let run = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| pc.remove(true)));
         hooks::clear();
         assert!(run.is_err());
-        assert!(!back::recover(&pc.env).unwrap());
+        assert!(!back::recover(&pc.env, None).unwrap());
         assert_eq!(pc.undo_way().what, "install", "{step} {name}");
         ok(pc.undo());
         same(&pc.files(), &before);
     }
+}
+
+#[test]
+fn the_backup_that_the_next_undo_needs_is_never_old() {
+    let pc = Pc::new("needed");
+    pc.install(|_| {});
+    let first = pc.files();
+    pc.install(|w| w.ticked = Default::default());
+    let need = pc.backups().pop().unwrap();
+    let all = |pc: &Pc| pc.ways().backups.old.map(|o| o.names).unwrap_or_default();
+    for i in 0..7 {
+        hooks::set(|what, p| {
+            if what == "write" && p.ends_with("citadel/gameinfo.gi") && !ps::show(p).contains("backup") {
+                return Err("the disk is full".into());
+            }
+            Ok(())
+        });
+        let failed = !matches!(pc.try_install(|_| {}), Outcome::Finished(f) if !f.failed);
+        hooks::clear();
+        assert!(failed);
+        assert!(!all(&pc).contains(&need), "after {i}");
+    }
+    assert!(pc.backups().len() > 7);
+    back::clean(Some(&pc.ctx()), &pc.env, &all(&pc));
+    ok(pc.undo());
+    same(&pc.files(), &first);
+}
+
+#[test]
+fn what_another_pc_did_is_left_alone() {
+    let pc = Pc::new("two-pcs");
+    let before = pc.files();
+    pc.install(|_| {});
+    for i in 1..=9 {
+        // the game is in the same place there, and Documents is shared
+        let dir = pc
+            .env
+            .backup_root
+            .join(format!("20{}-01-01_10-00-00", 20 + 9 * i));
+        put(&dir.join(journal::HOW_TO), "how");
+        let note = serde_json::json!({ "format": 1, "pc": "OTHER", "what": "install", "first": true,
+            "game": ps::show(&pc.root.join("game")), "prev": "" });
+        put(&dir.join(journal::UNDO), note.to_string());
+    }
+    let ways = pc.ways();
+    assert_eq!((ways.backups.count, ways.backups.old), (1, None));
+    pc.install(|w| w.ticked = Default::default());
+    ok(pc.undo());
+    ok(pc.undo());
+    same(&pc.files(), &before);
+    assert!(pc.ways().undo.is_none());
+    assert_eq!(pc.backups().len(), 2);
+    let all = std::fs::read_dir(&pc.env.backup_root).unwrap().flatten();
+    assert_eq!(all.filter(|e| e.path().is_dir()).count(), 11);
 }

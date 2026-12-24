@@ -162,7 +162,9 @@ pub fn keep(dir: &Path, row: &MapRow, file: &Path, record: Option<&Value>) -> Re
         fsops::step("write", &to)?;
         from.seek(SeekFrom::Start(size)).map_err(fail)?;
         let mut out = File::create(&to).map_err(|e| fsops::explain(&to, e))?;
-        std::io::copy(&mut from, &mut out).map_err(|e| fsops::explain(&to, e))?;
+        std::io::copy(&mut from, &mut out)
+            .and_then(|_| out.sync_all())
+            .map_err(|e| fsops::explain(&to, e))?;
         tail = Some((journal::inside(dir, &to), journal::sha(&to)?.unwrap_or_default()));
     }
     Ok(MapWas::Sol {

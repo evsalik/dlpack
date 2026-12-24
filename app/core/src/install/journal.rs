@@ -51,8 +51,16 @@ pub struct FileNote {
     pub now: Option<String>,
 }
 
+/// The name of this PC, "" when it has none. Two PCs can share one Documents folder (OneDrive), with the game in the
+/// same place on both.
+pub fn this_pc() -> String {
+    std::env::var("COMPUTERNAME").unwrap_or_default()
+}
+
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Journal {
+    /// The PC it was written on.
+    pub pc: String,
     /// "install", "removal", or for a folder that only holds copies: "undo", "failed", and "unfinished" until all
     /// copies are made.
     pub what: String,
@@ -74,6 +82,7 @@ fn text(v: &Value, key: &str) -> String {
 impl Journal {
     pub fn bare(what: &str, prev: String) -> Journal {
         Journal {
+            pc: this_pc(),
             what: what.into(),
             prev,
             ..Default::default()
@@ -94,7 +103,7 @@ impl Journal {
             })
             .collect();
         json!({
-            "format": 1, "what": self.what, "pack": self.pack, "first": self.first, "game": self.game,
+            "format": 1, "pc": this_pc(), "what": self.what, "pack": self.pack, "first": self.first, "game": self.game,
             "prev": self.prev, "files": files,
             "maps": self.maps.iter().map(MapNote::to_json).collect::<Vec<_>>(),
             "made": self.made.iter().map(|p| ps::show(p)).collect::<Vec<_>>(),
@@ -121,6 +130,7 @@ impl Journal {
             maps.push(MapNote::from_json(m)?);
         }
         Some(Journal {
+            pc: text(v, "pc"),
             what: text(v, "what"),
             pack: text(v, "pack"),
             first: ps::truthy(ps::prop(v, "first")),
@@ -137,12 +147,18 @@ impl Journal {
 
     pub fn write(&self, dir: &Path, name: &str) -> Result<(), String> {
         let text = serde_json::to_string_pretty(&self.to_json()).unwrap_or_default();
-        fsops::write(&dir.join(name), text.as_bytes())
+        fsops::write(&dir.join(name), text.as_bytes())?;
+        fsops::settle(&dir.join(name))
     }
 
     pub fn read(dir: &Path, name: &str) -> Option<Journal> {
         let value: Value = serde_json::from_str(&ps::read_text(&dir.join(name))?).ok()?;
         Journal::from_json(&value)
+    }
+
+    /// The note in a backup folder, whatever has become of it since.
+    fn of(dir: &Path) -> Option<Journal> {
+        Journal::read(dir, UNDO).or_else(|| Journal::read(dir, UNDONE))
     }
 
     /// Notes one file: its copy in `dir`, or none when it was not there. A file that is the same as before needs no
@@ -196,7 +212,7 @@ fn is_link(path: &Path) -> bool {
     path.symlink_metadata().is_ok_and(|m| m.file_type().is_symlink())
 }
 
-/// The names of the backup folders, oldest first.
+/// The names of the backup folders, oldest first, without those that another PC made.
 pub fn folders(root: &Path) -> Vec<String> {
     let mut names: Vec<String> = std::fs::read_dir(root)
         .into_iter()
@@ -205,6 +221,7 @@ pub fn folders(root: &Path) -> Vec<String> {
         .filter(|e| e.file_type().is_ok_and(|t| t.is_dir()) && !is_link(&e.path()))
         .filter_map(|e| e.file_name().into_string().ok())
         .filter(|n| stamp_of(n).is_some())
+        .filter(|n| Journal::of(&root.join(n)).is_none_or(|j| eq_ci(&j.pc, &this_pc())))
         // (the app ended right after it had made one)
         .filter(|n| std::fs::read_dir(root.join(n)).is_ok_and(|mut d| d.next().is_some()))
         .collect();
@@ -292,7 +309,7 @@ pub fn valve_gameinfo(root: &Path) -> Option<Vec<u8>> {
 /// The newest backup from before the pack was in the game: the player's own video.txt and autoexec.cfg are in it.
 pub fn before_pack(root: &Path, game: &Path) -> Option<PathBuf> {
     folders(root).iter().rev().map(|n| root.join(n)).find(|dir| {
-        let note = Journal::read(dir, UNDO).or_else(|| Journal::read(dir, UNDONE));
+        let note = Journal::of(dir);
         let marked = ps::read_text(&pj(dir, AUTOEXEC)).is_some_and(|t| crate::autoexec::has_block(&t));
         match note {
             Some(j) if j.what == "install" => j.first && eq_ci(&j.game, &ps::show(game)),
@@ -336,8 +353,8 @@ pub struct Backups {
     pub old: Option<Old>,
 }
 
-/// The backups there are. Only folders that are named and filled as this app does it count, whatever else lies there.
-/// The first one, the newest five, the last one from before the pack and the last one with Valve's gameinfo.gi stay.
+/// The backups there are. Only folders that are named and filled as this app does it count, whatever else lies there. The first one, the newest five, the last one from before the pack, the last one with
+/// Valve's gameinfo.gi and the one that the next undo needs stay. Without a game nobody can say which those are.
 pub fn backups(root: &Path, game: Option<&Path>) -> Backups {
     let own: Vec<(String, u64)> = folders(root)
         .into_iter()
@@ -352,7 +369,14 @@ pub fn backups(root: &Path, game: Option<&Path>) -> Backups {
         game.and_then(|g| before_pack(root, g))
             .and_then(|d| Some(d.file_name()?.to_string_lossy().into_owned())),
     );
-    let old: Vec<&(String, u64)> = own.iter().filter(|(n, _)| !keep.contains(n)).collect();
+    // the next undo, and every folder after it: they are how it is found
+    let undo = game.map(|g| chain(root, g).into_iter().next());
+    let undo = undo.map(|u| u.and_then(|(dir, _)| own.iter().position(|(n, _)| dir.ends_with(n))));
+    let old: Vec<&(String, u64)> = own
+        .iter()
+        .take(undo.map_or(0, |at| at.unwrap_or(own.len())))
+        .filter(|(n, _)| !keep.contains(n))
+        .collect();
     Backups {
         count: own.len(),
         bytes: own.iter().map(|(_, b)| b).sum(),

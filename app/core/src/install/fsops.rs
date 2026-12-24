@@ -189,6 +189,23 @@ pub fn write(path: &Path, bytes: &[u8]) -> Result<(), String> {
     Ok(())
 }
 
+/// Onto the disk, not only into its memory, so that it is not lost with the power. (A file that another program looks
+/// at right now is left to Windows.)
+pub fn settle(path: &Path) -> Result<(), String> {
+    let locked = read_only(path);
+    if locked {
+        set_read_only(path, false).map_err(|e| explain(path, e))?;
+    }
+    let done = match fs::File::options().write(true).open(path) {
+        Ok(f) => f.sync_all().map_err(|e| explain(path, e)),
+        Err(_) => Ok(()),
+    };
+    if locked {
+        set_read_only(path, true).map_err(|e| explain(path, e))?;
+    }
+    done
+}
+
 pub fn length(path: &Path) -> Result<u64, String> {
     fs::metadata(path).map(|m| m.len()).map_err(|e| explain(path, e))
 }

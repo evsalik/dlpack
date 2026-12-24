@@ -78,7 +78,8 @@ pub struct Cleaned {
 /// An undo or a removal that was cut off (no power, the program ended) is finished before anything else happens to
 /// the game. Call it while holding the install lock.
 fn finish(session: &Session) -> Result<(), Reply> {
-    back::recover(&session.env).map(|_| ()).map_err(|e| {
+    let game = session.ctx.as_ref().map(|c| c.game_path.as_path());
+    back::recover(&session.env, game).map(|_| ()).map_err(|e| {
         refuse(
             "Nothing was changed",
             format!(

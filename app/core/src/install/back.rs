@@ -659,10 +659,8 @@ pub fn remove(
         let (dir, prev) = journal::new_folder(root)?;
         let mut save = || -> Result<(), String> {
             let mut note = Journal {
-                what: "removal".into(),
                 game: ps::show(&ctx.game_path),
-                prev: prev.clone(),
-                ..Default::default()
+                ..Journal::bare("removal", prev.clone())
             };
             let files: Vec<&Path> = r.files.iter().map(|c| c.path.as_path()).collect();
             let copies = copy_first(ctx, &dir, &files)?;
@@ -734,7 +732,7 @@ pub fn unfinished(env: &Env) -> bool {
 }
 
 /// Finishes an undo or a removal that was cut off. Call it before the game is read, and never while one runs. True
-/// when there was one.
-pub fn recover(env: &Env) -> Result<bool, String> {
-    swap::recover(&env.backup_root)
+/// when there was one. `game`: the game folder, once it is known.
+pub fn recover(env: &Env, game: Option<&Path>) -> Result<bool, String> {
+    swap::recover(&env.backup_root, game)
 }

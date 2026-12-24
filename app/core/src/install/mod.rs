@@ -577,14 +577,12 @@ impl Run<'_> {
     fn note_undo(&self, record: &Record, maps: Vec<mapback::MapNote>) -> Result<(), String> {
         let ctx = self.ctx;
         let mut note = journal::Journal {
-            what: "install".into(),
             pack: ps::str_of(ps::prop(self.manifest, "version")),
             first: ctx.first_install,
             game: ps::show(&ctx.game_path),
-            prev: record.prev.clone(),
-            files: Vec::new(),
             maps,
             made: record.made.clone(),
+            ..journal::Journal::bare("install", record.prev.clone())
         };
         for (path, copy) in record.touched() {
             note.note(&record.dir, &path, back::kind_of(ctx, &path), copy.as_deref())?;

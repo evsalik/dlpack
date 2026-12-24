@@ -2000,10 +2000,15 @@ mod going_back {
         std::fs::rename(&gameinfo, pc.citadel().join("gameinfo.gi.dlp_old")).unwrap();
         put(&gameinfo, "half");
         let list = json!({ "done": false, "files": [{ "path": gameinfo, "new": true, "old": true }] });
-        put(&pc.root.join("backup/unfinished.json"), list.to_string());
+        let name = match std::env::var("COMPUTERNAME") {
+            Ok(name) => format!("unfinished {name}.json"),
+            Err(_) => "unfinished.json".into(),
+        };
+        let file = pc.root.join("backup").join(name);
+        put(&file, list.to_string());
         pc.session();
         same(&pc, &before);
-        assert!(!pc.root.join("backup/unfinished.json").exists());
+        assert!(!file.exists());
     }
 
     #[test]

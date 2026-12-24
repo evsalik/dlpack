@@ -62,6 +62,7 @@ pub fn copy_to_backup(source: &Path, dir: &Path, relative: &str) -> Result<PathB
             source.display()
         ));
     }
+    fsops::settle(&dst)?;
     Ok(dst)
 }
 
