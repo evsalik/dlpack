@@ -193,7 +193,8 @@ impl RenderOnce for Link {
         }
         let on_click = self.on_click;
         // a link inside a row is not the row: its press goes no further
-        link.touch_with_hint(key, self.hint, cx)
+        link.cursor_pointer()
+            .touch_with_hint(key, self.hint, cx)
             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
             .on_click(move |ev, window, cx| {
                 cx.stop_propagation();
@@ -376,11 +377,13 @@ impl RenderOnce for LinkedText {
                             link = link.child(ring(6.0, 3.0));
                         }
                         let on_click = on_click.clone();
-                        row = row.child(link.touch(*k, cx).on_click(move |ev, window, cx| {
-                            if let Some(f) = &on_click {
-                                f(ev, window, cx);
-                            }
-                        }));
+                        row = row.child(link.cursor_pointer().touch(*k, cx).on_click(
+                            move |ev, window, cx| {
+                                if let Some(f) = &on_click {
+                                    f(ev, window, cx);
+                                }
+                            },
+                        ));
                     }
                     _ => row = row.child(text(run.words, ty, plain).flex_none().ml(z(left))),
                 }
