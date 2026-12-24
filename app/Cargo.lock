@@ -624,6 +624,7 @@ name = "dlpack-model"
 version = "0.1.0"
 dependencies = [
  "dlpack-setup-code",
+ "flate2",
  "serde",
  "serde_json",
 ]

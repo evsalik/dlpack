@@ -1,10 +1,18 @@
 //! The first start, installing and waiting, and the words of the heading, the line under it and the big button in
 //! every state (the page's `begin`, `words`, `subs`, `fetchMods`, `fetched`, `install`, `closed`, `hold`).
 
-use super::engine::{Fetch, Reply, Step};
-use super::{ButtonView, Piece};
+mod first;
+mod install;
+mod words;
+
+pub(crate) use first::{fetch_mods, fetched};
+pub(crate) use install::{game_closed, game_runs, hold, installed, step, still, title_due};
+pub(crate) use words::words;
+
+use super::{ButtonView, Piece, State, back, memory, update};
 use crate::action::Effect;
 use crate::model::Model;
+use crate::pack::Pack;
 use crate::picks::Picks;
 use crate::setup::Setup;
 use crate::view::Panel;
@@ -60,15 +68,14 @@ pub struct Bar {
     pub sub: Vec<Piece>,
     /// What the button says ("42%", "Waiting").
     pub label: String,
-    pub share: f64,
+    /// How far, 0 to 1. None before anything is known of it.
+    pub share: Option<f64>,
     /// How long the bar takes to get there, ms.
     pub ms: u32,
-    /// When the heading last changed, and the step's name that waits for its turn.
-    pub since: u64,
+    /// When a step last gave the heading its name (None: none has yet, so the first one is named at once), and
+    /// the name that waits for its turn.
+    pub since: Option<u64>,
     pub wanted: Option<String>,
-    /// Number the timers by: one that was overtaken does nothing.
-    pub title_timer: u64,
-    pub still_timer: u64,
 }
 
 #[derive(Debug, Clone, PartialEq, Default)]
@@ -92,9 +99,11 @@ pub struct Start {
     pub unreadable: Option<String>,
     /// The panel that was open when Install was pressed.
     pub from: Option<Panel>,
-    /// The game was found running by the install itself.
-    pub seen_running: bool,
     pub bar: Bar,
+    /// The numbers of the newest timers: one that was overtaken does nothing. They go on counting from one
+    /// install to the next, so that a timer of the last one is never taken for one of this.
+    pub title_timer: u64,
+    pub still_timer: u64,
 }
 
 /// The heading, the line under it and the big button.
@@ -107,41 +116,73 @@ pub struct Words {
 
 /// The setup was read at the start (the page's `begin`, `welcome` and the first check for updates). `picks`: what
 /// was picked before the app restarted into this version.
-pub(crate) fn begin(_model: &mut Model, _setup: &Setup, _picks: Option<&Picks>, _fx: &mut Vec<Effect>) {}
-
-/// No mods are on this PC yet: the first start.
-pub(crate) fn empty(_model: &mut Model, _fx: &mut Vec<Effect>) {}
-
-pub(crate) fn unreadable(_model: &mut Model, _why: String, _fx: &mut Vec<Effect>) {}
-
-/// The big button, state by state.
-pub(crate) fn go(_model: &mut Model, _fx: &mut Vec<Effect>) {}
-
-pub(crate) fn fetched(_model: &mut Model, _event: Fetch, _setup: Option<Box<Setup>>, _fx: &mut Vec<Effect>) {}
-
-pub(crate) fn game_runs(_model: &mut Model, _run: u64, _fx: &mut Vec<Effect>) {}
-
-pub(crate) fn game_closed(_model: &mut Model, _run: u64, _closed: bool, _fx: &mut Vec<Effect>) {}
-
-pub(crate) fn step(_model: &mut Model, _run: u64, _step: Step, _fx: &mut Vec<Effect>) {}
-
-pub(crate) fn installed(
-    _model: &mut Model,
-    _run: u64,
-    _reply: Reply,
-    _setup: Option<Box<Setup>>,
-    _fx: &mut Vec<Effect>,
-) {
+pub(crate) fn begin(model: &mut Model, setup: &Setup, picks: Option<&Picks>, fx: &mut Vec<Effect>) {
+    super::known(model, setup);
+    // the setup has been taken by now, with what the window writes for a value the pack has no step for
+    let found = setup.found && setup.choices.is_some();
+    model.flow.world.found = found.then(|| model.read.clone());
+    model.flow.start = Start::default();
+    begin_with(model, picks.cloned());
+    model.flow.state = if found { State::Ready } else { State::Lost };
+    update::welcome(model, fx);
+    fx.push(Effect::Check { asked: false });
 }
 
-/// "Install later", "Cancel".
-pub(crate) fn hold(_model: &mut Model, _fx: &mut Vec<Effect>) {}
+/// No mods are on this PC yet: the first start.
+pub(crate) fn empty(model: &mut Model, fx: &mut Vec<Effect>) {
+    model.pack.version = model.flow.world.about.version.clone();
+    model.flow.start = Start {
+        first: Some(First::default()),
+        ..Start::default()
+    };
+    model.take(model.pack.empty());
+    let picks = model.flow.world.about.picks.take();
+    begin_with(model, picks.map(|p| *p));
+    model.flow.state = State::Getting;
+    fetch_mods(model, fx);
+}
 
-pub(crate) fn title_due(_model: &mut Model, _serial: u64, _fx: &mut Vec<Effect>) {}
+/// The picks a start begins with: those from before a restart, else those of the last start.
+fn begin_with(model: &mut Model, kept: Option<Picks>) {
+    if let Some(kept) = &kept {
+        model.s = model.full(&memory::seeing(model, kept));
+    } else if model.flow.world.found.is_some() {
+        memory::recall(model);
+    }
+    model.flow.memory.kept = kept;
+    model.flow.update.known = rows(&model.pack);
+    model.pack.follow(&mut model.s);
+}
 
-pub(crate) fn still(_model: &mut Model, _serial: u64, _fx: &mut Vec<Effect>) {}
+/// The setup could not be read at all. The window says so and offers the details, there is nothing else to do.
+pub(crate) fn unreadable(model: &mut Model, why: String, _fx: &mut Vec<Effect>) {
+    model.flow.start.unreadable = Some(why);
+}
 
-/// The page's `words`.
-pub(crate) fn words(_model: &Model) -> Words {
-    Words::default()
+/// How many rows and mods the pack has: one that brings more is shown anew.
+fn rows(pack: &Pack) -> usize {
+    pack.settings.len() + pack.mods.len()
+}
+
+/// The big button, state by state.
+pub(crate) fn go(model: &mut Model, fx: &mut Vec<Effect>) {
+    let start = &model.flow.start;
+    if start.trying.is_some() || start.unreadable.is_some() {
+        return;
+    }
+    let problem = start.first.as_ref().is_some_and(|f| f.problem.is_some());
+    match model.flow.state {
+        State::Ready if problem => fetch_mods(model, fx),
+        State::Ready | State::Failed => install::install(model, fx),
+        State::Nonet => fetch_mods(model, fx),
+        State::Lost => fx.push(Effect::ChooseFolder),
+        State::Done | State::Went => fx.push(Effect::Close),
+        State::Ask => back::go_back(model, fx),
+        State::Nope => {
+            if let Some(what) = model.flow.back.ask.as_ref().map(|a| a.what) {
+                back::question(model, what, fx);
+            }
+        }
+        State::Getting | State::Installing => {}
+    }
 }

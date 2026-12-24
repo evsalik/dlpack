@@ -12,3 +12,8 @@ path = "src/lib.rs"
 [dependencies]
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order"] }
+dlpack-setup-code = { path = "../setup-code" }
+
+[dev-dependencies]
+# the page's recorded runs are packed
+flate2 = { version = "1", default-features = false, features = ["zlib-rs"] }

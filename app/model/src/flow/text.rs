@@ -85,21 +85,39 @@ impl Piece {
     }
 }
 
-/// The words of pieces as one text, links by their label. What a screen reader says and what "Copy details" takes.
+/// The words of pieces as one text, links by their label: what a screen reader says. A link stands apart from the
+/// words around it, as it does on the screen, where the space is not a letter.
 pub fn plain(pieces: &[Piece]) -> String {
     let mut out = String::new();
+    put(pieces, &mut out);
+    out
+}
+
+fn put(pieces: &[Piece], out: &mut String) {
+    // the link before asks for a space when a word follows
+    let mut link = false;
     for p in pieces {
+        let from = out.len();
         match p {
             Piece::Text(t) | Piece::Strong(t) | Piece::Soft(t) | Piece::Tick(t) | Piece::Day(t) => {
                 out.push_str(t)
             }
             Piece::Link(l) => out.push_str(&l.label),
-            Piece::One(l) | Piece::Line(l) => out.push_str(&plain(l)),
-            Piece::Chip(c) => out.push_str(&plain(&c.pieces)),
+            Piece::One(l) | Piece::Line(l) => put(l, out),
+            Piece::Chip(c) => put(&c.pieces, out),
             Piece::Break => out.push('\n'),
         }
+        let is_link = matches!(p, Piece::Link(_));
+        let word = out[from..].chars().next().is_some_and(char::is_alphanumeric);
+        let after = out[..from]
+            .chars()
+            .next_back()
+            .is_some_and(|c| !c.is_whitespace() && c != '(');
+        if after && (is_link || link && word) {
+            out.insert(from, ' ');
+        }
+        link = is_link;
     }
-    out
 }
 
 /// How a label with its text is set.
@@ -256,4 +274,35 @@ pub struct BarView {
 pub struct TextPanel {
     pub panel: Panel,
     pub blocks: Vec<Block>,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::flow::Link;
+
+    #[test]
+    fn links_stand_apart_in_plain_words() {
+        let (log, details) = (
+            Piece::link(Link::Log, "Open log"),
+            Piece::link(Link::Details, "Copy details"),
+        );
+        let line = [
+            Piece::text("Close Deadlock, then try again. "),
+            log.clone(),
+            details.clone(),
+        ];
+        assert_eq!(
+            plain(&line),
+            "Close Deadlock, then try again. Open log Copy details"
+        );
+        let line = [
+            Piece::text("Install puts it back."),
+            log.clone(),
+            Piece::text("."),
+        ];
+        assert_eq!(plain(&line), "Install puts it back. Open log.");
+        let line = [log, Piece::text("or"), Piece::One(vec![details])];
+        assert_eq!(plain(&line), "Open log or Copy details");
+    }
 }

@@ -25,10 +25,15 @@ pub mod memory;
 pub mod say;
 pub mod start;
 pub mod text;
+/// The page's recorded runs, for the tests that hold one area against them.
+#[cfg(test)]
+#[path = "../tests/parity/trace.rs"]
+pub(crate) mod trace;
 pub mod update;
 
 use crate::action::{Action, Effect};
 use crate::model::Model;
+use crate::pack::{Estimate, Pack};
 use crate::picks::Picks;
 use crate::setup::{Entry, News, Setup};
 use crate::view::Panel;
@@ -96,12 +101,25 @@ pub struct Flow {
     pub run: u64,
     /// The time, ms, as the window last said it.
     pub now: u64,
+    /// The panel that was open after the last action.
+    pub opened: Option<Panel>,
     pub world: World,
     pub start: start::Start,
     pub full: full::Full,
     pub memory: memory::Memory,
     pub update: update::Up,
     pub back: back::Back,
+    pub taking: Taking,
+}
+
+/// A pack that is downloaded is read in one go, and never while an install, an undo or a removal runs (host.js
+/// `takePack`).
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct Taking {
+    /// The engine is at an install, an undo or a removal.
+    pub busy: bool,
+    /// The pack that came meanwhile.
+    pub waiting: Option<Update>,
 }
 
 /// A link in a text, by what a press on it does. The names are the page's `data-act`.
@@ -233,6 +251,9 @@ pub enum Act {
     // ---- the clock ----
     /// The time now, ms from any fixed moment. The window sends it before every other action.
     Clock(u64),
+    /// The year on this PC's calendar. The window says it at the start: a day in another year is written with its
+    /// year ("4 Jan 2025"). Until it is said, every day has its year.
+    Year(i32),
     /// A timer the model asked for with `Effect::After` has run out.
     Timer(Timer),
 
@@ -260,6 +281,9 @@ pub enum Act {
         update: Update,
         setup: Option<Box<Setup>>,
     },
+    /// A new pack is downloaded (the check's news with state "pack"). The model says when it is taken into use:
+    /// `Effect::UsePack`, at once or after the install that runs.
+    PackCame(Update),
 
     // ---- the engine: an install, an undo, a removal ----
     /// Deadlock runs: the window waits for it to be closed. Answers `Effect::AwaitGame`.
@@ -353,14 +377,32 @@ pub struct MainView {
 
 /// Whether the action may happen in this state. While something is written to the game, no tab opens.
 pub(crate) fn allows(model: &Model, action: &Action) -> bool {
+    if model.flow.start.unreadable.is_some() {
+        // there are no rows and no picks: only the details can be copied
+        return matches!(
+            action,
+            Action::Load { .. }
+                | Action::Flow(
+                    Act::Clock(_)
+                        | Act::Year(_)
+                        | Act::Timer(_)
+                        | Act::Link(Link::Details)
+                        | Act::Copied { .. }
+                )
+        );
+    }
     !(model.flow.state == State::Installing && matches!(action, Action::Toggle(_)))
 }
 
 pub(crate) fn apply(model: &mut Model, act: Act) -> Vec<Effect> {
     let mut fx = Vec::new();
+    let ended = matches!(act, Act::Installed { .. } | Act::WentBack { .. });
     match act {
         Act::Clock(now) => model.flow.now = now,
+        Act::Year(year) => model.flow.back.year = year,
         Act::Touched => model.flow.update.idle = false,
+        // while old backups are deleted the button waits, whatever is on the screen
+        Act::Go if model.flow.back.cleaning => {}
         Act::Go => start::go(model, &mut fx),
         Act::Link(link) => self::link(model, link, &mut fx),
         Act::Check => update::arrow(model, &mut fx),
@@ -374,8 +416,21 @@ pub(crate) fn apply(model: &mut Model, act: Act) -> Vec<Effect> {
         Act::Empty => start::empty(model, &mut fx),
         Act::Unreadable(why) => start::unreadable(model, why, &mut fx),
         Act::StartMenu { state, refused } => update::start_menu(model, state, refused, &mut fx),
-        Act::Fetched { event, setup } => start::fetched(model, event, setup, &mut fx),
+        Act::Fetched { event, setup } => {
+            let share = event.state == "getting";
+            start::fetched(model, event, setup, &mut fx);
+            if share && model.flow.start.waits.is_none() {
+                update::say_status(model);
+            }
+        }
         Act::Update { update, setup } => update::report(model, update, setup, &mut fx),
+        Act::PackCame(update) => {
+            if model.flow.taking.busy {
+                model.flow.taking.waiting = Some(update);
+            } else {
+                fx.push(Effect::UsePack(Box::new(update)));
+            }
+        }
         Act::GameRuns { run } => start::game_runs(model, run, &mut fx),
         Act::GameClosed { run, closed } => start::game_closed(model, run, closed, &mut fx),
         Act::Step { run, step } => start::step(model, run, step, &mut fx),
@@ -386,6 +441,24 @@ pub(crate) fn apply(model: &mut Model, act: Act) -> Vec<Effect> {
         Act::SteamChecked(why) => back::steam_checked(model, why, &mut fx),
         Act::Folder(answer) => update::folder(model, answer, &mut fx),
         Act::Copied { what, ok } => say::copied(model, what, ok, &mut fx),
+    }
+    let taking = &mut model.flow.taking;
+    if ended {
+        taking.busy = false;
+        // a pack that arrived meanwhile is reported after the finished screen is there
+        if let Some(update) = taking.waiting.take() {
+            let act = Box::new(Act::PackCame(update));
+            fx.push(Effect::After { ms: 900, act });
+        }
+    }
+    let begins = |e: &Effect| {
+        matches!(
+            e,
+            Effect::Install { .. } | Effect::Undo { .. } | Effect::Remove { .. }
+        )
+    };
+    if fx.iter().any(begins) {
+        taking.busy = true;
     }
     fx
 }
@@ -419,7 +492,7 @@ fn link(model: &mut Model, link: Link, fx: &mut Vec<Effect>) {
         Link::Tidy => back::question(model, back::What::Clean, fx),
         Link::Stay => back::stay(model, fx),
         Link::Own => back::keep_own(model, fx),
-        Link::Steam => fx.push(Effect::SteamCheck),
+        Link::Steam => back::steam_check(model, fx),
         Link::Details => say::details(model, Copied::Details, fx),
         Link::UpdateDetails => say::details(model, Copied::UpdateDetails, fx),
         Link::Menu => update::set_menu(model, fx),
@@ -477,11 +550,6 @@ pub(crate) fn turn_to(model: &mut Model, state: State, to: Option<Panel>, fx: &m
     build(model, to, fx);
 }
 
-/// The state a finished install leaves: its panel is the finished screen.
-pub(crate) fn finished(model: &mut Model, fx: &mut Vec<Effect>) {
-    turn_to(model, State::Done, Some(Panel::Done), fx);
-}
-
 /// Opens a panel or none (the page's `build`). What of it belongs to the rows is in act.rs.
 pub(crate) fn build(model: &mut Model, to: Option<Panel>, fx: &mut Vec<Effect>) {
     model.ui.open = to;
@@ -490,6 +558,11 @@ pub(crate) fn build(model: &mut Model, to: Option<Panel>, fx: &mut Vec<Effect>) 
         model.flow.start.wrong.clear();
     }
     model.flow.update.hint.clear();
+    if to == Some(Panel::Done) {
+        full::built(model);
+    }
+    update::built(model);
+    back::built(model);
     if to == Some(Panel::About) {
         back::look(model, fx);
     } else {
@@ -497,24 +570,80 @@ pub(crate) fn build(model: &mut Model, to: Option<Panel>, fx: &mut Vec<Effect>) 
     }
 }
 
+/// Reads a setup that came later than the start (host.js `load`): the pack's rows and what is in the game. What is
+/// picked stays as it is, that is for the caller.
+pub(crate) fn read_setup(model: &mut Model, setup: &Setup) {
+    let (pack, found) = Pack::read(setup, &model.flow.world.about.version);
+    model.pack = pack;
+    model.flow.world.found = found;
+    known(model, setup);
+}
+
+/// What a setup says besides its rows and the picks in the game.
+pub(crate) fn known(model: &mut Model, setup: &Setup) {
+    let world = &mut model.flow.world;
+    world.last = setup.last_picks.clone().filter(|_| setup.found);
+    world.changelog = setup.changelog.clone();
+    world.whats_new = setup.whats_new.clone();
+    // they belong to the install before
+    world.notes.clear();
+    let (pack, version) = (&mut model.pack, &world.about.version);
+    pack.version = if setup.practice {
+        format!("{version} · Practice")
+    } else {
+        version.clone()
+    };
+    pack.pack = setup.pack.clone();
+    pack.pack_in_game = setup.pack_in_game.clone();
+    pack.newer = setup.newer;
+    pack.practice = setup.practice;
+    pack.path = setup.path.clone();
+    pack.backup = setup.backup.clone();
+    pack.fps_limit = setup.fps_limit.clone();
+    pack.skins = setup.skins.clone();
+    pack.sol_stale = setup.sol_stale;
+    pack.sol_colors = setup.sol_colors.clone();
+    pack.figures = setup.figures.clone();
+    let part = |k: &str| setup.estimate.get(k).and_then(Value::as_f64).unwrap_or(0.0);
+    pack.estimate = Estimate {
+        base: part("base"),
+        farz: part("farz"),
+        ext: part("ext"),
+    };
+}
+
 /// Runs after every other action took place.
 pub(crate) fn after(model: &mut Model, action: &Action, effects: &mut Vec<Effect>) {
     match action {
         Action::Load { setup, picks } => start::begin(model, setup, picks.as_deref(), effects),
-        Action::Toggle(_) => {
-            // act.rs has opened or shut the panel; the rest of the page's `toggle` and `build` is ours
+        Action::Toggle(t) => {
+            // act.rs opens or shuts the panel; as long as it does not yet, this does
             before_build(model);
-            let open = model.ui.open;
+            let open = if model.ui.open == model.flow.opened {
+                if model.ui.open == Some(*t) { None } else { Some(*t) }
+            } else {
+                model.ui.open
+            };
             build(model, open, effects);
         }
         _ => {}
     }
     memory::keep(model, effects);
+    model.flow.opened = model.ui.open;
 }
 
 pub(crate) fn view(model: &Model) -> MainView {
     let flow = &model.flow;
-    let words = start::words(model);
+    let mut words = start::words(model);
+    words.button.inert |= flow.back.cleaning;
+    if flow.start.unreadable.is_some() {
+        return MainView {
+            heading: words.heading,
+            sub: words.sub,
+            button: words.button,
+            ..MainView::default()
+        };
+    }
     MainView {
         state: flow.state,
         waits: flow.start.waits.is_some(),
@@ -562,7 +691,12 @@ fn panel(model: &Model) -> Option<TextPanel> {
 impl Model {
     /// A newer pack is on this PC than in the game. Its version may be the same: one mod changed.
     pub fn newer(&self) -> bool {
-        !self.s.fresh && self.s.dropped.is_none() && self.pack.newer
+        !self.s.fresh && self.dropped().is_none() && self.pack.newer
+    }
+
+    /// What the game lost since the last install: "gameinfo", "mods" or "newer". The engine writes "" for nothing.
+    pub fn dropped(&self) -> Option<&str> {
+        self.s.dropped.as_deref().filter(|d| !d.is_empty())
     }
 
     /// The first start is still under way: not every mod is on this PC yet (the page's `first`).

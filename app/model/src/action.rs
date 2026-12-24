@@ -86,8 +86,9 @@ pub enum Effect {
 
     // ---- for the states (flow.rs) ----
     /// The picks that are not in the game yet have changed: keep them for the next start, None: there are none
-    /// any more (the page's `HOST.keep`). With `files`, the file of every own mod named in them. The engine writes
-    /// them after 400 ms of quiet, and at once before it closes, installs or reads another folder.
+    /// any more. The value is what the page gave `HOST.keep`: only the keys that differ from the setup as read.
+    /// The engine adds `files` (the file of every own mod named in them) and writes after 400 ms of quiet, and at
+    /// once before it closes, installs or reads another folder, as host.js did.
     Keep(Option<serde_json::Value>),
     /// Get the first mods (the `fetch` command). News comes back as `Act::Fetched`.
     Fetch,
@@ -113,6 +114,10 @@ pub enum Effect {
     GoingBack { look: u64 },
     /// Delete these old backups. `Act::Cleaned` comes back.
     Clean(Vec<String>),
+    /// Take the pack that was downloaded into use and read the setup again. `Act::Update` comes back, with the
+    /// same news and the setup. These are done one after the other, and an install waits for them: a pack that
+    /// came in meanwhile is the one that is installed.
+    UsePack(Box<crate::flow::Update>),
     /// Start Steam's own check of the game's files. `Act::SteamChecked` comes back.
     SteamCheck,
     /// Close the app, once the picks are kept (the engine waits for that for a second at most).

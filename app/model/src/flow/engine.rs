@@ -1,6 +1,7 @@
 //! What the engine answers, field for field as the shell sends it today (run.rs, back.rs, fetch.rs, update.rs,
 //! gain.rs, desktop.rs `About`). The window hands each answer to the model inside a [`super::Act`].
 
+use crate::picks::Picks;
 use crate::setup::Entry;
 use serde::{Deserialize, Serialize};
 
@@ -15,6 +16,10 @@ pub struct About {
     pub updated_from: String,
     /// Windows draws the window's edge.
     pub framed: bool,
+    /// What was picked before the app restarted into this version. With a setup it comes in `Action::Load`; this is
+    /// for a first start, which has none.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub picks: Option<Box<Picks>>,
 }
 
 /// News about updates (the page's `APP.update`). `state` is one of: "" (nothing to say), checking, current,

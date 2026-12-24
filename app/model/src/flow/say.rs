@@ -62,7 +62,9 @@ pub fn room(bytes: u64) -> String {
 
 /// JavaScript's `Math.round`: a half goes up.
 pub fn js_round(n: f64) -> f64 {
-    (n + 0.5).floor()
+    // not `(n + 0.5).floor()`: the sum of the number just below 0.5 and 0.5 is already 1
+    let down = n.floor();
+    if n - down < 0.5 { down } else { down + 1.0 }
 }
 
 /// A share as a whole percent, "42%".
@@ -184,6 +186,20 @@ pub struct Labels {
     pub update_details: Option<String>,
     /// Counts the answers, so that an older timer does not take a newer answer away.
     pub serial: u64,
+    /// The number of each link's newest answer: setup, details, the versions panel's details.
+    pub newest: [u64; 3],
+}
+
+impl Labels {
+    /// The words in a link's place and the number of its newest answer.
+    fn of(&mut self, what: Copied) -> (&mut Option<String>, &mut u64) {
+        let [a, b, c] = &mut self.newest;
+        match what {
+            Copied::Setup => (&mut self.setup, a),
+            Copied::Details => (&mut self.details, b),
+            Copied::UpdateDetails => (&mut self.update_details, c),
+        }
+    }
 }
 
 impl Flow {
@@ -219,35 +235,27 @@ pub(crate) fn details(model: &mut Model, what: Copied, fx: &mut Vec<Effect>) {
 pub(crate) fn copied(model: &mut Model, what: Copied, ok: bool, fx: &mut Vec<Effect>) {
     let l = &mut model.flow.memory.labels;
     l.serial += 1;
-    let (slot, text, ms) = match what {
-        Copied::Setup => (&mut l.setup, if ok { "Copied" } else { "Not copied" }, 1500),
-        Copied::Details => (
-            &mut l.details,
-            if ok { "Copied" } else { "Could not copy" },
-            if ok { 2000 } else { 4000 },
-        ),
-        Copied::UpdateDetails => (
-            &mut l.update_details,
-            if ok { "Copied" } else { "Could not copy" },
-            if ok { 2000 } else { 4000 },
-        ),
+    let serial = l.serial;
+    let (text, ms) = match (what, ok) {
+        (Copied::Setup, true) => ("Copied", 1500),
+        (Copied::Setup, false) => ("Not copied", 1500),
+        (_, true) => ("Copied", 2000),
+        (_, false) => ("Could not copy", 4000),
     };
+    let (slot, newest) = l.of(what);
     *slot = Some(text.to_string());
+    *newest = serial;
     fx.push(Effect::After {
         ms,
-        act: Box::new(super::Act::Timer(Timer::Label(what, l.serial))),
+        act: Box::new(super::Act::Timer(Timer::Label(what, serial))),
     });
 }
 
+/// A link says "Copy" again, unless it has answered anew since.
 pub(crate) fn label_due(model: &mut Model, what: Copied, serial: u64, _fx: &mut Vec<Effect>) {
-    let l = &mut model.flow.memory.labels;
-    if l.serial != serial {
-        return;
-    }
-    match what {
-        Copied::Setup => l.setup = None,
-        Copied::Details => l.details = None,
-        Copied::UpdateDetails => l.update_details = None,
+    let (slot, newest) = model.flow.memory.labels.of(what);
+    if *newest == serial {
+        *slot = None;
     }
 }
 
@@ -265,10 +273,38 @@ mod tests {
         assert_eq!(points(-0.12), "\u{2212}12%");
         assert_eq!(points(0.05), "+5%");
         assert_eq!(points(0.0), "+0%");
+        assert_eq!(points(0.0994), "+9.9%");
+        assert_eq!(points(0.0995), "+10%");
+        assert_eq!(points(0.0445), "+4.5%");
+        assert_eq!(points(-0.0255), "\u{2212}2.5%");
+        assert_eq!(points(0.145), "+14%");
+        assert_eq!(points(0.125), "+13%");
+        assert_eq!(points(0.0004), "+0%");
+        assert_eq!(js_round(0.499_999_999_999_999_94), 0.0);
+        assert_eq!(js_round(-0.5), 0.0);
+        assert_eq!(js_round(-1.5), -1.0);
         assert_eq!(percent(0.425), "43%");
         assert_eq!(room(400_000), "1 MB");
         assert_eq!(room(999_400_000), "999 MB");
         assert_eq!(room(1_440_000_000), "1.4 GB");
+    }
+
+    #[test]
+    fn every_copy_link_has_its_own_time() {
+        let mut m = Model::new();
+        let (mut fx, d, u) = (Vec::new(), Copied::Details, Copied::UpdateDetails);
+        copied(&mut m, d, true, &mut fx);
+        copied(&mut m, u, false, &mut fx);
+        copied(&mut m, u, true, &mut fx);
+        assert_eq!(m.flow.copy_label(d), "Copied");
+        // the first answer's time is over, the other link's answers do not hold it up
+        label_due(&mut m, d, 1, &mut fx);
+        assert_eq!(m.flow.copy_label(d), "Copy details");
+        // an older answer's time does not take the newer answer away
+        label_due(&mut m, u, 2, &mut fx);
+        assert_eq!(m.flow.copy_label(u), "Copied");
+        label_due(&mut m, u, 3, &mut fx);
+        assert_eq!(m.flow.copy_label(u), "Copy details");
     }
 
     #[test]
