@@ -92,7 +92,7 @@ pub fn sol_colors(manifest: &Value) -> Vec<&Value> {
 pub struct ColorPatch {
     pub id: String,
     pub name: String,
-    /// The small VPK with another colour table; `None` for Sol's own colours.
+    /// The small VPK with the post-processing file of these colours; `None` for Sol's file as it is.
     pub path: Option<PathBuf>,
     /// Its SHA256, "" when the file is missing.
     pub hash: String,
@@ -134,8 +134,12 @@ pub fn installed_sol_color(state: Option<&MapState>, manifest: &Value, pack_dir:
         };
         for c in sol_colors(manifest) {
             let p = sol_color_patch(manifest, pack_dir, &text(c, "id"));
-            if !p.hash.is_empty() && eq_ci(&p.hash, colour) {
-                return p.id;
+            // "earlier": the files these colours had in older packs, so that an update keeps the pick
+            let earlier = ps::list(ps::prop(c, "earlier"));
+            if (!p.hash.is_empty() && eq_ci(&p.hash, colour))
+                || earlier.into_iter().any(|e| eq_ci(&text(e, "sha256"), colour))
+            {
+                return text(c, "id");
             }
         }
     }
@@ -891,6 +895,49 @@ mod tests {
             map_plan(None, &json!({}), &pack, &[], "sol", true, "today").errors,
             ["This pack has no Project Sol entry."]
         );
+        std::fs::remove_dir_all(r).unwrap();
+    }
+
+    #[test]
+    fn an_update_keeps_the_picked_colours() {
+        let r = root("colours");
+        let pack = r.join("pack");
+        std::fs::write(ps::pj(&pack, "maps/low.vpk"), b"low").unwrap();
+        std::fs::write(ps::pj(&pack, "maps/own.vpk"), b"own").unwrap();
+        std::fs::write(ps::pj(&pack, "maps/v.vpk"), b"vibrant 2").unwrap();
+        let mut m = manifest("x");
+        m["sol"]["colors"][0]["file"] = "maps/own.vpk".into();
+        m["sol"]["colors"][1]["earlier"] = json!([{"sha256": "AB12"}]);
+        let hash = |id| sol_color_patch(&m, &pack, id).hash;
+        let row = |patch: String| MapRow {
+            id: "dl_midtown".into(),
+            name: "Midtown".into(),
+            map: m["sol"]["maps"][0].clone(),
+            target: PathBuf::new(),
+            exists: true,
+            bytes: 5,
+            class: MapClass::Ours,
+            patch,
+            rec: Some(json!({"records": []})),
+            valve_ok: true,
+        };
+        // what the map carries, the colours it stands for, and what an install then does to it
+        for (patch, id, action) in [
+            ("low+ab12".to_string(), "vibrant", MapAction::Rebuild),
+            ("+AB12".into(), "vibrant", MapAction::Rebuild),
+            ("low".into(), "today", MapAction::Rebuild),
+            (format!("+{}", hash("vibrant")), "vibrant", MapAction::Keep),
+            (format!("+{}", hash("today")), "today", MapAction::Keep),
+            ("low+unknown".into(), "today", MapAction::Rebuild),
+        ] {
+            let st = MapState {
+                maps: vec![row(patch.clone())],
+                ..Default::default()
+            };
+            assert_eq!(installed_sol_color(Some(&st), &m, &pack), id, "{patch}");
+            let p = map_plan(Some(&st), &m, &pack, &[], "sol", false, id);
+            assert_eq!((p.maps[0].action, p.download), (action, false), "{patch}");
+        }
         std::fs::remove_dir_all(r).unwrap();
     }
 

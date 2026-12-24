@@ -750,7 +750,7 @@ pub fn build(ctx: &Context, manifest: &Value, state: &State, env: &Env) -> Plan 
     if sol_picked {
         let c = color_path.as_ref().map_or_else(
             || "Sol's own".to_string(),
-            |n| format!("{n}  (Sol's post-processing with another colour table)"),
+            |n| format!("{n}  (the pack's version of Sol's post-processing file)"),
         );
         review.push(format!("  Sol colours      {c}"));
     }
