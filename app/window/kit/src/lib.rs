@@ -13,6 +13,7 @@ mod state;
 mod switch;
 mod text;
 mod theme;
+mod tip;
 
 pub use dlpack_motion as motion;
 pub use gpui;
@@ -28,3 +29,4 @@ pub use text::{
     ARCHIVO_400, ARCHIVO_500, ARCHIVO_600, ARCHIVO_650, ARCHIVO_650_NARROW, Type, figure, text, wrapped,
 };
 pub use theme::*;
+pub use tip::tip;
