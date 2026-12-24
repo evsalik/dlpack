@@ -10,16 +10,17 @@ use std::time::Duration;
 
 use dlpack_engine::{Ask, Desk, Engine};
 use dlpack_kit::gpui::{
-    self, App, ClipboardItem, ClipboardKind, Context, KeyDownEvent, PathPromptOptions, Render, ScrollDelta,
-    ScrollEvent, Task, WeakEntity, Window, div, prelude::*, px, size,
+    self, App, ClipboardItem, ClipboardKind, Context, ElementId, KeyDownEvent, MouseButton, MouseDownEvent,
+    MouseMoveEvent, MouseUpEvent, PathPromptOptions, Render, ScrollDelta, ScrollEvent, Task, WeakEntity,
+    Window, canvas, div, prelude::*, px, size,
 };
-use dlpack_kit::{BASE, Dot, Key, Kit, PANEL, Tab, Tabs, col, root, z, zoom};
+use dlpack_kit::{BASE, Dot, Key, Kit, MID, PANEL, Tab, Tabs, Touch, col, root, z, zoom};
 use dlpack_lists::{PasteAnywhere, clipboard_text};
 use dlpack_model::action::Focus;
 use dlpack_model::flow::Act;
 use dlpack_model::view::{Panel, TabView};
 use dlpack_model::{Action, View};
-use dlpack_text::WHEEL_LINE;
+use dlpack_text::{BAR_EDGE, BAR_WIDTH, THUMB, THUMB_HOVER, WHEEL_LINE};
 
 use crate::args::{Args, Step};
 use crate::screen::{Coming, Send};
@@ -349,6 +350,63 @@ impl Frame {
         cx.notify();
     }
 
+    /// The bar of a panel that is not seen whole, in the window's right margin: the look and the ways of the
+    /// one beside the list of versions.
+    fn bar(
+        &self,
+        top: f32,
+        shown: f32,
+        (from, long): (f32, f32),
+        cx: &mut Context<Frame>,
+    ) -> impl IntoElement {
+        let id = ElementId::from("frame-panel-handle");
+        let key = Key::new(&id);
+        let colour = match (self.scroll.held(), Kit::of(cx).hovered(key)) {
+            (true, _) => MID,
+            (_, true) => THUMB_HOVER,
+            _ => THUMB,
+        };
+        let seen = div()
+            .absolute()
+            .left(z(BAR_EDGE))
+            .top(z(BAR_EDGE))
+            .w(z(BAR_WIDTH - 2.0 * BAR_EDGE))
+            .h(z(long - 2.0 * BAR_EDGE))
+            .rounded(z(2.0))
+            .bg(col(colour));
+        let handle = div()
+            .id(id)
+            .absolute()
+            .top(z(from))
+            .w(z(BAR_WIDTH))
+            .h(z(long))
+            .child(seen)
+            .touch(key, cx);
+        let frame = cx.entity().downgrade();
+        let pointer = canvas(
+            |_, _, _| (),
+            move |_, (), window, _| follow_pointer(frame, window),
+        );
+        div()
+            .id("frame-panel-bar")
+            .absolute()
+            .left(z(WIDTH - BAR_WIDTH))
+            .top(z(top))
+            .w(z(BAR_WIDTH))
+            .h(z(shown))
+            .child(pointer.absolute().size_full())
+            .child(handle)
+            .on_mouse_down(
+                MouseButton::Left,
+                cx.listener(|frame, press: &MouseDownEvent, _, cx| {
+                    cx.stop_propagation();
+                    let now = Kit::of(cx).now();
+                    frame.scroll.press(f32::from(press.position.y) / zoom(), now);
+                    cx.notify();
+                }),
+            )
+    }
+
     fn tabs(&self) -> impl IntoElement + use<> {
         let shown: Vec<&TabView> = self.view.tabs.iter().filter(|tab| !tab.hidden).collect();
         let panels: Vec<Panel> = shown.iter().map(|tab| tab.panel).collect();
@@ -474,7 +532,7 @@ impl Render for Frame {
                 let now = kit.now();
                 let cut = room(self.tallest(window, cx), top, panel.height);
                 let shown = cut.unwrap_or(panel.height);
-                let at = self.scroll.place(cut, panel.height, now);
+                let at = self.scroll.place(top, cut, panel.height, now);
                 if self.scroll.moving(now) {
                     window.request_animation_frame();
                 }
@@ -499,6 +557,9 @@ impl Render for Frame {
                         .on_scroll(cx.listener(|frame, wheel: &ScrollEvent, _, cx| frame.wheel(wheel, cx)));
                 }
                 all = all.child(place);
+                if let Some(handle) = self.scroll.handle(now) {
+                    all = all.child(self.bar(top, shown, handle, cx));
+                }
                 top + shown
             }
             None if with_tabs => top + UNDER_TABS,
@@ -517,6 +578,29 @@ impl Render for Frame {
         }
         all
     }
+}
+
+/// While the bar's handle is held, the pointer moves the panel wherever it is, in the window or outside it.
+fn follow_pointer(frame: WeakEntity<Frame>, window: &mut Window) {
+    let up = frame.clone();
+    window.on_mouse_event(move |moved: &MouseMoveEvent, _, _, cx| {
+        let released = moved.pressed_button != Some(MouseButton::Left);
+        let y = f32::from(moved.position.y) / zoom();
+        let _ = frame.update(cx, |frame, cx| {
+            if frame.scroll.pointer(y, released) {
+                cx.notify();
+            }
+        });
+    });
+    window.on_mouse_event(move |button: &MouseUpEvent, _, _, cx| {
+        if button.button == MouseButton::Left {
+            let _ = up.update(cx, |frame, cx| {
+                if frame.scroll.release() {
+                    cx.notify();
+                }
+            });
+        }
+    });
 }
 
 /// What the window is opened with: its first height, before anything is measured.

@@ -2,7 +2,7 @@
 //! as on the 1.3.x page. The rules are those of the list of versions (`dlpack_text::scroll`). No window is
 //! needed for this.
 
-use dlpack_text::scroll::Scroll;
+use dlpack_text::scroll::{Scroll, dragged, thumb};
 
 /// So much of a panel is always seen, however low the screen.
 const LEAST_ROOM: f32 = 48.0;
@@ -17,6 +17,8 @@ pub fn room(tallest: f32, top: f32, whole: f32) -> Option<f32> {
 /// What the last picture had of a panel that is not seen whole.
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct Cut {
+    /// Where the panel begins under the window's upper edge.
+    top: f32,
     shown: f32,
     whole: f32,
 }
@@ -32,6 +34,8 @@ impl Cut {
 pub struct Scrolled {
     scroll: Scroll,
     cut: Option<Cut>,
+    /// The bar's handle is held: where the pointer took it, and how far the panel was scrolled then.
+    held: Option<(f32, f32)>,
 }
 
 impl Scrolled {
@@ -40,12 +44,12 @@ impl Scrolled {
         *self = Scrolled::default();
     }
 
-    /// To be called in every picture with a panel: `shown` px are seen of its `whole`, or all of it. Says how
-    /// far the panel is scrolled in this picture.
-    pub fn place(&mut self, shown: Option<f32>, whole: f32, now: f64) -> f32 {
-        self.cut = shown.map(|shown| Cut { shown, whole });
+    /// To be called in every picture with a panel, which begins `top` px under the window's upper edge:
+    /// `shown` px are seen of its `whole`, or all of it. Says how far the panel is scrolled in this picture.
+    pub fn place(&mut self, top: f32, shown: Option<f32>, whole: f32, now: f64) -> f32 {
+        self.cut = shown.map(|shown| Cut { top, shown, whole });
         let Some(cut) = self.cut else {
-            self.scroll = Scroll::default();
+            self.reset();
             return 0.0;
         };
         if self.scroll.at(now) > cut.most() {
@@ -72,6 +76,55 @@ impl Scrolled {
             self.scroll.jump(self.scroll.at(now) + by, cut.most());
         }
     }
+
+    /// Where the bar's handle begins under the panel's top and how long it is, with the 4 px around what is
+    /// seen of it. `None` when the panel is seen whole.
+    pub fn handle(&self, now: f64) -> Option<(f32, f32)> {
+        let cut = self.cut?;
+        thumb(cut.shown, cut.whole, self.scroll.at(now).clamp(0.0, cut.most()))
+    }
+
+    pub fn held(&self) -> bool {
+        self.held.is_some()
+    }
+
+    /// A press on the bar, `y` px under the window's upper edge: the handle is taken, a press beside it goes
+    /// on by a page.
+    pub fn press(&mut self, y: f32, now: f64) {
+        let (Some(cut), Some((top, long))) = (self.cut, self.handle(now)) else {
+            return;
+        };
+        let (at, y, page) = (self.scroll.at(now), y - cut.top, cut.shown * 0.875);
+        let to = if y < top {
+            at - page
+        } else if y > top + long {
+            at + page
+        } else {
+            self.held = Some((y, at));
+            at
+        };
+        self.scroll.jump(to, cut.most());
+    }
+
+    /// The pointer moved, wherever it is. True when that moved the panel or let the handle go.
+    pub fn pointer(&mut self, y: f32, released: bool) -> bool {
+        let (Some(cut), Some((from, at))) = (self.cut, self.held) else {
+            return false;
+        };
+        if released {
+            self.held = None;
+        } else {
+            let by = y - cut.top - from;
+            self.scroll
+                .jump(at + dragged(cut.shown, cut.whole, by), cut.most());
+        }
+        true
+    }
+
+    /// The button is up. True when the handle was held.
+    pub fn release(&mut self) -> bool {
+        self.held.take().is_some()
+    }
 }
 
 #[cfg(test)]
@@ -93,35 +146,62 @@ mod tests {
     #[test]
     fn the_wheel_goes_no_further_than_the_end() {
         let mut s = Scrolled::default();
-        assert_eq!(s.place(Some(156.0), 420.0, 0.0), 0.0);
+        assert_eq!(s.place(144.0, Some(156.0), 420.0, 0.0), 0.0);
         s.wheel(100.0, 0.0);
-        assert_eq!(s.place(Some(156.0), 420.0, 120.0), 100.0);
+        assert_eq!(s.place(144.0, Some(156.0), 420.0, 120.0), 100.0);
         for _ in 0..5 {
             s.wheel(100.0, 120.0);
         }
-        assert_eq!(s.place(Some(156.0), 420.0, 240.0), 264.0);
+        assert_eq!(s.place(144.0, Some(156.0), 420.0, 240.0), 264.0);
         s.shift(-1000.0, 240.0);
-        assert_eq!(s.place(Some(156.0), 420.0, 240.0), 0.0);
+        assert_eq!(s.place(144.0, Some(156.0), 420.0, 240.0), 0.0);
     }
 
     #[test]
     fn a_panel_that_gets_shorter_stays_in_sight() {
         let mut s = Scrolled::default();
-        s.place(Some(156.0), 420.0, 0.0);
+        s.place(144.0, Some(156.0), 420.0, 0.0);
         s.shift(264.0, 0.0);
-        assert_eq!(s.place(Some(156.0), 300.0, 0.0), 144.0);
+        assert_eq!(s.place(144.0, Some(156.0), 300.0, 0.0), 144.0);
         // all of it is seen again: it stands at its top, and stays there when it is cut once more
-        assert_eq!(s.place(None, 150.0, 0.0), 0.0);
+        assert_eq!(s.place(144.0, None, 150.0, 0.0), 0.0);
         s.wheel(100.0, 0.0);
-        assert_eq!(s.place(Some(156.0), 420.0, 500.0), 0.0);
+        assert_eq!(s.place(144.0, Some(156.0), 420.0, 500.0), 0.0);
+    }
+
+    #[test]
+    fn the_handle_is_dragged_and_a_press_beside_it_goes_on_by_a_page() {
+        let mut s = Scrolled::default();
+        assert_eq!(s.handle(0.0), None);
+        s.place(144.0, Some(160.0), 480.0, 0.0);
+        // a third is seen, so the handle is a third of the bar
+        let (top, long) = s.handle(0.0).unwrap();
+        assert_eq!(top, 0.0);
+        assert!((long - 160.0 / 3.0).abs() < 0.01);
+        // under the handle: a page on
+        s.press(144.0 + 150.0, 0.0);
+        assert!(!s.held());
+        assert_eq!(s.place(144.0, Some(160.0), 480.0, 0.0), 140.0);
+        // on the handle, then down by as much as the bar has left: the end
+        let (top, long) = s.handle(0.0).unwrap();
+        s.press(144.0 + top + 5.0, 0.0);
+        assert!(s.held());
+        assert!(s.pointer(144.0 + top + 5.0 + (160.0 - long - top), false));
+        assert_eq!(s.place(144.0, Some(160.0), 480.0, 0.0), 320.0);
+        // far above the window: the top, and the handle is still held
+        assert!(s.pointer(-500.0, false));
+        assert_eq!(s.place(144.0, Some(160.0), 480.0, 0.0), 0.0);
+        // the button came up outside the window
+        assert!(s.pointer(-500.0, true));
+        assert!(!s.held() && !s.pointer(10.0, false) && !s.release());
     }
 
     #[test]
     fn another_panel_begins_at_its_top() {
         let mut s = Scrolled::default();
-        s.place(Some(156.0), 420.0, 0.0);
+        s.place(144.0, Some(156.0), 420.0, 0.0);
         s.shift(200.0, 0.0);
         s.reset();
-        assert_eq!(s.place(Some(156.0), 420.0, 0.0), 0.0);
+        assert_eq!(s.place(144.0, Some(156.0), 420.0, 0.0), 0.0);
     }
 }
