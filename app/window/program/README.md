@@ -184,6 +184,11 @@ first picture is on the screen:
 `DLP_NO_WINDOW=session` lets GPUI refuse the window itself. It is an environment variable so that an older version
 hands it on to the one it starts.
 
+The tests `no_window.rs` and `takes_over.rs` put the real program in the place of an older version, with that
+version's own code: once it cannot open its window, once it can. The second needs a screen and says when there
+is none: `xvfb-run -a cargo test --test takes_over`. A debug build for Windows cannot draw, so there it takes
+`--release`.
+
 ## Trying a screen out
 
 - `--view <file>` draws one `View` from a JSON file, with no engine behind it. A press changes nothing; the
