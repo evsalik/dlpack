@@ -234,6 +234,30 @@ pub fn installed_flash_mode(addons_dir: &Path, manifest: &Value, pack_dir: &Path
     }
 }
 
+/// The flash a first install starts with (`choice.rec`): the pack's own file without one.
+pub fn recommended_flash(manifest: &Value) -> String {
+    flash_mod(manifest)
+        .and_then(|m| {
+            let rec = recommended_id(&m);
+            variant_keys(&m, "flashVariants")
+                .into_iter()
+                .find(|k| eq_ci(k, &rec))
+        })
+        .unwrap_or_else(|| "full".into())
+}
+
+/// The outline width a first install starts with (`choice.rec`, without the x): the pack's own 1.5x without one.
+pub fn recommended_width(manifest: &Value) -> String {
+    width_mod(manifest)
+        .and_then(|m| {
+            let rec = format!("{}x", recommended_id(&m).trim_end_matches('x'));
+            variant_keys(&m, "widthVariants")
+                .into_iter()
+                .find(|k| eq_ci(k, &rec))
+        })
+        .unwrap_or_else(|| "1.5x".into())
+}
+
 /// `Get-WidthMod`: the pack mod that comes in more than one outline width (Thicker outlines).
 pub fn width_mod(manifest: &Value) -> Option<ModEntry> {
     find(manifest, |m| ps::truthy(ps::prop(&m.raw, "widthVariants")))
@@ -307,9 +331,14 @@ pub fn base_choice(m: &ModEntry) -> String {
     .unwrap_or_else(|| "base".into())
 }
 
+/// `choice.rec`, "" without one.
+fn recommended_id(m: &ModEntry) -> String {
+    ps::str_of(ps::prop(&m.raw, "choice").and_then(|c| ps::prop(c, "rec")))
+}
+
 /// The id recommended for such a mod (`choice.rec`): its own file's without one.
 pub fn recommended_choice(m: &ModEntry) -> String {
-    let rec = ps::str_of(ps::prop(&m.raw, "choice").and_then(|c| ps::prop(c, "rec")));
+    let rec = recommended_id(m);
     if variant_keys(m, "choiceVariants").iter().any(|k| eq_ci(k, &rec)) {
         rec
     } else {

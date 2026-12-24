@@ -71,8 +71,11 @@ pub fn record<'a>(ctx: Option<&'a Context>, name: &str) -> Option<&'a Value> {
 }
 
 /// `Get-WidthPick`: the width picked at the last install, else 1.5x. Not read from the installed file: packs up to
-/// 5.5.0 installed the 1x file as their only one.
+/// 5.5.0 installed the 1x file as their only one. A first install starts with the recommended width.
 pub fn width_pick(ctx: Option<&Context>, manifest: &Value) -> String {
+    if ctx.is_some_and(|c| c.first_install) {
+        return crate::variants::recommended_width(manifest);
+    }
     let last = str_of(record(ctx, "outlineWidth"));
     let offered = !last.is_empty()
         && crate::variants::width_mod(manifest).is_some_and(|m| {

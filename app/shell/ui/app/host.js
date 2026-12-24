@@ -5,7 +5,7 @@
   const esc = t => String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   // the design's own list and rows, to start from again on every read
   const designMods = P.mods.map(m => ({ ...m }));
-  const designRows = P.settings.map(d => ({ ...d, opts: d.opts.slice() }));
+  const designRows = P.settings.map(d => ({ rec: undefined, ...d, opts: d.opts.slice() }));   // with every key: a later pack may not have what this one put there
   const designOpts = Object.fromEntries(designRows.map(d => [d.id, d.opts]));
   const designEstimate = { ...P.estimate };
   // text from the pack that goes into the page's HTML: no markup of its own
@@ -13,7 +13,7 @@
   // the map rows belong to a mod each, though they are choices of their own
   let rowMod = { low: 'Low detail map', light: 'Brighter lighting', voice: 'Voice lines' };
   const YOURS_MIP = -1;   // the design holds mip bias as a number; -1 stands for a value the pack has no step for
-  let found = null, sol = [], about = { version: '', appNews: [], updatedFrom: '', picks: null };
+  let found = null, last = null, sol = [], about = { version: '', appNews: [], updatedFrom: '', picks: null };
 
   // the pack's own choices, under the design's names and explanations where it has them
   function offered(id, ids, make) {
@@ -28,27 +28,35 @@
     let label = raw === undefined || raw === 'own' ? 'Yours' : String(raw);
     if (id === 'filter' && /^\d+$/.test(label)) label += 'x';
     if (label !== 'Yours') label = `Yours: ${esc(label)}`;
-    d.opts.push({ id: value, label, tip: 'As you have it now.' });
+    d.opts.push({ id: value, label, tip: d.see ? 'as you have it now.' : 'As you have it now.' });
   }
 
   // The rows as the pack describes them. Without a description (an older pack) the design's stand.
   function rows(r) {
-    P.settings.length = designRows.length;
     for (const id of Object.keys(P.by)) if (!designOpts[id]) delete P.by[id];
-    designRows.forEach((d, i) => Object.assign(P.settings[i], d, { opts: d.opts.slice() }));
+    P.settings.splice(0, P.settings.length, ...designRows.map(d => Object.assign(P.by[d.id], d, { opts: d.opts.slice() })));
+    // what the pack hides for FPS, a switch each, behind the draw distance
+    const switches = (r.switches || []).map(x => ({
+      id: `see-${plain(x.id)}`, see: x.id, topic: 'graphics', name: plain(x.name), about: x.tip, start: 'off', rec: 'off', toggle: true, cost: x.fps || 0,
+      fps: x.fps ? `${x.fps > 0 ? '+' : ''}${x.fps}%` : undefined, opts: [{ id: 'off', label: 'Off', tip: x.off }, { id: 'on', label: 'On', tip: x.on }]
+    }));
+    for (const d of switches) P.by[d.id] = d;
+    P.settings.splice(P.settings.indexOf(P.by.farz) + 1, 0, ...switches);
 
     const named = m => designMods.find(x => x.name === m.name);
     P.mods.splice(0, P.mods.length, ...r.mods.map(m => {
       // a pack that says which tab a mod is in also says its group and its text
       const d = m.tab === undefined && named(m);
-      return { name: m.name, group: d ? d.group : m.group, tip: d ? d.tip : m.tip, fps: plain(m.fps), old: r.old.includes(m.name), tab: m.tab || 'mods', on: m.on !== false };
+      return { name: m.name, group: d ? d.group : m.group, tip: d ? d.tip : m.tip, fps: plain(m.fps), old: r.old.includes(m.name), tab: m.tab || 'mods',
+        about: m.about, start: m.start, rec: m.recommended ?? undefined, at: m.at };
     }));
 
     rowMod = { low: 'Low detail map', light: 'Brighter lighting', voice: 'Voice lines' };
     for (const c of r.choiceMods || []) {
       const num = c.id === 'voice';   // the voice volume is a number everywhere
+      const start = num ? +c.rec : c.rec;
       const given = {
-        name: plain(c.name), about: c.about || '', rec: num ? +c.rec : c.rec,
+        name: plain(c.name), about: c.about || '', more: c.more, start, rec: c.recommended ? start : undefined,
         opts: c.options.map(o => ({ id: num ? +o.id : plain(o.id), label: plain(o.label), tip: o.tip || '', fps: o.fps ? plain(o.fps) : undefined }))
       };
       let d = P.by[c.id];
@@ -64,12 +72,21 @@
     for (const d of P.settings) if (d.mod) P.asChoice[d.mod] = d.id;
 
     Object.assign(P.estimate, designEstimate, r.estimate);
-    if (r.mapFps) {
-      const light = P.by.light;
-      if (r.mapFps.light) light.opts = light.opts.map(o => o.id === 'brighter' ? { ...o, fps: plain(r.mapFps.light) } : o);
-      if (r.mapFps.low) P.by.low.fps = plain(r.mapFps.low);
-      P.by.low.old = r.old.includes(rowMod.low);
+    const { low, light } = r.mapMods, row = P.by;
+    row.light.opts = row.light.opts.map(o => o.id === 'brighter' ? { ...o, tip: light.about || o.tip, fps: plain(light.fps) || o.fps } : o);
+    if (low.fps) row.low.fps = plain(low.fps);
+    row.low.more = low.about;
+    row.low.old = r.old.includes(rowMod.low);
+    if (light.recommended) row.light.rec = row.light.start;
+    if (low.recommended) row.low.rec = row.low.start;
+    // the rows that are no mod: nothing recommended, or a range where the value is a number. Anything else is for a later app
+    for (const [id, x] of Object.entries(r.rows || {})) {
+      const d = designOpts[id] && row[id], to = x && x.recommended;
+      if (!d) continue;
+      if (to === false) d.rec = undefined;
+      else if (id === 'fov' && Array.isArray(to) && to.length === 2 && to.every(Number.isFinite) && to[0] < to[1]) d.rec = to;
     }
+    row.solc.about = r.solColorsAbout || row.solc.about;
   }
 
   // Reads the setup. False when there is nothing to read yet: the mods are still to be downloaded.
@@ -85,7 +102,7 @@
     P.solStale = r.solStale;   // a Sol map in the game is for an older version of the game's map
     P.whatsNew = r.whatsNew || [];
     P.updatedFrom = about.updatedFrom;
-    P.NEWS = { app: about.appNews, pack: r.changelog.map(([v, points]) => [v.split(' ')[0], points]) };
+    P.NEWS = { app: about.appNews, pack: r.changelog };   // [version, [line, line], day], newest first
     P.path = r.path;
     P.backup = r.backup;
     P.fpsLimit = r.fpsLimit;
@@ -95,30 +112,32 @@
     sol = r.solColors;
 
     offered('solv', r.solVersions, v => ({ id: v, label: esc(v), tip: `Project Sol ${v}.` }));
-    offered('solc', r.solColors.map(c => c[0]), v => {
-      const name = (r.solColors.find(c => c[0] === v) || [v, v])[1];
-      return { id: v, label: esc(name), tip: `${name}.` };
-    });
+    const colour = c => ({ id: c.id, label: esc(c.name), tip: c.tip || `${c.name}.` });
+    // a pack that explains the row has words for players in it, before that the design's are better
+    if (r.solColorsAbout) P.by.solc.opts = r.solColors.map(colour);
+    else offered('solc', r.solColors.map(c => c.id), v => colour(r.solColors.find(c => c.id === v)));
     const sizes = r.resolutions;
     offered('res', sizes.length ? ['keep', ...sizes, 'custom'] : [], v => ({ id: v, label: v.replace('x', '×'), tip: '' }));
     if (!r.sol) P.by.light.opts = P.by.light.opts.filter(o => o.id !== 'sol');
 
-    found = null;
+    found = last = null;
     if (!r.found) return true;
+    last = r.lastPicks;
     const c = r.choices;
     if (c.textures === 'yours') c.textures = YOURS_MIP;
     offer('textures', c.textures, r.yours.textures);
     offer('filter', c.filter, r.yours.filter);
     offer('shader', c.shader, r.yours.shader);
     offer('farz', c.farz, r.yours.farz);
-    offer('ext', c.ext, r.yours.ext);
+    // lines of the player's own are neither off nor on: such a switch is a row of choices until one is picked
+    for (const d of P.settings) if (d.see && c.see[d.see] === 'yours') { offer(d.id, 'yours'); d.toggle = false; }
     found = c;
     return true;
   }
 
   // the choices as the Rust side takes them
   function choices(s) {
-    const { fresh, now, hz, ...rest } = s;
+    const { fresh, now, hz, dropped, touched, ...rest } = s;
     if (rest.textures === YOURS_MIP) rest.textures = 'yours';
     return rest;
   }
@@ -129,16 +148,16 @@
     if (s.low === 'on') extra.push('Low detail map');
     if (s.light === 'brighter') extra.push('Brighter lighting');
     if (s.voice < 100) extra.push(`Hero voices at ${s.voice}%`);
-    const colours = (sol.find(c => c[0] === s.solc) || ['', ''])[1];
+    const colours = (sol.find(c => c.id === s.solc) || { name: '' }).name;
     const screen = [['Resolution', l('res') + (s.res === 'keep' ? ', kept' : '')], ...(s.hz ? [['Refresh rate', `${s.hz} Hz, kept`]] : []), ['Field of view', l('fov')],
-      ['Processor type', l('cpu')], ['Draw distance', l('farz')], ['Map extents', l('ext')],
+      ['Processor type', l('cpu')], ['Draw distance', l('farz')],
       ...(s.own.fps === undefined ? [] : [['FPS limit', s.own.fps ? `${P.fpsLimit}, yours` : 'none']])];
     return {
       on, extra, kept: P.skins.filter(k => s.skins[k.name]), gone: P.skins.filter(k => s.skins[k.name] === false), count: on.length + extra.length,
       screen,
       look: [['Graphics', l('preset')], ['Mip bias', l('textures')], ['Filtering', l('filter')], ['Shader detail', l('shader')],
         ['Lighting', s.light === 'sol' ? `Project Sol ${s.solv}, ${P.by.solc.opts.length ? l('solc') : colours}` : l('light')],
-        ['Snow', s.low === 'on' ? l('snow') : "The game's own"], ['Hideout fix', l('hide')]],
+        ['Snow', s.low === 'on' ? l('snow') : "The game's own"], ['Hideout fix', l('hide')], ...P.settings.filter(d => d.see && P.value(s, d.id) !== 'off').map(d => [d.name, l(d.id)])],
       fight: [['Headshot flash', l('flash')], ['Outline width', l('thick')], ['IAD keybind', l('bind')], ...P.settings.filter(d => d.generic).map(d => [d.name, l(d.id)])]
     };
   };
@@ -174,6 +193,27 @@
       await call('fit_height', { height: sent });
     } while (most() !== sent);
     sizing = false;
+  }
+
+  // Picks that are not in the game yet are kept for the next start: a moment after the last change, so that a slider
+  // writes once. Closing, installing and another folder don't wait for that moment.
+  let unkept = null, soon = 0, keeping = Promise.resolve();
+  function keep(picks) {
+    // an own mod is known by its name here, and another one may have that name next time
+    const files = picks && picks.skins && Object.fromEntries(P.skins.filter(k => k.name in picks.skins).map(k => [k.name, k.file]));
+    unkept = { picks: picks && { ...picks, files } };
+    clearTimeout(soon);
+    soon = setTimeout(kept, 400);
+  }
+  function kept() {
+    clearTimeout(soon);
+    if (unkept) { const x = unkept; unkept = null; keeping = keeping.then(() => call('keep_picks', x)); }
+    return keeping;
+  }
+  function lastPicks() {
+    if (!last) return null;
+    const { files = {}, ...picks } = last;
+    return { ...picks, skins: Object.fromEntries(Object.entries(picks.skins || {}).filter(([name]) => P.skins.some(k => k.name === name && k.file === files[name]))) };
   }
 
   /* ---------- updates: Rust looks, downloads and checks; this passes on what it says ---------- */
@@ -241,23 +281,26 @@
     picks() { const p = about.picks; about.picks = null; return p; },
     seen: () => { call('seen'); },
 
+    keep, last: lastPicks,   // see app.js, "picks that are not in the game yet"
     read: () => found && JSON.parse(JSON.stringify(found)),
     height,
     minimise: () => { call('minimise'); },
-    close: () => { call('close'); },
+    close: async () => { await Promise.race([kept(), new Promise(r => setTimeout(r, 1000))]); call('close'); },
     open: what => { call('open_path', { which: what }); },
+    // true, false when nothing was picked, or why the picked folder is not the game's
     async chooseFolder() {
+      await kept();
       try {
         if (!await invoke('choose_folder')) return false;
         await load();
         return !!found;
       } catch (e) {
-        console.error(e);
-        return false;
+        return String(e);
       }
     },
     async install(setup, step) {
       await reading;
+      await kept();
       installing = true;
       try {
         return await run(setup, step);
@@ -272,7 +315,7 @@
   async function run(setup, step) {
     const channel = new window.__TAURI__.core.Channel();
     let share = 0;
-    channel.onmessage = x => { share = Math.max(share, x.share); step(x.name, share, 300); };
+    channel.onmessage = x => { share = Math.max(share, x.share); step(x.name, share, 300, x.left); };
     P.gain = null;
     let r;
     try {
@@ -314,6 +357,7 @@
     painted('page');
     try {
       about = await invoke('about');
+      if (about.framed) document.body.dataset.framed = '';   // Windows draws the window's edge
       if (!await load()) {
         window.HOST.empty = true;
         P.version = about.version;

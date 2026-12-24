@@ -1,5 +1,6 @@
 //! Project Sol: the release download (`Invoke-SolDownload`, L2252) and its map files (`Install-SolMaps`, L2380).
 use super::backup::{self, Record};
+use super::time_left::TimeLeft;
 use super::{Run, digest, fsops, psjson};
 use crate::download::ended_early;
 use crate::maps::{self, MapAction, MapClass};
@@ -151,30 +152,8 @@ fn remove_old_zips(run: &Run, sol: &Value) {
     }
 }
 
-/// `Format-TimeLeft` (L2217).
-fn time_left(left_mb: f64, speed: f64, elapsed_ms: u128) -> String {
-    if elapsed_ms < 2000 || speed <= 0.01 {
-        return String::new();
-    }
-    let sec = left_mb / speed;
-    if sec < 60.0 {
-        ", under a minute left".into()
-    } else if sec < 5400.0 {
-        format!(", about {} min left", grouped((sec / 60.0).ceil(), 0))
-    } else {
-        format!(", about {} hours left", grouped(sec / 3600.0, 1))
-    }
-}
-
 /// One request: appends to `part` what the server sends.
-fn fetch(
-    run: &mut Run,
-    url: &str,
-    part: &Path,
-    mut have: i64,
-    total: i64,
-    version: &str,
-) -> Result<(), String> {
+fn fetch(run: &mut Run, url: &str, part: &Path, mut have: i64, total: i64) -> Result<(), String> {
     let downloader = run.options.downloader;
     let mut response = downloader.get(url, have as u64)?;
     if have > 0 && !response.partial {
@@ -190,19 +169,11 @@ fn fetch(
     let mut out = open.open(part).map_err(|e| fsops::explain(part, e))?;
     let mut buf = vec![0u8; 1 << 20];
     let mut done = have;
-    let start = done;
     let clock = Instant::now();
     let mut last = 0u128;
+    let mut time_left = TimeLeft::new(done);
     run.enable_download_phase();
-    let total_mb = total as f64 / MB;
-    run.progress(
-        &format!(
-            "Downloading Project Sol {version} from GitHub: {} of {} MB",
-            grouped(done as f64 / MB, 0),
-            grouped(total_mb, 0)
-        ),
-        100.0 * done as f64 / total as f64,
-    );
+    run.progress("Downloading Project Sol...", 100.0 * done as f64 / total as f64);
     loop {
         let n = match response.body.read(&mut buf) {
             Ok(0) => break,
@@ -217,17 +188,8 @@ fn fetch(
         let elapsed = clock.elapsed().as_millis();
         if elapsed - last >= 250 {
             last = elapsed;
-            let speed = (done - start) as f64 / MB / (last.max(250) as f64 / 1000.0);
-            let percent = 100.0 * done as f64 / total as f64;
-            let line = format!(
-                "Downloading Project Sol {version} from GitHub: {} of {} MB ({}%), {} MB/s{}",
-                grouped(done as f64 / MB, 0),
-                grouped(total_mb, 0),
-                grouped(percent, 0),
-                grouped(speed, 1),
-                time_left((total - done) as f64 / MB, speed, last)
-            );
-            run.progress(&line, percent);
+            let left = time_left.at(clock.elapsed().as_secs_f64(), done, total);
+            run.advance_with(100.0 * done as f64 / total as f64, left);
         }
     }
     Ok(())
@@ -265,10 +227,7 @@ pub fn download(run: &mut Run, sol: &Value) -> Result<PathBuf, String> {
                 if path.exists() {
                     fsops::remove(&path)?;
                 }
-                run.progress(
-                    &format!("Moving the saved Project Sol download to {}...", dir.display()),
-                    -1.0,
-                );
+                run.progress("Moving Sol's download...", -1.0);
                 move_file(&found, &path)
             };
             match moved() {
@@ -310,7 +269,7 @@ pub fn download(run: &mut Run, sol: &Value) -> Result<PathBuf, String> {
         if have == total {
             break;
         }
-        if let Err(e) = fetch(run, &url, &part, have, total, &version) {
+        if let Err(e) = fetch(run, &url, &part, have, total) {
             run.log(&format!("Project Sol download, try {attempt}: {e}"));
             last_error = Some(e);
         }
@@ -456,16 +415,12 @@ fn write_map(
     let copy = |run: &mut Run, record: &mut Record, source: &mut dyn Read, restore: &[(u64, Vec<u8>)]| {
         record.map_temps.push(temp.clone());
         run.progress(
-            &format!("Writing Project Sol's {name} map..."),
+            &format!("Writing Sol's {name} map..."),
             100.0 * base as f64 / total,
         );
         fsops::step("write", &temp).map_err(CopyError::Other)?;
         vpk::copy_original(source, &temp, size, restore, &mut |n| {
-            let line = format!(
-                "Writing Project Sol's {name} map: {}%",
-                grouped(100.0 * n as f64 / size as f64, 0)
-            );
-            run.progress(&line, 100.0 * (base + n) as f64 / total);
+            run.advance(100.0 * (base + n) as f64 / total);
         })
     };
     let damaged = |why: &str| {
@@ -537,13 +492,6 @@ fn write_map(
 
     let mut records = Vec::new();
     if !step.want.is_empty() {
-        let first = step.want.split('+').next().unwrap_or("");
-        let what = if first.is_empty() {
-            "Setting the colours of"
-        } else {
-            "Adding the Low detail map's materials to"
-        };
-        run.progress(&format!("{what} Project Sol's {name}..."), -1.0);
         for patch in &step.patches {
             let label = patch
                 .file_name()
@@ -634,7 +582,7 @@ pub fn install_maps(run: &mut Run, record: &mut Record) -> Result<(), String> {
             match step.action {
                 MapAction::Leave => {}
                 MapAction::Remove => {
-                    run.progress(&format!("Taking out Project Sol's {}...", row.name), -1.0);
+                    run.progress("Removing Sol's maps...", -1.0);
                     move_aside(&row.target, record)?;
                 }
                 MapAction::Keep => {

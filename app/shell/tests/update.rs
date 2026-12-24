@@ -222,6 +222,21 @@ fn updated_from_and_the_changelog() {
     let news = update::app_news();
     assert_eq!(news[0].0, env!("CARGO_PKG_VERSION"));
     assert!(!news[0].1.is_empty());
+    // the list of all versions is sorted by the day, "23 Dec"
+    let is_day = |d: &str| {
+        let (day, month) = d.split_once(' ').unwrap_or_default();
+        day.parse::<u8>().is_ok() && month.len() == 3
+    };
+    assert!(news.iter().all(|(.., day)| is_day(day)), "{news:?}");
+    let log = "6.5.1\n- One.\n\n6.5.0-beta.11 (22 Dec, beta)\n- Two\n  lines.\n  Exact changes:\n    ~ x\n";
+    let entry = |v: &str, line: &str, day: &str| (v.to_string(), vec![line.to_string()], day.to_string());
+    assert_eq!(
+        dlpack_shell::pack::parse_changelog(log),
+        [
+            entry("6.5.1", "One.", ""),
+            entry("6.5.0-beta.11", "Two lines.", "22 Dec")
+        ]
+    );
     assert!(update::newer("7.0.0", "7.0.0-beta.3") && update::newer("7.0.0-beta.10", "7.0.0-beta.9"));
     assert!(!update::newer("7.0.0", "7.0.0") && !update::newer("x", "7.0.0"));
 }

@@ -276,6 +276,128 @@ fn check_choice(m: &Value, problems: &mut Vec<String>) {
     }
 }
 
+/// "4:3": the app reads nothing else, and would show such a mod as recommended everywhere.
+fn is_shape(v: &Value) -> bool {
+    let number = |s: &str| s.len() < 4 && s.parse::<u32>().is_ok_and(|n| n > 0);
+    v.as_str()
+        .and_then(|s| s.split_once(':'))
+        .is_some_and(|(w, h)| number(w) && number(h))
+}
+
+/// What a mod says about being recommended.
+fn check_recommended(m: &Value, problems: &mut Vec<String>) {
+    let name = text(m, "name");
+    if m.get("recommended").is_some_and(|v| !v.is_boolean()) {
+        problems.push(format!("{name}: \"recommended\" is true or false."));
+    }
+    if m.get("recommendedAt").is_some_and(|v| {
+        v.as_array()
+            .is_none_or(|l| l.is_empty() || !l.iter().all(is_shape))
+    }) {
+        problems.push(format!(
+            "{name}: \"recommendedAt\" is a list of shapes such as \"4:3\"."
+        ));
+    }
+}
+
+/// The rows that are no mod: each has "recommended", which is false or a range of two rising numbers.
+fn check_rows(manifest: &Value, problems: &mut Vec<String>) {
+    let Some(rows) = manifest.get("rows") else { return };
+    let Some(rows) = rows.as_object() else {
+        problems.push("manifest.json: \"rows\" is a list of rows by their id.".into());
+        return;
+    };
+    for (id, row) in rows {
+        let ok = match row.get("recommended") {
+            Some(Value::Bool(on)) => !on,
+            Some(Value::Array(range)) => {
+                matches!(&range[..], [a, b] if a.as_f64().zip(b.as_f64()).is_some_and(|(a, b)| a < b))
+            }
+            _ => false,
+        };
+        if !ok {
+            problems.push(format!(
+                "rows, {id}: \"recommended\" is false or two rising numbers."
+            ));
+        }
+    }
+}
+
+/// "-6": the app shows it as it is, so it is a number in quotes and nothing else.
+fn is_fps(v: &Value) -> bool {
+    v.as_str()
+        .and_then(|s| s.parse::<f64>().ok())
+        .is_some_and(f64::is_finite)
+}
+
+/// The Graphics controls the window shows as an on/off switch: it finds nothing to show or to go back to in any
+/// other shape.
+fn check_switches(manifest: &Value, problems: &mut Vec<String>) {
+    let controls = manifest
+        .get("quality")
+        .map(|q| list(q, "controls"))
+        .unwrap_or_default();
+    let personal = list(manifest, "gameinfoPersonal");
+    let personal: BTreeSet<String> = personal
+        .iter()
+        .filter_map(|v| v.as_str())
+        .map(str::to_lowercase)
+        .collect();
+    let mut ids = BTreeSet::new();
+    for c in controls {
+        let (id, name) = (text(c, "id"), text(c, "name"));
+        // the app keeps a player's picks by id, whatever the case
+        if !id.is_empty() && !ids.insert(id.to_lowercase()) {
+            problems.push(format!("quality.controls, {id}: the id is there twice."));
+        }
+        let called = [name, id, "quality.controls"]
+            .into_iter()
+            .find(|s| !s.is_empty())
+            .unwrap_or_default();
+        match c.get("switch") {
+            None | Some(Value::Bool(false)) => continue,
+            Some(Value::Bool(true)) => {}
+            Some(_) => {
+                problems.push(format!("{called}: \"switch\" is true or false."));
+                continue;
+            }
+        }
+        if id.is_empty() || name.is_empty() || text(c, "tip").is_empty() {
+            problems.push(format!("{called}: a switch needs an id, a name and a tip."));
+        }
+        let positions = list(c, "positions");
+        let mut at: Vec<&str> = positions.iter().map(|p| text(p, "id")).collect();
+        at.sort_unstable();
+        if at != ["off", "on"] {
+            problems.push(format!(
+                "{called}: a switch has the two positions \"off\" and \"on\"."
+            ));
+        }
+        if text(c, "default") != "off" {
+            problems.push(format!("{called}: a switch has \"off\" as its default."));
+        }
+        if positions.iter().any(|p| p.get("fps").is_some_and(|v| !is_fps(v))) {
+            problems.push(format!(
+                "{called}: \"fps\" is a number in quotes, such as \"-6\"."
+            ));
+        }
+        let writes = positions
+            .iter()
+            .filter_map(|p| p.get("gameinfo")?.as_object())
+            .flat_map(|o| o.keys().map(String::as_str));
+        let lines: BTreeSet<String> = writes
+            .chain(list(c, "match").into_iter().filter_map(Value::as_str))
+            .map(str::to_lowercase)
+            .collect();
+        for line in lines.intersection(&personal) {
+            problems.push(format!(
+                "{called}: {line} is also in gameinfoPersonal, so it stays as the player has it and the switch \
+                 could never be turned off again."
+            ));
+        }
+    }
+}
+
 /// Everything the app and an install expect of the pack. All that is wrong, not only the first thing.
 pub fn check(pack: &Pack) -> Result<Value, String> {
     // the engine reads a folder: unpack into one of our own
@@ -363,7 +485,10 @@ fn check_in(dir: &Path, pack: &Pack) -> Result<Value, String> {
             problems.push(format!("{}: the mod has no version number.", m.name));
         }
         check_choice(raw, &mut problems);
+        check_recommended(raw, &mut problems);
     }
+    check_rows(&manifest, &mut problems);
+    check_switches(&manifest, &mut problems);
     if let Some(sol) = manifest.get("sol") {
         if let Some(path) = sol.get("lowDetail").and_then(Value::as_str) {
             need(path.to_string(), "Project Sol", &mut problems);
@@ -397,6 +522,122 @@ mod tests {
         assert_eq!(tree_of("a", &vpk).unwrap(), vpk[..13]);
         assert!(tree_of("a", &vpk[..12]).is_err());
         assert!(tree_of("a", b"nonsense, not a pak").is_err());
+    }
+
+    #[test]
+    fn what_is_recommended_has_a_shape_the_app_reads() {
+        use serde_json::json;
+        let wrong = |v: Value| {
+            let mut problems = Vec::new();
+            check_recommended(&v, &mut problems);
+            check_rows(&v, &mut problems);
+            problems.len()
+        };
+        for good in [
+            json!({}),
+            json!({"recommended": false}),
+            json!({"recommended": true, "recommendedAt": ["4:3", "16:10"]}),
+            json!({"rows": {"res": {"recommended": false}, "fov": {"recommended": [1.9, 2.5]}}}),
+        ] {
+            assert_eq!(wrong(good.clone()), 0, "{good}");
+        }
+        for bad in [
+            json!({"recommended": "no"}),
+            json!({"recommendedAt": "4:3"}),
+            json!({"recommendedAt": []}),
+            json!({"recommendedAt": ["4x3"]}),
+            json!({"recommendedAt": ["4:0"]}),
+            json!({"rows": []}),
+            json!({"rows": {"fov": {}}}),
+            json!({"rows": {"fov": {"recommended": true}}}),
+            json!({"rows": {"fov": {"recommended": [2.5, 1.9]}}}),
+            json!({"rows": {"fov": {"recommended": [1.9]}}}),
+        ] {
+            assert_eq!(wrong(bad.clone()), 1, "{bad}");
+        }
+    }
+
+    #[test]
+    fn a_switch_has_a_shape_the_app_shows() {
+        use serde_json::json;
+        let wrong = |v: &Value| {
+            let mut problems = Vec::new();
+            check_switches(v, &mut problems);
+            problems
+        };
+        // a good switch with some keys changed; null takes a key away
+        let with = |changes: Value| {
+            let mut c = json!({
+                "id": "glow", "name": "Glow", "default": "off", "switch": true, "tip": "Troopers glow.",
+                "match": ["boss_glow"],
+                "positions": [
+                    {"id": "off", "gameinfo": {"boss_glow": "1", "glow": "0"}},
+                    {"id": "on", "fps": "-6", "gameinfo": {"boss_glow": "0", "glow": "1"}},
+                ],
+            });
+            let o = c.as_object_mut().unwrap();
+            for (k, v) in changes.as_object().unwrap() {
+                o.insert(k.clone(), v.clone());
+            }
+            o.retain(|_, v| !v.is_null());
+            c
+        };
+        let pack = |controls: Value, personal: Value| json!({"quality": {"controls": controls}, "gameinfoPersonal": personal});
+        let one = |changes: Value| pack(json!([with(changes)]), json!(["fps_max"]));
+        let fps = |v: Value| one(json!({"positions": [{"id": "off"}, {"id": "on", "fps": v}]}));
+        // no switch: its positions, its default and its lines are its own business
+        let plain = json!({"id": "filter", "default": "bi", "positions": [{"id": "bi", "gameinfo": {"fps_max": "0"}}]});
+        for good in [
+            json!({}),
+            json!({"quality": {}}),
+            one(json!({})),
+            fps(json!("1.5")),
+            pack(json!([plain, with(json!({}))]), json!(["fps_max"])),
+            one(json!({"switch": false, "default": "high"})),
+            one(json!({"switch": null, "default": "high"})),
+        ] {
+            assert_eq!(wrong(&good), [""; 0], "{good}");
+        }
+        for (bad, says) in [
+            (one(json!({"switch": "yes"})), "true or false"),
+            (one(json!({"id": null})), "needs an id"),
+            (one(json!({"name": ""})), "needs an id"),
+            (one(json!({"tip": null})), "needs an id"),
+            (one(json!({"positions": null})), "two positions"),
+            (one(json!({"positions": [{"id": "on"}]})), "two positions"),
+            (
+                one(json!({"positions": [{"id": "off"}, {"id": "on"}, {"id": "max"}]})),
+                "two positions",
+            ),
+            (one(json!({"default": "on"})), "its default"),
+            (one(json!({"default": null})), "its default"),
+            (fps(json!(-6)), "number in quotes"),
+            (fps(json!("-6%")), "number in quotes"),
+            (fps(json!("")), "number in quotes"),
+            (fps(json!("inf")), "number in quotes"),
+            (
+                pack(json!([with(json!({}))]), json!(["Boss_Glow"])),
+                "gameinfoPersonal",
+            ),
+            (
+                pack(json!([with(json!({"match": null}))]), json!(["glow"])),
+                "gameinfoPersonal",
+            ),
+            (
+                pack(json!([with(json!({"match": ["other"]}))]), json!(["other"])),
+                "gameinfoPersonal",
+            ),
+            (
+                pack(json!([{"id": "Glow"}, with(json!({}))]), json!([])),
+                "there twice",
+            ),
+        ] {
+            let problems = wrong(&bad);
+            assert!(
+                problems.len() == 1 && problems[0].contains(says),
+                "{bad}: {problems:?}"
+            );
+        }
     }
 
     #[test]

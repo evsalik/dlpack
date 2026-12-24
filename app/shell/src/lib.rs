@@ -5,6 +5,7 @@
 mod changelog;
 pub mod fetch;
 pub mod gain;
+pub mod keep;
 pub mod pack;
 #[allow(dead_code)]
 mod pc;

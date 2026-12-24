@@ -3,10 +3,11 @@ use crate::Args;
 use dlpack_core::download::{Downloader, HttpDownloader};
 use dlpack_shell::Mods;
 use dlpack_shell::fetch::{self, Fetch};
+use dlpack_shell::pack;
 use dlpack_shell::run::{self, Reply, Step};
 use dlpack_shell::setup::{Choices, Session, Setup};
 use dlpack_shell::update::{self, Store, SwapError, Update};
-use dlpack_shell::window::{self, Moved};
+use dlpack_shell::window::{self, Moved, START_HEIGHT, Screen, WIDTH};
 use serde::Serialize;
 use serde_json::Value;
 use std::path::{Path, PathBuf};
@@ -17,17 +18,14 @@ use tauri::ipc::Channel;
 use tauri::webview::NewWindowResponse;
 use tauri::window::Color;
 use tauri::{
-    AppHandle, LogicalSize, Manager, PhysicalPosition, PhysicalSize, Theme, WebviewUrl, WebviewWindow,
-    WebviewWindowBuilder, WindowEvent,
+    AppHandle, LogicalSize, Manager, PhysicalPosition, PhysicalSize, Theme, Webview, WebviewUrl,
+    WebviewWindow, WebviewWindowBuilder, WindowEvent,
 };
 
 const TITLE: &str = "Deadlock Pack";
 const VERSION: &str = env!("CARGO_PKG_VERSION");
 /// The builds for review never replace themselves: what is downloaded would not be a practice build.
 const APP_UPDATES: bool = !run::PRACTICE_ONLY || cfg!(feature = "test-server");
-/// The design's width, and its height before anything is opened.
-const WIDTH: f64 = 560.0;
-const START_HEIGHT: f64 = 176.0;
 
 /// What the commands share. The session is made once there is a pack to read.
 #[derive(Clone)]
@@ -49,6 +47,8 @@ struct Start {
     /// That file was written.
     told: AtomicBool,
     at: Option<(i32, i32)>,
+    /// Windows rounds the window and draws its edge.
+    framed: AtomicBool,
 }
 
 struct Bench {
@@ -87,11 +87,13 @@ impl Downloader for Redirected {
 #[serde(rename_all = "camelCase")]
 struct About {
     version: &'static str,
-    app_news: Vec<(String, Vec<String>)>,
+    app_news: Vec<pack::Entry>,
     /// The version the player updated from, when this is the first start of a newer one.
     updated_from: String,
     /// What was picked when the app restarted into this version.
     picks: Option<Value>,
+    /// Windows draws the window's edge: the page leaves its own out.
+    framed: bool,
 }
 
 /// What the page needs about the app itself, once, before it draws.
@@ -111,6 +113,7 @@ fn about(start: StartState<'_>) -> About {
                 .filter(|_| start.drawn.is_some())
                 .and_then(|b| serde_json::from_slice(&b).ok())
         }),
+        framed: start.framed.load(Ordering::SeqCst),
     }
 }
 
@@ -307,6 +310,14 @@ async fn choose_folder(window: WebviewWindow, shared: tauri::State<'_, Shared>) 
         .await?
         .unwrap_or(Ok(()))?;
     Ok(true)
+}
+
+/// Keeps the picks that are not installed yet for the next start. Null: there are none.
+#[tauri::command]
+async fn keep_picks(shared: tauri::State<'_, Shared>, picks: Option<Value>) -> Result<(), String> {
+    blocking(&shared, move |s| s.keep_picks(picks.as_ref()))
+        .await
+        .map(|_| ())
 }
 
 /// Opens the backup folder or the install log, whichever the finished screen links to.
@@ -568,12 +579,152 @@ fn background() -> Color {
     Color(r, g, b, 255)
 }
 
+#[cfg(windows)]
+#[link(name = "dwmapi")]
+unsafe extern "system" {
+    fn DwmSetWindowAttribute(window: isize, attribute: u32, value: *const u32, size: u32) -> i32;
+    fn DwmExtendFrameIntoClientArea(window: isize, margins: *const [i32; 4]) -> i32;
+}
+
+/// One of the window's looks that Windows keeps as a number. False when this Windows does not know it.
+#[cfg(windows)]
+fn set_look(window: isize, attribute: u32, value: u32) -> bool {
+    // SAFETY: the attributes used here are read from a u32, and one this Windows doesn't know is refused.
+    unsafe { DwmSetWindowAttribute(window, attribute, &value, size_of::<u32>() as u32) >= 0 }
+}
+
+/// Windows has a colour's bytes the other way round: 0x00BBGGRR.
+#[cfg(windows)]
+fn colorref([r, g, b]: [u8; 3]) -> u32 {
+    u32::from_le_bytes([r, g, b, 0])
+}
+
+/// Asks Windows 11 for its round corners and gives the edge it draws along them the page's colour. Windows does both
+/// itself, at any scaling and at every height, so the page is not asked for anything while the window grows. The
+/// shadow every round window has there comes with it. False on Windows 10: the window is square there and the page
+/// draws the edge.
+#[cfg(windows)]
+fn round_corners(window: &WebviewWindow) -> bool {
+    const CORNER_PREFERENCE: u32 = 33;
+    const ROUND: u32 = 2;
+    const BORDER_COLOR: u32 = 34;
+    // a build for checking can leave the window square, to compare the two
+    #[cfg(feature = "practice-only")]
+    if std::env::var_os("DLP_SQUARE").is_some() {
+        return false;
+    }
+    let Ok(handle) = window.hwnd() else { return false };
+    let handle = handle.0 as isize;
+    set_look(handle, CORNER_PREFERENCE, ROUND) && set_look(handle, BORDER_COLOR, colorref(window::EDGE))
+}
+
+/// Takes the style that gives a window its buttons away, for good: Tauri sets it again whenever it shows the window.
+/// Minimising from the taskbar and Alt+F4 don't need it. Only the menu behind Alt+Space goes with it.
+#[cfg(windows)]
+fn no_buttons(window: isize) {
+    const STYLE: i32 = -16;
+    const SYSTEM_MENU: u32 = 0x0008_0000;
+    type Proc = unsafe extern "system" fn(isize, u32, usize, isize, usize, usize) -> isize;
+    #[link(name = "comctl32")]
+    unsafe extern "system" {
+        fn SetWindowSubclass(window: isize, call: Proc, id: usize, data: usize) -> i32;
+        fn DefSubclassProc(window: isize, message: u32, w: usize, l: isize) -> isize;
+    }
+    #[link(name = "user32")]
+    unsafe extern "system" {
+        fn GetWindowLongW(window: isize, index: i32) -> i32;
+        fn SetWindowLongW(window: isize, index: i32, value: i32) -> i32;
+    }
+    unsafe extern "system" fn call(
+        window: isize,
+        message: u32,
+        w: usize,
+        l: isize,
+        _: usize,
+        _: usize,
+    ) -> isize {
+        const STYLE_CHANGING: u32 = 0x7c;
+        // SAFETY: with this message Windows passes the old and the new style, two u32, and reads the new one back.
+        unsafe {
+            if message == STYLE_CHANGING && w as i32 == STYLE {
+                (*(l as *mut [u32; 2]))[1] &= !SYSTEM_MENU;
+            }
+            DefSubclassProc(window, message, w, l)
+        }
+    }
+    // SAFETY: called on the window's own thread, and `call` lives as long as the program. Setting the style, even to
+    // what it is, sends the message above.
+    unsafe {
+        if SetWindowSubclass(window, call, 0x6c70, 0) != 0 {
+            SetWindowLongW(window, STYLE, GetWindowLongW(window, STYLE));
+        }
+    }
+}
+
+/// Lets Windows 11 fill the window behind the page. When the window grows, Windows draws its edge at the new size at
+/// once, but shows what the program paints inside, its background too, a picture or two later: until then the desktop
+/// is seen through the new part. The window's frame is drawn together with the edge, so it is stretched behind the
+/// whole page, in the colour of the background. That is done before the window is first shown, so it has this one
+/// colour from its first picture on. The frame's own buttons would be seen until the page is there, so it gets none.
+#[cfg(windows)]
+fn fill_frame(window: &WebviewWindow) {
+    const CAPTION_COLOR: u32 = 35;
+    const WHOLE_WINDOW: [i32; 4] = [-1; 4];
+    let Ok(handle) = window.hwnd() else { return };
+    let handle = handle.0 as isize;
+    let Color(r, g, b, _) = background();
+    // SAFETY: the four margins are read during the call.
+    if !set_look(handle, CAPTION_COLOR, colorref([r, g, b]))
+        || unsafe { DwmExtendFrameIntoClientArea(handle, &WHOLE_WINDOW) } < 0
+    {
+        return;
+    }
+    no_buttons(handle);
+    // where the program's own background is black, the frame is seen as it is: Windows adds the two colours up there
+    let _ = AsRef::<Webview>::as_ref(window)
+        .window()
+        .set_background_color(Some(Color(0, 0, 0, 255)));
+}
+
+#[cfg(not(windows))]
+fn fill_frame(_: &WebviewWindow) {}
+
+#[cfg(not(windows))]
+fn round_corners(_: &WebviewWindow) -> bool {
+    false
+}
+
 fn open_window(
     app: &tauri::App,
     scale: f64,
     at: Option<(i32, i32)>,
     #[cfg_attr(not(windows), allow(unused_variables))] bench: Option<&Path>,
 ) -> Result<(), Box<dyn std::error::Error>> {
+    let part = |at: &PhysicalPosition<i32>, size: &PhysicalSize<u32>| Screen {
+        x: at.x,
+        y: at.y,
+        width: size.width as i32,
+        height: size.height as i32,
+    };
+    // after an update: where the old window is, if any of that is on a screen
+    let old = at.and_then(|(x, y)| {
+        let size = PhysicalSize::new(WIDTH as u32, START_HEIGHT as u32);
+        let window = part(&PhysicalPosition::new(x, y), &size);
+        let screens = app.available_monitors().ok()?;
+        let on = screens
+            .iter()
+            .find(|m| window::overlaps(window, part(m.position(), m.size())))?;
+        Some(((x, y), on.scale_factor()))
+    });
+    let place = match (old, app.primary_monitor()?) {
+        (Some(old), _) => Some(old),
+        (None, Some(m)) => {
+            let area = part(&m.work_area().position, &m.work_area().size);
+            let zoom = m.scale_factor();
+            Some((window::opening_place(area, zoom * scale), zoom))
+        }
+        (None, None) => None,
+    };
     let builder = WebviewWindowBuilder::new(app, "main", WebviewUrl::App("app/index.html".into()))
         .title(TITLE)
         .inner_size(WIDTH * scale, START_HEIGHT * scale)
@@ -582,7 +733,8 @@ fn open_window(
         .shadow(false)
         .resizable(false)
         .maximizable(false)
-        .center()
+        // until its corners are round and it is in its place, so that it isn't seen without either first
+        .visible(false)
         .theme(Some(Theme::Dark))
         .background_color(background())
         // The app's own folder for what WebView2 keeps: %LOCALAPPDATA%\DeadlockPack\webview
@@ -593,6 +745,13 @@ fn open_window(
         // Only the app's own page, and no other windows.
         .on_navigation(|url| url.scheme() == "tauri" || url.host_str() == Some("tauri.localhost"))
         .on_new_window(|_, _| NewWindowResponse::Deny);
+    let builder = match place {
+        Some((at, zoom)) => {
+            let at = PhysicalPosition::<i32>::from(at).to_logical::<f64>(zoom);
+            builder.position(at.x, at.y)
+        }
+        None => builder.center(),
+    };
     // whatever stops the webview here, the player can only mend it through WebView2
     #[cfg(windows)]
     let window = builder.build().unwrap_or_else(|e| {
@@ -601,9 +760,18 @@ fn open_window(
     });
     #[cfg(not(windows))]
     let window = builder.build()?;
-    // after an update: where the old window is
-    if let Some((x, y)) = at {
-        window.set_position(PhysicalPosition::new(x, y))?;
+    // the page asks for this with `about`, which waits for the window's thread
+    let framed = round_corners(&window);
+    app.state::<Arc<Start>>().framed.store(framed, Ordering::SeqCst);
+    if framed {
+        fill_frame(&window);
+    }
+    // The builder can miss the old window's place by a screen, or when it is partly off the screen.
+    if let Some((at, _)) = old {
+        window.set_position(PhysicalPosition::<i32>::from(at))?;
+    }
+    window.show()?;
+    if old.is_some() {
         let _ = window.set_focus();
     }
     if scale != 1.0 {
@@ -643,6 +811,7 @@ pub fn run(args: Args, started: Instant) {
         drawn: args.drawn,
         told: AtomicBool::new(false),
         at: args.at,
+        framed: AtomicBool::new(false),
     });
     if args.bench.is_none() && start_waiting_update(&start) {
         return;
@@ -669,6 +838,7 @@ pub fn run(args: Args, started: Instant) {
             restart,
             install,
             choose_folder,
+            keep_picks,
             open_path,
             fit_height,
             minimise,

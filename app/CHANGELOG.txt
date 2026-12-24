@@ -1,5 +1,26 @@
+1.2.1 (24 Dec)
+- The mod categories are tabs, with a dot where something is new
+- "Full list" is a tab: what an install changes, what stays
+- "Changes from recommended" shows only those changes
+- New under Fine-tune: switches for what the pack hides
+- "Map extents" is now part of "Draw distance"
+- Matters of taste, like lighting, have no recommendation
+- The recommended field of view is a range, 1.9 to 2.5
+- Pointing at a mod tells more about it, and every row lights up
+- Project Sol: a third choice of colours, Richer
+- The app notices when a game update has switched the pack off
+- Install then puts everything back, your own picks too
+- Picks you haven't installed stay when you close the app
+- A wrong game folder says why, and the right one is remembered
+- The text shown during an install stays still
+- The Project Sol download says how long it still takes
+- Messages say if they mean the pack or the app
+- Round corners on Windows 11, and the window opens a bit higher
+- Earlier versions scroll in the list, the window keeps its height
+- No white outline any more when you press a key after a click
+
 1.1.1 (23 Dec)
-- While "What they do" opens or closes, the line at the foot of the window is no longer cut off for a moment
+- While "What they do" opens, the line at the foot of the window is no longer cut off for a moment
 - On a PC where Microsoft Edge WebView2 is missing or broken, the app now says so and offers the download page, instead of closing without a word
 
 1.1.0 (23 Dec)

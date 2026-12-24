@@ -234,10 +234,11 @@ fn first_install_setup() {
     assert_eq!(s.choices["fresh"], json!(true));
     assert_eq!(s.choices["hide"], json!("on"));
     let c = choices(&s);
-    // on a new PC every mod is as the pack recommends it
+    // on a new PC every mod is as the pack starts it, and the two choices with files of their own as well
     for m in &s.mods {
-        assert_eq!(c.mods.get(&m.name), Some(&m.on), "{}", m.name);
+        assert_eq!(c.mods.get(&m.name), Some(&m.start), "{}", m.name);
     }
+    let start = |id: &str| row(&s, id).rec.as_str().unwrap().to_string();
     assert_eq!(
         (
             c.thick.as_str(),
@@ -246,7 +247,13 @@ fn first_install_setup() {
             c.low.as_str(),
             c.snow.as_str()
         ),
-        ("1.5", "full", "brighter", "on", "ground"),
+        (
+            start("thick").as_str(),
+            start("flash").as_str(),
+            "brighter",
+            "on",
+            "ground"
+        ),
         "{}",
         s.choices
     );
@@ -257,14 +264,8 @@ fn first_install_setup() {
         s.choices
     );
     assert_eq!(
-        (
-            c.voice,
-            c.bind.as_str(),
-            c.cpu.as_str(),
-            c.farz.as_str(),
-            c.ext.as_str()
-        ),
-        (100, "off", "auto", "6000", "3500")
+        (c.voice, c.bind.as_str(), c.cpu.as_str(), c.farz.as_str()),
+        (100, "off", "auto", "6000")
     );
     assert!(
         s.skins.is_empty() && !s.sol_versions.is_empty() && !s.resolutions.is_empty(),
@@ -397,7 +398,6 @@ mod installs {
             c.fov = 2.2;
             c.cpu = "0".into();
             c.farz = "default".into();
-            c.ext = "default".into();
             c.textures = json!(2);
             c.filter = "a4".into();
             c.shader = "med".into();
@@ -615,6 +615,36 @@ mod installs {
         assert!(s.choices.get("hide").is_none(), "{}", s.choices);
     }
 
+    /// Whoever has a pack keeps what is in the game, whatever a later pack recommends.
+    #[test]
+    fn a_new_recommendation_changes_nothing_for_an_installed_pack() {
+        need_pack!();
+        let _t = turn();
+        let pc = Pc::new("keeps");
+        let set = Set::new("keeps-set", 1);
+        said(&set, false);
+        let mut session = pc.session_with(set.pack());
+        let first = session.setup("test");
+        let s = installed(&mut session, &choices(&first));
+        let had = choices(&s);
+        said(&set, true);
+        let check = |what: &str| {
+            let s = pc.session_with(set.pack()).setup("test");
+            let c = choices(&s);
+            assert_eq!(s.choices["fresh"], json!(false), "{what}");
+            assert_eq!((c.thick.as_str(), c.flash.as_str()), ("1.5", "full"), "{what}");
+            assert_eq!(c.mods, had.mods, "{what}");
+            assert_eq!(c.mods.get("No music, quieter guns"), Some(&true), "{what}");
+        };
+        check("6.5.0 in the game");
+        // the pack's own width is not noted, as in 6.4.0 and older: its absence must not read as a first install
+        let record = std::fs::read_to_string(pc.citadel().join("deadlockpack_install.json")).unwrap();
+        assert!(!record.contains("outlineWidth"), "{record}");
+        // after a game update Valve's gameinfo.gi is back
+        put(&pc.citadel().join("gameinfo.gi"), STOCK_GI);
+        check("after a game update");
+    }
+
     #[test]
     fn a_game_update_keeps_the_picks() {
         need_pack!();
@@ -643,10 +673,7 @@ mod installs {
             "{}",
             s.choices
         );
-        assert_eq!(
-            (got.farz.as_str(), got.ext.as_str(), got.cpu.as_str()),
-            ("6000", "3500", "auto")
-        );
+        assert_eq!((got.farz.as_str(), got.cpu.as_str()), ("6000", "auto"));
     }
 }
 
@@ -840,7 +867,7 @@ fn new_mods_and_choices_come_from_the_manifest() {
     assert_eq!(s.serial, 2);
     let new = s.mods.iter().find(|m| m.name == "New thing").unwrap();
     assert_eq!(
-        (new.tab, new.group, new.on, new.fps.as_str(), new.tip.as_str()),
+        (new.tab, new.group, new.start, new.fps.as_str(), new.tip.as_str()),
         ("map", "fps", false, "+3%", "A new thing.")
     );
     for (id, wanted) in [
@@ -871,7 +898,7 @@ fn new_mods_and_choices_come_from_the_manifest() {
             .find(|e| e["name"] == m.name.as_str())
             .unwrap();
         assert_eq!(
-            (m.tab, m.on),
+            (m.tab, m.start),
             (
                 entry["tab"].as_str().unwrap_or("mods"),
                 entry["default"].as_bool().unwrap_or(false)
@@ -881,10 +908,90 @@ fn new_mods_and_choices_come_from_the_manifest() {
         );
     }
     assert!(
-        !old.map_fps.low.is_empty() && !old.map_fps.light.is_empty(),
+        !old.map_mods.low.fps.is_empty() && !old.map_mods.light.fps.is_empty(),
         "{:?}",
-        old.map_fps
+        old.map_mods
     );
+}
+
+/// The keys of pack 6.6.0 put into the test pack, or taken out of it.
+fn said(set: &Set, says: bool) {
+    set.manifest(|m| {
+        for (file, start) in [("pak96_dir.vpk", false), ("pak99_dir.vpk", false)] {
+            let m = mod_of(m, file);
+            m["default"] = json!(!says || start);
+        }
+        for file in [
+            "pak04_dir.vpk",
+            "pak05_dir.vpk",
+            "pak28_dir.vpk",
+            "pak96_dir.vpk",
+            "pak99_dir.vpk",
+        ] {
+            let m = mod_of(m, file).as_object_mut().unwrap();
+            m.remove("recommended");
+            if says {
+                m.insert("recommended".into(), json!(false));
+            }
+        }
+        let narrow = mod_of(m, "pak07_dir.vpk").as_object_mut().unwrap();
+        narrow.remove("recommendedAt");
+        if says {
+            narrow.insert("recommendedAt".into(), json!(["4:3", 7, "wide", "5:4", "4:0"]));
+        }
+        mod_of(m, "pak03_dir.vpk")["choice"]["rec"] = json!(if says { "1" } else { "1.5" });
+        mod_of(m, "pak08_dir.vpk")["choice"]["rec"] = json!(if says { "classic" } else { "full" });
+        let m = m.as_object_mut().unwrap();
+        m.remove("rows");
+        m["sol"].as_object_mut().unwrap().remove("colorsAbout");
+        if says {
+            m.insert(
+                "rows".into(),
+                json!({ "fov": { "recommended": [1.9, 2.5] }, "res": { "recommended": false } }),
+            );
+            m["sol"]["colorsAbout"] = json!("How strong.");
+        }
+    });
+}
+
+#[test]
+fn recommended_and_started_with_are_two_things() {
+    need_pack!();
+    let pc = Pc::new("said");
+    let set = Set::new("said-set", 2);
+    said(&set, true);
+    let s = pc.session_with(set.pack()).setup("test");
+    let of = |s: &Setup, name: &str| s.mods.iter().find(|m| m.name == name).unwrap().clone();
+    let music = of(&s, "No music, quieter guns");
+    assert_eq!((music.start, music.recommended), (false, None));
+    let narrow = of(&s, "4:3 menu fixes");
+    assert_eq!((narrow.start, narrow.recommended), (true, Some(true)));
+    // what is no shape is left out
+    assert_eq!(narrow.at, ["4:3", "5:4"]);
+    assert_eq!(of(&s, "HUD++").recommended, Some(true));
+    assert!(!of(&s, "HUD++").about.is_empty() && !row(&s, "flash").more.is_empty());
+    assert!(!row(&s, "voice").recommended && row(&s, "flash").recommended);
+    assert_eq!(row(&s, "voice").rec, json!(100));
+    assert_eq!(s.map_mods.low.recommended, Some(false));
+    assert!(!s.map_mods.light.about.is_empty());
+    assert_eq!(s.rows["fov"]["recommended"], json!([1.9, 2.5]));
+    assert_eq!(s.sol_colors_about, "How strong.");
+    // a first install starts with the new picks
+    let c = choices(&s);
+    assert_eq!((c.thick.as_str(), c.flash.as_str()), ("1", "classic"));
+    assert_eq!(c.mods.get("Kill sounds"), Some(&false));
+
+    // a pack from before 6.6.0 says none of it
+    said(&set, false);
+    let s = pc.session_with(set.pack()).setup("test");
+    let music = of(&s, "No music, quieter guns");
+    assert_eq!((music.start, music.recommended), (true, Some(true)));
+    assert!(of(&s, "4:3 menu fixes").at.is_empty());
+    assert!(of(&s, "HUD++").about.is_empty() && row(&s, "flash").more.is_empty());
+    assert_eq!(s.map_mods.low.recommended, None);
+    assert!(s.rows.is_null() && s.sol_colors_about.is_empty());
+    let c = choices(&s);
+    assert_eq!((c.thick.as_str(), c.flash.as_str()), ("1.5", "full"));
 }
 
 #[cfg(not(feature = "practice-only"))]
@@ -1317,15 +1424,11 @@ fn each_install_shows_what_it_changed() {
     assert_eq!((g.total, g.change), (0.4866, -0.0206));
     assert_eq!(rows(&g), ["off Brighter lighting -0.0206"]);
 
-    // settings only, each under its own name
+    // settings only, under the name of their row
     c.farz = "default".into();
-    c.ext = "default".into();
     let g = gain(&mut session, &c);
     assert_eq!((g.total, g.change), (0.4478, -0.0261));
-    assert_eq!(
-        rows(&g),
-        ["settings Draw distance -0.0174", "settings Map extents -0.0087"]
-    );
+    assert_eq!(rows(&g), ["settings Draw distance -0.0261"]);
 
     // updates that bring no new figure: no number, no gain
     let second = measured_pack("gain-b", 2, |m| {
@@ -1381,7 +1484,6 @@ fn a_setting_the_pack_gives_no_figure_for_counts_nothing() {
     let mut session = pc.session_with(set.pack());
     let mut c = choices(&session.setup("test"));
     c.farz = "default".into();
-    c.ext = "default".into();
     let gain = |session: &mut Session, c: &Choices| *install(session, c).gain.unwrap();
     let total = gain(&mut session, &c).total;
 
@@ -1389,6 +1491,172 @@ fn a_setting_the_pack_gives_no_figure_for_counts_nothing() {
     let g = gain(&mut session, &c);
     assert_eq!((g.total, g.change), (total, 0.0));
     assert_eq!(rows(&g), ["settings Draw distance -"]);
+}
+
+/// The pack with two switches of its own, whatever the one under test has.
+#[cfg(not(feature = "practice-only"))]
+fn switch_pack(tag: &str) -> Set {
+    let switch = |id: &str, name: &str, line: &str, off: &str, on: &str| {
+        json!({ "id": id, "name": name, "default": "off", "switch": true, "tip": "What it is.", "match": [line],
+            "positions": [
+                { "id": "off", "label": "Off", "tip": "Not drawn.", "video": {}, "gameinfo": { line: off } },
+                { "id": "on", "label": "On", "tip": "Drawn.", "video": {}, "gameinfo": { line: on } },
+            ] })
+    };
+    let mut far = switch("far", "Small things", "r_size_cull_threshold", "1.6", "0.8");
+    far["positions"][1]["fps"] = json!("-6");
+    let props = switch("props", "Loose props", "r_propsmaxdist", "600", "1200");
+    measured_pack(tag, 1, move |m| {
+        let controls = m["quality"]["controls"].as_array_mut().unwrap();
+        controls.retain(|c| c["switch"] != json!(true));
+        controls.extend([far, props]);
+    })
+}
+
+#[cfg(not(feature = "practice-only"))]
+#[test]
+fn a_switch_shows_again_what_the_pack_hides() {
+    need_pack!();
+    let _turn = turn();
+    let pc = Pc::new("switches");
+    let with = switch_pack("switches");
+    let without = measured_pack("no-switches", 1, |m| {
+        let controls = m["quality"]["controls"].as_array_mut().unwrap();
+        controls.retain(|c| c["switch"] != json!(true));
+    });
+    let game = || std::fs::read_to_string(pc.citadel().join("gameinfo.gi")).unwrap();
+    let see = |s: &Setup| choices(s).see;
+    let picks = |far: &str, props: &str| {
+        BTreeMap::from([
+            ("far".to_string(), far.to_string()),
+            ("props".into(), props.into()),
+        ])
+    };
+
+    // a pack without any has no rows, and the files are the same as with all of them off
+    let mut session = pc.session_with(without.pack());
+    let s = session.setup("test");
+    assert!(s.switches.is_empty() && see(&s).is_empty());
+    installed(&mut session, &choices(&s));
+    let default = game();
+    let mut session = pc.session_with(with.pack());
+    let s = session.setup("test");
+    let rows_of: Vec<_> = s.switches.iter().map(|x| (x.id.as_str(), x.fps)).collect();
+    assert_eq!(rows_of, [("far", Some(-6.0)), ("props", None)]);
+    assert_eq!(
+        (s.switches[0].off.as_str(), s.switches[0].on.as_str()),
+        ("Not drawn.", "Drawn.")
+    );
+    assert_eq!(see(&s), picks("off", "off"));
+    installed(&mut session, &choices(&s));
+    assert_eq!(game(), default);
+
+    // on: only its own line, and the finished screen names what it costs
+    let mut c = choices(&session.setup("test"));
+    c.see = picks("on", "off");
+    let g = *install(&mut session, &c).gain.unwrap();
+    assert_eq!(rows(&g), ["settings Small things -0.0522"]);
+    let line = "r_size_cull_threshold \"";
+    let on = default.replace(&format!("{line}1.6\""), &format!("{line}0.8\""));
+    assert_ne!(on, default);
+    assert_eq!(game(), on);
+    let s = session.setup("test");
+    assert_eq!(see(&s), picks("on", "off"));
+
+    // a page that says nothing of them, or something that is no pick, leaves them as they are
+    for odd in [
+        BTreeMap::new(),
+        picks("yours", "maybe"),
+        BTreeMap::from([("else".into(), "on".into())]),
+    ] {
+        c.see = odd;
+        installed(&mut session, &c);
+        assert_eq!(game(), on);
+    }
+
+    // a game update puts Valve's file back: they are remembered
+    put(&pc.citadel().join("gameinfo.gi"), STOCK_GI);
+    session.reload();
+    let s = session.setup("test");
+    assert_eq!(s.choices["dropped"], json!("gameinfo"));
+    assert_eq!(see(&s), picks("on", "off"));
+    installed(&mut session, &choices(&s));
+    assert_eq!(game(), on);
+
+    // one without a figure is named without one
+    c.see = picks("off", "on");
+    let g = *install(&mut session, &c).gain.unwrap();
+    assert_eq!(
+        rows(&g),
+        ["settings Small things 0.055", "settings Loose props -"]
+    );
+    c.see = picks("off", "off");
+    installed(&mut session, &c);
+    assert_eq!(game(), default);
+
+    // a value of the player's own is neither, and stays until something is picked
+    let own = default.replace(&format!("{line}1.6\""), &format!("{line}0.9\""));
+    put(&pc.citadel().join("gameinfo.gi"), &own);
+    session.reload();
+    let s = session.setup("test");
+    assert_eq!(see(&s), picks("yours", "off"));
+    installed(&mut session, &choices(&s));
+    assert_eq!(game(), own);
+    installed(&mut session, &c);
+    assert_eq!(game(), default);
+}
+
+/// Without r_farz the game takes the distance from r_mapextents, so one row moves both lines.
+#[cfg(not(feature = "practice-only"))]
+#[test]
+fn the_draw_distance_moves_both_of_its_lines() {
+    need_pack!();
+    let _turn = turn();
+    let pc = Pc::new("distance");
+    let mut session = pc.session();
+    let mut c = choices(&session.setup("test"));
+    let path = pc.citadel().join("gameinfo.gi");
+    let lines = || {
+        let entries = gameinfo::entries(&std::fs::read_to_string(&path).unwrap());
+        ["r_farz", "r_mapextents"].map(|name| {
+            let found = gameinfo::select(&entries, name);
+            found
+                .iter()
+                .find(|e| !e.commented)
+                .map(|e| e.value.clone())
+                .unwrap_or_default()
+        })
+    };
+    installed(&mut session, &c);
+    let default = std::fs::read_to_string(&path).unwrap();
+    assert_eq!(lines(), ["6000", "3500"]);
+    c.farz = "default".into();
+    assert_eq!(choices(&installed(&mut session, &c)).farz, "default");
+    assert_eq!(lines(), ["", ""]);
+    c.farz = "6000".into();
+    installed(&mut session, &c);
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), default);
+
+    // from an app that moved them one by one: "Game's own" means both now
+    put(&path, default.replace("r_farz \"6000\"", "// r_farz \"6000\""));
+    session.reload();
+    let s = session.setup("test");
+    assert_eq!(choices(&s).farz, "default");
+    installed(&mut session, &choices(&s));
+    assert_eq!(lines(), ["", ""]);
+
+    // values of the player's own stay, both of them
+    for (distance, extents) in [("9000", "3500"), ("9000", "5000")] {
+        let own = default
+            .replace("r_farz \"6000\"", &format!("r_farz \"{distance}\""))
+            .replace("r_mapextents \"3500\"", &format!("r_mapextents \"{extents}\""));
+        put(&path, own);
+        session.reload();
+        let s = session.setup("test");
+        assert_eq!(choices(&s).farz, "keep");
+        installed(&mut session, &choices(&s));
+        assert_eq!(lines(), [distance, extents]);
+    }
 }
 
 /// The figures in the repository's own manifest are numbers the app reads, and agree with the old texts.
@@ -1407,5 +1675,170 @@ fn the_packs_figures_agree_with_their_texts() {
             assert_eq!(format!("{average:+}%"), text, "{}", m["name"]);
             assert!(!g["source"].as_str().unwrap().is_empty() && g["build"].is_u64());
         }
+    }
+}
+
+/// What outlasts the window, and what is said when the game has dropped the pack (keep.rs).
+#[cfg(not(feature = "practice-only"))]
+mod keeping {
+    use super::*;
+
+    fn dropped(s: &Setup) -> &str {
+        s.choices["dropped"].as_str().unwrap()
+    }
+
+    /// Picks that differ from the pack's own in every file an install writes.
+    fn own_picks(s: &Setup) -> Choices {
+        let mut c = choices(s);
+        c.fov = 2.2;
+        c.cpu = "4".into();
+        c.farz = "default".into();
+        c.see.values_mut().for_each(|pick| *pick = "on".into());
+        c.voice = 50;
+        c.thick = "2".into();
+        c.flash = "classic".into();
+        c.snow = "off".into();
+        c.light = "game".into();
+        c.bind = "on".into();
+        c.mods.insert("Kill sounds".into(), false);
+        c
+    }
+
+    fn empty_addons(pc: &Pc) {
+        std::fs::remove_dir_all(pc.citadel().join("addons")).unwrap();
+        std::fs::create_dir_all(pc.citadel().join("addons")).unwrap();
+    }
+
+    #[test]
+    fn a_dropped_pack_is_seen_and_install_puts_all_of_it_back() {
+        need_pack!();
+        let _t = turn();
+        let pc = Pc::new("dropped");
+        let mut session = pc.session();
+        let s = session.setup("test");
+        assert_eq!(dropped(&s), "", "a first install has nothing to put back");
+        let c = own_picks(&s);
+        let healthy = installed(&mut session, &c);
+        assert_eq!(dropped(&healthy), "");
+        assert!(!healthy.pack_in_game.is_empty());
+        let game = std::fs::read(pc.citadel().join("gameinfo.gi")).unwrap();
+        let mods = |pc: &Pc| {
+            pc.files()
+                .into_keys()
+                .filter(|f| f.extension().is_some_and(|e| e == "vpk"))
+                .collect::<Vec<_>>()
+        };
+        let had = mods(&pc);
+
+        type Damage = fn(&Pc);
+        let cases: [(&str, Damage); 3] = [
+            ("gameinfo", |pc| put(&pc.citadel().join("gameinfo.gi"), STOCK_GI)),
+            ("gameinfo", |pc| {
+                put(&pc.citadel().join("gameinfo.gi"), STOCK_GI);
+                empty_addons(pc);
+            }),
+            ("mods", empty_addons),
+        ];
+        for (n, (what, damage)) in cases.into_iter().enumerate() {
+            damage(&pc);
+            session.reload();
+            let s = session.setup("test");
+            assert_eq!(dropped(&s), what, "case {n}");
+            assert_eq!(
+                (s.pack_in_game.as_str(), s.newer),
+                ("", false),
+                "nothing of the pack counts as in the game"
+            );
+            assert_eq!(s.choices["fresh"], json!(false));
+            let got = choices(&s);
+            assert_eq!(got, choices(&healthy), "case {n}");
+            let back = installed(&mut session, &got);
+            assert_eq!(dropped(&back), "", "case {n}");
+            assert_eq!(std::fs::read(pc.citadel().join("gameinfo.gi")).unwrap(), game);
+            assert_eq!(mods(&pc), had, "case {n}");
+        }
+    }
+
+    #[test]
+    fn without_notes_the_packs_own_values_come_back() {
+        need_pack!();
+        let _t = turn();
+        let pc = Pc::new("dropped-old");
+        let mut session = pc.session();
+        let c = own_picks(&session.setup("test"));
+        installed(&mut session, &c);
+        // as an app before 1.2.1 left it
+        let file = pc.root.join("state.json");
+        let mut state: Value = serde_json::from_str(&std::fs::read_to_string(&file).unwrap()).unwrap();
+        state.as_object_mut().unwrap().remove("last").unwrap();
+        put(&file, state.to_string());
+        put(&pc.citadel().join("gameinfo.gi"), STOCK_GI);
+        session.reload();
+        let s = session.setup("test");
+        let got = choices(&s);
+        assert_eq!(dropped(&s), "gameinfo");
+        assert_eq!((got.fov, got.farz.as_str(), got.voice), (2.4, "6000", 50));
+        // the switches are in the install record, which every app writes
+        assert_eq!(got.see, c.see);
+
+        // a game folder installed anew has no trace of the pack
+        std::fs::remove_dir_all(pc.citadel()).unwrap();
+        put(&pc.citadel().join("gameinfo.gi"), STOCK_GI);
+        session.reload();
+        let s = session.setup("test");
+        assert_eq!(dropped(&s), "");
+        assert_eq!(s.choices["fresh"], json!(true));
+    }
+
+    #[test]
+    fn a_pack_installed_without_mods_is_not_missing_any() {
+        need_pack!();
+        let _t = turn();
+        let pc = Pc::new("no-mods");
+        let mut session = pc.session();
+        let mut c = choices(&session.setup("test"));
+        c.mods.values_mut().for_each(|on| *on = false);
+        c.light = "game".into();
+        c.low = "off".into();
+        let s = installed(&mut session, &c);
+        assert_eq!(dropped(&s), "");
+        let got = choices(&s);
+        assert_eq!((got.mods, got.light, got.low), (c.mods, c.light, c.low));
+    }
+
+    #[test]
+    fn picks_wait_for_the_next_start_but_not_past_an_install() {
+        need_pack!();
+        let _t = turn();
+        let pc = Pc::new("picks");
+        let picks = json!({ "fov": 2.6, "mods": { "Kill sounds": false } });
+        let mut session = pc.session();
+        assert!(session.setup("test").last_picks.is_none());
+        session.keep_picks(Some(&picks));
+        // the next start
+        session = pc.session();
+        let s = session.setup("test");
+        assert_eq!(s.last_picks.as_ref(), Some(&picks));
+
+        // any install since then ends them, also one that picks the same
+        let c = choices(&s);
+        let s = installed(&mut session, &c);
+        assert!(s.last_picks.is_none());
+        session.keep_picks(Some(&picks));
+        assert!(pc.session().setup("test").last_picks.is_some());
+        std::thread::sleep(std::time::Duration::from_millis(20));
+        installed(&mut session, &c);
+        assert!(pc.session().setup("test").last_picks.is_none());
+
+        // a game update is no install
+        session.keep_picks(Some(&picks));
+        put(&pc.citadel().join("gameinfo.gi"), STOCK_GI);
+        assert!(pc.session().setup("test").last_picks.is_some());
+
+        // nothing picked, or a damaged file
+        session.keep_picks(None);
+        assert!(!pc.root.join("last-picks.json").exists());
+        put(&pc.root.join("last-picks.json"), "{\"picks\":");
+        assert!(pc.session().setup("test").last_picks.is_none());
     }
 }

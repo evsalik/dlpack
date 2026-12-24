@@ -102,7 +102,11 @@ fn answer(mods: &Mods, request: &Value) -> Result<Value, String> {
             })?;
             serde_json::to_value(reply.ok_or_else(missing)?).map_err(to_value)
         }
-        "choose" => {
+        "keep_picks" => {
+            mods.with(|s| s.keep_picks(Some(&request["picks"])))?;
+            Ok(Value::Null)
+        }
+        "choose_folder" => {
             let dir = std::env::var_os("DLP_PICK").ok_or("No folder picked.")?;
             mods.with(|s| s.choose(&PathBuf::from(dir)))?
                 .ok_or_else(missing)??;

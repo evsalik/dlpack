@@ -1,6 +1,7 @@
 //! What the window shows and what it picks: this PC's setup as one flat set of choices (PACK.settings in the
 //! page's model), and the library's `Window` for any such set. Nothing here writes anywhere.
 use crate::gain::{Figure, InGame, Loaded};
+use crate::keep;
 use crate::pack::{self, Pack};
 use crate::pc;
 use dlpack_core::addons::{Slot, SlotKind};
@@ -77,8 +78,9 @@ impl Session {
         let game = match &options.game {
             // A folder named on the command line is used or refused, never replaced by another one.
             Some(g) => pc::normalise(g),
-            None => pc::find_game(env.steam_path.as_deref()),
+            None => None,
         };
+        let search = options.game.is_none();
         let mut session = Session {
             options,
             pack,
@@ -86,6 +88,9 @@ impl Session {
             game,
             ctx: None,
         };
+        if search {
+            session.game = session.find_game();
+        }
         session.reload();
         Ok(session)
     }
@@ -104,13 +109,14 @@ impl Session {
         if self.options.sandbox.is_some() {
             return Err("This is a practice run.".into());
         }
-        let dir = pc::normalise(picked).ok_or("That is not the Deadlock folder.")?;
+        let dir = pc::normalise(picked).ok_or_else(|| keep::why_not(picked))?;
+        self.remember_folder(&dir);
         self.game = Some(dir);
         self.reload();
         Ok(())
     }
 
-    fn state_file(&self) -> Option<PathBuf> {
+    pub(crate) fn state_file(&self) -> Option<PathBuf> {
         match &self.options.sandbox {
             Some(dir) => Some(dir.join("state.json")),
             None => std::env::var_os("LOCALAPPDATA")
@@ -120,7 +126,7 @@ impl Session {
     }
 
     /// What was noted at the last install made with this app.
-    fn state(&self) -> Value {
+    pub(crate) fn state(&self) -> Value {
         let text = self.state_file().and_then(|f| ps::read_text(&f));
         text.and_then(|t| serde_json::from_str(&t).ok())
             .unwrap_or_default()
@@ -138,7 +144,10 @@ impl Session {
     /// it counts only while the record is the one this app's last install left.
     fn pack_in_game(&self, ctx: &Context) -> String {
         let state = self.state();
-        if ctx.first_install || str_of(prop(&state, "record")) != record_id(ctx) {
+        if ctx.first_install
+            || !self.dropped(ctx).is_empty()
+            || str_of(prop(&state, "record")) != record_id(ctx)
+        {
             return String::new();
         }
         // "A new pack is ready" would be wrong for a game that already has a later one than the app
@@ -176,17 +185,22 @@ impl Session {
         }
         let record = self.ctx.as_ref().map(record_id).unwrap_or_default();
         // just written from these files, so they are recognised exactly
-        let variants = self.ctx.as_ref().map(|ctx| {
-            let c = self.found(ctx, false).1.picks;
-            json!({ "flash": c.flash, "voice": c.voice, "options": c.options })
-        });
+        let last = self
+            .ctx
+            .as_ref()
+            .map(|ctx| keep::noted(ctx, self.found(ctx, false).1.picks));
+        let variants = last
+            .as_ref()
+            .map(|c| json!({ "flash": c.flash, "voice": c.voice, "options": c.options }));
         let figures: BTreeMap<String, f64> = ModEntry::all(&self.pack.manifest)
             .into_iter()
             .filter_map(|m| Figure::of(&m).map(|f| (m.name, f.average)))
             .collect();
         let state = json!({ "mods": names, "pack": self.pack.version, "record": record,
-            "serial": self.pack.serial, "versions": versions, "figures": figures, "picks": variants });
+            "serial": self.pack.serial, "versions": versions, "figures": figures, "picks": variants, "last": last });
         let _ = std::fs::write(file, state.to_string());
+        // what was picked is in the game now
+        self.keep_picks(None);
     }
 
     /// What of the pack the game loads, as last read. `noted`: the versions and figures the last install made with
@@ -201,13 +215,18 @@ impl Session {
             // no figure where the pack gives none
             let estimate = prop(&self.pack.manifest, "estimate");
             let share = |key: &str| estimate.and_then(|e| prop(e, key)).and_then(Value::as_f64);
-            let has = |name: &str, value: &str| ctx.user_gi.get(name).is_some_and(|v| v == value);
-            out.settings.push(("Settings", share("base")));
-            if has("r_farz", "6000") {
-                out.settings.push(("Draw distance", share("farz")));
+            out.settings.push(("Settings".into(), share("base")));
+            if ctx.user_gi.get("r_farz").is_some_and(|v| v == FAR) {
+                // one row moves both lines, so it has both figures
+                let both = [share("farz"), share("ext")];
+                let known = both.iter().any(Option::is_some);
+                let sum = both.into_iter().flatten().sum();
+                out.settings.push(("Draw distance".into(), known.then_some(sum)));
             }
-            if has("r_mapextents", "3500") {
-                out.settings.push(("Map extents", share("ext")));
+            for control in switches(&self.pack.manifest) {
+                if let Some(on) = position(control, "on").filter(|p| written(ctx, p)) {
+                    out.settings.push((quality::text(control, "name"), cost(on)));
+                }
             }
         }
         let state = self.state();
@@ -418,16 +437,19 @@ impl Session {
             }
             _ => "auto".into(),
         };
-        let distance = |name: &str, recommended: &str| -> String {
-            match ctx.user_gi.get(name) {
-                _ if !lines => recommended.into(),
-                None => "default".into(),
-                Some(v) if v == recommended => recommended.into(),
-                Some(_) => "keep".into(),
-            }
-        };
-        p.farz = distance("r_farz", "6000");
-        p.ext = distance("r_mapextents", "3500");
+        // without r_farz the game takes the distance from r_mapextents, so the row stands for both lines
+        p.farz = match ctx.user_gi.get("r_farz").map(String::as_str) {
+            Some(FAR) => FAR,
+            _ if !lines => FAR,
+            None => "default",
+            Some(_) => "keep",
+        }
+        .into();
+        for control in switches(manifest) {
+            let id = quality::text(control, "id");
+            let pick = pick_of(&w, &id).to_string();
+            p.see.insert(id, pick);
+        }
         p.voice = w.voice_pct;
         p.bind = on_off(w.bind_on);
         if let Some(keep) = keeps_fps(&w) {
@@ -460,6 +482,9 @@ impl Session {
                 }
             }
         }
+        if recorded {
+            self.put_back(ctx, &w, p);
+        }
         (w, c)
     }
 
@@ -484,8 +509,13 @@ impl Session {
             sol_versions: Vec::new(),
             sol_colors: maps::sol_colors(&self.pack.manifest)
                 .iter()
-                .map(|c| (str_of(prop(c, "id")), str_of(prop(c, "name"))))
+                .map(|c| SolColor {
+                    id: str_of(prop(c, "id")),
+                    name: str_of(prop(c, "name")),
+                    tip: str_of(prop(c, "tip")),
+                })
                 .collect(),
+            sol_colors_about: str_of(maps::sol(&self.pack.manifest).and_then(|s| prop(s, "colorsAbout"))),
             resolutions: Vec::new(),
             choices: Value::Null,
             yours: BTreeMap::new(),
@@ -496,12 +526,18 @@ impl Session {
             serial: self.pack.serial,
             newer: false,
             choice_mods,
-            map_fps: map_fps(&self.pack.manifest),
+            map_mods: map_mods(&self.pack.manifest),
+            switches: switch_rows(&self.pack.manifest),
+            rows: prop(&self.pack.manifest, "rows")
+                .filter(|r| r.is_object())
+                .cloned()
+                .unwrap_or_default(),
             estimate: prop(&self.pack.manifest, "estimate")
                 .filter(|e| e.is_object())
                 .cloned()
                 .unwrap_or_default(),
             whats_new: self.whats_new(),
+            last_picks: None,
         };
         let Some(ctx) = &self.ctx else { return setup };
         let manifest = &self.pack.manifest;
@@ -509,6 +545,7 @@ impl Session {
         setup.found = true;
         setup.pack_in_game = self.pack_in_game(ctx);
         setup.newer = self.newer(ctx);
+        setup.last_picks = self.last_picks(ctx);
         setup.path = real_case(&ctx.game_path);
         let video = &ctx.user_video_values;
         setup.hz = video
@@ -551,10 +588,8 @@ impl Session {
             });
             setup.yours.insert(id, mine.unwrap_or_else(|| "own".into()));
         }
-        for (name, recommended) in [("farz", "r_farz"), ("ext", "r_mapextents")] {
-            if let Some(v) = ctx.user_gi.get(recommended) {
-                setup.yours.entry(name.into()).or_insert_with(|| v.clone());
-            }
+        if let Some(v) = ctx.user_gi.get("r_farz") {
+            setup.yours.entry("farz".into()).or_insert_with(|| v.clone());
         }
         setup.skins = skins(ctx)
             .into_iter()
@@ -594,6 +629,7 @@ impl Session {
         let mut choices = serde_json::to_value(&c.picks).unwrap_or_default();
         if let Some(map) = choices.as_object_mut() {
             map.insert("fresh".into(), json!(ctx.first_install));
+            map.insert("dropped".into(), json!(self.dropped(ctx)));
             map.insert("now".into(), json!(setup.now));
             map.insert("hz".into(), json!(setup.hz));
             // a setting the installed pack did not have is left out, and the page marks it "New"
@@ -631,6 +667,8 @@ impl Session {
 }
 
 const FPS_ROW: &str = "video|setting.fps_max";
+/// The pack's draw distance, r_farz.
+const FAR: &str = "6000";
 const MIP: [(&str, u64); 5] = [("min", 4), ("vlow", 3), ("low", 2), ("med", 1), ("high", 0)];
 
 /// The choices, under the names the page uses.
@@ -656,7 +694,8 @@ pub struct Choices {
     pub fov: f64,
     pub cpu: String,
     pub farz: String,
-    pub ext: String,
+    /// Switch id -> "off", "on" or "yours": what the pack hides and can show again.
+    pub see: BTreeMap<String, String>,
     pub voice: u32,
     pub bind: String,
     /// Mod name -> ticked.
@@ -691,8 +730,14 @@ pub struct ModInfo {
     pub fps: String,
     /// The tab the row is on: "mods", "map", "graphics" or "sound".
     pub tab: &'static str,
-    /// Whether the pack recommends it.
-    pub on: bool,
+    /// What it does in two to four sentences, "" when the pack has only the short text.
+    pub about: String,
+    /// Whether a first install starts with it.
+    pub start: bool,
+    /// Whether the pack recommends it on or off. None: it recommends neither.
+    pub recommended: Option<bool>,
+    /// The shapes of the picture ("4:3") it is recommended at, everywhere when empty.
+    pub at: Vec<String>,
 }
 
 /// A mod that is a row of choices, as the manifest's `choice` describes it.
@@ -706,8 +751,12 @@ pub struct ChoiceMod {
     pub about: String,
     pub tab: &'static str,
     pub group: &'static str,
-    /// Numbers for "voice", as the page holds that choice.
+    /// What it does in two to four sentences, "" when the pack has only `about`.
+    pub more: String,
+    /// What a first install starts with. Numbers for "voice", as the page holds that choice.
     pub rec: Value,
+    /// Whether the pack also recommends `rec`.
+    pub recommended: bool,
     /// The id of the mod's own file.
     pub base: Value,
     /// Whether there is an "off" choice: the mod is not installed.
@@ -716,10 +765,39 @@ pub struct ChoiceMod {
     pub options: Vec<Value>,
 }
 
+/// The mod behind a row of the Map tab.
+#[derive(Serialize, Debug, Clone, Default)]
+pub struct MapMod {
+    pub fps: String,
+    pub about: String,
+    /// None when the pack doesn't say.
+    pub recommended: Option<bool>,
+}
+
 #[derive(Serialize, Debug, Clone)]
-pub struct MapFps {
-    pub low: String,
-    pub light: String,
+pub struct MapMods {
+    pub low: MapMod,
+    pub light: MapMod,
+}
+
+/// A switch the pack describes in `quality.controls`: off is what the pack does, on is the game's own.
+#[derive(Serialize, Debug, Clone)]
+pub struct Switch {
+    pub id: String,
+    pub name: String,
+    pub tip: String,
+    /// What each of the two means right now.
+    pub off: String,
+    pub on: String,
+    /// What "on" costs, percent. None: nobody has measured it.
+    pub fps: Option<f64>,
+}
+
+#[derive(Serialize, Debug, Clone)]
+pub struct SolColor {
+    pub id: String,
+    pub name: String,
+    pub tip: String,
 }
 
 /// A mod that is new or changed since the last install made with this app.
@@ -751,9 +829,11 @@ pub struct Setup {
     pub sol: bool,
     /// A Sol map in the game is for an older version of the game's map. It stays; nothing is preselected for it.
     pub sol_stale: bool,
-    /// The Project Sol releases the pack offers, and its colour choices as (id, name).
+    /// The Project Sol releases the pack offers, its colour choices, and what the colours are ("" when the pack
+    /// doesn't say).
     pub sol_versions: Vec<String>,
-    pub sol_colors: Vec<(String, String)>,
+    pub sol_colors: Vec<SolColor>,
+    pub sol_colors_about: String,
     /// The pack's resolution presets, "WIDTHxHEIGHT".
     pub resolutions: Vec<String>,
     /// The page's setup as found, or null without a game folder.
@@ -764,16 +844,23 @@ pub struct Setup {
     /// Pack mods that are behind the installed game.
     pub old: Vec<String>,
     pub mods: Vec<ModInfo>,
-    pub changelog: Vec<(String, Vec<String>)>,
+    pub changelog: Vec<pack::Entry>,
     /// The number of the downloaded set in use, 0 without one.
     pub serial: u64,
     /// The pack in use has something the last install made with this app did not put into the game.
     pub newer: bool,
     pub choice_mods: Vec<ChoiceMod>,
-    pub map_fps: MapFps,
+    pub map_mods: MapMods,
+    /// In the pack's order. Empty for a pack without any.
+    pub switches: Vec<Switch>,
+    /// The manifest's `rows`: what the pack recommends in the rows that are no mod, or null. The page takes what it
+    /// knows of it.
+    pub rows: Value,
     /// The manifest's FPS estimate of the settings, or null.
     pub estimate: Value,
     pub whats_new: Vec<News>,
+    /// Picks from the last start that were not installed, as the page gave them.
+    pub last_picks: Option<Value>,
 }
 
 /// The pack's mod list, as the page draws it.
@@ -785,10 +872,44 @@ fn mod_list(manifest: &Value) -> Vec<ModInfo> {
             group: group_of(&m),
             fps: fps_of(&m),
             tab: tab_of(&m, "mods"),
-            on: m.default,
+            about: long_text(manifest, &m),
+            start: m.default,
+            recommended: match recommended(&m) {
+                Some(false) => None,
+                _ => Some(m.default),
+            },
+            at: shapes(&m),
             name: m.name,
         })
         .collect()
+}
+
+/// The mod's `recommended`, None when it says nothing.
+fn recommended(m: &ModEntry) -> Option<bool> {
+    prop(&m.raw, "recommended").and_then(Value::as_bool)
+}
+
+/// The mod's `recommendedAt`: shapes such as "4:3". Anything else in it is left out.
+fn shapes(m: &ModEntry) -> Vec<String> {
+    let whole = |s: &str| !s.is_empty() && s.len() < 4 && s.bytes().all(|b| b.is_ascii_digit());
+    ps::list(prop(&m.raw, "recommendedAt"))
+        .into_iter()
+        .filter_map(Value::as_str)
+        .filter(|s| {
+            s.split_once(':')
+                .is_some_and(|(w, h)| whole(w) && whole(h) && h != "0")
+        })
+        .map(str::to_string)
+        .collect()
+}
+
+/// The description, for the window's foot. A pack without `rows` is older than 6.6.0: its descriptions were
+/// written for another window, and the short texts are used instead.
+fn long_text(manifest: &Value, m: &ModEntry) -> String {
+    match prop(manifest, "rows") {
+        Some(_) => m.description.clone(),
+        None => String::new(),
+    }
 }
 
 /// Where the window lists a mod: `section`, else its category (which also orders the install).
@@ -827,11 +948,18 @@ fn fps_of(m: &ModEntry) -> String {
     }
 }
 
-fn map_fps(manifest: &Value) -> MapFps {
-    let fps = |m: Option<ModEntry>| m.map(|m| fps_of(&m)).unwrap_or_default();
-    MapFps {
-        low: fps(variants::snow_mod(manifest)),
-        light: fps(maps::lighting_mod(manifest)),
+fn map_mods(manifest: &Value) -> MapMods {
+    let of = |m: Option<ModEntry>| {
+        m.map(|m| MapMod {
+            fps: fps_of(&m),
+            about: long_text(manifest, &m),
+            recommended: recommended(&m),
+        })
+        .unwrap_or_default()
+    };
+    MapMods {
+        low: of(variants::snow_mod(manifest)),
+        light: of(maps::lighting_mod(manifest)),
     }
 }
 
@@ -845,13 +973,13 @@ fn choice_ids(m: &ModEntry) -> Vec<String> {
 }
 
 /// The rows of choices: a mod with a `choice` text and files to choose from.
-fn choice_mods(manifest: &Value) -> Vec<ChoiceMod> {
+pub(crate) fn choice_mods(manifest: &Value) -> Vec<ChoiceMod> {
     let mut mods = state::listed_mods(manifest);
     mods.extend(variants::voice_mod(manifest));
-    mods.iter().filter_map(choice_mod).collect()
+    mods.iter().filter_map(|m| choice_mod(manifest, m)).collect()
 }
 
-fn choice_mod(m: &ModEntry) -> Option<ChoiceMod> {
+fn choice_mod(manifest: &Value, m: &ModEntry) -> Option<ChoiceMod> {
     let choice = prop(&m.raw, "choice").filter(|c| c.is_object())?;
     let keys = |table| variants::variant_keys(m, table);
     let voice = variants::is_voice_mod(m);
@@ -930,11 +1058,63 @@ fn choice_mod(m: &ModEntry) -> Option<ChoiceMod> {
             .unwrap_or_else(|| pack::short_text(m)),
         tab: tab_of(m, if voice { "sound" } else { "mods" }),
         group: group_of(m),
+        more: long_text(manifest, m),
         rec: value(&rec),
+        recommended: recommended(m) != Some(false),
         base: value(&base),
         off,
         options,
         mod_name: m.name.clone(),
+    })
+}
+
+/// The graphics controls the window shows as a switch. One without both positions is left out.
+fn switches(manifest: &Value) -> Vec<&Value> {
+    quality::controls(manifest)
+        .into_iter()
+        .filter(|c| prop(c, "switch").and_then(Value::as_bool) == Some(true))
+        .filter(|c| position(c, "off").is_some() && position(c, "on").is_some())
+        .collect()
+}
+
+fn position<'a>(control: &'a Value, id: &str) -> Option<&'a Value> {
+    quality::positions(control)
+        .into_iter()
+        .find(|p| quality::text(p, "id") == id)
+}
+
+fn cost(position: &Value) -> Option<f64> {
+    number(&quality::text(position, "fps")).filter(|v| *v != 0.0)
+}
+
+fn switch_rows(manifest: &Value) -> Vec<Switch> {
+    let tip =
+        |control: &Value, id| position(control, id).map_or_else(String::new, |p| quality::text(p, "tip"));
+    switches(manifest)
+        .into_iter()
+        .map(|c| Switch {
+            id: quality::text(c, "id"),
+            name: quality::text(c, "name"),
+            tip: quality::text(c, "tip"),
+            off: tip(c, "off"),
+            on: tip(c, "on"),
+            fps: position(c, "on").and_then(cost),
+        })
+        .collect()
+}
+
+/// Whether gameinfo.gi in the game has every line of this position.
+fn written(ctx: &Context, position: &Value) -> bool {
+    let lines = prop(position, "gameinfo").and_then(Value::as_object);
+    lines.is_some_and(|lines| {
+        !lines.is_empty()
+            && lines.iter().all(|(name, value)| {
+                let there = ctx.user_gi.get(name);
+                match value {
+                    Value::Null => there.is_none(),
+                    _ => there.is_some_and(|v| ps::same_value(v, &str_of(Some(value)))),
+                }
+            })
     })
 }
 
@@ -1056,11 +1236,18 @@ pub fn apply(ctx: &Context, pack: &Pack, env: &Env, c: &Choices) -> Window {
         .iter()
         .find(|m| c.textures.as_u64() == Some(m.1))
         .map_or("yours", |m| m.0);
-    for (control, position) in [
-        ("textures", textures),
-        ("filter", c.filter.as_str()),
-        ("shader", c.shader.as_str()),
-    ] {
+    // a switch the page says nothing about stays as found
+    let see = switches(manifest).into_iter().filter_map(|x| {
+        let id = quality::text(x, "id");
+        let pick = c.see.get(&id)?;
+        Some((id, pick.as_str()))
+    });
+    let named = [
+        ("textures".to_string(), textures),
+        ("filter".to_string(), c.filter.as_str()),
+        ("shader".to_string(), c.shader.as_str()),
+    ];
+    for (control, position) in named.into_iter().chain(see) {
         let offered = quality::controls(manifest)
             .into_iter()
             .filter(|x| str_of(prop(x, "id")) == control)
@@ -1069,9 +1256,9 @@ pub fn apply(ctx: &Context, pack: &Pack, env: &Env, c: &Choices) -> Window {
                     .iter()
                     .any(|p| str_of(prop(p, "id")) == position)
             })
-            || (position == "yours" && w.quality_yours.iter().any(|y| y == control));
+            || (position == "yours" && w.quality_yours.contains(&control));
         if offered {
-            w.quality.insert(control, position.to_string());
+            w.quality.insert(&control, position.to_string());
         }
     }
 
@@ -1110,16 +1297,20 @@ pub fn apply(ctx: &Context, pack: &Pack, env: &Env, c: &Choices) -> Window {
         }
     }
     set(&mut w.tp_mode, &c.cpu, &["auto", "-1", "0", "4"]);
-    for (target, keep, value, recommended) in [
-        (&mut w.farz_mode, w.farz_keep.is_some(), &c.farz, "6000"),
-        (&mut w.mapext_mode, w.mapext_keep.is_some(), &c.ext, "3500"),
-    ] {
-        match value.as_str() {
-            "default" => *target = "off".into(),
-            "keep" if keep => *target = "keep".into(),
-            v if v == recommended => *target = "rec".into(),
-            _ => {}
+    // The line for the map's extents goes with the distance: without r_farz the game takes the distance from it,
+    // and the pack's 3500 would then draw less than 6000 does.
+    let modes = match c.farz.as_str() {
+        "default" => Some(("off", "off")),
+        "keep" if w.farz_keep.is_some() => {
+            let same = w.mapext_keep.is_none() && ctx.user_gi.contains("r_mapextents");
+            Some(("keep", if same { "rec" } else { "keep" }))
         }
+        FAR => Some(("rec", "rec")),
+        _ => None,
+    };
+    if let Some((distance, extents)) = modes {
+        w.farz_mode = distance.into();
+        w.mapext_mode = extents.into();
     }
     let pcts = variants::voice_mod(manifest).map(|m| variants::voice_pcts(&m));
     if c.voice == 100 || pcts.is_some_and(|p| p.contains(&c.voice)) {
@@ -1157,7 +1348,7 @@ fn number(s: &str) -> Option<f64> {
 }
 
 /// Tells one install record from another.
-fn record_id(ctx: &Context) -> String {
+pub(crate) fn record_id(ctx: &Context) -> String {
     let text = ctx.install_record.as_ref().map(Value::to_string);
     Sha256::digest(text.unwrap_or_default())
         .iter()
