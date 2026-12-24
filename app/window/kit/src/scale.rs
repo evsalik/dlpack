@@ -50,7 +50,7 @@ pub fn z_up(v: f32) -> Pixels {
     dots(half_up(v * zoom() * screen()))
 }
 
-fn half_up(v: f32) -> f32 {
+pub(crate) fn half_up(v: f32) -> f32 {
     (v + 0.5).floor()
 }
 
