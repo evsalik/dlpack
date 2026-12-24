@@ -94,7 +94,7 @@ pub fn lay_out(measure: &dyn Measure, blocks: &[Block]) -> Laid {
             Block::Say(say) => {
                 // the line about updates stands right above the versions
                 let status = matches!(blocks.get(n + 1), Some(Block::Log { .. }));
-                let tight = led || !(status || say.kind == SayKind::Ways || has_link(&say.body));
+                let tight = led || !(status || say.kind == SayKind::Ways || any_link(&say.body, &|_| true));
                 let room = if tight { 4.0 } else { 5.0 };
                 room + out.say(top + room, say, status) + room
             }
@@ -112,11 +112,20 @@ pub fn lay_out(measure: &dyn Measure, blocks: &[Block]) -> Laid {
     out.laid
 }
 
-fn has_link(pieces: &[Piece]) -> bool {
+fn any_link(pieces: &[Piece], is: &dyn Fn(Link) -> bool) -> bool {
     pieces.iter().any(|p| match p {
-        Piece::Link(_) => true,
-        Piece::One(l) | Piece::Line(l) => has_link(l),
-        Piece::Chip(c) => has_link(&c.pieces),
+        Piece::Link(l) => is(l.act),
+        Piece::One(l) | Piece::Line(l) => any_link(l, is),
+        Piece::Chip(c) => any_link(&c.pieces, is),
+        _ => false,
+    })
+}
+
+/// Whether one of the blocks holds the link that does `act`.
+pub fn holds_link(blocks: &[Block], act: Link) -> bool {
+    blocks.iter().any(|b| match b {
+        Block::Lead { link: Some(l), .. } | Block::Log { more: Some(l), .. } => l.act == act,
+        Block::Say(say) => any_link(&say.body, &|a| a == act),
         _ => false,
     })
 }
