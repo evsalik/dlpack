@@ -1,7 +1,7 @@
 //! Where every piece of text of a panel stands, in px of the design. The numbers are those of the 1.3.x page.
 
-use dlpack_kit::{ARCHIVO_600, Type};
-use dlpack_model::flow::{Block, Chip, Link, LinkPiece, Piece, Say, SayKind};
+use dlpack_kit::{ARCHIVO_500, ARCHIVO_600, Type};
+use dlpack_model::flow::{Block, Chip, Link, LinkPiece, NewsView, Piece, Say, SayKind};
 
 use crate::flow::Flow;
 use crate::run::{Ink, Measure, Run, Style};
@@ -23,6 +23,14 @@ pub const LIST: Type = Type {
 pub const LEAD: Type = Type {
     family: ARCHIVO_600,
     ..Type::BODY
+};
+
+/// The line of a mod's name in "What's new": the small version on the name's baseline makes it 1 px higher.
+const NAME_HEIGHT: f32 = 23.0;
+/// The word "New" behind the version.
+const NEW: Type = Type {
+    family: ARCHIVO_500,
+    ..LIST
 };
 
 /// Between two values that stand side by side, and between two links.
@@ -71,6 +79,7 @@ pub fn lay_out(measure: &dyn Measure, blocks: &[Block]) -> Laid {
                 let room = if tight { 4.0 } else { 5.0 };
                 room + out.say(top + room, say, status) + room
             }
+            Block::News(news) => 5.0 + out.news(top + 5.0, news) + 11.0,
             _ => 0.0,
         };
         for run in &mut out.laid.runs[first..] {
@@ -118,6 +127,29 @@ impl Setter<'_> {
         flow.words(words, plain(LEAD, Ink::Ink));
         let lines = flow.lay(0.0, top + room, LEAD, &mut self.laid.runs);
         room + lines.max(1) as f32 * LEAD.line + 3.0
+    }
+
+    /// A mod's name with its version, and what is new in it. Returns the height without the room around it.
+    fn news(&mut self, top: f32, news: &NewsView) -> f32 {
+        let mut name = Flow::new(self.measure, WIDTH);
+        name.words(&news.name, plain(Type::NAME, Ink::Ink));
+        name.margin(12.0);
+        name.whole(|flow| flow.words(&news.version, plain(LIST, Ink::Mid)));
+        if news.new {
+            name.margin(12.0);
+            name.whole(|flow| flow.words("New", plain(NEW, Ink::Gold)));
+        }
+        let mut height = name.lay(0.0, top, Type::NAME, &mut self.laid.runs) as f32 * NAME_HEIGHT;
+        let words = Style {
+            selectable: true,
+            ..plain(LIST, Ink::Mid)
+        };
+        for line in &news.lines {
+            let mut flow = Flow::new(self.measure, WIDTH);
+            flow.words(line, words);
+            height += flow.lay(0.0, top + height, LIST, &mut self.laid.runs) as f32 * LIST.line;
+        }
+        height
     }
 
     /// A label and its list. Returns the height without the room above and below.

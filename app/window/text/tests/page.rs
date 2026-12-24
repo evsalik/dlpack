@@ -161,4 +161,6 @@ pages! {
     paste_used "paste-used";
     paste_cut_off "paste-broken";
     paste_already_picked "paste-same";
+    whats_new "changes";
+    whats_new_in_one_version "changes-one";
 }
