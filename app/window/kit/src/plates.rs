@@ -65,7 +65,7 @@ type Pick = Rc<dyn Fn(&usize, &mut Window, &mut App)>;
 pub struct Plates {
     id: ElementId,
     choices: Vec<Choice>,
-    picked: usize,
+    picked: Option<usize>,
     recommended: Option<usize>,
     in_game: Option<usize>,
     hint: Option<SharedString>,
@@ -81,7 +81,7 @@ impl Plates {
         Self {
             id: id.into(),
             choices: Vec::new(),
-            picked: 0,
+            picked: Some(0),
             recommended: None,
             in_game: None,
             hint: None,
@@ -98,9 +98,10 @@ impl Plates {
         self.choices.extend(choices.into_iter().map(Into::into));
         self
     }
-    /// Which one is picked, from 0.
-    pub fn picked(mut self, picked: usize) -> Self {
-        self.picked = picked;
+    /// Which one is picked, from 0. None: no plate, as when a preset's own settings were
+    /// changed one by one and it is none of them any more.
+    pub fn picked(mut self, picked: impl Into<Option<usize>>) -> Self {
+        self.picked = picked.into();
         self
     }
     pub fn recommended(mut self, recommended: Option<usize>) -> Self {
@@ -182,20 +183,20 @@ impl RenderOnce for Plates {
             x += w + 2.0;
         }
         let total = (x - 2.0).max(0.0);
-        let picked = self.picked.min(self.choices.len().saturating_sub(1));
+        let picked = self.picked.filter(|p| *p < widths.len());
+        // the one the keyboard is on
+        let stands = picked.unwrap_or(0);
 
         // the plate lies on whole px, as the page's did
-        let (pl, pr) = if widths.is_empty() {
-            (0.0, 0.0)
-        } else {
-            let l = lefts[picked].round();
-            kit.strip(key.part(PLATE), l, l + widths[picked].round())
-        };
+        let place = picked.map(|p| {
+            let l = lefts[p].round();
+            kit.strip(key.part(PLATE), l, l + widths[p].round())
+        });
         let plate = fade.solid(col(FILL));
         let game = self.in_game.filter(|g| *g < widths.len());
         let game_share = kit.fade_keys(
             key.part(GAME),
-            if game.is_some_and(|g| g != picked) {
+            if game.is_some() && game != picked {
                 1.0
             } else {
                 0.0
@@ -210,7 +211,9 @@ impl RenderOnce for Plates {
         let gold = fade.solid(col(GOLD));
 
         let under = painted(move |b| {
-            b.rounded(pl, 0.0, pr, 32.0, 8.0, plate);
+            if let Some((l, r)) = place {
+                b.rounded(l, 0.0, r, 32.0, 8.0, plate);
+            }
             if let Some((x0, x1)) = game_box
                 && game_share > 0.001
             {
@@ -227,7 +230,7 @@ impl RenderOnce for Plates {
         if focus.ring
             && let Some(hint) = self
                 .choices
-                .get(picked)
+                .get(stands)
                 .and_then(|c| c.hint.as_ref())
                 .or(self.hint.as_ref())
         {
@@ -243,7 +246,7 @@ impl RenderOnce for Plates {
         for (i, choice) in self.choices.iter().enumerate() {
             let k = key.part(i as u64 + CHOICES);
             let lit = kit.fade(k, if kit.hovered(k) && !self.waiting { 1.0 } else { 0.0 });
-            let chosen = kit.fade_keys(k.part(PICKED), if i == picked { 1.0 } else { 0.0 });
+            let chosen = kit.fade_keys(k.part(PICKED), if Some(i) == picked { 1.0 } else { 0.0 });
             let colour = fade.ink(mix(col(MID), col(INK), lit.max(chosen)));
             // pressed: the word comes 3 % closer to its middle. GPUI cannot scale text, so only its place moves.
             let down = kit.tween(
@@ -280,7 +283,7 @@ impl RenderOnce for Plates {
             if !self.waiting {
                 let on_pick = self.on_pick.clone();
                 one = one.touch(k, cx).on_click(move |_, window, cx| {
-                    if i != picked
+                    if Some(i) != picked
                         && let Some(f) = &on_pick
                     {
                         f(&i, window, cx);
@@ -294,13 +297,13 @@ impl RenderOnce for Plates {
             return group;
         }
         if focus.ring {
-            // the group is one stop; the ring is around the picked word
+            // the group is one stop; the ring is around the word the keyboard is on
             group = group.child(
                 div()
                     .absolute()
-                    .left(z(lefts[picked]))
+                    .left(z(lefts[stands]))
                     .top(z(0.0))
-                    .w(z(widths[picked]))
+                    .w(z(widths[stands]))
                     .h(z(Self::HEIGHT))
                     .child(ring(8.0, 3.0)),
             );
@@ -310,16 +313,16 @@ impl RenderOnce for Plates {
         group
             .track_focus(&focus.handle)
             .on_key_down(move |ev, window, cx| {
+                // past the last one comes the first, as with the page's choices
                 let to = match ev.keystroke.key.as_str() {
-                    "left" | "up" => picked.checked_sub(1),
-                    "right" | "down" => (picked + 1 < n).then_some(picked + 1),
-                    "home" => Some(0),
-                    "end" => Some(n - 1),
+                    "left" | "up" => (stands + n - 1) % n,
+                    "right" | "down" => (stands + 1) % n,
+                    "home" => 0,
+                    "end" => n - 1,
                     _ => return,
                 };
                 cx.stop_propagation();
-                if let Some(to) = to
-                    && to != picked
+                if Some(to) != picked
                     && let Some(f) = &on_pick
                 {
                     f(&to, window, cx);
