@@ -4,7 +4,7 @@
 //! here as JSON.
 
 use crate::finished::{after_install, worked};
-use crate::page::Page;
+use crate::page::{Page, against};
 use crate::pc::{Who, newer, setup, with};
 use dlpack_model::{Action, Panel};
 use serde_json::{Value, json};
@@ -74,7 +74,7 @@ fn the_number_of_many_setups() {
             |p| {
                 p.flip("see-far").flip("see-glow");
             },
-            "+44%",
+            "+43%",
         ),
         (
             "Low detail map off",
@@ -217,7 +217,7 @@ fn a_newer_pack_brings_its_own_figures() {
     let new = with(new, json!({"figures": figures, "estimate": estimate}));
     let mut p = Page::with(new.clone());
     assert_eq!(p.total(), None, "What's new stands there");
-    assert_eq!(first_line(&mut p), "FPS: About +59% against the plain game");
+    assert_eq!(first_line(&mut p), "FPS: ".to_string() + &against("+59%"));
     let after = after_install(&p, &new);
     p.install(after, answer(false, 0.0448, 0.5858));
     let words = p.figure().expect("a figure").words.join(" ");

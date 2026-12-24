@@ -105,3 +105,16 @@ fn odd_news_is_no_trouble() {
     model.ui.open = Some(Panel::Changes);
     model.view();
 }
+
+/// The app came without a pack and there is none for it yet.
+#[test]
+fn without_a_pack_the_versions_name_none() {
+    let mut model = Model::new();
+    model.ui.open = Some(Panel::About);
+    told(&mut model, json!({ "state": "current", "at": "12:41" }), None);
+    let said = json!(model.view().main.panel).to_string();
+    assert!(
+        said.contains("No pack for this app yet, checked at 12:41."),
+        "{said}"
+    );
+}

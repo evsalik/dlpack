@@ -358,6 +358,14 @@ impl Page {
     }
 }
 
+/// Whose figures these are, for a pack that doesn't say: the line under a total.
+pub const SOURCE: &str = "From CompLock's tests and our estimate for the settings, not measured on this PC";
+
+/// What the full list says behind "FPS": the total, "+52%", and the line under it.
+pub fn against(total: &str) -> String {
+    format!("About {total} against the plain game | {SOURCE}")
+}
+
 pub fn switch(row: &RowView) -> SwitchView {
     match &row.control {
         Control::Switch(s) => s.clone(),

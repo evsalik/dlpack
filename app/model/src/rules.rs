@@ -349,15 +349,32 @@ impl Pack {
         (2.0 * (v * 3.0 / 4.0).atan() * 180.0 / std::f64::consts::PI + 0.5).floor() as i64
     }
 
-    /// The pack's own estimate for its settings, percent: so much, plus so much for the draw distance, less what
-    /// a switch costs.
-    pub fn config_fps(&self, s: &Picks) -> f64 {
+    /// What the settings give together, percent: the pack's own lines, the draw distance (two lines in the game),
+    /// and every switch and choice with a figure. They multiply, as in the engine's gain.rs. `but`: rows to leave
+    /// out.
+    pub fn config_fps(&self, s: &Picks, but: &[&str]) -> f64 {
         let far = if s.is("farz", "6000") {
-            self.estimate.farz + self.estimate.ext
+            1.0 + (self.estimate.farz + self.estimate.ext) / 100.0
         } else {
-            0.0
+            1.0
         };
-        let on = |d: &&Setting| d.see.is_some() && self.value(s, &d.id).is_some_and(|v| v.is("on"));
-        self.estimate.base + far + self.settings.iter().filter(on).map(|d| d.cost).sum::<f64>()
+        let own = (1.0 + self.estimate.base / 100.0) * far;
+        let rows = self.settings.iter().filter(|d| !but.contains(&d.id.as_str()));
+        100.0 * (rows.fold(own, |f, d| f * (1.0 + self.cost(s, d) / 100.0)) - 1.0)
+    }
+
+    /// The figure of what is picked in a row, percent. 0 without one.
+    fn cost(&self, s: &Picks, d: &Setting) -> f64 {
+        let value = self.value(s, &d.id);
+        if d.see.is_some() {
+            let on = value.is_some_and(|v| v.is("on"));
+            return if on { d.cost } else { 0.0 };
+        }
+        // there is no snow without the map it lies on
+        let Some(value) = value.filter(|_| self.usable(s, &d.id)) else {
+            return 0.0;
+        };
+        let picked = d.opts.iter().find(|o| o.id.to_string() == value.to_string());
+        picked.and_then(|o| o.cost).unwrap_or(0.0)
     }
 }

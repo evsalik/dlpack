@@ -109,11 +109,12 @@ impl Model {
 
     /// The FPS of what is picked right now against the plain game, as a fraction. It is the sum the engine makes
     /// of what is in the game, made of what Install will put in: the finished screen then shows this very number.
-    /// None when nothing that is picked has a figure: then there is no number anywhere.
+    /// None when nothing that is picked has a figure: then there is no number anywhere. Only a pack that was
+    /// measured can say that it makes no difference.
     pub fn total(&self) -> Option<f64> {
-        let sets = self.pack.config_fps(&self.s);
+        let sets = self.pack.config_fps(&self.s, &[]);
         let figures = || self.pack.figures.iter().filter(|(name, _)| self.goes_in(name));
-        if (sets == 0.0 || sets.is_nan()) && figures().next().is_none() {
+        if (sets == 0.0 || sets.is_nan()) && figures().next().is_none() && !self.pack.measured {
             return None;
         }
         let x = figures().fold(1.0 + sets / 100.0, |f, (_, v)| f * (1.0 + v / 100.0)) - 1.0;
@@ -406,12 +407,13 @@ fn total_line(model: &Model) -> Option<Block> {
             Piece::text(" against the plain game"),
         ]
     };
-    Some(Block::Say(Say::new("FPS", vec![Piece::row(pieces)])))
+    let source = Piece::row(vec![Piece::text(&model.pack.source)]);
+    Some(Block::Say(Say::new("FPS", vec![Piece::row(pieces), source])))
 }
 
 /// Further down, the part of that number no switch shows: what the config files give by themselves.
 fn own_share(model: &Model) -> Option<Block> {
-    let x = model.pack.config_fps(&model.s) / 100.0;
+    let x = model.pack.config_fps(&model.s, &["snow", "light"]) / 100.0;
     if x == 0.0 || x.is_nan() {
         return None;
     }
