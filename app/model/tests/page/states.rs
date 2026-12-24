@@ -737,7 +737,6 @@ fn a_pack_arrives_on_the_finished_screen() {
 /// After parity, 1: the finished screen is about what was installed, also when a newer pack arrives there. The page
 /// took that pack's name.
 #[test]
-#[ignore = "after parity: the finished screen names the pack in the game"]
 fn after_parity_the_finished_screen_keeps_its_pack() {
     let mut p = Page::open(Who::Yours);
     let after = installed(&p, setup(Who::Yours));

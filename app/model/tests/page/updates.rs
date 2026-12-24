@@ -207,7 +207,6 @@ fn picking_goes_on_with_a_new_pack() {
 
 /// After parity, 5: once the downloaded pack is installed, nothing says any more that an update was downloaded.
 #[test]
-#[ignore = "after parity: an installed update is no longer announced"]
 fn after_parity_an_installed_pack_is_no_longer_announced() {
     let new = newer(setup(Who::Yours), "6.5.0-beta.9", 0..1);
     let mut p = Page::open(Who::Yours);
@@ -224,7 +223,6 @@ fn after_parity_an_installed_pack_is_no_longer_announced() {
 /// After parity, 6: when an even newer pack comes out during a download, the title bar names that one. The page
 /// changed only the share.
 #[test]
-#[ignore = "after parity: the title bar follows the version"]
 fn after_parity_the_version_can_change_during_a_download() {
     let coming = |version: &str, share: f64| {
         update(json!({"state": "downloading", "what": "pack", "version": version, "share": share}))

@@ -639,7 +639,8 @@ fn undo_asks_first() {
     );
 }
 
-/// e2e.js 8: undone. The window then shows the picks of then, and the next one to undo is the first install.
+/// e2e.js 8: undone. The window then shows the picks of then, and the next one to undo is the first install. The
+/// pack was the same before and after, so nothing says that it is back.
 #[test]
 fn undone_twice() {
     let mut p = Page::with(picked(in_game("6.6.0"), json!({"fov": 2.6})));
@@ -647,7 +648,7 @@ fn undone_twice() {
     agree(&mut p, in_game("6.6.0"), worked());
     assert_eq!(p.state(), State::Went);
     assert_eq!(p.heading(), "Undone");
-    assert_eq!(p.sub(), "Your game has pack 6.6.0 again");
+    assert_eq!(p.sub(), "Your game is as it was before");
     p.press("Change something");
     assert_eq!(p.heading(), "Your setup is ready");
     assert_eq!(p.val("fov"), "2.4");

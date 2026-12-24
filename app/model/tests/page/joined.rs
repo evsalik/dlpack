@@ -816,7 +816,6 @@ fn drop_them_drops_the_shared_setup_too() {
 /// After parity, 2: with its picks gone, the panel no longer says that the shared setup is picked. The page left
 /// "Picked. Now press Install" and "Put mine back" there.
 #[test]
-#[ignore = "after parity: Drop them ends a shared setup"]
 fn after_parity_drop_them_ends_the_shared_setup_in_the_panel() {
     let mut p = with_last_picks();
     p.paste(Some(code("last picks"))).press("Use this setup");

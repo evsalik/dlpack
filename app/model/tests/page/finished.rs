@@ -322,7 +322,6 @@ fn without_figures_the_screen_still_stands() {
 /// After parity, 3: a first install of a pack without any figure says that FPS is as before, without a number. The
 /// page said "+0%" and "About this much more FPS than the plain game".
 #[test]
-#[ignore = "after parity: no +0% without figures"]
 fn after_parity_a_first_install_without_figures_has_no_number() {
     let gain = json!({"first": true, "change": 0, "total": 0, "changeLow": null, "totalLow": null,
         "rows": [row("Settings", "settings", None), row("HUD++", "on", None)]});

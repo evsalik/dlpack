@@ -771,26 +771,8 @@ fn old_backups_are_deleted() {
     assert_eq!(deeds(&mut p), [Ask::WaitForGame], "Install works again");
 }
 
-/// goback.js 6: when nothing could be deleted, the panel says why.
+/// goback.js 6: when nothing could be deleted, the panel says why, and each part is a sentence (after parity, 10).
 #[test]
-fn old_backups_could_not_be_deleted() {
-    let mut p = about("one");
-    p.press(TIDY).go().hear(Hear::Cleaned(
-        json!({"removed": 0, "freed": 0, "left": 1, "why": "The folder is open somewhere."}),
-    ));
-    p.hear(Hear::GoingBack(Some(way("one"))));
-    assert_eq!(p.state(), State::Ready);
-    assert_eq!(p.open_panel(), Some(Panel::About));
-    assert_eq!(
-        row(&p, "Backups"),
-        "7 backups, 392 MB. nothing freed. The folder is open somewhere."
-    );
-}
-
-/// After parity, 10: the same as a sentence of its own, with a capital letter. Takes the place of
-/// `old_backups_could_not_be_deleted`.
-#[test]
-#[ignore = "after parity: Nothing freed with a capital letter"]
 fn after_parity_old_backups_could_not_be_deleted_is_a_sentence() {
     let mut p = about("one");
     p.press(TIDY).go().hear(Hear::Cleaned(
@@ -806,7 +788,6 @@ fn after_parity_old_backups_could_not_be_deleted_is_a_sentence() {
 /// After parity, 11: undoing an install that only changed picks brings no pack back, the game had it all along. The
 /// page said "Your game has pack 6.5.0-beta.8 again".
 #[test]
-#[ignore = "after parity: an undo within one pack"]
 fn after_parity_undone_within_the_same_pack() {
     let mut p = about("same");
     p.press(UNDO);

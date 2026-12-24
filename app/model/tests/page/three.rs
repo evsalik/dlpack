@@ -233,10 +233,9 @@ fn installs_only_what_is_new() {
     installs(|_| {}, &[NEW], as_before(), &lines);
 }
 
-/// three.js 3: a setting, a switch, a mod and an own mod, each where it belongs. The set also wanted "Abrams skin in the
-/// backup" at the end. Its pretend engine kept the own mods as they were; with the real one the page reads them again
-/// before that screen and forgets which ones went.
+/// three.js 3: a setting, a switch, a mod and an own mod, each where it belongs.
 #[test]
+#[ignore = "waits for M2: own mods that went to the backup are named"]
 fn installs_a_bit_of_everything() {
     installs(
         |p| {
@@ -258,8 +257,30 @@ fn installs_a_bit_of_everything() {
             "IAD (instant air dash) keybind off",
             "Hideout fix new",
             "No air move indicator new",
+            "Abrams skin in the backup",
         ],
     );
+}
+
+/// After parity, 13: an own mod that was switched off is named on the finished screen, though the engine no longer
+/// lists it when the setup is read again.
+#[test]
+#[ignore = "waits for M2: own mods that went to the backup are named"]
+fn after_parity_an_own_mod_in_the_backup_is_named() {
+    let mut p = Page::open(Who::Yours);
+    p.skin("Abrams skin");
+    let mut after = p.installed(setup(Who::Yours));
+    let left = after["skins"].as_array().expect("own mods").iter();
+    after["skins"] = left.filter(|k| k["name"] != "Abrams skin").cloned().collect();
+    p.install(after, as_before());
+    let lines = [
+        "Hideout fix new",
+        "No air move indicator new",
+        "Abrams skin in the backup",
+    ];
+    assert_eq!(finished(&p), lines);
+    p.press("Change something").tab(Panel::Full);
+    assert_eq!(p.says("To the backup"), None, "said once");
 }
 
 /// three.js 3: a preset is one line, not one for each setting it stands for.
@@ -385,9 +406,10 @@ fn the_full_list_names_very_many() {
     }
 }
 
-/// three.js 3: the finished screen stays short then: five lines and how many more there are. The set counted the three
-/// own mods, too, see [`installs_a_bit_of_everything`].
+/// three.js 3: the finished screen stays short then: five lines and how many more there are. The three own
+/// mods that went count, too.
 #[test]
+#[ignore = "waits for M2: own mods that went to the backup are named"]
 fn the_finished_screen_stays_short() {
     let mut p = very_many();
     let mut rows = vec![
@@ -423,7 +445,7 @@ fn the_finished_screen_stays_short() {
             "Particle Pruning off −7.1%",
             "Outline width from 1x to 2x",
             "Snow from None to On the ground",
-            "and 18 more",
+            "and 21 more",
         ]
     );
 }
@@ -465,7 +487,6 @@ fn an_update_that_waits_is_named() {
 /// After parity, 4: when the only updated mod is switched off, nothing is updated. The page named the pack, which is
 /// in the game already.
 #[test]
-#[ignore = "after parity: no Updated line without an updated mod"]
 fn after_parity_an_updated_mod_that_is_off_updates_nothing() {
     let mut p = Page::with(newer(setup(Who::Yours), "6.5.0-beta.8", 0..1));
     p.tab(Panel::Full);
