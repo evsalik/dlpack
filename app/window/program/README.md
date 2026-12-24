@@ -140,7 +140,8 @@ The six rules of the kit hold (`kit/README.md`). Besides:
 
 ## The window on the screen
 
-`lib.rs` opens it, `Frame::fit` keeps it as tall as what is drawn, `win.rs` holds the calls to Windows.
+`lib.rs` opens it, `Frame::fit` keeps it as tall as what is drawn, `win.rs` holds the calls to Windows,
+`picker.rs` opens Windows' window for picking a folder, in the game's folder.
 
 - It opens in the middle of the main screen from left to right, its top where a window of 440 px would have
   it in the middle: everything opens downwards from there. After an update it opens where the old version
@@ -262,7 +263,5 @@ repository.
 ## Not in it yet
 
 - The program has no manifest and no icon of its own yet: without the manifest Windows stretches it at 150 %.
-- The folder picker cannot start in the game's folder (`Ask::PickFolder` names it; GPUI's own picker takes
-  no start folder).
 - The app's manifest and icon. Without a manifest Windows stretches the picture at 150 %.
 - Nothing of this has been seen on Windows.
