@@ -1329,6 +1329,149 @@ fn an_account_the_pack_never_wrote_to_is_left_alone() {
     );
 }
 
+const NO_BACKUP: &str = "The game picks its graphics settings anew at the next start: there was no backup of yours from before the pack.";
+const NONE_BEFORE: &str =
+    "The game picks its graphics settings anew at the next start: it had none before the pack.";
+const ACCOUNT_BACK: &str = "Your graphics settings from before the pack are back. A Steam account that had none of its own then has none again.";
+const ACCOUNT: &str =
+    "A Steam account that had no graphics settings of its own before the pack has none again.";
+
+const MISSED: &str =
+    "Not all of your graphics settings from before the pack are back in the game. The backup has them.";
+
+/// Removes the pack and compares both video.txt of the first account and the second account's with what they should
+/// be, and what is said about them.
+#[track_caller]
+fn settings_after(pc: &Pc, files: [Option<&str>; 3], notes: &[&str]) {
+    let went = ok(pc.remove(true));
+    let read = |p: PathBuf| std::fs::read_to_string(p).ok();
+    let now = [
+        read(pc.citadel("cfg/video.txt")),
+        read(pc.video()),
+        read(second(pc)),
+    ];
+    assert_eq!(now.each_ref().map(Option::as_deref), files);
+    assert_eq!(went.notes, notes);
+}
+
+/// The Steam account has a folder for the game, but no video.txt in it, and the game folder has one.
+#[test]
+fn an_account_without_settings_does_not_mean_that_there_was_no_backup() {
+    let pc = Pc::new("words-folder");
+    let theirs = VIDEO.replace("1440", "1080");
+    put(&pc.citadel("cfg/video.txt"), &theirs);
+    std::fs::remove_file(pc.video()).unwrap();
+    pc.install(|_| {});
+    assert!(pc.video().is_file());
+    settings_after(&pc, [Some(&theirs), None, None], &[ACCOUNT_BACK]);
+    // the same with the backups of two installs, and after going back to the pack
+    ok(pc.undo());
+    pc.install(|w| w.ticked = Default::default());
+    settings_after(&pc, [Some(&theirs), None, None], &[ACCOUNT_BACK]);
+}
+
+#[test]
+fn what_is_said_about_the_settings_is_so_for_each_account() {
+    // (with no video.txt anywhere there is no resolution to start from)
+    let size = |w: &mut Window| (w.res_w, w.res_h) = ("2560".into(), "1440".into());
+    // both had settings: nothing to say
+    let pc = Pc::new("words-both");
+    let theirs = VIDEO.replace("1440", "1080");
+    put(&second(&pc), &theirs);
+    put(&pc.citadel("cfg/video.txt"), &theirs);
+    pc.install(|_| {});
+    settings_after(&pc, [Some(&theirs), Some(VIDEO), Some(&theirs)], &[]);
+    // only the first had
+    let pc = Pc::new("words-one");
+    std::fs::create_dir_all(second(&pc).parent().unwrap()).unwrap();
+    pc.install(|_| {});
+    settings_after(&pc, [None, Some(VIDEO), None], &[ACCOUNT_BACK]);
+    // the first had none, the second came later and is left alone
+    let pc = Pc::new("words-later");
+    std::fs::remove_file(pc.video()).unwrap();
+    pc.install(size);
+    put(&second(&pc), &theirs);
+    settings_after(&pc, [None, None, Some(&theirs)], &[ACCOUNT]);
+    // nobody had any, with and without an account
+    let pc = Pc::new("words-none");
+    std::fs::remove_file(pc.video()).unwrap();
+    pc.install(size);
+    settings_after(&pc, [None, None, None], &[NONE_BEFORE]);
+    let pc = Pc::new("words-no-account");
+    std::fs::remove_dir_all(pc.root.join("steam/userdata")).unwrap();
+    pc.install(size);
+    settings_after(&pc, [None, None, None], &[NONE_BEFORE]);
+    // an account that had its own, and nothing in the game folder: nothing is missing
+    let pc = Pc::new("words-usual");
+    pc.install(|_| {});
+    settings_after(&pc, [None, Some(VIDEO), None], &[]);
+    // the backups are gone, with and without an account
+    let pc = Pc::new("words-lost");
+    pc.install(|_| {});
+    std::fs::remove_dir_all(&pc.env.backup_root).unwrap();
+    settings_after(&pc, [None, None, None], &[NO_BACKUP]);
+    let pc = Pc::new("words-lost-no-account");
+    std::fs::remove_dir_all(pc.root.join("steam/userdata")).unwrap();
+    put(&pc.citadel("cfg/video.txt"), VIDEO);
+    pc.install(|_| {});
+    std::fs::remove_dir_all(&pc.env.backup_root).unwrap();
+    settings_after(&pc, [None, None, None], &[NO_BACKUP]);
+}
+
+/// Copies in the backup that do not come back are never called missing.
+#[test]
+fn settings_that_only_the_backup_has_are_said_to_be_there() {
+    let theirs = VIDEO.replace("1440", "1080");
+    let gone = |p: PathBuf| std::fs::remove_file(p).unwrap();
+    // deleted since the install: the account's, then the one in the game folder
+    let pc = Pc::new("words-deleted");
+    pc.install(|_| {});
+    gone(pc.video());
+    settings_after(&pc, [None, None, None], &[MISSED]);
+    let pc = Pc::new("words-deleted-game");
+    put(&pc.citadel("cfg/video.txt"), &theirs);
+    gone(pc.video());
+    pc.install(|_| {});
+    gone(pc.citadel("cfg/video.txt"));
+    settings_after(&pc, [None, None, None], &[MISSED, ACCOUNT]);
+    // Steam is not found any more: the account keeps the pack's file
+    let mut pc = Pc::new("words-no-steam");
+    pc.install(|_| {});
+    let packs = std::fs::read_to_string(pc.video()).unwrap();
+    pc.env.steam_path = None;
+    settings_after(&pc, [None, Some(&packs), None], &[MISSED]);
+}
+
+/// As a file that OneDrive keeps online only: it is there and can't be read, like the program's own memory here.
+#[cfg(target_os = "linux")]
+#[test]
+fn a_copy_that_can_not_be_read_is_said_once_and_nothing_else_is_claimed() {
+    const UNREAD: &str = "A video.txt stays as it is: the copy of yours in the backup can't be read.";
+    let theirs = VIDEO.replace("1440", "1080");
+    let install = |tag: &str, accounts: &[&str]| {
+        let pc = Pc::new(tag);
+        std::fs::create_dir_all(second(&pc).parent().unwrap()).unwrap();
+        put(&pc.citadel("cfg/video.txt"), &theirs);
+        if accounts.len() == 2 {
+            put(&second(&pc), &theirs);
+        }
+        pc.install(|_| {});
+        let dir = pc.env.backup_root.join(&pc.backups()[0]);
+        for id in accounts {
+            let copy = dir.join(format!("userdata/{id}/video.txt"));
+            std::fs::remove_file(&copy).unwrap();
+            std::os::unix::fs::symlink("/proc/self/mem", &copy).unwrap();
+            assert!(copy.is_file() && std::fs::read(&copy).is_err());
+        }
+        let packs = std::fs::read_to_string(pc.video()).unwrap();
+        (pc, packs)
+    };
+    let (pc, packs) = install("words-unread", &["1001", "2002"]);
+    settings_after(&pc, [Some(&theirs), Some(&packs), Some(&packs)], &[UNREAD]);
+    let (pc, packs) = install("words-unread-one", &["1001"]);
+    settings_after(&pc, [Some(&theirs), Some(&packs), None], &[UNREAD, ACCOUNT]);
+}
+
 /// The first look at the files can be minutes before the first one moves.
 #[test]
 fn what_is_written_while_the_maps_are_made_is_not_lost() {

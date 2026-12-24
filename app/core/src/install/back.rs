@@ -288,6 +288,17 @@ fn close_after(ctx: &Context, env: &Env, dir: &Path) -> Result<(), String> {
         .try_for_each(|(d, _)| journal::close(d))
 }
 
+/// What a removal says about graphics settings that don't come back.
+const UNREAD: &str = "A video.txt stays as it is: the copy of yours in the backup can't be read.";
+const MISSED: &str =
+    "Not all of your graphics settings from before the pack are back in the game. The backup has them.";
+const NO_BACKUP: &str = "The game picks its graphics settings anew at the next start: there was no backup of yours from before the pack.";
+const NONE_BEFORE: &str =
+    "The game picks its graphics settings anew at the next start: it had none before the pack.";
+const ACCOUNT_BACK: &str = "Your graphics settings from before the pack are back. A Steam account that had none of its own then has none again.";
+const ACCOUNT: &str =
+    "A Steam account that had no graphics settings of its own before the pack has none again.";
+
 struct Removal {
     way: RemoveWay,
     files: Vec<Change<'static>>,
@@ -377,31 +388,44 @@ fn removal(ctx: &Context, manifest: &Value, env: &Env, keep_own: bool) -> Option
             want,
         });
     }
-    let mut fresh = false;
+    // for the words about them: whose video.txt goes for good, and whose is there from before the pack
+    let (mut gone, mut account_gone, mut back, mut later, mut unread) = (false, false, false, false, false);
+    let mut missed = before.as_ref().is_some_and(|d| {
+        // an account that is not on this PC now, or Steam is not found
+        let is_here = |p: &Path| ctx.userdata_videos.iter().any(|v| pj(d, &place_of(ctx, v)) == p);
+        ps::dir_items(&d.join("userdata"))
+            .unwrap_or_default()
+            .iter()
+            .map(|a| a.path.join("video.txt"))
+            .any(|copy| copy.is_file() && !is_here(&copy))
+    });
     for path in std::iter::once(&ctx.video_path).chain(&ctx.userdata_videos) {
-        if !path.is_file() {
-            continue;
-        }
         let theirs = before
             .as_ref()
             .map(|d| journal::first_copy(&env.backup_root, d, path, &place_of(ctx, path)));
+        if !path.is_file() {
+            // deleted since the install: not put back, but the copy is there
+            missed |= matches!(theirs, Some(FirstCopy::At(_)));
+            continue;
+        }
         // a Steam account that is new since the last install: the pack has never written there
         if theirs == Some(FirstCopy::Never) {
+            later = true;
             continue;
         }
         let want = match theirs {
             Some(FirstCopy::At(c)) => {
                 // (a file that OneDrive keeps online only, with no connection)
                 let Ok(bytes) = std::fs::read(&c) else {
-                    notes.push(
-                        "video.txt stays as it is: the copy of yours in the backup can't be read.".into(),
-                    );
+                    unread = true;
                     continue;
                 };
+                back = true;
                 Want::Bytes(this_card(ctx, manifest, path, bytes))
             }
             _ => {
-                fresh |= *path != ctx.video_path;
+                gone = true;
+                account_gone |= *path != ctx.video_path;
                 Want::Gone
             }
         };
@@ -412,8 +436,21 @@ fn removal(ctx: &Context, manifest: &Value, env: &Env, keep_own: bool) -> Option
             });
         }
     }
-    if fresh {
-        notes.push("The game picks its graphics settings anew at the next start: there was no backup of yours from before the pack.".into());
+    let mut say = |said: &str| notes.push(said.into());
+    if unread {
+        say(UNREAD);
+    }
+    if missed {
+        say(MISSED);
+    }
+    if before.is_none() && gone {
+        say(NO_BACKUP);
+    } else if account_gone && back && !unread && !missed {
+        say(ACCOUNT_BACK);
+    } else if account_gone && (back || later || unread || missed) {
+        say(ACCOUNT);
+    } else if gone && !(back || later || unread || missed) {
+        say(NONE_BEFORE);
     }
 
     let own_record = state

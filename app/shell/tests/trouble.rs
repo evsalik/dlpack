@@ -1226,6 +1226,26 @@ fn going_back_has_words_for_every_reason() {
             same,
         ),
         (
+            "A video.txt stays as it is: the copy of yours in the backup can't be read.",
+            same,
+        ),
+        (
+            "Not all of your graphics settings from before the pack are back in the game. The backup has them.",
+            same,
+        ),
+        (
+            "The game picks its graphics settings anew at the next start: it had none before the pack.",
+            same,
+        ),
+        (
+            "Your graphics settings from before the pack are back. A Steam account that had none of its own then has none again.",
+            same,
+        ),
+        (
+            "A Steam account that had no graphics settings of its own before the pack has none again.",
+            same,
+        ),
+        (
             r"A map of another mod stays in addons\maps.",
             "A map of another mod stays in the game folder.",
         ),
