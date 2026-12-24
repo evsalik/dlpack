@@ -32,7 +32,7 @@ header button::before{content:'';position:absolute;inset:4px;border-radius:7px;t
 header button:focus-visible{outline:0}header button:focus-visible::before{outline:2px solid var(--ink);outline-offset:-2px}
 header svg{position:relative}
 
-main{flex:none;display:flex;align-items:center;justify-content:space-between;gap:24px;padding:14px var(--pad) 0}
+main{flex:none;display:flex;align-items:flex-start;justify-content:space-between;gap:24px;padding:14px var(--pad) 0}/* the button hangs from the top, so it keeps its place: a longer text only grows downward. Every word on it fits its 128 px */
 h1{font-size:26px;line-height:32px;font-weight:600;text-wrap:balance}
 #sub{color:var(--mid);min-height:22px;margin-top:2px}
 [data-state=installing] main>div{min-width:0}[data-state=installing] h1{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}/* one line for every step, whatever a map is called: nothing under it moves */
@@ -43,7 +43,7 @@ main>div{flex:1 1 auto}#under{display:flex;align-items:baseline}#total{flex:none
 .link:hover,.link[aria-expanded=true]{color:var(--ink);text-decoration-color:currentColor}
 .tick{display:inline-block;text-decoration:inherit}
 
-#go{position:relative;flex:none;min-width:128px;height:44px;padding:0 24px;border-radius:9px;overflow:hidden;text-align:center;font-weight:650;color:var(--onGold);background:var(--gold);transition:background-color var(--hover),color var(--hover),transform var(--press)}
+#go{position:relative;flex:none;min-width:128px;height:44px;margin-top:6px;padding:0 12px;border-radius:9px;overflow:hidden;text-align:center;font-weight:650;color:var(--onGold);background:var(--gold);transition:background-color var(--hover),color var(--hover),transform var(--press)}
 #go:hover{background:var(--goldUp)}#go:active{transform:scale(.97)}
 #go span{position:relative;font-variant-numeric:tabular-nums}
 #go i{position:absolute;z-index:1;inset:0;display:grid;place-items:center;font-style:normal;font-variant-numeric:tabular-nums;color:var(--onGold);background:var(--gold);clip-path:inset(0 calc(100% - var(--p,0%)) 0 0)}
@@ -205,7 +205,7 @@ em{font-style:normal;font-size:13px}
 #ways>span{min-height:40px}#steam .line{color:var(--mid)}.say span.line{display:block}.day{display:inline-block;min-width:96px;margin-right:18px}
 
 @media(max-width:540px){
-  :root{--pad:20px}main{flex-wrap:wrap;gap:16px}#go{flex:1 0 100%}
+  :root{--pad:20px}main{flex-wrap:wrap;gap:16px}#go{flex:1 0 100%;margin-top:0}
   nav{gap:22px;overflow-x:auto;scrollbar-width:none}
   .row.half{flex-basis:100%}.row:has(>.seg,>.sl) .nm{flex:1 0 100%}
   .bars{margin-top:12px}.seg{margin:0 -12px;flex-wrap:wrap}.sl{flex:1;margin:0}.track{flex:1}.size{margin-left:0}.told .row>.what{margin:3px 0 5px}.size .only{right:auto;left:100%;margin:0 0 0 12px}.say{grid-template-columns:1fr}
