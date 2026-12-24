@@ -9,13 +9,14 @@ use std::time::Duration;
 
 use dlpack_engine::{Ask, Desk, Engine};
 use dlpack_kit::gpui::{
-    self, ClipboardItem, ClipboardKind, Context, PathPromptOptions, Render, Task, WeakEntity, Window, div,
-    prelude::*, px, size,
+    self, App, ClipboardItem, ClipboardKind, Context, KeyDownEvent, PathPromptOptions, Render, Task,
+    WeakEntity, Window, div, prelude::*, px, size,
 };
 use dlpack_kit::{BASE, Dot, Kit, MID, PANEL, Tab, Tabs, Type, col, root, text, thinned, z, zoom};
 use dlpack_model::flow::Act;
 use dlpack_model::view::{Panel, TabView};
 use dlpack_model::{Action, View};
+use dlpack_pictures::Album;
 
 use crate::args::{Args, Step};
 use crate::screen::Send;
@@ -76,6 +77,10 @@ impl Frame {
                 move || kit.now() as u64,
             )
         });
+        if let Some(desk) = &desk {
+            let pictures = desk.pictures();
+            Album::install(cx, Arc::new(move |row, choice| pictures.read(row, choice)));
+        }
         let frame = cx.entity().downgrade();
         let mut frame = Frame {
             view: Rc::new(view),
@@ -220,6 +225,21 @@ impl Frame {
         }
     }
 
+    /// What is open in a panel shuts first, and then the key means nothing else.
+    fn escape(&mut self, window: &mut Window, cx: &mut Context<Frame>) {
+        let (view, frame) = (self.view.clone(), cx.entity().downgrade());
+        // what the panel sends comes back here once this is done
+        let send: Send = Rc::new(move |action, _, cx: &mut App| {
+            let frame = frame.clone();
+            cx.defer(move |cx| {
+                let _ = frame.update(cx, |frame, cx| frame.act(action, cx));
+            });
+        });
+        if self.screens.escape(&view, &send, window, cx) {
+            cx.stop_propagation();
+        }
+    }
+
     fn run(&mut self, step: &Step, cx: &mut Context<Frame>) {
         match step {
             Step::Act(action) => self.act((**action).clone(), cx),
@@ -313,6 +333,9 @@ impl Render for Frame {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let kit = Kit::of(cx);
         kit.frame(window);
+        if let Some(album) = Album::of(cx) {
+            album.frame(window, cx);
+        }
         for ask in std::mem::take(&mut self.asks) {
             self.screens.ask(&ask, window, cx);
         }
@@ -328,7 +351,12 @@ impl Render for Frame {
             .overflow_hidden()
             .bg(col(BASE))
             .capture_any_mouse_down(cx.listener(|frame, _, _, cx| frame.touch(cx)))
-            .capture_key_down(cx.listener(|frame, _, _, cx| frame.touch(cx)))
+            .capture_key_down(cx.listener(|frame, ev: &KeyDownEvent, window, cx| {
+                frame.touch(cx);
+                if ev.keystroke.key == "escape" {
+                    frame.escape(window, cx);
+                }
+            }))
             .child(
                 div()
                     .absolute()

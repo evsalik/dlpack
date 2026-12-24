@@ -17,6 +17,7 @@ path = "src/main.rs"
 dlpack-kit = { path = "../kit" }
 dlpack-engine = { path = "../../engine" }
 dlpack-model = { path = "../../model" }
+dlpack-pictures = { path = "../pictures" }
 dlpack-settings = { path = "../settings" }
 async-channel = "2"
 serde_json = { version = "1", features = ["preserve_order"] }

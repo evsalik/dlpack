@@ -91,6 +91,12 @@ What only a window can do comes from the desk as `Ask`s. The window does `Copy`,
 `PickFolder` and `Close` itself. `Cue`, `Focus`, `FocusRow` and `FocusSize` go to every screen's
 `Screen::ask` before the next picture is drawn; a screen answers true for what was its own.
 
+Escape goes to `Screen::escape` of the open panel before anything else in the window hears it: true if something
+was open there and has shut, such as the picture of a setting.
+
+The pictures of the settings come from the desk (`Desk::pictures`) and are held by the `Album` of
+`../pictures`, which the window tidies first thing in every drawing.
+
 ### Rules
 
 The six rules of the kit hold (`kit/README.md`). Besides:
