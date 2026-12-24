@@ -1,9 +1,9 @@
 //! What changes the game: an install, an undo, a removal and the clean-up of old backups. One at a time, whatever the
 //! window does, and a crash in one still ends in an answer that names the backup.
 use crate::{Engine, same::same};
-use dlpack_model::flow::{Reply, Step};
+use dlpack_model::flow::{Cleaned, Reply, Step};
 use dlpack_shell::setup::{Choices, Session};
-use dlpack_shell::{back, run};
+use dlpack_shell::{back, run, trouble};
 use serde::Deserialize;
 use serde_json::Value;
 use std::sync::atomic::Ordering;
@@ -66,5 +66,16 @@ impl Engine {
     pub fn remove(&self, own: bool, on: OnStep<'_>) -> Result<Reply, String> {
         let work = |s: &mut Session| back::remove_with(s, own, &self.running, &mut steps(on));
         same(&self.change(work, back::broke_off)?)
+    }
+
+    /// Deletes these old backups.
+    pub fn clean_backups(&self, names: &[String]) -> Result<Cleaned, String> {
+        let crashed = |e: &str| back::not_cleaned(names.len(), trouble::clean_broke_off(e));
+        same(&self.change(|s| back::clean(s, names), crashed)?)
+    }
+
+    /// Starts Steam's own check of the game's files. Only after the player has pressed the link for it.
+    pub fn steam_check(&self) -> Result<(), String> {
+        self.session(|s| back::steam_check(s))?.unwrap_or(Ok(()))
     }
 }

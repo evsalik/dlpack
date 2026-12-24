@@ -1,5 +1,5 @@
 use crate::common::{self, need_pack};
-use crate::pc::{Pc, turn};
+use crate::pc::{Pc, put, turn};
 use dlpack_engine::Engine;
 use dlpack_model::flow::{Reply, Step};
 use dlpack_shell::run;
@@ -114,4 +114,29 @@ fn nothing_can_be_installed_before_there_are_mods() {
     let engine = Engine::new(pc.start()).with_game(|| false);
     let missing = Err("The mods are not here yet.".to_string());
     assert_eq!(engine.install(&serde_json::json!({}), &mut |_| {}), missing);
+}
+
+#[test]
+fn a_practice_run_does_not_start_steam() {
+    need_pack!();
+    let why = Pc::new("steam").with_pack().steam_check().unwrap_err();
+    assert_eq!(why, "Not in a practice run.");
+}
+
+#[test]
+fn old_backups_go_by_the_names_that_were_shown() {
+    need_pack!();
+    let _turn = turn();
+    let pc = Pc::new("tidy");
+    for i in 1..=8 {
+        let backup = pc.root.join(format!("backup/2026-01-0{i}_10-00-00"));
+        put(&backup.join("HOW TO RESTORE.txt"), "how");
+    }
+    let engine = pc.with_pack();
+    let backups = || engine.going_back().unwrap().unwrap().backups;
+    let old = backups().old.unwrap();
+    assert_eq!((old.count, old.names.len()), (2, 2));
+    let cleaned = engine.clean_backups(&old.names).unwrap();
+    assert_eq!((cleaned.removed, cleaned.left, cleaned.why.as_str()), (2, 0, ""));
+    assert_eq!((backups().count, backups().old), (6, None));
 }
