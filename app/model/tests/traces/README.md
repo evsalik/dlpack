@@ -55,7 +55,7 @@ everything", the clean-up of old backups. `smoke`: the window as it comes up.
   2. "Drop them" while a shared setup is in use ends "Picked. Now press Install" and "Put mine back"
      (`tests/start.rs`).
   3. A first install of a pack without any figure, and not a measured one, says "FPS is as before" without "+0%"
-     (`src/flow/full/tests.rs`).
+     (`src/flow/full/tests.rs`). The page of 1.3.3 says so, too.
   4. No "Updated: Pack ..." when the pack is the one in the game and the only mod it changed is switched off
      (`full-updated-off`).
   5. A downloaded pack that was installed is no longer said to be downloaded (`tests/start.rs`).

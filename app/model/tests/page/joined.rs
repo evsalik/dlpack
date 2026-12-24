@@ -605,18 +605,18 @@ fn scenes() -> Vec<Scene> {
             pc(Who::Mine, "", none.clone(), new()),
             "Pack 6.6.0 is ready",
             "",
-            &["What's new", "2 changes from recommended"],
+            &["What's new", "2 changes"],
             "+49%",
-            false,
+            true,
         ),
         (
             "a new pack and last picks",
             pc(Who::Mine, "", many_last_picks(), new()),
             "Pack 6.6.0 is ready",
             "",
-            &["What's new", "Drop last picks", "12 changes"],
+            &["What's new", "Drop last picks"],
             "+14%",
-            false,
+            true,
         ),
         (
             "switched off",
@@ -657,8 +657,8 @@ fn scenes() -> Vec<Scene> {
     ]
 }
 
-/// joined.js 4: beside two other things the changes are only counted, and beside news or a pack that is
-/// switched off the total gives up its place.
+/// joined.js 4: beside two other things the changes are only counted, beside the figure and two links they are left out,
+/// and beside a pack that is switched off the figure gives up its place.
 #[test]
 fn what_stands_under_the_heading() {
     for (t, pc, heading, words, links, total, beside) in scenes() {

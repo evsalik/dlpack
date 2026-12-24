@@ -196,10 +196,10 @@ fn marks_of_the_voices() {
 #[test]
 fn the_figure_ends_on_what_the_engine_said() {
     let mut p = Page::open(Who::Yours);
-    let gain = json!({"first": false, "change": 0.0, "total": 0.4866, "changeLow": null, "totalLow": null,
+    let gain = json!({"first": false, "change": 0.0448, "total": 0.4866, "changeLow": null, "totalLow": null,
         "rows": []});
     let reply = json!({"ok": true, "title": "", "why": "", "notes": [], "gain": gain});
     p.install(setup(Who::Yours), reply);
     assert_eq!(p.state(), State::Done);
-    assert_eq!(p.figure().expect("a figure").number, "+49%");
+    assert_eq!(p.figure().expect("a figure").number, "+4.5%");
 }

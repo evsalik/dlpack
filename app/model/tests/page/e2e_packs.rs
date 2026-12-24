@@ -369,9 +369,9 @@ fn the_update_arrives_in_the_open_window() {
     assert_eq!(p.sub(), "20 mods, recommended settings");
     p.arrives(update(), "12:41");
     assert_eq!(p.heading(), "Pack 6.6.0 is ready");
-    assert_eq!(p.sub_links(), ["What's new", "2 changes from recommended"]);
+    assert_eq!(p.sub_links(), ["What's new", "2 changes"]);
     assert_eq!((p.val("flash"), p.val("thick")), ("full".into(), "1.5".into()));
-    p.press("2 changes from recommended");
+    p.press("2 changes");
     assert_eq!(p.lines(), [format!("Your picks: {PLAN}")]);
     assert_eq!(p.panel_links(), ["Use everything recommended"]);
 }

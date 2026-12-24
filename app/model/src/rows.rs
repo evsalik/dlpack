@@ -589,6 +589,7 @@ impl Pack {
             version: String::new(),
             pack: String::new(),
             pack_in_game: String::new(),
+            fps_now: None,
             newer: false,
             practice: false,
             path: String::new(),

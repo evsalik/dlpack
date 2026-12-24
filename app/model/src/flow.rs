@@ -363,8 +363,11 @@ pub struct MainView {
     pub heading: String,
     /// The line under the heading.
     pub sub: Vec<Piece>,
-    /// At the right end of that line: the FPS of everything that is picked ("about +49% FPS"). Empty for none.
+    /// At the right end of that line: what Install would change for the FPS ("about +18% FPS"). Empty for none.
     pub total: Vec<Piece>,
+    /// What shows when the pointer rests on it: what it counts from, and the FPS against the plain game.
+    #[serde(default)]
+    pub total_tip: String,
     pub button: ButtonView,
     pub title: TitleView,
     /// The tabs are there.
@@ -629,6 +632,7 @@ pub(crate) fn view(model: &Model) -> MainView {
         heading: words.heading,
         sub: words.sub,
         total: full::tally(model),
+        total_tip: full::tally_tip(model),
         button: words.button,
         title: update::title(model),
         tabs: !matches!(
