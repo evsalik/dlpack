@@ -1,8 +1,8 @@
 //! A row with a few words to choose from.
 
 use dlpack_kit::gpui::{AnyElement, div, prelude::*};
-use dlpack_kit::{Choice, ChoiceRow, Key, MID, Plates, Type, coming, spot};
-use dlpack_kit::{col, text};
+use dlpack_kit::{Choice, ChoiceRow, Key, MID, Plates, Type, coming, spot, z};
+use dlpack_kit::{col, text, words};
 use dlpack_model::Action;
 use dlpack_model::view::{ChoiceView, OptionView, RowKey, RowView};
 
@@ -31,11 +31,17 @@ impl Draw<'_> {
             let line = text(line.clone(), Type::NOTE, colour);
             spot(0.0, top + n as f32 * Type::NOTE.line, line)
         });
+        let read = div()
+            .relative()
+            .w(z(ROW))
+            .h(z(Type::NOTE.line * lines.len() as f32))
+            .child(words(("always", 0usize), what.text.clone()));
         let both = div()
             .relative()
             .size_full()
             .child(choice.height(height))
-            .children(said);
+            .children(said)
+            .child(spot(0.0, top, read));
         (height, both.into_any_element())
     }
 
@@ -63,6 +69,7 @@ impl Draw<'_> {
         let behind_room = behind.as_ref().map_or(0.0, |(_, width)| 4.0 + width);
         let (name, hint) = self.name(row, behind_room, room);
         let mut choice = ChoiceRow::new(id, name, plates)
+            .called(row.name.clone())
             .waiting(row.waits)
             .fade(self.fade);
         if let Some((behind, width)) = behind {
@@ -98,6 +105,9 @@ pub fn choice(option: &OptionView) -> Choice {
         .collect();
     if !small.is_empty() {
         choice = choice.small(small.join(" "));
+    }
+    if !option.described.is_empty() {
+        choice = choice.described(option.described.clone());
     }
     match hint(&option.hint) {
         Some(hint) => choice.hint(hint),
