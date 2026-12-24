@@ -21,6 +21,17 @@ The program holds no mods: it downloads the files `../mods.json` lists into `%LO
 development, a `pack` folder next to the program is used instead. The app keeps its notes in the same `DeadlockPack` folder:
 `state.json` (the last install), `game-folder.txt` and `last-picks.json` (picks not installed yet).
 
+Every install and every removal makes a folder in `Documents\DeadlockPack backup`, with an `undo.json` that lists each
+file it changed, before and after. After an undo the file is called `undone.json`. A file the pack writes for the first
+time must be known to `core/src/install/backup.rs` and to `removal` in `core/src/install/back.rs`, or "Remove
+everything" leaves it behind.
+
+`core/src/valve/gameinfo.gi` is Valve's own file, for "Remove everything" on a PC where no backup holds one. The app
+finds in Steam's list of the game's files whether it is still the right one, so a game update that leaves this file
+alone needs no new app. When Valve changes it, replace the file and start `GAMEINFO_BUILDS` beside it anew.
+
+Errors from `core/` get their words for the player in `shell/src/trouble.rs`.
+
 On Windows:
 
     cargo build --release -p dlpack-shell

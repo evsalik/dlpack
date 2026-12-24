@@ -6,6 +6,7 @@
 //! --bench <file>    write how long the window took to appear, then close
 //! --open <what>     a panel to open once the window is up
 //! --scale <factor>  draw as at a larger Windows scaling
+//! --remove-shortcut takes the app's entry out of the Start menu and ends, without a window (0: it is out)
 //!
 //! An update adds, for the new version: --drawn <file> (where to say the window is up) and --at x,y (where to open).
 #![windows_subsystem = "windows"]
@@ -76,6 +77,11 @@ fn args() -> Args {
 
 fn main() {
     let started = Instant::now();
+    if std::env::args_os().any(|a| a == "--remove-shortcut") {
+        let practice = args().options.sandbox.is_some();
+        let done = practice || dlpack_shell::shortcut::remove().is_ok();
+        std::process::exit(i32::from(!done));
+    }
     #[cfg(window)]
     desktop::run(args(), started);
     #[cfg(not(window))]

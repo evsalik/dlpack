@@ -12,6 +12,7 @@ test-hooks = []
 
 [dependencies]
 serde_json = { version = "1", features = ["preserve_order"] }
+sha1 = "0.11"
 sha2 = "0.11"
 md-5 = "0.11"
 crc32fast = "1"

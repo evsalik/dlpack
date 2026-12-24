@@ -1,8 +1,10 @@
 //! Deadlock Pack's window, apart from the window itself: what it shows and what it can ask for.
 //! src/main.rs puts a Tauri window on top of it.
 
+pub mod back;
 #[allow(dead_code)]
 mod changelog;
+pub mod details;
 pub mod fetch;
 pub mod gain;
 pub mod keep;
@@ -11,7 +13,10 @@ pub mod pack;
 mod pc;
 pub mod run;
 pub mod setup;
+pub mod shortcut;
+pub mod trouble;
 pub mod update;
+pub mod wait;
 pub mod webview2;
 pub mod window;
 

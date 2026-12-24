@@ -34,6 +34,10 @@ pub fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{b:02X}")).collect()
 }
 
+pub fn sha256_of(bytes: &[u8]) -> Vec<u8> {
+    sha2::Sha256::digest(bytes).to_vec()
+}
+
 pub fn sha256(path: &Path) -> Result<Vec<u8>, String> {
     hash::<sha2::Sha256>(path)
 }

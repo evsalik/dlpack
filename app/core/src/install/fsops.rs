@@ -28,16 +28,16 @@ pub fn explain(path: &Path, e: io::Error) -> String {
 
 /// Called before every step that changes the disk. Does nothing unless the library is built for the tests.
 pub fn step(_what: &str, _path: &Path) -> Result<(), String> {
-    #[cfg(feature = "test-hooks")]
+    #[cfg(any(test, feature = "test-hooks"))]
     super::hooks::run(_what, _path)?;
     Ok(())
 }
 
-fn read_only(path: &Path) -> bool {
+pub fn read_only(path: &Path) -> bool {
     fs::metadata(path).is_ok_and(|m| m.permissions().readonly())
 }
 
-fn set_read_only(path: &Path, on: bool) -> io::Result<()> {
+pub fn set_read_only(path: &Path, on: bool) -> io::Result<()> {
     let mut p = fs::metadata(path)?.permissions();
     #[cfg(unix)]
     {
@@ -187,6 +187,23 @@ pub fn write(path: &Path, bytes: &[u8]) -> Result<(), String> {
         set_read_only(path, true).map_err(|e| explain(path, e))?;
     }
     Ok(())
+}
+
+/// Onto the disk, not only into its memory, so that it is not lost with the power. (A file that another program looks
+/// at right now is left to Windows.)
+pub fn settle(path: &Path) -> Result<(), String> {
+    let locked = read_only(path);
+    if locked {
+        set_read_only(path, false).map_err(|e| explain(path, e))?;
+    }
+    let done = match fs::File::options().write(true).open(path) {
+        Ok(f) => f.sync_all().map_err(|e| explain(path, e)),
+        Err(_) => Ok(()),
+    };
+    if locked {
+        set_read_only(path, true).map_err(|e| explain(path, e))?;
+    }
+    done
 }
 
 pub fn length(path: &Path) -> Result<u64, String> {

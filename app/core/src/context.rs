@@ -5,6 +5,7 @@ use crate::gameinfo;
 use crate::maps::{self, MapContext};
 use crate::ps::{self, CiMap, eq_ci, list, prop, str_of};
 use crate::quality;
+use crate::valve;
 use crate::video::{self, Values};
 use regex::Regex;
 use serde_json::Value;
@@ -12,10 +13,8 @@ use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
 use std::time::SystemTime;
 
-const APP_ID: &str = "1422450";
+pub const APP_ID: &str = "1422450";
 
-static ADDONS_LINE: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r#"(?im)^\s*Game\s+"?citadel/addons"?"#).expect("regex"));
 static USRLOCAL: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r#"(?im)^\s*"?UserSettingsPathID"?\s+"?USRLOCAL"?"#).expect("regex"));
 static SETTINGS_FILE: LazyLock<Regex> = LazyLock::new(|| {
@@ -258,7 +257,7 @@ pub fn read(game: &Path, manifest: &Value, env: &Env) -> Context {
         Some(text)
     };
     let user_gameinfo = read(&gameinfo_path).filter(|t| !t.is_empty());
-    let gameinfo_is_stock = user_gameinfo.as_deref().is_none_or(|t| !ADDONS_LINE.is_match(t));
+    let gameinfo_is_stock = user_gameinfo.as_deref().is_none_or(valve::is_stock);
     let user_autoexec = read(&autoexec_path);
     let settings_in_game_folder =
         user_gameinfo.is_some() && !gameinfo_is_stock && !uses_userdata_settings(user_gameinfo.as_deref());

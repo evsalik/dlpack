@@ -2,11 +2,16 @@
 use crate::Args;
 use dlpack_core::download::{Downloader, HttpDownloader};
 use dlpack_shell::Mods;
+use dlpack_shell::back::{self, Cleaned, GoingBack};
+use dlpack_shell::details;
 use dlpack_shell::fetch::{self, Fetch};
 use dlpack_shell::pack;
 use dlpack_shell::run::{self, Reply, Step};
 use dlpack_shell::setup::{Choices, Session, Setup};
+use dlpack_shell::shortcut::{self, StartMenu};
+use dlpack_shell::trouble::{self, Places};
 use dlpack_shell::update::{self, Store, SwapError, Update};
+use dlpack_shell::wait::{self, Waits};
 use dlpack_shell::window::{self, Moved, START_HEIGHT, Screen, WIDTH};
 use serde::Serialize;
 use serde_json::Value;
@@ -33,6 +38,8 @@ struct Shared {
     mods: Arc<Mods>,
     installing: Arc<AtomicBool>,
     checking: Arc<AtomicBool>,
+    /// None where this start of the app leaves the Start menu alone.
+    menu: Option<Arc<StartMenu>>,
 }
 
 /// The command line, as far as the window needs it.
@@ -146,8 +153,9 @@ async fn check(
             app_updates: APP_UPDATES,
         };
         let asked = asked.unwrap_or(false);
+        let at = Places::downloads(Some(&store));
         update::check_with(&store, network().as_ref(), &have, asked, &mut |u| {
-            let _ = events.send(u);
+            let _ = events.send(trouble::update(u, &at));
         });
     })
     .await
@@ -161,8 +169,9 @@ async fn check(
 async fn fetch(shared: tauri::State<'_, Shared>, events: Channel<Fetch>) -> Result<(), String> {
     let mods = shared.mods.clone();
     tauri::async_runtime::spawn_blocking(move || {
+        let at = Places::downloads(mods.store.as_ref());
         mods.fetch(network().as_ref(), VERSION, Duration::ZERO, &mut |e| {
-            let _ = events.send(e);
+            let _ = events.send(trouble::fetch(e, &at));
         });
     })
     .await
@@ -173,7 +182,7 @@ async fn fetch(shared: tauri::State<'_, Shared>, events: Channel<Fetch>) -> Resu
 #[tauri::command]
 async fn use_pack(shared: tauri::State<'_, Shared>) -> Result<(), String> {
     let mods = shared.mods.clone();
-    tauri::async_runtime::spawn_blocking(move || mods.use_newer())
+    tauri::async_runtime::spawn_blocking(move || mods.use_newer().map_err(|e| trouble::unread(&mods, &e)))
         .await
         .map_err(|e| e.to_string())?
 }
@@ -219,7 +228,7 @@ async fn restart(
         Ok(()) => app.exit(0),
         Err(_) => shared.installing.store(false, Ordering::SeqCst),
     }
-    done
+    done.map_err(|e| trouble::update_text(&e, &Places::default()))
 }
 
 /// Before the window: a version downloaded last time takes over now. True when it did.
@@ -265,7 +274,17 @@ type StartState<'a> = tauri::State<'a, Arc<Start>>;
 /// Null on a PC that has nothing to read yet: the page then calls `fetch`.
 #[tauri::command]
 async fn setup(shared: tauri::State<'_, Shared>) -> Result<Option<Setup>, String> {
-    blocking(&shared, |s| s.setup(VERSION)).await
+    let read = blocking(&shared, |s| s.setup(VERSION)).await;
+    read.map_err(|e| trouble::unread(&shared.mods, &e))
+}
+
+/// What "Copy details" puts on the clipboard. `said` is what the window says.
+#[tauri::command]
+async fn details(shared: tauri::State<'_, Shared>, said: String) -> Result<String, String> {
+    let mods = shared.mods.clone();
+    tauri::async_runtime::spawn_blocking(move || details::text(&mods, &said))
+        .await
+        .map_err(|e| e.to_string())
 }
 
 /// The panel named on the command line, if any.
@@ -274,24 +293,130 @@ fn opening(start: StartState<'_>) -> Option<String> {
     start.open.clone()
 }
 
+/// Runs what changes the game: one at a time, whatever the page does, and the window stays open meanwhile.
+async fn changing<T: Send + 'static>(
+    shared: &Shared,
+    work: impl FnOnce(&mut Session) -> T + Send + 'static,
+    crashed: impl FnOnce(&str) -> T,
+) -> Result<T, String> {
+    if shared.installing.swap(true, Ordering::SeqCst) {
+        return Err("An install is already running.".into());
+    }
+    let done = blocking(shared, work).await;
+    shared.installing.store(false, Ordering::SeqCst);
+    match done {
+        Ok(done) => done.ok_or_else(|| "The mods are not here yet.".to_string()),
+        Err(e) => Ok(crashed(&e)),
+    }
+}
+
 #[tauri::command]
 async fn install(
     shared: tauri::State<'_, Shared>,
     choices: Choices,
     steps: Channel<Step>,
 ) -> Result<Reply, String> {
-    // one at a time, whatever the page does
-    if shared.installing.swap(true, Ordering::SeqCst) {
-        return Err("An install is already running.".into());
-    }
-    let reply = blocking(&shared, move |s| {
-        run::install(s, &choices, &mut |step| {
+    let menu = shared.menu.clone();
+    let work = move |s: &mut Session| {
+        let reply = run::install(s, &choices, &mut |step| {
+            let _ = steps.send(step);
+        });
+        if let Some(menu) = menu.filter(|_| reply.ok) {
+            menu.installed(&s.env.backup_root.join(run::LOG_NAME));
+        }
+        reply
+    };
+    changing(&shared, work, run::broke_off).await
+}
+
+/// What can be undone, taken out and cleaned up.
+#[tauri::command]
+async fn going_back(shared: tauri::State<'_, Shared>) -> Result<Option<GoingBack>, String> {
+    blocking(&shared, back::going_back).await
+}
+
+#[tauri::command]
+async fn undo(shared: tauri::State<'_, Shared>, steps: Channel<Step>) -> Result<Reply, String> {
+    let work = move |s: &mut Session| {
+        back::undo(s, &mut |step| {
             let _ = steps.send(step);
         })
-    })
-    .await;
-    shared.installing.store(false, Ordering::SeqCst);
-    reply?.ok_or_else(|| "The mods are not here yet.".to_string())
+    };
+    changing(&shared, work, back::broke_off).await
+}
+
+/// `own`: the player's own mods stay.
+#[tauri::command]
+async fn remove(shared: tauri::State<'_, Shared>, own: bool, steps: Channel<Step>) -> Result<Reply, String> {
+    let work = move |s: &mut Session| {
+        back::remove(s, own, &mut |step| {
+            let _ = steps.send(step);
+        })
+    };
+    changing(&shared, work, back::broke_off).await
+}
+
+#[tauri::command]
+async fn clean_backups(shared: tauri::State<'_, Shared>, names: Vec<String>) -> Result<Cleaned, String> {
+    let left = names.len();
+    changing(
+        &shared,
+        move |s| back::clean(s, &names),
+        |e| back::not_cleaned(left, trouble::clean_broke_off(e)),
+    )
+    .await
+}
+
+/// Only after the player has pressed the link for it.
+#[tauri::command]
+async fn steam_check(shared: tauri::State<'_, Shared>) -> Result<(), String> {
+    blocking(&shared, |s| back::steam_check(s))
+        .await?
+        .unwrap_or(Ok(()))
+}
+
+#[tauri::command]
+async fn game_running() -> Result<bool, String> {
+    tauri::async_runtime::spawn_blocking(wait::game_running)
+        .await
+        .map_err(|e| e.to_string())
+}
+
+/// Returns when the game is closed: true, or false when `stop_waiting` called wait `turn` off. The window can be
+/// closed meanwhile, nothing is being written: `installing` stays off, and the wait ends with the program.
+#[tauri::command]
+async fn wait_for_game(waits: tauri::State<'_, Arc<Waits>>, turn: u64) -> Result<bool, String> {
+    let waits = waits.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || waits.closed(turn, wait::EVERY, &wait::game_running))
+        .await
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn stop_waiting(waits: tauri::State<'_, Arc<Waits>>, turn: u64) {
+    waits.stop(turn);
+}
+
+/// Whether the app is in the Start menu: "in", "out", or null where the page has nothing to offer.
+#[tauri::command]
+async fn start_menu(shared: tauri::State<'_, Shared>) -> Result<Option<&'static str>, String> {
+    let Some(menu) = shared.menu.clone() else {
+        return Ok(None);
+    };
+    tauri::async_runtime::spawn_blocking(move || menu.state())
+        .await
+        .map_err(|e| e.to_string())
+}
+
+/// Puts the app into the Start menu or takes it out. Gives what is so afterwards.
+#[tauri::command]
+async fn set_start_menu(shared: tauri::State<'_, Shared>, on: bool) -> Result<Option<&'static str>, String> {
+    let Some(menu) = shared.menu.clone() else {
+        return Ok(None);
+    };
+    tauri::async_runtime::spawn_blocking(move || menu.set(on))
+        .await
+        .map_err(|e| e.to_string())?
 }
 
 /// Shows the folder picker and reads the picked folder. False when it was closed without a pick.
@@ -488,6 +613,12 @@ fn painted(
         && let (Some(store), Ok(_lock)) = (&start.store, run::lock())
     {
         fetch::tidy(store, shared.mods.in_use().as_deref());
+    }
+    // the program may have been moved since the last start
+    if stage == "ready"
+        && let Some(menu) = shared.menu.clone()
+    {
+        tauri::async_runtime::spawn_blocking(move || menu.started(|| run::lock().ok()));
     }
     let Some(file) = &bench.file else { return };
     let ms = since_start(bench.started).as_millis() as u64;
@@ -742,6 +873,8 @@ fn open_window(
         .zoom_hotkeys_enabled(false)
         .browser_accelerator_keys(cfg!(debug_assertions))
         .general_autofill_enabled(false)
+        // so that pasting doesn't ask: only the app's own page runs in here
+        .enable_clipboard_access()
         // Only the app's own page, and no other windows.
         .on_navigation(|url| url.scheme() == "tauri" || url.host_str() == Some("tauri.localhost"))
         .on_new_window(|_, _| NewWindowResponse::Deny);
@@ -799,10 +932,17 @@ pub fn run(args: Args, started: Instant) {
     }
     let bench_file = args.bench.clone();
     let scale = args.scale;
+    let mods = Mods::new(args.options, args.pack);
+    let menu = shortcut::of_this_start(
+        mods.store.as_ref(),
+        mods.options.sandbox.is_some(),
+        args.bench.is_some(),
+    );
     let shared = Shared {
-        mods: Arc::new(Mods::new(args.options, args.pack)),
+        mods: Arc::new(mods),
         installing: Arc::default(),
         checking: Arc::default(),
+        menu: menu.map(Arc::new),
     };
     let start = Arc::new(Start {
         open: args.open,
@@ -822,6 +962,7 @@ pub fn run(args: Args, started: Instant) {
         .manage(shared)
         .manage(start)
         .manage(Home::default())
+        .manage(Arc::new(Waits::default()))
         .manage(Bench {
             file: args.bench,
             started,
@@ -829,6 +970,7 @@ pub fn run(args: Args, started: Instant) {
         })
         .invoke_handler(tauri::generate_handler![
             setup,
+            details,
             opening,
             about,
             seen,
@@ -837,6 +979,16 @@ pub fn run(args: Args, started: Instant) {
             use_pack,
             restart,
             install,
+            going_back,
+            undo,
+            remove,
+            clean_backups,
+            steam_check,
+            game_running,
+            wait_for_game,
+            stop_waiting,
+            start_menu,
+            set_start_menu,
             choose_folder,
             keep_picks,
             open_path,

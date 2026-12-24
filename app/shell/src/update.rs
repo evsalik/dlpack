@@ -100,6 +100,8 @@ pub struct Memory {
     pub seen: String,
     /// Something to report at the next check: a new version that did not start.
     pub report: Option<String>,
+    /// The entry in the Start menu was made, or the player decided about it: an install doesn't make it any more.
+    pub start_menu: bool,
 }
 
 /// What this app reads of 7.0.0-beta.3's updates.json. It never writes that file, so going back to beta.3 finds it

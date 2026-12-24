@@ -32,16 +32,18 @@ header button::before{content:'';position:absolute;inset:4px;border-radius:7px;t
 header button:focus-visible{outline:0}header button:focus-visible::before{outline:2px solid var(--ink);outline-offset:-2px}
 header svg{position:relative}
 
-main{flex:none;display:flex;align-items:center;justify-content:space-between;gap:24px;padding:14px var(--pad) 0}
+main{flex:none;display:flex;align-items:flex-start;justify-content:space-between;gap:24px;padding:14px var(--pad) 0}/* the button hangs from the top, so it keeps its place: a longer text only grows downward. Every word on it fits its 128 px */
 h1{font-size:26px;line-height:32px;font-weight:600;text-wrap:balance}
 #sub{color:var(--mid);min-height:22px;margin-top:2px}
 [data-state=installing] main>div{min-width:0}[data-state=installing] h1{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}/* one line for every step, whatever a map is called: nothing under it moves */
 [data-state=installing]:not([data-waits]) #sub{white-space:nowrap;font-variant-numeric:tabular-nums}
+/* the FPS of all that is picked: small and grey, at the right edge of that line, so it stands still when the words before it get longer or shorter */
+main>div{flex:1 1 auto}#under{display:flex;align-items:baseline}#total{flex:none;margin-left:auto;padding-left:14px;font-size:13px;line-height:16px;color:var(--mid);white-space:nowrap;font-variant-numeric:tabular-nums}#total:empty{display:none}
 .link{color:var(--mid);text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:4px;text-decoration-color:#ffffff40;transition:color var(--hover),text-decoration-color var(--hover)}
 .link:hover,.link[aria-expanded=true]{color:var(--ink);text-decoration-color:currentColor}
 .tick{display:inline-block;text-decoration:inherit}
 
-#go{position:relative;flex:none;min-width:128px;height:44px;padding:0 24px;border-radius:9px;overflow:hidden;text-align:center;font-weight:650;color:var(--onGold);background:var(--gold);transition:background-color var(--hover),color var(--hover),transform var(--press)}
+#go{position:relative;flex:none;min-width:128px;height:44px;margin-top:6px;padding:0 12px;border-radius:9px;overflow:hidden;text-align:center;font-weight:650;color:var(--onGold);background:var(--gold);transition:background-color var(--hover),color var(--hover),transform var(--press)}
 #go:hover{background:var(--goldUp)}#go:active{transform:scale(.97)}
 #go span{position:relative;font-variant-numeric:tabular-nums}
 #go i{position:absolute;z-index:1;inset:0;display:grid;place-items:center;font-style:normal;font-variant-numeric:tabular-nums;color:var(--onGold);background:var(--gold);clip-path:inset(0 calc(100% - var(--p,0%)) 0 0)}
@@ -153,7 +155,8 @@ em{font-style:normal;font-size:13px}
 .kv{display:inline-block;margin-right:18px;color:var(--mid)}.kv b{font-weight:400;color:var(--ink)}.kv:not(.line,.from) b{margin-left:4px}.kv.line{display:block;margin:0}
 .past .kv b{color:var(--mid)}   /* what was picked before "Use everything recommended", to be put back */
 .text #hint{min-height:16px;padding:0}
-#rows>.say+.lead{padding-top:13px}.lead~.say,#rows>.say:not(:has(#upd,.link)){padding:4px 0}
+.pair .link{display:inline-block;text-align:left}.pair .link+.link{margin-left:18px}
+#rows>.say+.lead{padding-top:13px}.lead~.say,#rows>.say:not(:has(#upd,.link),.ways){padding:4px 0}
 
 /* the versions. After "Earlier versions" they scroll in the room they had: the bar stands in the window's margin, so no line breaks differently, and a soft edge shows where there is more */
 #log{flex:1 1 100%;position:relative;min-height:140px}
@@ -186,8 +189,8 @@ em{font-style:normal;font-size:13px}
 /* the same ring, small, behind the name of a mod that is still on its way. It keeps its place when it is done, so the notes beside it stay where they are */
 .get{display:none;width:11px;height:11px;margin-left:10px;vertical-align:-1px;border-radius:50%;border:1.3px solid #ffffff24;border-top-color:var(--mid);animation:turn 1.4s linear infinite;transition:opacity .3s ease}.get.on{display:inline-block}.get.here{opacity:0;animation-play-state:paused}
 .half .get{position:absolute;left:100%;top:50%;margin:-5px 0 0 8px}
-#sub>*+*{margin-left:18px}
-#upd .link{display:inline}.one{white-space:nowrap}.say>b i{display:block;font-style:normal;color:var(--ink)}
+#sub>*+*,:is(#sub,#upd) .link+.link{margin-left:18px}
+#upd .link{display:inline}:is(#sub,#upd) [data-act=details]{display:inline-block;min-width:6.9em}/* room for "Could not copy" */.one{white-space:nowrap}.say>b i{display:block;font-style:normal;color:var(--ink)}
 /* once, on the first start of a new version */
 .lead{flex:1 1 100%;display:flex;justify-content:space-between;font-weight:600;padding:5px 0 3px}.lead .link{font-weight:400}
 .item{flex:1 1 100%;padding:4px 0}
@@ -195,8 +198,14 @@ em{font-style:normal;font-size:13px}
 .mod{flex:1 1 100%;padding:5px 0 11px}.mod b{font-weight:500}.mod small{font-size:13px;color:var(--mid)}.mod small span{margin-left:12px}.mod small b{color:var(--gold)}
 .mod p{font-size:13px;line-height:20px;color:var(--mid);-webkit-user-select:text;user-select:text}
 
+/* going back: a question, then how it went. Its button is grey: mustard is for what goes into the game */
+:is([data-state=ask],[data-state=went]) nav{display:none}:is([data-state=ask],[data-state=went]) #panel{margin-top:24px}
+:is([data-state=ask],[data-state=went],[data-state=nope],[data-back]) #go{background:var(--fill);color:var(--ink)}:is([data-state=ask],[data-state=went],[data-state=nope]) #go:hover{background:#444}[data-back] #go i{background:#5e5e5e;color:var(--ink)}
+.ways .link{display:inline}.ways .line{display:block}.ways i{font-style:normal;color:var(--mid);margin-left:8px}#backups .link{margin-left:14px}#backups .link:first-child{margin-left:0}
+#ways>span{min-height:40px}#steam .line{color:var(--mid)}.say span.line{display:block}.day{display:inline-block;min-width:96px;margin-right:18px}
+
 @media(max-width:540px){
-  :root{--pad:20px}main{flex-wrap:wrap;gap:16px}#go{flex:1 0 100%}
+  :root{--pad:20px}main{flex-wrap:wrap;gap:16px}#go{flex:1 0 100%;margin-top:0}
   nav{gap:22px;overflow-x:auto;scrollbar-width:none}
   .row.half{flex-basis:100%}.row:has(>.seg,>.sl) .nm{flex:1 0 100%}
   .bars{margin-top:12px}.seg{margin:0 -12px;flex-wrap:wrap}.sl{flex:1;margin:0}.track{flex:1}.size{margin-left:0}.told .row>.what{margin:3px 0 5px}.size .only{right:auto;left:100%;margin:0 0 0 12px}.say{grid-template-columns:1fr}

@@ -316,6 +316,33 @@ mod installs {
         );
     }
 
+    #[test]
+    fn a_running_game_stops_the_install_before_the_first_change_and_the_page_is_told_why() {
+        need_pack!();
+        let _t = turn();
+        let pc = Pc::new("running");
+        let mut session = pc.session();
+        let c = choices(&session.setup("test"));
+        let before = pc.files();
+        // already there when the install begins, or started while Project Sol was downloading
+        for free in [0, 1] {
+            let looks = std::cell::Cell::new(0);
+            let running = || looks.replace(looks.get() + 1) >= free;
+            let reply = run::install_with(&mut session, &c, &running, &mut |_| {});
+            assert!(!reply.ok && reply.running && !reply.refetch, "{reply:?}");
+            assert_eq!(looks.get(), free + 1);
+            assert_eq!(reply.title, "Deadlock is running");
+            assert!(pc.files() == before, "something was written");
+        }
+        let reply = run::install_with(&mut session, &c, &|| false, &mut |_| {});
+        assert!(reply.ok && !reply.running, "{reply:?}");
+        // what stops an install for another reason is not taken for the game
+        let mut none = c.clone();
+        none.cpu = "no such value".into();
+        let reply = run::install_with(&mut session, &none, &|| false, &mut |_| {});
+        assert!(!reply.running, "{reply:?}");
+    }
+
     /// Two of the pack's mods that are on, whatever today's pack calls them.
     fn two_mods(c: &Choices) -> (String, String) {
         let mut names = c.mods.iter().filter(|m| *m.1).map(|m| m.0.clone());
@@ -1659,6 +1686,90 @@ fn the_draw_distance_moves_both_of_its_lines() {
     }
 }
 
+/// While choosing, the page makes the total itself: from these figures and from what an install would put in.
+#[test]
+fn the_page_gets_every_figure_that_counts() {
+    need_pack!();
+    let pc = Pc::new("figures");
+    let set = measured_pack("figures", 1, |m| {
+        mod_of(m, "pak28_dir.vpk")["gain"] = figure(-1.5, 0.0);
+        // none of these is a figure
+        mod_of(m, "pak06_dir.vpk")["gain"] = figure(0.0, 1.0);
+        mod_of(m, "pak07_dir.vpk")["gain"] = json!({ "average": "3" });
+        mod_of(m, "pak09_dir.vpk")["gain"] = figure(-100.0, 0.0);
+    });
+    let s = pc.session_with(set.pack()).setup("test");
+    // in the pack's order, so that the page multiplies them in the same one
+    let given: Vec<(String, f64)> = manifest_of(&set.pack())["mods"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|m| {
+            let figure = FIGURES.iter().find(|f| f.0 == m["file"]).map(|f| f.1);
+            let figure = figure.or((m["file"] == "pak28_dir.vpk").then_some(-1.5));
+            Some((m["name"].as_str()?.to_string(), figure?))
+        })
+        .collect();
+    assert_eq!(given.len(), FIGURES.len() + 1);
+    assert_eq!(s.figures, given);
+    // the rows of the Map tab are not in the mod list: the page has to know which mod each one is
+    let name = |file: &str| mod_of(&mut manifest_of(&set.pack()), file)["name"].clone();
+    assert_eq!(json!(s.map_mods.low.name), name("pak04_dir.vpk"));
+    assert_eq!(json!(s.map_mods.light.name), name("pak05_dir.vpk"));
+    assert_eq!(serde_json::to_value(&s).unwrap()["figures"][0], json!(given[0]));
+
+    // a pack without figures gives none
+    let bare = measured_pack("figures-none", 1, |m| {
+        m.as_object_mut().unwrap().remove("estimate");
+        for mod_ in m["mods"].as_array_mut().unwrap() {
+            mod_.as_object_mut().unwrap().remove("gain");
+        }
+    });
+    let s = pc.session_with(bare.pack()).setup("test");
+    assert!(s.figures.is_empty() && s.estimate.is_null(), "{:?}", s.figures);
+}
+
+/// Project Sol has no figure, takes the place of Brighter lighting, and leaves the Low detail map in, also with the
+/// colours of its own: what the page counts then.
+#[test]
+fn project_sol_goes_in_instead_of_brighter_lighting() {
+    need_pack!();
+    let pc = Pc::new("sol-figures");
+    let valve = pc.citadel().join("maps/dl_midtown.vpk");
+    put(&valve, "the game's map");
+    let set = measured_pack("sol-figures", 1, |m| {
+        let maps = m["sol"]["maps"].as_array_mut().unwrap();
+        maps.retain(|x| x["id"] == "dl_midtown");
+        maps[0]["signature"] = json!(dlpack_core::maps::map_signature(&valve).unwrap());
+    });
+    let session = pc.session_with(set.pack());
+    let s = session.setup("test");
+    assert!(s.sol, "Sol is offered");
+    let files = |c: &Choices| -> Vec<String> {
+        let (_, plan) = session.plan(c).unwrap();
+        let has = |file: &str| plan.mods.iter().any(|m| m.file == file);
+        let with_figure = FIGURES.iter().map(|f| f.0).filter(|f| has(f));
+        with_figure.map(str::to_string).collect()
+    };
+    let mut c = choices(&s);
+    assert_eq!(files(&c), FIGURES.map(|f| f.0));
+    c.light = "sol".into();
+    let without_light = ["pak02_dir.vpk", "pak13_dir.vpk", "pak15_dir.vpk", "pak04_dir.vpk"];
+    for color in &s.sol_colors {
+        c.solc = color.id.clone();
+        assert_eq!(files(&c), without_light, "{}", color.id);
+    }
+    // neither the snow nor the light of the game's own map changes that
+    for snow in ["off", "falling"] {
+        c.snow = snow.into();
+        assert_eq!(files(&c), without_light, "{snow}");
+    }
+    c.low = "off".into();
+    assert_eq!(files(&c), without_light[..3]);
+    c.light = "game".into();
+    assert_eq!(files(&c), without_light[..3]);
+}
+
 /// The figures in the repository's own manifest are numbers the app reads, and agree with the old texts.
 #[test]
 fn the_packs_figures_agree_with_their_texts() {
@@ -1840,5 +1951,202 @@ mod keeping {
         assert!(!pc.root.join("last-picks.json").exists());
         put(&pc.root.join("last-picks.json"), "{\"picks\":");
         assert!(pc.session().setup("test").last_picks.is_none());
+    }
+}
+
+#[cfg(not(feature = "practice-only"))]
+mod going_back {
+    use super::*;
+    use dlpack_shell::back::{self, GoingBack};
+
+    fn setup(session: &Session) -> Value {
+        serde_json::to_value(session.setup("test")).unwrap()
+    }
+
+    fn ways(session: &mut Session) -> GoingBack {
+        back::going_back(session)
+    }
+
+    fn undo(session: &mut Session) -> Reply {
+        let mut steps = Vec::new();
+        let reply = back::undo(session, &mut |step| steps.push(step));
+        assert!(reply.ok, "{}: {}", reply.title, reply.why);
+        assert!(steps.windows(2).all(|w| w[0].share <= w[1].share), "{steps:?}");
+        assert_eq!(steps.last().unwrap().share, 1.0);
+        reply
+    }
+
+    #[track_caller]
+    fn same(pc: &Pc, before: &BTreeMap<PathBuf, Vec<u8>>) {
+        let now = pc.files();
+        let names: Vec<_> = before
+            .keys()
+            .chain(now.keys())
+            .filter(|k| before.get(*k) != now.get(*k))
+            .collect();
+        assert!(names.is_empty(), "{names:?}");
+    }
+
+    #[test]
+    fn undoing_the_first_install_leaves_a_pc_without_the_pack() {
+        need_pack!();
+        let _t = turn();
+        let pc = Pc::new("undo-first");
+        put(&pc.addon("pak03_dir.vpk"), hero("abrams", 1));
+        let before = pc.files();
+        let mut session = pc.session();
+        let was = setup(&session);
+        assert!(ways(&mut session).undo.is_none() && ways(&mut session).remove.is_none());
+        let c = choices(&session.setup("test"));
+        installed(&mut session, &c);
+        let undoable = ways(&mut session).undo.unwrap();
+        assert_eq!(
+            (undoable.what.as_str(), undoable.first, undoable.to.as_str()),
+            ("install", true, "")
+        );
+        assert_eq!(undoable.pack, session.pack.version);
+        assert!(undoable.changed.is_empty() && undoable.stays.is_empty() && undoable.blocked.is_empty());
+        undo(&mut session);
+        same(&pc, &before);
+        assert_eq!(setup(&session), was);
+        assert_eq!(setup(&pc.session()), was);
+        assert!(!pc.root.join("state.json").exists());
+        assert!(!back::undo(&mut session, &mut |_| {}).ok);
+    }
+
+    #[test]
+    fn undoing_an_update_brings_the_older_pack_back() {
+        need_pack!();
+        let _t = turn();
+        let pc = Pc::new("undo-update");
+        let mut session = pc.session();
+        let old = session.pack.version.clone();
+        let c = choices(&session.setup("test"));
+        installed(&mut session, &c);
+        let set = newer_pack("undo-update");
+        session.use_pack(&set.pack()).unwrap();
+        let (before, was) = (pc.files(), setup(&session));
+        let c = choices(&session.setup("test"));
+        installed(&mut session, &c);
+        assert_ne!(setup(&session), was);
+        let undoable = ways(&mut session).undo.unwrap();
+        assert_eq!(
+            (undoable.first, &undoable.to, &undoable.pack),
+            (false, &old, &session.pack.version)
+        );
+        undo(&mut session);
+        same(&pc, &before);
+        // the app offers the new pack again, as before that install
+        assert_eq!(setup(&session), was);
+        // once more, and the older pack is out too
+        undo(&mut session);
+        assert_eq!(setup(&session)["choices"]["fresh"], json!(true));
+    }
+
+    #[test]
+    fn after_a_removal_nothing_offers_the_pack_again_and_it_can_be_undone() {
+        need_pack!();
+        let _t = turn();
+        let pc = Pc::new("remove");
+        put(&pc.addon("pak03_dir.vpk"), hero("abrams", 1));
+        let mut session = pc.session();
+        let mut c = choices(&session.setup("test"));
+        c.fov = 2.0;
+        installed(&mut session, &c);
+        session.keep_picks(Some(&json!({ "fov": 2.6 })));
+        let (before, was) = (pc.files(), setup(&session));
+        let remove = ways(&mut session).remove.unwrap();
+        assert_eq!((remove.own, remove.sol), (1, 0));
+        assert!(remove.mods > 5 && remove.size > 1_000_000, "{remove:?}");
+        let reply = back::remove(&mut session, true, &mut |_| {});
+        assert!(reply.ok && reply.notes.is_empty(), "{reply:?}");
+        for session in [&session, &pc.session()] {
+            let s = session.setup("test");
+            assert_eq!(serde_json::to_value(&s).unwrap()["dropped"], json!(null));
+            assert_eq!(s.choices["fresh"], json!(true));
+            assert!(s.last_picks.is_none() && s.skins.len() == 1);
+        }
+        let undoable = ways(&mut session).undo.unwrap();
+        assert_eq!(
+            (undoable.what.as_str(), &undoable.to),
+            ("removal", &session.pack.version)
+        );
+        undo(&mut session);
+        same(&pc, &before);
+        let mut now = setup(&session);
+        // picks that were not installed yet are gone, as after an install
+        now["lastPicks"] = was["lastPicks"].clone();
+        assert_eq!(now, was);
+    }
+
+    #[test]
+    fn a_switched_off_pack_can_be_taken_out_too() {
+        need_pack!();
+        let _t = turn();
+        let pc = Pc::new("remove-dropped");
+        let mut session = pc.session();
+        let c = choices(&session.setup("test"));
+        installed(&mut session, &c);
+        put(&pc.citadel().join("gameinfo.gi"), STOCK_GI);
+        assert!(back::remove(&mut session, false, &mut |_| {}).ok);
+        let s = setup(&session);
+        assert_eq!(
+            (&s["dropped"], &s["choices"]["fresh"]),
+            (&json!(null), &json!(true))
+        );
+        assert_eq!(
+            std::fs::read_to_string(pc.citadel().join("gameinfo.gi")).unwrap(),
+            STOCK_GI
+        );
+    }
+
+    #[test]
+    fn what_was_cut_off_is_put_right_at_the_next_start() {
+        need_pack!();
+        let pc = Pc::new("cut-off");
+        let before = pc.files();
+        let _t = turn();
+        // as the library leaves it when the power goes while files change places
+        let gameinfo = pc.citadel().join("gameinfo.gi");
+        std::fs::rename(&gameinfo, pc.citadel().join("gameinfo.gi.dlp_old")).unwrap();
+        put(&gameinfo, "half");
+        let list = json!({ "done": false, "files": [{ "path": gameinfo, "new": true, "old": true }] });
+        let name = match std::env::var("COMPUTERNAME") {
+            Ok(name) => format!("unfinished {name}.json"),
+            Err(_) => "unfinished.json".into(),
+        };
+        let file = pc.root.join("backup").join(name);
+        put(&file, list.to_string());
+        pc.session();
+        same(&pc, &before);
+        assert!(!file.exists());
+    }
+
+    #[test]
+    fn old_backups_go_by_the_names_that_were_shown() {
+        need_pack!();
+        let _t = turn();
+        let pc = Pc::new("tidy");
+        for i in 1..=8 {
+            put(
+                &pc.root
+                    .join(format!("backup/2026-01-0{i}_10-00-00/HOW TO RESTORE.txt")),
+                "how",
+            );
+        }
+        let mut session = pc.session();
+        let shown = ways(&mut session).backups;
+        let old = shown.old.unwrap();
+        assert_eq!((shown.count, old.count, old.bytes), (8, 2, 6));
+        assert_eq!(
+            (old.first.as_str(), old.last.as_str()),
+            ("2026-01-02_10-00-00", "2026-01-03_10-00-00")
+        );
+        let done = back::clean(&session, &old.names[..1]);
+        assert_eq!(
+            (done.removed, done.freed, done.left, done.why.as_str()),
+            (1, 3, 0, "")
+        );
+        assert_eq!(ways(&mut session).backups.count, 7);
     }
 }

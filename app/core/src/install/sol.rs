@@ -360,7 +360,7 @@ fn move_aside(target: &Path, record: &mut Record) -> Result<(), String> {
     Ok(())
 }
 
-fn unhex(s: &str) -> Result<Vec<u8>, String> {
+pub fn unhex(s: &str) -> Result<Vec<u8>, String> {
     let bad = || format!("The map record holds \"{s}\", which is not a list of bytes.");
     (0..s.len() / 2)
         .map(|i| {

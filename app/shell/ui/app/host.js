@@ -7,7 +7,6 @@
   const designMods = P.mods.map(m => ({ ...m }));
   const designRows = P.settings.map(d => ({ rec: undefined, ...d, opts: d.opts.slice() }));   // with every key: a later pack may not have what this one put there
   const designOpts = Object.fromEntries(designRows.map(d => [d.id, d.opts]));
-  const designEstimate = { ...P.estimate };
   // text from the pack that goes into the page's HTML: no markup of its own
   const plain = t => String(t).replace(/[<>"]/g, '');
   // the map rows belong to a mod each, though they are choices of their own
@@ -71,8 +70,12 @@
     for (const name of Object.keys(P.asChoice)) delete P.asChoice[name];
     for (const d of P.settings) if (d.mod) P.asChoice[d.mod] = d.id;
 
-    Object.assign(P.estimate, designEstimate, r.estimate);
     const { low, light } = r.mapMods, row = P.by;
+    // what the pack gives no figure for counts nothing, as in gain.rs
+    for (const k of Object.keys(P.estimate)) { const n = (r.estimate || {})[k]; P.estimate[k] = Number.isFinite(n) ? n : 0; }
+    P.figures = r.figures;
+    if (low.name) rowMod.low = low.name;
+    if (light.name) rowMod.light = light.name;
     row.light.opts = row.light.opts.map(o => o.id === 'brighter' ? { ...o, tip: light.about || o.tip, fps: plain(light.fps) || o.fps } : o);
     if (low.fps) row.low.fps = plain(low.fps);
     row.low.more = low.about;
@@ -244,7 +247,7 @@
           try {
             if (!await load()) throw new Error('The downloaded mods could not be read.');
           } catch (e) {
-            ev = { state: 'failed', why: String(e) };
+            ev = { state: 'failed', why: String(e.message ?? e) };
           }
         }
         on(ev);
@@ -253,6 +256,8 @@
     events.onmessage = pass;
     invoke('fetch', { events }).catch(e => pass({ state: 'failed', why: String(e) }));
   }
+
+  let waits = 0;   // the number of the newest wait for the game
 
   window.HOST = {
     empty: false,   // true at the start when no mods are on this PC yet
@@ -287,6 +292,43 @@
     minimise: () => { call('minimise'); },
     close: async () => { await Promise.race([kept(), new Promise(r => setTimeout(r, 1000))]); call('close'); },
     open: what => { call('open_path', { which: what }); },
+    // puts the app into the Start menu or takes it out. False when Windows didn't allow it
+    async startMenu(on) {
+      try {
+        P.startMenu = await invoke('set_start_menu', { on });
+        return true;
+      } catch (e) {
+        console.error(e);
+        return false;
+      }
+    },
+    // The clipboard. False or null when Windows doesn't let the page at it.
+    async copy(text) {
+      try {
+        await navigator.clipboard.writeText(text);
+        return true;
+      } catch (e) {
+        console.error(e);
+        return false;
+      }
+    },
+    // what somebody who helps needs to know, without names. `said` is what the window says; Rust adds the rest
+    async details(said) {
+      try {
+        return await window.HOST.copy(await invoke('details', { said }));
+      } catch (e) {
+        console.error(e);
+        return false;
+      }
+    },
+    async pasted() {
+      try {
+        return await navigator.clipboard.readText();
+      } catch (e) {
+        console.error(e);
+        return null;
+      }
+    },
     // true, false when nothing was picked, or why the picked folder is not the game's
     async chooseFolder() {
       await kept();
@@ -298,6 +340,30 @@
         return String(e);
       }
     },
+    // what can be undone, taken out and cleaned up; null when it can't be read. Rust compares files for it: up to a second
+    goingBack: () => invoke('going_back').catch(e => { console.error(e); return null; }),
+    undo: step => back('undo', {}, step),
+    remove: (own, step) => back('remove', { own }, step),
+    cleanBackups: names => invoke('clean_backups', { names }).catch(e => ({ removed: 0, freed: 0, left: names.length, why: String(e) })),
+    // starts Steam's own check. '' or why it did not
+    steamCheck: () => invoke('steam_check').then(() => '', String),
+    // Resolves to true once Deadlock is closed, at once when it isn't running, or to false when the wait was called off.
+    // `on` is called if there is something to wait for. `seen`: an install, an undo or a removal has just found the game running.
+    async gameClosed(on, seen) {
+      const turn = ++waits;
+      try {
+        if (seen || await invoke('game_running')) {
+          on();
+          if (!await invoke('wait_for_game', { turn })) return false;
+        }
+      } catch (e) {
+        console.error(e);
+        await new Promise(r => setTimeout(r, 2000));   // the install looks for the game itself, so it may go on
+      }
+      await reading;   // a pack that came in meanwhile is the one that is installed
+      return true;
+    },
+    stopWaiting: () => { call('stop_waiting', { turn: waits }); },
     async install(setup, step) {
       await reading;
       await kept();
@@ -312,6 +378,28 @@
     }
   };
 
+  // Undo and remove: Rust answers as for an install, and the game is read again afterwards
+  async function back(name, args, step) {
+    await reading;
+    installing = true;
+    const channel = new window.__TAURI__.core.Channel();
+    let share = 0;
+    channel.onmessage = x => { share = Math.max(share, x.share); step(x.name, share, 300); };
+    try {
+      const r = await invoke(name, { ...args, steps: channel });
+      if (r.ok) {
+        P.gain = null;
+        await load().catch(e => console.error(e));
+      }
+      return r;
+    } catch (e) {
+      return { ok: false, title: 'Nothing was changed', why: String(e), fault: true };
+    } finally {
+      installing = false;
+      if (waiting) { const u = waiting; waiting = null; setTimeout(takePack, 900, u); }
+    }
+  }
+
   async function run(setup, step) {
     const channel = new window.__TAURI__.core.Channel();
     let share = 0;
@@ -321,7 +409,7 @@
     try {
       r = await invoke('install', { choices: choices(setup), steps: channel });
     } catch (e) {
-      return { ok: false, title: 'Nothing was changed', why: String(e) };
+      return { ok: false, title: 'Nothing was changed', why: String(e), fault: true };
     }
     if (!r.ok) {
       // the saved mods may have turned out damaged and been thrown away: then they are fetched again first
@@ -332,6 +420,7 @@
       }
       return r;
     }
+    startMenu();   // the first install makes the entry
     // read what is in the game now: the own mods that are left may be named differently than before
     const practice = P.doneTitle;
     try {
@@ -349,6 +438,9 @@
     return r;
   }
 
+  // whether the app is in the Start menu: 'in', 'out', or null where the versions panel says nothing about it
+  async function startMenu() { P.startMenu = await call('start_menu') || null; }
+
   document.addEventListener('contextmenu', e => e.preventDefault());
 
   const painted = stage => requestAnimationFrame(() => requestAnimationFrame(() => call('painted', { stage })));
@@ -365,9 +457,16 @@
         P.NEWS = { app: about.appNews, pack: [] };
       }
     } catch (e) {
-      document.querySelector('h1').textContent = 'The pack could not be read';
-      document.querySelector('#sub').textContent = String(e);
+      const title = 'The pack could not be read', sub = document.querySelector('#sub'), copy = document.createElement('button');
+      document.querySelector('h1').textContent = title;
+      sub.textContent = `${e} `;
+      copy.className = 'link';
+      copy.textContent = 'Copy details';
+      copy.onclick = async () => { copy.textContent = await window.HOST.details(`${title}. ${e}`) ? 'Copied' : 'Could not copy'; };
+      sub.append(copy);
       document.querySelector('#go').hidden = true;
+      const main = document.querySelector('main');
+      height(main.offsetTop + main.offsetHeight + 28);
       document.querySelectorAll('[data-win]').forEach(b => b.addEventListener('click', () => window.HOST[b.dataset.win]()));
       return;
     }
@@ -375,6 +474,7 @@
     script.src = 'app.js';   // starts once the setup is known
     script.onload = async () => {
       painted('ready');
+      await startMenu();
       const want = await invoke('opening');
       if (!want) return;
       await document.fonts.ready;

@@ -28,6 +28,63 @@ pub fn has_line(text: Option<&str>, line: &str) -> bool {
     }
 }
 
+/// Has the pack's block.
+pub fn has_block(text: &str) -> bool {
+    text.contains("// >>> Deadlock pack start")
+}
+
+/// The file without the pack: the player's own lines, with a line back that the pack's bind had replaced. `before`:
+/// the file as it was before the pack. Where nothing of the player's has changed since, that is the answer; else a
+/// line of theirs that the pack had taken over into its block stands first. "" when nothing is left.
+pub fn without_pack(text: &str, before: Option<&str>) -> String {
+    let lines = |t: &str| -> Vec<String> {
+        let own = merge("", Some(t), false, "").text;
+        ps::split_lines(&own)
+            .into_iter()
+            .skip(2)
+            .skip_while(|l| ps::trim(l).is_empty())
+            .map(String::from)
+            .collect()
+    };
+    let folded = |l: &String| ps::fold(&key(l));
+    let filled = |l: &&String| !ps::trim(l).is_empty();
+    let mut own = lines(text);
+    if let Some(before) = before {
+        let mut block: HashSet<String> = HashSet::new();
+        let mut inside = false;
+        for l in ps::split_lines(text) {
+            let t = ps::trim(l);
+            if t.starts_with("// >>> Deadlock pack start") {
+                inside = true;
+            } else if t.starts_with("// <<< Deadlock pack end") {
+                inside = false;
+            } else if inside {
+                block.insert(ps::fold(&key(l)));
+            }
+        }
+        let (taken, theirs): (Vec<String>, Vec<String>) = lines(before)
+            .into_iter()
+            .filter(|l| filled(&l))
+            .partition(|l| block.contains(&folded(l)));
+        if own
+            .iter()
+            .filter(filled)
+            .map(folded)
+            .eq(theirs.iter().map(folded))
+        {
+            return before.to_string();
+        }
+        own.splice(0..0, taken);
+    }
+    if own.iter().filter(filled).count() == 0 {
+        return String::new();
+    }
+    while own.last().is_some_and(|l| ps::trim(l).is_empty()) {
+        own.pop();
+    }
+    own.join("\r\n") + "\r\n"
+}
+
 pub struct Merged {
     pub text: String,
     pub own_count: usize,
@@ -119,6 +176,23 @@ pub fn merge(pack_text: &str, user_text: Option<&str>, bind_on: bool, bind_line:
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_file_without_the_pack() {
+        let bind = "bind \"mwheeldown\" \"x\"";
+        let before = "// mine\nfps_max 0\n\n\nbind mwheeldown +jump\nmine 1";
+        let with = |own: &str| merge("fps_max 0\r\npack 1\r\n", Some(own), true, bind).text;
+        // nothing of the player's has changed: their file as it was, to the byte
+        assert_eq!(without_pack(&with(before), Some(before)), before);
+        // a line of theirs is new: their lines, and the one the pack also had
+        let more = with(before) + "mine 2\r\n";
+        assert_eq!(
+            without_pack(&more, Some(before)),
+            "fps_max 0\r\n// mine\r\n\r\nbind mwheeldown +jump\r\nmine 1\r\nmine 2\r\n"
+        );
+        assert_eq!(without_pack(&with(""), None), "");
+        assert_eq!(without_pack(&with("mine 1"), None), "mine 1\r\n");
+    }
 
     #[test]
     fn keeps_own_lines_below_the_block() {
