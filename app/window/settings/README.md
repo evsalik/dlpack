@@ -29,6 +29,8 @@ Album::of(cx).unwrap().frame(window, cx);
 window's foot, with the 14 px above the first row and the foot line. The grey behind the panel is the window's.
 The height changes at once when rows come or go, and picture by picture while "What they do" or the picture of
 a setting opens. When one picture shuts because another opens, the height stays the same.
+`Drawn::peek` says where the row with the open picture will be once it is open, so that a window too low for the
+panel can bring both into sight while the picture opens.
 
 ## Where what is
 
