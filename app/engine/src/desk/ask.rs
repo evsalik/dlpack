@@ -22,4 +22,6 @@ pub enum Ask {
     /// The player chooses the game's folder in Windows' own window, which opens at this one. Answer:
     /// [`super::Desk::picked`].
     PickFolder(Option<PathBuf>),
+    /// The app ends now.
+    Close,
 }

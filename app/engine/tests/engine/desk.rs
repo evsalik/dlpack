@@ -4,6 +4,7 @@ use crate::mods::pack;
 use crate::pc::{Pc, put};
 use crate::update::app;
 use dlpack_engine::{Ask, Desk, Engine, Start, VERSION};
+use dlpack_model::flow::back::Known;
 use dlpack_model::flow::{Act, Copied, Link, Update};
 use dlpack_model::view::Panel;
 use dlpack_model::{Action, State};
@@ -214,4 +215,83 @@ fn picks_are_kept_once_it_is_quiet() {
     assert_eq!(kept["skins"], json!({ &skin.name: !on }));
     assert_eq!(kept["files"], json!({ &skin.name: skin.file }));
     assert_eq!(kept["bind"], "e");
+}
+
+#[test]
+fn closing_keeps_the_last_picks_first() {
+    need_pack!();
+    let pc = Pc::new("desk close");
+    let mut window = Window::started(pc.with_pack());
+    window.desk.asks();
+    window.desk.act(pick("bind", "e"));
+    window.desk.close();
+    assert_eq!(window.asks(), [Ask::Close]);
+    let last = pc.with_pack().setup().unwrap().unwrap().last_picks;
+    assert_eq!(last, Some(json!({"bind": "e"})));
+}
+
+#[test]
+fn closing_does_not_wait_longer_than_a_second() {
+    need_pack!();
+    let pc = Pc::new("desk slow");
+    let (go, gate) = channel::<()>();
+    let gate = std::sync::Mutex::new(gate);
+    // what is asked for next takes as long as the test wants
+    let menu = pc.slow_menu(move || {
+        let _ = gate.lock().unwrap().recv();
+    });
+    let clock = Rc::new(Cell::new(0));
+    let now = clock.clone();
+    let mut desk = Desk::with_clock(Arc::new(pc.with_pack().with_menu(menu)), || {}, move || now.get());
+    while !desk.started() {
+        std::thread::sleep(Duration::from_millis(5));
+        desk.poll();
+    }
+    desk.asks();
+    desk.close();
+    clock.set(999);
+    desk.poll();
+    assert_eq!(
+        (desk.asks(), desk.next()),
+        (vec![], Some(Duration::from_millis(1)))
+    );
+    clock.set(1000);
+    assert!(desk.poll());
+    assert_eq!(desk.asks(), [Ask::Close]);
+    drop(go);
+}
+
+#[test]
+fn the_window_stays_while_something_waits_to_be_deleted() {
+    need_pack!();
+    let pc = Pc::new("desk stays");
+    let (go, gate) = channel::<()>();
+    let gate = std::sync::Mutex::new(gate);
+    let menu = pc.slow_menu(move || {
+        let _ = gate.lock().unwrap().recv();
+    });
+    let mut window = Window::started(pc.with_pack().with_menu(menu));
+    for i in 1..=7 {
+        put(
+            &pc.root
+                .join(format!("backup/2026-01-0{i}_10-00-00/HOW TO RESTORE.txt")),
+            "how",
+        );
+    }
+    // the line is held up by the Start menu, then by nothing until the question is there
+    go.send(()).unwrap();
+    window.desk.act(Action::Toggle(Panel::About));
+    window.until("what can be undone", |d| {
+        matches!(d.model().flow.back.known, Known::Is(_))
+    });
+    window.desk.act(Action::Flow(Act::Link(Link::Tidy)));
+    window.until("the question", |d| d.view().main.state == State::Ask);
+    window.desk.act(Action::Flow(Act::Link(Link::Menu)));
+    window.desk.act(Action::Flow(Act::Go));
+    window.desk.asks();
+    assert!(!window.desk.may_close());
+    window.desk.close();
+    drop(go);
+    window.until("the answer", |d| d.view().main.state == State::Ready);
+    assert!(window.desk.may_close() && !window.desk.asks().contains(&Ask::Close));
 }

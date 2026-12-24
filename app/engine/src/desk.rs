@@ -7,6 +7,7 @@
 mod ask;
 mod keep;
 mod later;
+mod leave;
 mod line;
 mod work;
 
@@ -18,6 +19,7 @@ use keep::Unkept;
 use later::Later;
 use line::Line;
 use std::sync::Arc;
+use std::sync::atomic::AtomicUsize;
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::time::{Duration, Instant};
 
@@ -27,6 +29,8 @@ pub use ask::Ask;
 enum News {
     Act(Action),
     Ask(Ask),
+    /// Everything that was asked for before the window was to close is done.
+    Kept,
 }
 
 /// The way back from the threads to the desk.
@@ -61,6 +65,10 @@ pub struct Desk {
     later: Later<Act>,
     asks: Vec<Ask>,
     unkept: Option<Unkept>,
+    /// How many changes to the game are asked for and not done.
+    changes: Arc<AtomicUsize>,
+    /// The window is to close, at this time at the latest.
+    leaving: Option<u64>,
     line: Line,
     post: Post,
     inbox: Receiver<News>,
@@ -93,6 +101,8 @@ impl Desk {
             later: Later::new(),
             asks: Vec::new(),
             unkept: None,
+            changes: Arc::default(),
+            leaving: None,
             line: Line::new(),
             post,
             inbox,
@@ -161,13 +171,23 @@ impl Desk {
         if self.unkept.as_ref().is_some_and(|k| k.at <= self.now()) {
             self.flush();
         }
+        if self.leaving.is_some_and(|at| at <= self.now()) {
+            self.leave();
+            news = true;
+        }
         news
     }
 
     /// How long until [`Desk::poll`] has something to do by itself. None: not before it is woken.
     pub fn next(&self) -> Option<Duration> {
         let kept = self.unkept.as_ref().map(|k| k.at);
-        let at = self.later.next().into_iter().chain(kept).min()?;
+        let at = self
+            .later
+            .next()
+            .into_iter()
+            .chain(kept)
+            .chain(self.leaving)
+            .min()?;
         Some(Duration::from_millis(at.saturating_sub(self.now())))
     }
 
@@ -186,6 +206,7 @@ impl Desk {
                 self.apply(action);
             }
             News::Ask(ask) => self.asks.push(ask),
+            News::Kept => self.leave(),
         }
     }
 
@@ -210,6 +231,7 @@ impl Desk {
             Effect::FocusSize => self.asks.push(Ask::FocusSize),
             Effect::Copy { what, text } => self.asks.push(Ask::Copy { what, text }),
             Effect::ReadClipboard => self.asks.push(Ask::ReadClipboard),
+            Effect::Close => self.close(),
             Effect::ChooseFolder => {
                 self.flush();
                 self.answer(effect);

@@ -125,6 +125,12 @@ impl Pc {
         StartMenu::new(Box::new(Pretend(self.menu_entry())), exe, self.store())
     }
 
+    /// The same, and to look into it takes as long as `wait` does.
+    pub fn slow_menu(&self, wait: impl Fn() + Send + Sync + 'static) -> StartMenu {
+        let slow = Slow(Pretend(self.menu_entry()), Box::new(wait));
+        StartMenu::new(Box::new(slow), self.root.join("app.exe"), self.store())
+    }
+
     pub fn menu_entry(&self) -> PathBuf {
         self.root.join("Deadlock Pack.txt")
     }
@@ -144,5 +150,22 @@ impl Menu for Pretend {
 
     fn delete(&self) -> Result<(), String> {
         std::fs::remove_file(&self.0).map_err(|e| e.to_string())
+    }
+}
+
+struct Slow(Pretend, Box<dyn Fn() + Send + Sync>);
+
+impl Menu for Slow {
+    fn target(&self) -> Result<Option<PathBuf>, String> {
+        (self.1)();
+        self.0.target()
+    }
+
+    fn write(&self, exe: &Path) -> Result<(), String> {
+        self.0.write(exe)
+    }
+
+    fn delete(&self) -> Result<(), String> {
+        self.0.delete()
     }
 }

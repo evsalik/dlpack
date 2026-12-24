@@ -1,4 +1,5 @@
 //! The engine's calls that answer quickly, one after the other.
+use super::leave::Busy;
 use super::{Ask, Desk, News, Post};
 use crate::Engine;
 use dlpack_model::flow::{Act, Cleaned, Folder};
@@ -10,6 +11,17 @@ impl Desk {
     pub(super) fn queue(&self, work: impl FnOnce(&Engine, &Post) + Send + 'static) {
         let (engine, post) = (self.engine.clone(), self.post.clone());
         self.line.push(move || work(&engine, &post));
+    }
+
+    /// The same for what changes the game: until it is done the window stays open. `work` gives the answer.
+    pub(super) fn queue_change(&self, work: impl FnOnce(&Engine, &Post) -> Act + Send + 'static) {
+        let busy = Busy::new(&self.changes);
+        self.queue(move |engine, post| {
+            let done = work(engine, post);
+            // whoever hears of it may close the window
+            drop(busy);
+            post.act(done);
+        });
     }
 
     pub(super) fn answer(&self, effect: Effect) {
@@ -29,13 +41,13 @@ impl Desk {
                 Ok(_) => post.act(Act::Folder(Folder::None)),
                 Err(why) => post.act(Act::Folder(Folder::Wrong(why))),
             }),
-            Effect::Clean(names) => self.queue(move |engine, post| {
+            Effect::Clean(names) => self.queue_change(move |engine, _| {
                 let cleaned = engine.clean_backups(&names);
-                post.act(Act::Cleaned(cleaned.unwrap_or_else(|why| Cleaned {
+                Act::Cleaned(cleaned.unwrap_or_else(|why| Cleaned {
                     left: names.len(),
                     why,
                     ..Cleaned::default()
-                })));
+                }))
             }),
             Effect::SteamCheck => self.queue(|engine, post| {
                 post.act(Act::SteamChecked(engine.steam_check().err().unwrap_or_default()));
