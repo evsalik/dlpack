@@ -176,6 +176,59 @@ The six rules of the kit hold (`kit/README.md`). Besides:
   screen follows another, without an engine.
 - `--scale 1.5` draws everything larger.
 
+### Driven from outside: `--test`
+
+With `--test` the program takes its orders from the standard input, one JSON value a line, and says on the
+standard output what it shows, one JSON object a line. The words are those of the desk's own
+`app/engine/examples/drive.rs`, so that a test written for the desk reads the same against the real window;
+`src/pipe.rs` lists them all.
+
+| In | |
+|---|---|
+| `{"act": <an Action>}` | the player does this: the JSON that `--play` takes after `act:` |
+| `{"picked": "<folder>"}` | the answer to the ask `pickFolder`, `null` for none. With `--test` Windows' own window for it does not open |
+| `"painted"` | does nothing; the line that comes back says what is on the screen |
+| `"view"` | the same, with the whole `View` under `view` |
+| `{"clock": "stopped"}`, `{"clock": "running"}` | the clock stands where it is, or runs on from there. `--virtual` starts with a clock that stands |
+| `{"adv": <ms>}` | moves a clock that stands |
+| `{"wait": <ms>}` | lets real time pass |
+| `"rest"` | comes back when nothing moves any more and the window has its size, after 10 s at the latest |
+| `"close"` | the window's X |
+| `"quit"` | ends the program at once |
+
+Every line in gets one line out, in the order they came, and **only after the picture that shows what the
+line did has been on the screen**. The next line is not begun before that, also when all lines are written
+at once: a press followed by `{"adv": 120}` gives the picture of exactly 120 ms after the press. A line out:
+
+```json
+{"re": 2, "main": {"state": "ready", "heading": "Ready to install"}, "open": "mods", "picks": {}, "asks": [],
+ "window": {"width": 840, "height": 684, "x": 860, "y": 40, "scale": 1.5, "design": [560.0, 456.0]},
+ "clock": {"now": 1520.0, "stopped": false}, "moving": false, "drawn": true}
+```
+
+(`main` and `picks` are cut short here.) `re` is the number of the line it answers, counted from 1. `main`,
+`open` and `picks` are what `drive` says; `asks` holds what the desk asked of the window since the line
+before. `window` is what the picture was drawn into, in the screen's pixels, and under `design` the size the
+window is going for in px of the design; `scale` leads from one to the other. `moving` says whether anything
+is still on its way. `drawn` is false if no picture came within two seconds, as with a window that is
+minimised: the answer then goes out without one.
+
+A line with `"re": null` comes by itself when the window shows something that no line asked for: the first
+picture, each step of an install. A line that cannot be read is answered at once with
+`{"re": 3, "error": ".."}`. `"close"` and `"quit"` get no answer if the program ends. When nobody writes any
+more, the lines that are left are done and the program ends; without any input it ends after its first picture.
+
+Mods opened, the picture of 120 ms later, then all of it at rest:
+
+```
+printf '%s\n' '{"clock":"stopped"}' '{"act":{"toggle":"mods"}}' '{"adv":120}' '{"clock":"running"}' '"rest"' '"view"' \
+  | DeadlockPack --test --sandbox <practice folder> --pack <pack folder>
+```
+
+Seven lines come back: the first picture with `"re": null`, then one for each line, the last with the whole
+view. On Windows the program has no console of its own: start it with both pipes given, as a test's own
+process call does, not from a console window.
+
 A practice folder holds `game/`, `steam/` and an empty file `.oracle-sandbox`; the engine's tests make one
 in `app/engine/tests/engine/pc.rs`. With this repository's `pack/` as `--pack` the rows and the texts are
 the real ones; an install ends with "Nothing was changed", because the mods themselves are not in the
