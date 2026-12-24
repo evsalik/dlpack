@@ -1,3 +1,14 @@
+6.6.0 (24 Dec)
+- Project Sol has a third colour, Richer: halfway between Sol's own and Vibrant
+- Project Sol no longer darkens the edges of the screen, in all three colours. Its maps are written once more for this, without a new download
+- New recommendations: Classic headshot flash, 1x outlines, and any field of view from 1.9 to 2.5
+- 4:3 menu fixes updated for the new Deadlock build (6953)
+- 4:3 menu fixes are recommended only when you play in 4:3 or 5:4
+- No recommendation any more for Lighting, Low detail map, Resolution, IAD keybind, Hero voices, No music and Kill sounds
+- A first install starts with No music and Kill sounds off. If you already have the pack, your picks stay
+- Every mod says more about what it changes and what you notice in the game
+- New, all off by default: Small things far away, Full hero models, Complete effects, Trooper and boss glow. Each puts the game's own values back
+
 6.5.0 (23 Dec)
 - Headshot flash, 4:3 menu fixes, alive counter and No music are rebuilt for the new Deadlock builds, so the Christmas Broker's shop and messages show correctly
 - HUD++ is CompLock's new official version, and the game no longer stops at start with it on

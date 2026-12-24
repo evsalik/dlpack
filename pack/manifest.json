@@ -1,6 +1,6 @@
 {
   "title": "Deadlock Pack",
-  "version": "6.5.0 (2026-12-23)",
+  "version": "6.6.0 (2026-12-24)",
   "categories": [
     {
       "id": "qol",
@@ -19,15 +19,25 @@
     {
       "file": "pak07_dir.vpk",
       "name": "4:3 menu fixes",
-      "description": "4:3 fixes for the builds editor, item draft, profile, Watch page and post-game scoreboard.",
+      "description": "Refits the builds editor, item draft, profile, Watch page and post-game scoreboard to narrow screens. It only touches the game's 4:3 layout, so at 16:9 it changes nothing.",
       "short": "Builds editor, draft, profile, Watch page, scoreboard.",
       "default": true,
+      "recommendedAt": [
+        "4:3",
+        "5:4"
+      ],
       "fps": "0",
       "fpsKind": "est",
       "fpsNote": "Menu layouts only.",
       "category": "qol",
-      "version": 2,
+      "version": 3,
       "changes": [
+        {
+          "version": 3,
+          "lines": [
+            "Updated for the new Deadlock build (6953): the Christmas Broker's description is hidden in Street Brawl's own draft again, as in the game."
+          ]
+        },
         {
           "version": 2,
           "lines": [
@@ -39,7 +49,7 @@
     {
       "file": "pak11_dir.vpk",
       "name": "No air move indicator",
-      "description": "Hides the air jump and dash pips next to the stamina bar (added in build 6871).",
+      "description": "Hides the small air jump and dash pips next to the stamina bar, which came with build 6871. The stamina bar stays, and your moves work as before.",
       "short": "Hides the air jump and dash pips by the stamina bar.",
       "default": true,
       "fps": "0",
@@ -59,7 +69,7 @@
     {
       "file": "pak02_dir.vpk",
       "name": "HUD++",
-      "description": "CompLock's faster HUD, with its own 4:3 fixes for the shop and health bar.",
+      "description": "CompLock's cleaner HUD: cooldowns in seconds, team souls, boss timers, a clean minimap and one running damage total per target. The top bar, lower HUD and minimap redraw 30 times a second, which saves FPS. It has its own settings panel.",
       "short": "CompLock's faster HUD, with 4:3 fixes.",
       "default": true,
       "fps": "+7.9%",
@@ -88,7 +98,7 @@
     {
       "file": "pak06_dir.vpk",
       "name": "No camera shake",
-      "description": "Removes screen shake from abilities, bosses and objectives.",
+      "description": "Takes out 29 screen shakes: hero abilities such as Dynamo's Singularity and Lash's Ground Strike, and the deaths of the big bosses. The abilities themselves look the same, only the shaking is gone.",
       "short": "No screen shake from abilities, bosses and objectives.",
       "default": true,
       "fps": "0",
@@ -108,7 +118,7 @@
     {
       "file": "pak97_dir.vpk",
       "name": "No UI blur",
-      "description": "Sqooky's Blur Disabler: removes blur behind menus and HUD panels, which can cut stutter.",
+      "description": "Turns off the blur the game draws behind menus and HUD panels (Sqooky's Blur Disabler). What is behind them stays sharp, and opening them can stutter less. In a fight nothing changes.",
       "short": "No blur behind menus and HUD, which can cut stutter.",
       "default": true,
       "fps": "~0",
@@ -128,7 +138,7 @@
     {
       "file": "pak08_dir.vpk",
       "name": "Headshot-only hit flash",
-      "description": "No model flash on body hits. Headshots flash the enemy: a yellow flash over the whole body (from Pidjan's QoL Lock) or the classic orange burst at the hit spot, picked with the Headshot flash buttons.",
+      "description": "Body hits no longer light up the enemy, so a flash always means a headshot. Classic is the game's orange burst at the hit spot, at half size. Whole body turns the enemy yellow for 0.3 s, as in Pidjan's QoL Lock.",
       "short": "Body hits never flash, headshots do.",
       "default": true,
       "flashVariants": {
@@ -147,7 +157,7 @@
       "choice": {
         "name": "Headshot-only hit flash",
         "about": "Body hits never flash, headshots do.",
-        "rec": "full",
+        "rec": "classic",
         "base": "full",
         "off": true,
         "options": [
@@ -187,7 +197,7 @@
     {
       "file": "pak10_dir.vpk",
       "name": "Flat HP bars",
-      "description": "jcStani's HP bars (HP Bar Builder): flat hero bars, yellow for enemies, with a large HP number; no names, Assassinate text, stamina pips or kill streak flame. Troopers and bosses stay stock.",
+      "description": "jcStani's flat health bars for heroes, yellow for enemies, with a large HP number. Names, stamina pips, the kill streak flame and the Assassinate text are left out, so there is less over each head. Troopers and bosses keep the game's own bars.",
       "short": "Flat bars, yellow for enemies, with a large HP number.",
       "default": true,
       "fps": "~+1%",
@@ -208,7 +218,7 @@
     {
       "file": "pak12_dir.vpk",
       "name": "Alive counter (R6 style)",
-      "description": "Shows \"4 v 3\" (your team first) under the top bar clock for 4 s the moment a hero dies or respawns; each new death or respawn replays it with the new count. Event-driven, nothing runs between changes.",
+      "description": "The moment a hero dies or respawns, shows how many are alive on each side under the clock, such as \"4 v 3\" with your team first. It stays for 4 s, also in the middle of a fight. Players who left the match don't count.",
       "short": "Shows \"4 v 3\" for 4 s when a hero dies or respawns.",
       "default": true,
       "fps": "~0",
@@ -228,9 +238,10 @@
     {
       "file": "pak96_dir.vpk",
       "name": "No music, quieter guns",
-      "description": "Music off, quieter death sounds, your own gun 5 dB quieter; objective stingers kept.",
+      "description": "No music in the menu, the Hideout or a match. Death sounds are quieter and your own gun is 5 dB quieter, so other sounds stand out more. Pausing, the end of a match and opening the shop are silent too. The short sounds for objectives stay.",
       "short": "No music, quieter deaths, your own gun 5 dB quieter.",
-      "default": true,
+      "default": false,
+      "recommended": false,
       "fps": "~0",
       "fpsKind": "est",
       "fpsNote": "Fewer sounds playing; too small to measure (estimate).",
@@ -248,9 +259,10 @@
     {
       "file": "pak99_dir.vpk",
       "name": "Kill sounds",
-      "description": "Quake kill sounds.",
+      "description": "The Quake announcer, in a female voice, calls first blood and kill streaks instead of the game's own sounds. Nothing on the screen changes.",
       "short": "Quake kill sounds.",
-      "default": true,
+      "default": false,
+      "recommended": false,
       "fps": "0",
       "fpsKind": "est",
       "fpsNote": "Sound only.",
@@ -268,7 +280,7 @@
     {
       "file": "pak03_dir.vpk",
       "name": "Thicker outlines",
-      "description": "Thicker outlines, 1x, 1.5x or 2x, picked with the Outline width buttons (DX11 only).",
+      "description": "Makes the outlines the game already draws thicker, so heroes stand out more. 1x is CompLock's original, wider ones have softer edges. DX11 only: with Vulkan nothing changes. Colour: in the game, Accessibility > Custom UI colors.",
       "short": "Thicker outlines. DX11 only.",
       "default": true,
       "widthVariants": {
@@ -282,7 +294,7 @@
       "choice": {
         "name": "Outline width",
         "about": "Colour: in the game, Accessibility > Custom UI colors.",
-        "rec": "1.5",
+        "rec": "1",
         "base": "1.5",
         "off": true,
         "options": [
@@ -321,7 +333,7 @@
     {
       "file": "pak01_dir.vpk",
       "name": "Bigger damage numbers",
-      "description": "Running damage totals one-third bigger (24 px, was 18 px) and about 32 px higher, clear of the crosshair and the HP bars.",
+      "description": "The running damage totals are a third bigger (24 px instead of 18) and sit about 32 px higher, clear of the crosshair and the enemy's HP bar. Nothing else about the numbers changes.",
       "short": "A third bigger, and clear of the crosshair and HP bars.",
       "default": true,
       "fps": "0",
@@ -341,7 +353,7 @@
     {
       "file": "pak09_dir.vpk",
       "name": "Smooth soul orb glow",
-      "description": "Soul orb glow that stays visible at high FPS and updates every frame (Particle Pruning holds it to 60 Hz). Particle Pruning's orb effect with the Highfps Souls Outline fix re-applied; it loads before Particle Pruning, so it keeps working when that is updated.",
+      "description": "Above 60 FPS the game fades out the glow around soul orbs. This keeps it visible at any frame rate and updates it every frame, so orbs stay easy to spot. It is laund_'s Highfps Souls Outline fix, made to work with Particle Pruning.",
       "short": "The glow stays visible at high FPS.",
       "default": true,
       "fps": "~0",
@@ -361,7 +373,7 @@
     {
       "file": "pak25_dir.vpk",
       "name": "Vindicta scope",
-      "description": "Plain round Vindicta scope with thin crosshair lines; Assassinate's charge ring moves down-left off the crosshair.",
+      "description": "Gives Vindicta a plain round scope with thin crosshair lines. The charge ring of Assassinate moves down and to the left, off the crosshair. Other abilities keep their rings where they are.",
       "short": "A plain round scope with thin crosshair lines.",
       "default": true,
       "fps": "0",
@@ -381,7 +393,7 @@
     {
       "file": "pak27_dir.vpk",
       "name": "Clean teleporter wall",
-      "description": "Simpler teleporter model.",
+      "description": "A simpler model for the teleporters, by Mixboat. Their decorations are see-through from behind, so they don't block your view.",
       "short": "A simpler teleporter model.",
       "default": true,
       "fps": "~0",
@@ -401,7 +413,7 @@
     {
       "file": "pak26_dir.vpk",
       "name": "Sinner's Sacrifice lights fix",
-      "description": "Fixes the lights on Sinner's Sacrifice machines.",
+      "description": "With low detail settings like this pack's, the lights on the Sinner's Sacrifice machines can shrink to small triangles. This puts them right, with HoppCX's version of the model. No FPS change.",
       "short": "Fixes the lights on Sinner's Sacrifice machines.",
       "default": true,
       "fps": "0",
@@ -421,7 +433,7 @@
     {
       "file": "pak13_dir.vpk",
       "name": "Particle Pruning",
-      "description": "CompLock's effect trimming: shapes and warnings stay, glow, smoke and sparks go (stock tracers and hits).",
+      "description": "CompLock's lighter effects: abilities, items and explosions keep their shapes and warnings, but lose glow, smoke, sparks and flashes. The map loses fog, steam and street light glow. Tracers and hits are the game's own, without blood and debris on heroes.",
       "short": "Warnings stay; glow, smoke and sparks go.",
       "default": true,
       "fps": "+7.7%",
@@ -447,7 +459,7 @@
     {
       "file": "pak15_dir.vpk",
       "name": "Sound update cap",
-      "description": "Positional sound updates less often, with no audible change.",
+      "description": "The game works out where every playing sound comes from on every frame, around 80 at once in a team fight. This does it about 60 times a second for each sound, which saves processor time. New sounds still start at once.",
       "short": "Updates positional sound less often. Not audible.",
       "default": true,
       "fps": "+9.7%",
@@ -473,8 +485,9 @@
     {
       "file": "pak04_dir.vpk",
       "name": "Low detail map",
-      "description": "CompLock's lower-detail map: flat, simpler textures and materials for more FPS. Picked with Low detail on the Map card; works with Project Sol.",
+      "description": "Swaps 414 map textures and 676 materials for simpler ones (CompLock), which also needs less video memory. Roads lose their painted markings, billboards go dark and surfaces look flat. The shapes stay the same. Works with Project Sol.",
       "default": true,
+      "recommended": false,
       "fps": "+1.4%",
       "fpsKind": "measured",
       "fpsNote": "CompLock benchmark (build 6861, Ryzen 7 9800X3D, 1440p low, CPU-bound): +1.4% average, +1.3% 1% lows. CompLock expects 5-10% more since its 11 Dec snow removal, not benchmarked yet.",
@@ -503,8 +516,9 @@
     {
       "file": "pak05_dir.vpk",
       "name": "Brighter lighting",
-      "description": "Brighter, clearer map lighting (CompLock). Picked with Lighting on the Map card; not used with Project Sol (both change the same 7 files).",
+      "description": "CompLock's brighter, flatter light for the map, made by BreadRollius. The dark corners of the picture and the glow of lamps and storms are gone. It can't be combined with Project Sol, because both change the same files.",
       "default": true,
+      "recommended": false,
       "fps": "+2.1%",
       "fpsKind": "measured",
       "fpsNote": "CompLock benchmark (build 6861, Ryzen 7 9800X3D, 1440p low, CPU-bound): +2.1% average, +1.2% 1% lows.",
@@ -529,8 +543,9 @@
     {
       "file": "pak28_dir.vpk",
       "name": "Voice lines",
-      "description": "Hero voice lines quieter: voice lines, pain and effort sounds and hero pick lines. Pings and the announcer stay as they are. Picked with the Voice lines buttons.",
+      "description": "Turns down hero voice lines, pain and effort sounds and the lines at hero pick: 75% is about 2.5 dB quieter, 50% about 6 dB and 25% about 12 dB. Pings and the announcer stay as loud as they are.",
       "default": false,
+      "recommended": false,
       "group": "voice",
       "variants": {
         "25": "voice/pak28_25.vpk",
@@ -613,17 +628,30 @@
         ]
       }
     ],
+    "colorsAbout": "How strong the map's colours are. The textures stay the same.",
     "colors": [
       {
         "id": "today",
-        "name": "Today",
-        "tip": "Sol's own colours, as installed until now."
+        "name": "Sol's own",
+        "tip": "The colours as Sol's author made them. Only the dark screen edges are gone.",
+        "file": "maps/sol_own.vpk"
+      },
+      {
+        "id": "richer",
+        "name": "Richer",
+        "file": "maps/sol_richer.vpk",
+        "tip": "Halfway between Sol's own and Vibrant."
       },
       {
         "id": "vibrant",
         "name": "Vibrant",
         "file": "maps/sol_vibrant.vpk",
-        "tip": "Sol's post-processing with only its colour table changed: clearly more colour, dark greys a touch darker."
+        "tip": "The most colour, with slightly darker greys.",
+        "earlier": [
+          {
+            "sha256": "33c1f1b2ae222a63db28bcf2f30bd499a753e3dcdd77950a9e29e084169a6e37"
+          }
+        ]
       }
     ],
     "lowDetail": "maps/sol_lowdetail.vpk",
@@ -869,6 +897,172 @@
             }
           }
         ]
+      },
+      {
+        "id": "far",
+        "name": "Small things far away",
+        "default": "off",
+        "switch": true,
+        "needsCard": true,
+        "tip": "Crates, golden statues, troopers and their health bars stay visible about twice as far away.",
+        "match": [
+          "r_size_cull_threshold",
+          "r_propsmaxdist",
+          "citadel_camera_see_distance_max"
+        ],
+        "positions": [
+          {
+            "id": "off",
+            "label": "Off",
+            "tip": "what looks small on the screen is not drawn. More FPS.",
+            "video": {},
+            "gameinfo": {
+              "r_size_cull_threshold": "1.6",
+              "r_propsmaxdist": "600",
+              "citadel_camera_see_distance_max": "7000"
+            }
+          },
+          {
+            "id": "on",
+            "label": "On",
+            "tip": "drawn as far away as in the game itself.",
+            "fps": "-6",
+            "video": {},
+            "gameinfo": {
+              "r_size_cull_threshold": "0.8",
+              "r_propsmaxdist": "1200",
+              "citadel_camera_see_distance_max": "20000"
+            }
+          }
+        ]
+      },
+      {
+        "id": "heroes",
+        "name": "Full hero models",
+        "default": "off",
+        "switch": true,
+        "needsCard": true,
+        "tip": "Heroes keep their real shape, without holes, and show in the shop and on the end screen.",
+        "match": [
+          "sc_screen_size_lod_scale_override",
+          "citadel_player_model_force_highest_lod",
+          "citadel_portrait_world_renderer_off"
+        ],
+        "positions": [
+          {
+            "id": "off",
+            "label": "Off",
+            "tip": "the simplest hero models. Victor, Paige and Paradox can have holes.",
+            "video": {},
+            "gameinfo": {
+              "sc_screen_size_lod_scale_override": "0.00001",
+              "citadel_player_model_force_highest_lod": "false",
+              "citadel_portrait_world_renderer_off": "1"
+            }
+          },
+          {
+            "id": "on",
+            "label": "On",
+            "tip": "the game's own hero models. Costs FPS, not measured.",
+            "video": {},
+            "gameinfo": {
+              "sc_screen_size_lod_scale_override": "-1",
+              "citadel_player_model_force_highest_lod": "true",
+              "citadel_portrait_world_renderer_off": "0"
+            }
+          }
+        ]
+      },
+      {
+        "id": "effects",
+        "name": "Complete effects",
+        "default": "off",
+        "switch": true,
+        "needsCard": true,
+        "tip": "Effects run at the game's own speed and stay complete in big fights.",
+        "match": [
+          "r_particle_timescale",
+          "cl_particle_max_count",
+          "cl_particle_sim_fallback_threshold_ms",
+          "cl_particle_sim_fallback_base_multiplier"
+        ],
+        "positions": [
+          {
+            "id": "off",
+            "label": "Off",
+            "tip": "effects end a little early, and simpler ones take their place when much is going on.",
+            "video": {
+              "setting.cl_particle_fallback_base": "10",
+              "setting.cl_particle_fallback_multiplier": "40"
+            },
+            "gameinfo": {
+              "r_particle_timescale": "1.1",
+              "cl_particle_max_count": "800",
+              "cl_particle_sim_fallback_threshold_ms": "0.001",
+              "cl_particle_sim_fallback_base_multiplier": "40",
+              "cl_particle_fallback_base": "10",
+              "cl_particle_fallback_multiplier": "40"
+            },
+            "autoexec": {
+              "cl_particle_fallback_base": "10",
+              "cl_particle_fallback_multiplier": "40"
+            }
+          },
+          {
+            "id": "on",
+            "label": "On",
+            "tip": "the game's own speed and versions. Their detail stays low.",
+            "video": {
+              "setting.cl_particle_fallback_base": "0",
+              "setting.cl_particle_fallback_multiplier": "0"
+            },
+            "gameinfo": {
+              "r_particle_timescale": "1",
+              "cl_particle_max_count": "0",
+              "cl_particle_sim_fallback_threshold_ms": "6",
+              "cl_particle_sim_fallback_base_multiplier": "5",
+              "cl_particle_fallback_base": "0",
+              "cl_particle_fallback_multiplier": "0"
+            },
+            "autoexec": {
+              "cl_particle_fallback_base": "0",
+              "cl_particle_fallback_multiplier": "0"
+            }
+          }
+        ]
+      },
+      {
+        "id": "glow",
+        "name": "Trooper and boss glow",
+        "default": "off",
+        "switch": true,
+        "tip": "Troopers, Guardians, Walkers and the Patron have their glowing edge again.",
+        "match": [
+          "citadel_trooper_glow_disabled",
+          "citadel_boss_glow_disabled"
+        ],
+        "positions": [
+          {
+            "id": "off",
+            "label": "Off",
+            "tip": "no glow on troopers and bosses. Troopers keep their thin outline.",
+            "video": {},
+            "gameinfo": {
+              "citadel_trooper_glow_disabled": "true",
+              "citadel_boss_glow_disabled": "1"
+            }
+          },
+          {
+            "id": "on",
+            "label": "On",
+            "tip": "the game's own glow.",
+            "video": {},
+            "gameinfo": {
+              "citadel_trooper_glow_disabled": "0",
+              "citadel_boss_glow_disabled": "0"
+            }
+          }
+        ]
       }
     ],
     "presets": [
@@ -956,9 +1150,7 @@
     "fps_max",
     "RenderSystem/LowLatency",
     "r_low_latency",
-    "citadel_trooper_glow_disabled",
     "citadel_trooper_friendly_glow_disabled",
-    "citadel_boss_glow_disabled",
     "citadel_player_glow_disabled"
   ],
   "videoPersonal": [
@@ -999,7 +1191,7 @@
     {
       "width": 1920,
       "height": 1080,
-      "label": "1920 x 1080  (16:9, recommended)"
+      "label": "1920 x 1080  (16:9)"
     },
     {
       "width": 1440,
@@ -1007,6 +1199,20 @@
       "label": "1440 x 1080  (4:3)"
     }
   ],
+  "rows": {
+    "res": {
+      "recommended": false
+    },
+    "bind": {
+      "recommended": false
+    },
+    "fov": {
+      "recommended": [
+        1.9,
+        2.5
+      ]
+    }
+  },
   "bind": {
     "label": "Mouse wheel down: instant air dash + bhop",
     "line": "bind mwheeldown \"+in_innate1; +in_mantle; -in_innate1; -in_mantle\""
