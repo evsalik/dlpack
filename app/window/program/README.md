@@ -139,6 +139,11 @@ The six rules of the kit hold (`kit/README.md`). Besides:
 - It opens in the middle of the main screen from left to right, its top where a window of 440 px would have
   it in the middle: everything opens downwards from there. After an update it opens where the old version
   stood (`--at x,y`), if a screen is still there.
+- Its size and place are those of what is seen of it, as with app 1.3.x. On Windows GPUI leaves Windows' thin
+  edge (1 px of the design) around the part the program draws in; the 1.3.x page began under that edge, at
+  the corner that is seen. So the window asks Windows for a size by which what is seen is 560 px wide, and
+  draws as much further left and up as the edge is thick (`win::edge`): the edge hides the outermost pixels
+  of the design, as it did on the page.
 - It is never taller than its screen without the taskbar, and never lower than 120 px.
 - On a screen too low for the whole panel the window ends at the screen's edge and the panel scrolls
   (`scroll.rs`), as on the 1.3.x page: the title bar, the head and the tabs stay. The wheel, the keys and the
