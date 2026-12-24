@@ -1,19 +1,19 @@
 {
   "schema": 1,
-  "serial": 3,
-  "minApp": "1.0.0-beta.4",
-  "commit": "9ba451a1eb1d206ecbae5de314078b17099a6cef",
-  "pack": "6.5.0",
+  "serial": 4,
+  "minApp": "1.2.1",
+  "commit": "69f95ca14c1b08e5bf62cd0966773755cbb49841",
+  "pack": "6.6.0",
   "files": [
     {
       "path": "manifest.json",
-      "size": 33129,
-      "sha256": "c272afc2517a0830527d4a6045be55cfa8b63fd7a0ce0afd6e68957506cb1044"
+      "size": 41543,
+      "sha256": "c4ecd31994cf24d60bcd34d5dab8e692dc0fea727a6b8228fb8a50088a3e7415"
     },
     {
       "path": "CHANGELOG.txt",
-      "size": 77478,
-      "sha256": "df0daaee426df8bfebd6bbd7b84b18d0531aeb3341423aed755838a6553ded8f"
+      "size": 78390,
+      "sha256": "96e0b8b68399deaf44f2c08f64ac18c5b1b3240f60042d8f2d535e5a8c1ac383"
     },
     {
       "path": "addons/pak01_dir.vpk",
@@ -87,11 +87,11 @@
     },
     {
       "path": "addons/pak07_dir.vpk",
-      "size": 148308,
-      "sha256": "9230e3b04827ae9bb6b8290460d56b21394904bcb47e8cf90d036412e83ef111",
+      "size": 148490,
+      "sha256": "3c9b0c181c79c24bac5712918692800d65e90fde4b0d8b940b7807fbe4efbeb9",
       "gz": {
-        "size": 58262,
-        "sha256": "18e29fac9e13ac3a05526187b5a5e6d626c34c22b9f4ecfcc7e32c6ffcb85a87"
+        "size": 58312,
+        "sha256": "658a59cccd9746181127df356035caf80d73086ac7270341089c08043ab37c25"
       }
     },
     {
@@ -260,7 +260,7 @@
     {
       "path": "basecrc.txt",
       "size": 625490,
-      "sha256": "d53c918080480a730f6f6294468383884edb4cdd5148d356d06e84b3445c372a"
+      "sha256": "c6090297fa833a7565e48756ddeba35bb3aca8d5421d952f6803945adde6e7e0"
     },
     {
       "path": "flash/pak08_classic.vpk",
@@ -286,12 +286,30 @@
       }
     },
     {
-      "path": "maps/sol_vibrant.vpk",
-      "size": 107882,
-      "sha256": "33c1f1b2ae222a63db28bcf2f30bd499a753e3dcdd77950a9e29e084169a6e37",
+      "path": "maps/sol_own.vpk",
+      "size": 110874,
+      "sha256": "ac1ac00fe829d6b13af36cbab35e8c5dd2af63ef92d52965c67ae3b52d1dc77b",
       "gz": {
-        "size": 107608,
-        "sha256": "103a22fcc54926767bdf2d4556830bdc58c25e1b7d86b2d3da71001e0b2ca3e5"
+        "size": 108454,
+        "sha256": "9b3c6c8a2832cc4e7d29ea14051853adc677be1040ed481f56b59788b2fc3d03"
+      }
+    },
+    {
+      "path": "maps/sol_richer.vpk",
+      "size": 110095,
+      "sha256": "226ec4f998ebd0baa0c4f79d9bb2ad7e4cd60bd77b70d99ffe122f0eac87009e",
+      "gz": {
+        "size": 109162,
+        "sha256": "1adb32b0166d2dadbabff169288b174b4cb795f451dbcc915999edb800a0f10b"
+      }
+    },
+    {
+      "path": "maps/sol_vibrant.vpk",
+      "size": 107872,
+      "sha256": "480e2539c3ad5d2ce0621e0f6938cec9ad87c6a824a29cf8e0895498d8acb740",
+      "gz": {
+        "size": 107597,
+        "sha256": "19ac7013aed4e4dfa4cbfb1e96b5772cf3a95066cf6998f3e06bb89254c99653"
       }
     },
     {
