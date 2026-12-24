@@ -83,6 +83,9 @@ struct State {
     unrolls: HashMap<Key, Unroll>,
     /// What last changed for a key, and when.
     changes: HashMap<Key, (u64, Option<f64>)>,
+    /// For what plays once each time it comes: which time this is, and when it began. Kept while it is not drawn,
+    /// or it would play again on coming back.
+    turns: HashMap<Key, (u64, f64)>,
     flags: HashSet<Key>,
     hint: Option<(Key, SharedString)>,
     widths: HashMap<(SharedString, &'static str, u32), f32>,
@@ -162,6 +165,7 @@ impl Kit {
             gentles: HashMap::new(),
             unrolls: HashMap::new(),
             changes: HashMap::new(),
+            turns: HashMap::new(),
             flags: HashSet::new(),
             hint: None,
             widths: HashMap::new(),
@@ -364,11 +368,11 @@ impl Kit {
         }
         let mut s = self.0.borrow_mut();
         let now = s.now();
-        let e = s.changes.entry(key).or_insert((turn, Some(now)));
+        let e = s.turns.entry(key).or_insert((turn, now));
         if e.0 != turn {
-            *e = (turn, Some(now));
+            *e = (turn, now);
         }
-        e.1.map(|at| now - at)
+        Some(now - e.1)
     }
 
     // ---- pointer on things ----
