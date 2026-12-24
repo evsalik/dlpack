@@ -312,6 +312,14 @@ async fn choose_folder(window: WebviewWindow, shared: tauri::State<'_, Shared>) 
     Ok(true)
 }
 
+/// Keeps the picks that are not installed yet for the next start. Null: there are none.
+#[tauri::command]
+async fn keep_picks(shared: tauri::State<'_, Shared>, picks: Option<Value>) -> Result<(), String> {
+    blocking(&shared, move |s| s.keep_picks(picks.as_ref()))
+        .await
+        .map(|_| ())
+}
+
 /// Opens the backup folder or the install log, whichever the finished screen links to.
 #[tauri::command]
 async fn open_path(shared: tauri::State<'_, Shared>, which: String) -> Result<(), String> {
@@ -745,6 +753,7 @@ pub fn run(args: Args, started: Instant) {
             restart,
             install,
             choose_folder,
+            keep_picks,
             open_path,
             fit_height,
             minimise,

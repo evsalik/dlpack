@@ -1578,6 +1578,7 @@ fn a_switch_shows_again_what_the_pack_hides() {
     put(&pc.citadel().join("gameinfo.gi"), STOCK_GI);
     session.reload();
     let s = session.setup("test");
+    assert_eq!(s.choices["dropped"], json!("gameinfo"));
     assert_eq!(see(&s), picks("on", "off"));
     installed(&mut session, &choices(&s));
     assert_eq!(game(), on);
@@ -1674,5 +1675,170 @@ fn the_packs_figures_agree_with_their_texts() {
             assert_eq!(format!("{average:+}%"), text, "{}", m["name"]);
             assert!(!g["source"].as_str().unwrap().is_empty() && g["build"].is_u64());
         }
+    }
+}
+
+/// What outlasts the window, and what is said when the game has dropped the pack (keep.rs).
+#[cfg(not(feature = "practice-only"))]
+mod keeping {
+    use super::*;
+
+    fn dropped(s: &Setup) -> &str {
+        s.choices["dropped"].as_str().unwrap()
+    }
+
+    /// Picks that differ from the pack's own in every file an install writes.
+    fn own_picks(s: &Setup) -> Choices {
+        let mut c = choices(s);
+        c.fov = 2.2;
+        c.cpu = "4".into();
+        c.farz = "default".into();
+        c.see.values_mut().for_each(|pick| *pick = "on".into());
+        c.voice = 50;
+        c.thick = "2".into();
+        c.flash = "classic".into();
+        c.snow = "off".into();
+        c.light = "game".into();
+        c.bind = "on".into();
+        c.mods.insert("Kill sounds".into(), false);
+        c
+    }
+
+    fn empty_addons(pc: &Pc) {
+        std::fs::remove_dir_all(pc.citadel().join("addons")).unwrap();
+        std::fs::create_dir_all(pc.citadel().join("addons")).unwrap();
+    }
+
+    #[test]
+    fn a_dropped_pack_is_seen_and_install_puts_all_of_it_back() {
+        need_pack!();
+        let _t = turn();
+        let pc = Pc::new("dropped");
+        let mut session = pc.session();
+        let s = session.setup("test");
+        assert_eq!(dropped(&s), "", "a first install has nothing to put back");
+        let c = own_picks(&s);
+        let healthy = installed(&mut session, &c);
+        assert_eq!(dropped(&healthy), "");
+        assert!(!healthy.pack_in_game.is_empty());
+        let game = std::fs::read(pc.citadel().join("gameinfo.gi")).unwrap();
+        let mods = |pc: &Pc| {
+            pc.files()
+                .into_keys()
+                .filter(|f| f.extension().is_some_and(|e| e == "vpk"))
+                .collect::<Vec<_>>()
+        };
+        let had = mods(&pc);
+
+        type Damage = fn(&Pc);
+        let cases: [(&str, Damage); 3] = [
+            ("gameinfo", |pc| put(&pc.citadel().join("gameinfo.gi"), STOCK_GI)),
+            ("gameinfo", |pc| {
+                put(&pc.citadel().join("gameinfo.gi"), STOCK_GI);
+                empty_addons(pc);
+            }),
+            ("mods", empty_addons),
+        ];
+        for (n, (what, damage)) in cases.into_iter().enumerate() {
+            damage(&pc);
+            session.reload();
+            let s = session.setup("test");
+            assert_eq!(dropped(&s), what, "case {n}");
+            assert_eq!(
+                (s.pack_in_game.as_str(), s.newer),
+                ("", false),
+                "nothing of the pack counts as in the game"
+            );
+            assert_eq!(s.choices["fresh"], json!(false));
+            let got = choices(&s);
+            assert_eq!(got, choices(&healthy), "case {n}");
+            let back = installed(&mut session, &got);
+            assert_eq!(dropped(&back), "", "case {n}");
+            assert_eq!(std::fs::read(pc.citadel().join("gameinfo.gi")).unwrap(), game);
+            assert_eq!(mods(&pc), had, "case {n}");
+        }
+    }
+
+    #[test]
+    fn without_notes_the_packs_own_values_come_back() {
+        need_pack!();
+        let _t = turn();
+        let pc = Pc::new("dropped-old");
+        let mut session = pc.session();
+        let c = own_picks(&session.setup("test"));
+        installed(&mut session, &c);
+        // as an app before 1.2.1 left it
+        let file = pc.root.join("state.json");
+        let mut state: Value = serde_json::from_str(&std::fs::read_to_string(&file).unwrap()).unwrap();
+        state.as_object_mut().unwrap().remove("last").unwrap();
+        put(&file, state.to_string());
+        put(&pc.citadel().join("gameinfo.gi"), STOCK_GI);
+        session.reload();
+        let s = session.setup("test");
+        let got = choices(&s);
+        assert_eq!(dropped(&s), "gameinfo");
+        assert_eq!((got.fov, got.farz.as_str(), got.voice), (2.4, "6000", 50));
+        // the switches are in the install record, which every app writes
+        assert_eq!(got.see, c.see);
+
+        // a game folder installed anew has no trace of the pack
+        std::fs::remove_dir_all(pc.citadel()).unwrap();
+        put(&pc.citadel().join("gameinfo.gi"), STOCK_GI);
+        session.reload();
+        let s = session.setup("test");
+        assert_eq!(dropped(&s), "");
+        assert_eq!(s.choices["fresh"], json!(true));
+    }
+
+    #[test]
+    fn a_pack_installed_without_mods_is_not_missing_any() {
+        need_pack!();
+        let _t = turn();
+        let pc = Pc::new("no-mods");
+        let mut session = pc.session();
+        let mut c = choices(&session.setup("test"));
+        c.mods.values_mut().for_each(|on| *on = false);
+        c.light = "game".into();
+        c.low = "off".into();
+        let s = installed(&mut session, &c);
+        assert_eq!(dropped(&s), "");
+        let got = choices(&s);
+        assert_eq!((got.mods, got.light, got.low), (c.mods, c.light, c.low));
+    }
+
+    #[test]
+    fn picks_wait_for_the_next_start_but_not_past_an_install() {
+        need_pack!();
+        let _t = turn();
+        let pc = Pc::new("picks");
+        let picks = json!({ "fov": 2.6, "mods": { "Kill sounds": false } });
+        let mut session = pc.session();
+        assert!(session.setup("test").last_picks.is_none());
+        session.keep_picks(Some(&picks));
+        // the next start
+        session = pc.session();
+        let s = session.setup("test");
+        assert_eq!(s.last_picks.as_ref(), Some(&picks));
+
+        // any install since then ends them, also one that picks the same
+        let c = choices(&s);
+        let s = installed(&mut session, &c);
+        assert!(s.last_picks.is_none());
+        session.keep_picks(Some(&picks));
+        assert!(pc.session().setup("test").last_picks.is_some());
+        std::thread::sleep(std::time::Duration::from_millis(20));
+        installed(&mut session, &c);
+        assert!(pc.session().setup("test").last_picks.is_none());
+
+        // a game update is no install
+        session.keep_picks(Some(&picks));
+        put(&pc.citadel().join("gameinfo.gi"), STOCK_GI);
+        assert!(pc.session().setup("test").last_picks.is_some());
+
+        // nothing picked, or a damaged file
+        session.keep_picks(None);
+        assert!(!pc.root.join("last-picks.json").exists());
+        put(&pc.root.join("last-picks.json"), "{\"picks\":");
+        assert!(pc.session().setup("test").last_picks.is_none());
     }
 }

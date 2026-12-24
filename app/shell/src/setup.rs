@@ -1,6 +1,7 @@
 //! What the window shows and what it picks: this PC's setup as one flat set of choices (PACK.settings in the
 //! page's model), and the library's `Window` for any such set. Nothing here writes anywhere.
 use crate::gain::{Figure, InGame, Loaded};
+use crate::keep;
 use crate::pack::{self, Pack};
 use crate::pc;
 use dlpack_core::addons::{Slot, SlotKind};
@@ -77,8 +78,9 @@ impl Session {
         let game = match &options.game {
             // A folder named on the command line is used or refused, never replaced by another one.
             Some(g) => pc::normalise(g),
-            None => pc::find_game(env.steam_path.as_deref()),
+            None => None,
         };
+        let search = options.game.is_none();
         let mut session = Session {
             options,
             pack,
@@ -86,6 +88,9 @@ impl Session {
             game,
             ctx: None,
         };
+        if search {
+            session.game = session.find_game();
+        }
         session.reload();
         Ok(session)
     }
@@ -104,13 +109,14 @@ impl Session {
         if self.options.sandbox.is_some() {
             return Err("This is a practice run.".into());
         }
-        let dir = pc::normalise(picked).ok_or("That is not the Deadlock folder.")?;
+        let dir = pc::normalise(picked).ok_or_else(|| keep::why_not(picked))?;
+        self.remember_folder(&dir);
         self.game = Some(dir);
         self.reload();
         Ok(())
     }
 
-    fn state_file(&self) -> Option<PathBuf> {
+    pub(crate) fn state_file(&self) -> Option<PathBuf> {
         match &self.options.sandbox {
             Some(dir) => Some(dir.join("state.json")),
             None => std::env::var_os("LOCALAPPDATA")
@@ -120,7 +126,7 @@ impl Session {
     }
 
     /// What was noted at the last install made with this app.
-    fn state(&self) -> Value {
+    pub(crate) fn state(&self) -> Value {
         let text = self.state_file().and_then(|f| ps::read_text(&f));
         text.and_then(|t| serde_json::from_str(&t).ok())
             .unwrap_or_default()
@@ -138,7 +144,10 @@ impl Session {
     /// it counts only while the record is the one this app's last install left.
     fn pack_in_game(&self, ctx: &Context) -> String {
         let state = self.state();
-        if ctx.first_install || str_of(prop(&state, "record")) != record_id(ctx) {
+        if ctx.first_install
+            || !self.dropped(ctx).is_empty()
+            || str_of(prop(&state, "record")) != record_id(ctx)
+        {
             return String::new();
         }
         // "A new pack is ready" would be wrong for a game that already has a later one than the app
@@ -176,17 +185,22 @@ impl Session {
         }
         let record = self.ctx.as_ref().map(record_id).unwrap_or_default();
         // just written from these files, so they are recognised exactly
-        let variants = self.ctx.as_ref().map(|ctx| {
-            let c = self.found(ctx, false).1.picks;
-            json!({ "flash": c.flash, "voice": c.voice, "options": c.options })
-        });
+        let last = self
+            .ctx
+            .as_ref()
+            .map(|ctx| keep::noted(ctx, self.found(ctx, false).1.picks));
+        let variants = last
+            .as_ref()
+            .map(|c| json!({ "flash": c.flash, "voice": c.voice, "options": c.options }));
         let figures: BTreeMap<String, f64> = ModEntry::all(&self.pack.manifest)
             .into_iter()
             .filter_map(|m| Figure::of(&m).map(|f| (m.name, f.average)))
             .collect();
         let state = json!({ "mods": names, "pack": self.pack.version, "record": record,
-            "serial": self.pack.serial, "versions": versions, "figures": figures, "picks": variants });
+            "serial": self.pack.serial, "versions": versions, "figures": figures, "picks": variants, "last": last });
         let _ = std::fs::write(file, state.to_string());
+        // what was picked is in the game now
+        self.keep_picks(None);
     }
 
     /// What of the pack the game loads, as last read. `noted`: the versions and figures the last install made with
@@ -468,6 +482,9 @@ impl Session {
                 }
             }
         }
+        if recorded {
+            self.put_back(ctx, &w, p);
+        }
         (w, c)
     }
 
@@ -520,6 +537,7 @@ impl Session {
                 .cloned()
                 .unwrap_or_default(),
             whats_new: self.whats_new(),
+            last_picks: None,
         };
         let Some(ctx) = &self.ctx else { return setup };
         let manifest = &self.pack.manifest;
@@ -527,6 +545,7 @@ impl Session {
         setup.found = true;
         setup.pack_in_game = self.pack_in_game(ctx);
         setup.newer = self.newer(ctx);
+        setup.last_picks = self.last_picks(ctx);
         setup.path = real_case(&ctx.game_path);
         let video = &ctx.user_video_values;
         setup.hz = video
@@ -610,6 +629,7 @@ impl Session {
         let mut choices = serde_json::to_value(&c.picks).unwrap_or_default();
         if let Some(map) = choices.as_object_mut() {
             map.insert("fresh".into(), json!(ctx.first_install));
+            map.insert("dropped".into(), json!(self.dropped(ctx)));
             map.insert("now".into(), json!(setup.now));
             map.insert("hz".into(), json!(setup.hz));
             // a setting the installed pack did not have is left out, and the page marks it "New"
@@ -839,6 +859,8 @@ pub struct Setup {
     /// The manifest's FPS estimate of the settings, or null.
     pub estimate: Value,
     pub whats_new: Vec<News>,
+    /// Picks from the last start that were not installed, as the page gave them.
+    pub last_picks: Option<Value>,
 }
 
 /// The pack's mod list, as the page draws it.
@@ -951,7 +973,7 @@ fn choice_ids(m: &ModEntry) -> Vec<String> {
 }
 
 /// The rows of choices: a mod with a `choice` text and files to choose from.
-fn choice_mods(manifest: &Value) -> Vec<ChoiceMod> {
+pub(crate) fn choice_mods(manifest: &Value) -> Vec<ChoiceMod> {
     let mut mods = state::listed_mods(manifest);
     mods.extend(variants::voice_mod(manifest));
     mods.iter().filter_map(|m| choice_mod(manifest, m)).collect()
@@ -1326,7 +1348,7 @@ fn number(s: &str) -> Option<f64> {
 }
 
 /// Tells one install record from another.
-fn record_id(ctx: &Context) -> String {
+pub(crate) fn record_id(ctx: &Context) -> String {
     let text = ctx.install_record.as_ref().map(Value::to_string);
     Sha256::digest(text.unwrap_or_default())
         .iter()

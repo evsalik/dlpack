@@ -13,7 +13,7 @@
   // the map rows belong to a mod each, though they are choices of their own
   let rowMod = { low: 'Low detail map', light: 'Brighter lighting', voice: 'Voice lines' };
   const YOURS_MIP = -1;   // the design holds mip bias as a number; -1 stands for a value the pack has no step for
-  let found = null, sol = [], about = { version: '', appNews: [], updatedFrom: '', picks: null };
+  let found = null, last = null, sol = [], about = { version: '', appNews: [], updatedFrom: '', picks: null };
 
   // the pack's own choices, under the design's names and explanations where it has them
   function offered(id, ids, make) {
@@ -120,8 +120,9 @@
     offered('res', sizes.length ? ['keep', ...sizes, 'custom'] : [], v => ({ id: v, label: v.replace('x', '×'), tip: '' }));
     if (!r.sol) P.by.light.opts = P.by.light.opts.filter(o => o.id !== 'sol');
 
-    found = null;
+    found = last = null;
     if (!r.found) return true;
+    last = r.lastPicks;
     const c = r.choices;
     if (c.textures === 'yours') c.textures = YOURS_MIP;
     offer('textures', c.textures, r.yours.textures);
@@ -136,7 +137,7 @@
 
   // the choices as the Rust side takes them
   function choices(s) {
-    const { fresh, now, hz, touched, ...rest } = s;
+    const { fresh, now, hz, dropped, touched, ...rest } = s;
     if (rest.textures === YOURS_MIP) rest.textures = 'yours';
     return rest;
   }
@@ -192,6 +193,27 @@
       await call('fit_height', { height: sent });
     } while (most() !== sent);
     sizing = false;
+  }
+
+  // Picks that are not in the game yet are kept for the next start: a moment after the last change, so that a slider
+  // writes once. Closing, installing and another folder don't wait for that moment.
+  let unkept = null, soon = 0, keeping = Promise.resolve();
+  function keep(picks) {
+    // an own mod is known by its name here, and another one may have that name next time
+    const files = picks && picks.skins && Object.fromEntries(P.skins.filter(k => k.name in picks.skins).map(k => [k.name, k.file]));
+    unkept = { picks: picks && { ...picks, files } };
+    clearTimeout(soon);
+    soon = setTimeout(kept, 400);
+  }
+  function kept() {
+    clearTimeout(soon);
+    if (unkept) { const x = unkept; unkept = null; keeping = keeping.then(() => call('keep_picks', x)); }
+    return keeping;
+  }
+  function lastPicks() {
+    if (!last) return null;
+    const { files = {}, ...picks } = last;
+    return { ...picks, skins: Object.fromEntries(Object.entries(picks.skins || {}).filter(([name]) => P.skins.some(k => k.name === name && k.file === files[name]))) };
   }
 
   /* ---------- updates: Rust looks, downloads and checks; this passes on what it says ---------- */
@@ -259,23 +281,26 @@
     picks() { const p = about.picks; about.picks = null; return p; },
     seen: () => { call('seen'); },
 
+    keep, last: lastPicks,   // see app.js, "picks that are not in the game yet"
     read: () => found && JSON.parse(JSON.stringify(found)),
     height,
     minimise: () => { call('minimise'); },
-    close: () => { call('close'); },
+    close: async () => { await Promise.race([kept(), new Promise(r => setTimeout(r, 1000))]); call('close'); },
     open: what => { call('open_path', { which: what }); },
+    // true, false when nothing was picked, or why the picked folder is not the game's
     async chooseFolder() {
+      await kept();
       try {
         if (!await invoke('choose_folder')) return false;
         await load();
         return !!found;
       } catch (e) {
-        console.error(e);
-        return false;
+        return String(e);
       }
     },
     async install(setup, step) {
       await reading;
+      await kept();
       installing = true;
       try {
         return await run(setup, step);
