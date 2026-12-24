@@ -12,17 +12,20 @@ mod keep;
 mod read;
 mod same;
 mod update;
+mod wait;
 
 use dlpack_core::download::{Downloader, HttpDownloader};
 use dlpack_shell::Mods;
 use dlpack_shell::run;
 use dlpack_shell::setup::Options;
 use dlpack_shell::shortcut::{self, StartMenu};
-use dlpack_shell::wait;
+use dlpack_shell::wait::{EVERY, Waits, game_running};
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::PathBuf;
 use std::sync::atomic::AtomicBool;
+use std::time::Duration;
 
+pub use change::OnStep;
 pub use desk::{Ask, Desk};
 pub use dlpack_shell::VERSION;
 
@@ -46,6 +49,9 @@ pub struct Engine {
     menu: Option<StartMenu>,
     /// Is Deadlock running?
     running: Box<dyn Fn() -> bool + Send + Sync>,
+    /// Between two looks at that.
+    every: Duration,
+    waits: Waits,
     /// Something is written to the game, or the program is replaced.
     changing: AtomicBool,
     checking: AtomicBool,
@@ -65,7 +71,9 @@ impl Engine {
             drawn: start.drawn,
             open: start.open,
             menu,
-            running: Box::new(wait::game_running),
+            running: Box::new(game_running),
+            every: EVERY,
+            waits: Waits::default(),
             changing: AtomicBool::new(false),
             checking: AtomicBool::new(false),
             net: Box::new(HttpDownloader),
@@ -91,10 +99,11 @@ impl Engine {
         }
     }
 
-    /// The same engine with another answer to whether Deadlock runs, for tests.
+    /// The same engine with another answer to whether Deadlock runs, for tests. It is asked for more often.
     pub fn with_game(self, running: impl Fn() -> bool + Send + Sync + 'static) -> Engine {
         Engine {
             running: Box::new(running),
+            every: Duration::from_millis(20),
             ..self
         }
     }
