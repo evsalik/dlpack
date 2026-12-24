@@ -1319,8 +1319,10 @@ dependencies = [
  "dlpack-engine",
  "dlpack-kit",
  "dlpack-model",
+ "dlpack-shell",
  "gpui_platform",
  "gpui_platform_windows",
+ "raw-window-handle",
  "serde_json",
 ]
 

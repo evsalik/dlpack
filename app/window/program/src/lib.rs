@@ -6,6 +6,7 @@ mod frame;
 pub mod screen;
 pub mod screens;
 mod title;
+mod win;
 
 use std::sync::Arc;
 
