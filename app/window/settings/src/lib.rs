@@ -1,0 +1,70 @@
+//! The panels with settings: Map, Graphics, Sound and keys, Mods and Your mods.
+//!
+//! [`panel`] draws one from what the model says ([`RowsPanel`]) and hands every click on as an
+//! [`Action`]. What a click means, which row is there and what it says is decided in `app/model`;
+//! here is only how it looks.
+
+mod foot;
+mod row;
+mod switch;
+
+use std::rc::Rc;
+
+use dlpack_kit::gpui::{AnyElement, App, Window, div, prelude::*};
+use dlpack_kit::{Column, Fade, Kit, PANEL, z};
+use dlpack_model::Action;
+use dlpack_model::view::RowsPanel;
+
+use row::Draw;
+
+/// Where a click goes.
+pub type Send = Rc<dyn Fn(Action, &mut Window, &mut App)>;
+
+/// What a panel gives back: an element 560 px of the design wide and `height` high, from the
+/// panel's top edge to the window's foot. The panel's grey is not in it.
+pub struct Drawn {
+    pub element: AnyElement,
+    pub height: f32,
+}
+
+/// The width of the rows, and what is free beside and above them, in px of the design.
+const ROW: f32 = 504.0;
+const PAD: f32 = 28.0;
+const TOP: f32 = 14.0;
+
+/// The panel `view` describes.
+pub fn panel(view: &RowsPanel, send: Send, window: &mut Window, cx: &mut App) -> Drawn {
+    let kit = Kit::of(cx);
+    let mut draw = Draw::new(send, Fade::new(1.0, PANEL), window, cx);
+    let head = Column::new().space(TOP);
+    let mut rows = Column::new();
+    for row in &view.rows {
+        if let Some((height, element)) = draw.row(row) {
+            rows = rows.row(height, element);
+        }
+    }
+    let fade = draw.fade;
+    let foot = foot::room(&view.foot, window, cx);
+    let height = head.height() + rows.height() + foot;
+    let within = |left: f32| div().absolute().left(z(left)).top(z(0.0)).w(z(ROW));
+    let all = Column::new()
+        .row(head.height(), head)
+        .row(rows.height(), within(PAD).child(rows))
+        .row(foot, within(PAD).child(foot::line(&view.foot, foot).fade(fade)));
+    let element = div()
+        .id("settings")
+        .relative()
+        .flex_none()
+        .w(z(ROW + 2.0 * PAD))
+        .h(z(height))
+        .on_hover(move |on: &bool, window, _| {
+            if !*on {
+                // beside the rows the foot line says what the marks mean
+                kit.clear_hint();
+                window.refresh();
+            }
+        })
+        .child(all)
+        .into_any_element();
+    Drawn { element, height }
+}
