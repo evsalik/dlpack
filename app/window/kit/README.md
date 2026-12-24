@@ -84,6 +84,7 @@ all of them.
 | `screen()`, `dots(n)` | The display's scaling of the window being drawn; a length of so many of the screen's own pixels |
 | `Key`, `Key::new(&id)`, `key.part(n)`, `Key::from("name")` | What a part or a movement is known by |
 | `kit.advance(ms)` | Moves a stopped clock on, in 4 ms steps |
+| `kit.stop()`, `kit.run()`, `kit.stopped()` | Stops a running clock where it stands, lets it run on from there, says whether it stands |
 
 ### Text and colours
 
