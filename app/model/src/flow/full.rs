@@ -107,26 +107,32 @@ impl Model {
         Some(t)
     }
 
-    /// The FPS of what is picked right now against the plain game, as a fraction. It is the sum the engine makes
-    /// of what is in the game, made of what Install will put in: the finished screen then shows this very number.
-    /// None when nothing that is picked has a figure: then there is no number anywhere. Only a pack that was
-    /// measured can say that it makes no difference.
-    pub fn total(&self) -> Option<f64> {
+    /// The FPS of what is picked right now against the plain game, as a fraction and not rounded. It is the sum the
+    /// engine makes of what is in the game, made of what Install will put in. None when nothing that is picked has a
+    /// figure. Only a pack that was measured can say that it makes no difference.
+    fn sum(&self) -> Option<f64> {
         let sets = self.pack.config_fps(&self.s, &[]);
         let figures = || self.pack.figures.iter().filter(|(name, _)| self.goes_in(name));
         if (sets == 0.0 || sets.is_nan()) && figures().next().is_none() && !self.pack.measured {
             return None;
         }
-        let x = figures().fold(1.0 + sets / 100.0, |f, (_, v)| f * (1.0 + v / 100.0)) - 1.0;
-        // four decimals, a half away from zero on both sides
-        let sign = if x > 0.0 {
-            1.0
-        } else if x < 0.0 {
-            -1.0
-        } else {
-            x
-        };
-        Some(sign * js_round(x.abs() * 10000.0) / 10000.0)
+        Some(figures().fold(1.0 + sets / 100.0, |f, (_, v)| f * (1.0 + v / 100.0)) - 1.0)
+    }
+
+    /// What the pack gives in all, against the plain game: the small number.
+    pub fn total(&self) -> Option<f64> {
+        self.sum().map(four)
+    }
+
+    /// What Install would change against the game as it is now, as a fraction: the finished screen then shows this very
+    /// number. With nothing of the pack in the game it counts from the plain game. None: there is no number anywhere.
+    /// With nothing left of what had a figure it is a loss, not no number.
+    pub fn change(&self) -> Option<f64> {
+        let now = self.pack.fps_now.unwrap_or(0.0);
+        match self.sum() {
+            None if now == 0.0 => None,
+            x => Some(four((1.0 + x.unwrap_or(0.0)) / (1.0 + now) - 1.0)),
+        }
     }
 
     /// Whether an install of what is picked puts this mod into the game. The map's two and the voices are rows of
@@ -159,7 +165,7 @@ impl Model {
             Some(first) => first.problem.is_some(),
             None => self.newer() || self.dropped().is_some(),
         };
-        self.flow.state == State::Ready && !taken && self.total().is_some()
+        self.flow.state == State::Ready && !taken && self.change().is_some()
     }
 }
 
@@ -181,16 +187,44 @@ fn row_mod<'a>(model: &'a Model, id: &str) -> Option<&'a str> {
         .or(p.row_mod.get(id).map(String::as_str))
 }
 
-/// The number at the right end of the line under the heading (the page's `tally`).
+/// A share with four decimals, a half away from zero on both sides, as the engine rounds.
+fn four(x: f64) -> f64 {
+    let sign = if x > 0.0 {
+        1.0
+    } else if x < 0.0 {
+        -1.0
+    } else {
+        x
+    };
+    sign * js_round(x.abs() * 10000.0) / 10000.0
+}
+
+/// The number at the right end of the line under the heading: what Install would change (the page's `tally`).
 pub(crate) fn tally(model: &Model) -> Vec<Piece> {
     if !model.counts() {
         return Vec::new();
     }
-    match model.total() {
+    match model.change() {
         None => Vec::new(),
-        Some(x) if flat(x) => vec![Piece::text("about the same FPS")],
-        Some(x) => vec![Piece::text("about "), Piece::Tick(points(x)), Piece::text(" FPS")],
+        Some(x) if !flat(x) => vec![Piece::text("about "), Piece::Tick(points(x)), Piece::text(" FPS")],
+        Some(_) if model.pack.fps_now.is_some() => vec![Piece::text("same FPS as now")],
+        Some(_) => vec![Piece::text("about the same FPS")],
     }
+}
+
+/// For whoever points at that number: what it counts from, and what the pack gives in all. "" without a number.
+pub(crate) fn tally_tip(model: &Model) -> String {
+    if !model.counts() {
+        return String::new();
+    }
+    if model.pack.fps_now.is_none() {
+        return "Against the plain game".to_string();
+    }
+    let all = model.total().filter(|x| !flat(*x));
+    let all = all.map_or_else(String::new, |x| {
+        format!(". In all about {} against the plain game", points(x))
+    });
+    format!("Against your game as it is now{all}")
 }
 
 fn lead(text: &str) -> Block {
@@ -395,20 +429,45 @@ pub(crate) fn full(model: &Model) -> Vec<Block> {
     out
 }
 
-/// The first line of "Full list": the FPS of all of it.
+/// The first lines of "Full list": what Install changes for the FPS, then the total, quieter, then whose figures they
+/// are. With nothing of the pack in the game the two are one.
 fn total_line(model: &Model) -> Option<Block> {
-    let x = model.total()?;
-    let pieces = if flat(x) {
-        vec![Piece::text("About the same as the plain game")]
-    } else {
-        vec![
-            Piece::text("About "),
-            Piece::Strong(points(x)),
-            Piece::text(" against the plain game"),
-        ]
+    let x = model.change()?;
+    let about = |rest: [Piece; 2]| {
+        let [a, b] = rest;
+        Piece::row(vec![Piece::text("About "), a, b])
     };
-    let source = Piece::row(vec![Piece::text(&model.pack.source)]);
-    Some(Block::Say(Say::new("FPS", vec![Piece::row(pieces), source])))
+    let now = model.pack.fps_now.is_some();
+    let mut rows = Vec::new();
+    if now {
+        rows.push(if flat(x) {
+            about([Piece::strong("the same"), Piece::text(" as in your game now")])
+        } else {
+            about([
+                Piece::Strong(points(x)),
+                Piece::text(" against your game as it is now"),
+            ])
+        });
+    }
+    match model.total() {
+        None => {}
+        Some(x) if !now && !flat(x) => {
+            rows.push(about([
+                Piece::Strong(points(x)),
+                Piece::text(" against the plain game"),
+            ]));
+        }
+        Some(x) => {
+            let text = if flat(x) {
+                "the same as the plain game".to_string()
+            } else {
+                format!("{} against the plain game", points(x))
+            };
+            rows.push(Piece::row(vec![Piece::text(format!("About {text}"))]));
+        }
+    }
+    rows.push(Piece::row(vec![Piece::text(&model.pack.source)]));
+    Some(Block::Say(Say::new("FPS", rows)))
 }
 
 /// Further down, the part of that number no switch shows: what the config files give by themselves.
