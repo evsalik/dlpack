@@ -266,6 +266,4 @@ repository.
 
 ## Not in it yet
 
-- The program has no manifest and no icon of its own yet: without the manifest Windows stretches it at 150 %.
-- The app's manifest and icon. Without a manifest Windows stretches the picture at 150 %.
 - Nothing of this has been seen on Windows.
