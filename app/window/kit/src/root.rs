@@ -1,6 +1,9 @@
 //! The window's outermost element, and what makes a thing answer the pointer and the keys.
 
-use gpui::{App, Div, KeyDownEvent, MouseButton, SharedString, Stateful, Window, div, prelude::*};
+use gpui::{
+    App, DispatchPhase, Div, KeyDownEvent, Modifiers, MouseButton, MouseExitEvent, MouseMoveEvent,
+    PlatformInput, SharedString, Stateful, Window, canvas, div, point, prelude::*, px,
+};
 
 use crate::scale::z;
 use crate::state::{Key, Kit};
@@ -38,6 +41,30 @@ pub fn root(window: &mut Window, cx: &mut App) -> Stateful<Div> {
                 }
             }
         })
+        // GPUI keeps the pointer's last place when it leaves the window, so what it was on
+        // would stay lit, a title button at the window's edge most of all. The pointer is
+        // told to be far outside instead, and every part hears it the usual way.
+        .child(
+            canvas(
+                |_, _, _| (),
+                |_, _, window, _| {
+                    window.on_mouse_event(|_: &MouseExitEvent, phase, window, cx| {
+                        if phase == DispatchPhase::Bubble {
+                            window.defer(cx, |window, cx| {
+                                let away = MouseMoveEvent {
+                                    position: point(px(-1e4), px(-1e4)),
+                                    pressed_button: None,
+                                    modifiers: Modifiers::default(),
+                                };
+                                window.dispatch_event(PlatformInput::MouseMove(away), cx);
+                            });
+                        }
+                    });
+                },
+            )
+            .absolute()
+            .size_0(),
+        )
         .on_key_down(|ev: &KeyDownEvent, window, cx| {
             if ev.keystroke.key == "tab" {
                 // what the focus leaves no longer speaks; what it reaches says its own
