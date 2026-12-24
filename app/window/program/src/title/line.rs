@@ -3,7 +3,7 @@
 
 use dlpack_kit::gpui::{App, Window, div, prelude::*};
 use dlpack_kit::motion::{Bez, WORD_MS};
-use dlpack_kit::{BASE, Fade, Key, Kit, Link, MID, Place, Placed, Type, col, text, z};
+use dlpack_kit::{BASE, Fade, Key, Kit, Link, MID, Place, Placed, Type, col, text, words as told, z};
 use dlpack_model::Action;
 use dlpack_model::flow::text::{Piece, plain};
 use dlpack_model::flow::{Act, Link as Linked, MainView, State};
@@ -88,6 +88,8 @@ impl Said {
 #[derive(Clone, Debug, PartialEq)]
 struct Part {
     words: String,
+    /// The words before they were cut, for a screen reader.
+    whole: String,
     link: Option<Linked>,
     /// The share of a download: its figures are all as wide as each other.
     share: bool,
@@ -99,6 +101,7 @@ struct Part {
 fn set(main: &MainView, room: f32, width: impl Fn(&str, bool) -> f32) -> Vec<Part> {
     let part = |words: &str, link: Option<Linked>| Part {
         words: words.to_string(),
+        whole: words.trim().to_string(),
         link,
         share: false,
         room: width(words, false),
@@ -108,6 +111,7 @@ fn set(main: &MainView, room: f32, width: impl Fn(&str, bool) -> f32) -> Vec<Par
         parts.push(part(words, None));
         parts.push(Part {
             words: share.to_string(),
+            whole: share.to_string(),
             link: None,
             share: true,
             room: width(share, true).max(SHARE_ROOM),
@@ -209,6 +213,10 @@ pub fn line(
                         .on_click(move |_, window, cx| send(Action::Flow(Act::Link(act)), window, cx)),
                 )
             }
+            // not the share of a download: it would be read out at every step
+            None if !part.share => place
+                .child(told(("title-words", n), part.whole).told())
+                .child(text(part.words, style(false), fade.ink(col(MID)))),
             None => place.child(text(part.words, style(part.share), fade.ink(col(MID)))),
         });
     }
