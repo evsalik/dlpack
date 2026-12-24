@@ -7,7 +7,7 @@ use dlpack_model::Action;
 use dlpack_model::view::{ChoiceView, OptionView, RowKey, RowView};
 
 use crate::ROW;
-use crate::row::{Draw, hint, id, notes, part};
+use crate::row::{Draw, Measure, hint, id, notes, part};
 
 /// An explanation that always stands there is this far below the row's top, clear of the plate,
 /// and has this much free under it.
@@ -44,7 +44,7 @@ impl Draw<'_> {
     pub fn choice_row(&mut self, row: &RowView, view: &ChoiceView) -> ChoiceRow {
         let at = |is: fn(&OptionView) -> bool| view.options.iter().position(is);
         let choices: Vec<Choice> = view.options.iter().map(choice).collect();
-        let plates_width = Plates::width(&self.kit, self.window, &choices);
+        let room = beside_choices(&choices, &self.measure());
         let mut plates = Plates::new(plates_id(&row.key))
             .choices(choices)
             .picked(at(|o| o.picked))
@@ -62,8 +62,7 @@ impl Draw<'_> {
         let ring = coming(Key::new(&id), row.coming, false, self.fade, self.cx);
         let behind = self.behind_name(row, ring);
         let behind_room = behind.as_ref().map_or(0.0, |(_, width)| 4.0 + width);
-        // the choices have 12 px free inside them, so a name may come closer than to a switch
-        let (name, hint) = self.name(row, behind_room, ROW - plates_width + 8.0);
+        let (name, hint) = self.name(row, behind_room, room);
         let mut choice = ChoiceRow::new(id, name, plates)
             .waiting(row.waits)
             .fade(self.fade);
@@ -80,12 +79,18 @@ impl Draw<'_> {
     }
 }
 
+/// What a row of choices has free beside them. They have 12 px free inside them, so a name may come closer
+/// than to a switch.
+pub fn beside_choices(choices: &[Choice], width: Measure) -> f32 {
+    ROW - Plates::width_by(choices, width) + 8.0
+}
+
 /// The words to choose from are one stop for the Tab key.
 pub fn plates_id(key: &RowKey) -> dlpack_kit::gpui::ElementId {
     part(key, "pick")
 }
 
-fn choice(option: &OptionView) -> Choice {
+pub fn choice(option: &OptionView) -> Choice {
     let mut choice = Choice::new(option.label.clone());
     let small: Vec<&str> = [&option.note, &option.gain]
         .into_iter()

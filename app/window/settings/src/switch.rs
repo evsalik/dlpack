@@ -5,7 +5,7 @@ use dlpack_kit::{Key, Switch, SwitchRow, Type, coming};
 use dlpack_model::Action;
 use dlpack_model::view::{RowKey, RowView, SwitchView};
 
-use crate::row::{Draw, id, notes};
+use crate::row::{Draw, Measure, id, notes};
 
 impl Draw<'_> {
     pub fn switch(&mut self, row: &RowView, view: &SwitchView) -> (f32, AnyElement) {
@@ -21,16 +21,8 @@ impl Draw<'_> {
         let ring = coming(Key::new(&id), row.coming, row.half, self.fade, self.cx);
         let behind = self.behind_name(row, ring);
         let behind_room = behind.as_ref().map_or(0.0, |(_, width)| 4.0 + width);
-        let gain = view.gain.as_ref().filter(|_| !row.half);
-        let gain = gain.map_or(0.0, |words| {
-            10.0 + self.kit.width(self.window, words, Type::SMALL)
-        });
-        let width = if row.half {
-            SwitchRow::HALF_WIDTH
-        } else {
-            SwitchRow::FULL_WIDTH
-        };
-        let (name, hint) = self.name(row, behind_room, width - Switch::WIDTH - gain);
+        let room = beside_switch(row, view, &self.measure());
+        let (name, hint) = self.name(row, behind_room, room);
         let mut switch = SwitchRow::new(id, name)
             .on(view.on)
             .waiting(row.waits)
@@ -53,6 +45,18 @@ impl Draw<'_> {
         let send = self.send.clone();
         switch.on_flip(move |_, window, cx| send(action.clone(), window, cx))
     }
+}
+
+/// What a row has free beside its switch and its gain.
+pub fn beside_switch(row: &RowView, view: &SwitchView, width: Measure) -> f32 {
+    let gain = view.gain.as_ref().filter(|_| !row.half);
+    let gain = gain.map_or(0.0, |words| 10.0 + width(words, Type::SMALL));
+    let whole = if row.half {
+        SwitchRow::HALF_WIDTH
+    } else {
+        SwitchRow::FULL_WIDTH
+    };
+    whole - Switch::WIDTH - gain
 }
 
 /// What a click on the switch of this row does.

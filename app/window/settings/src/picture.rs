@@ -16,6 +16,9 @@ const OVER: f32 = 5.0;
 const UNDER: f32 = 10.0;
 /// Between two things behind a name.
 const GAP: f32 = 4.0;
+/// The eye of a row that waits has no plate, and what is behind it comes closer by this, as on the page:
+/// "needs Low detail map" and the choices of Snow leave no more.
+const NO_PLATE: f32 = 10.0;
 
 /// The field of view has one picture, taken at its widest. A smaller number shows a smaller part
 /// of its middle, as much smaller in width as in height: measured in the game.
@@ -60,6 +63,12 @@ fn pixels(large: f64, window: &Window) -> Pixels {
     )
 }
 
+/// How wide the eye of a row and something `other` wide behind it are together.
+pub fn behind_width(waits: bool, other: f32) -> f32 {
+    let eye = if waits { Eye::WIDTH - NO_PLATE } else { Eye::WIDTH };
+    eye + if other > 0.0 { GAP + other } else { 0.0 }
+}
+
 /// Shuts gently and keeps the height of both together, if another picture opens in this very
 /// drawing. Before the rows are drawn.
 pub fn one_for_another(rows: &[RowView], kit: &Kit, window: &mut Window, cx: &mut App) {
@@ -95,15 +104,10 @@ impl Draw<'_> {
         let Some(eye) = self.eye(row) else { return other };
         let at = |left: f32| div().absolute().left(z(left)).top(z(0.0));
         let both = div().relative().h(z(32.0));
-        let (width, both) = match other {
-            Some((other, wide)) => {
-                let left = Eye::WIDTH + GAP;
-                (
-                    left + wide,
-                    both.child(at(left).w(z(wide)).h(z(32.0)).child(other)),
-                )
-            }
-            None => (Eye::WIDTH, both),
+        let width = behind_width(row.waits, other.as_ref().map_or(0.0, |(_, wide)| *wide));
+        let both = match other {
+            Some((other, wide)) => both.child(at(width - wide).w(z(wide)).h(z(32.0)).child(other)),
+            None => both,
         };
         let both = both.w(z(width)).child(at(0.0).child(eye));
         Some((both.into_any_element(), width))

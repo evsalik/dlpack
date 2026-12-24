@@ -40,6 +40,7 @@ a setting opens. When one picture shuts because another opens, the height stays 
 | `mods.rs` | The Mods panel: the bar with the three kinds, half rows side by side, "What they do" |
 | `picture.rs` | The eye behind a name, the picture it opens under the row, what is read for it and when |
 | `foot.rs`, `fit.rs` | The foot line and its room; names too long for their row |
+| `whole_names.rs` | Tests: no row with an eye has its name cut, measured with the kit's fonts |
 
 A new row of the model needs nothing here as long as it is one of these kinds.
 
