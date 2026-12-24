@@ -9,6 +9,9 @@ with 1.97, and GPUI's crates stay out of that line's `Cargo.lock`. `rust-toolcha
 | `kit` (`dlpack-kit`) | The parts every screen is drawn with. `cargo run --example gallery` shows them |
 | `program` (`dlpack-window`) | The app itself: opens the window, owns the desk, draws the model's view. `program/README.md` says how a screen is added |
 
+The window's font is Archivo, under the SIL Open Font License 1.1: the font files and the licence's text are in
+`kit/fonts/`.
+
 ## Which GPUI
 
 | | |
