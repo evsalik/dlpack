@@ -2,6 +2,8 @@
 use crate::edit::{Bump, Label, NewMod};
 use crate::git::Git;
 use crate::pack;
+use crate::picture;
+use crate::previews::{self, Looks, Off};
 use crate::publish::{self, Change, Job};
 use crate::ship::{Hub, Pr, State, Status};
 use serde_json::{Value, json};
@@ -75,6 +77,8 @@ struct FakeHub {
     /// Another change reaches main just before the next look, and a branch behind main fails its checks (two
     /// mods.json with one number).
     main_moves: Cell<bool>,
+    /// A branch that reaches main just before the next look.
+    arrives: RefCell<Option<String>>,
 }
 
 impl FakeHub {
@@ -148,6 +152,10 @@ impl Hub for FakeHub {
             self.on(&["checkout", "-q", "-B", "main", "origin/main"]);
             self.on(&["commit", "-q", "--allow-empty", "-m", "meanwhile"]);
             self.on(&["push", "-q", "origin", "main"]);
+        }
+        if let Some(other) = self.arrives.take() {
+            self.on(&["fetch", "-q", "origin"]);
+            self.on(&["push", "-q", "origin", &format!("origin/{other}:refs/heads/main")]);
         }
         let behind = !self.up_to_date(&branch);
         let head = git(&self.remote, &["rev-parse", &branch]);
@@ -255,6 +263,7 @@ impl Repo {
             failed: RefCell::default(),
             lag: RefCell::default(),
             main_moves: Cell::new(false),
+            arrives: RefCell::default(),
         };
         Repo {
             git: tools,
@@ -271,6 +280,7 @@ impl Repo {
             notes: vec!["Better".into()],
             min_app: None,
             bump: Some(Bump::Patch),
+            looks: None,
             push: true,
         }
     }
@@ -287,6 +297,31 @@ impl Repo {
 
     fn publish(&self, job: &Job) -> Result<u64, String> {
         publish::publish(&self.git, job, &self.hub).map(|i| i.serial)
+    }
+
+    /// Publishes these pictures, each "row/choice".
+    fn pictures(&self, folder: &str, names: &[&str]) -> Result<previews::List, String> {
+        let dir = self.root.join(folder);
+        for name in names {
+            let file = dir.join(format!("{name}.png"));
+            std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+            std::fs::write(file, picture::tests::png((1280, 720))).unwrap();
+        }
+        previews::publish(&self.git, Some((&dir, 6956)), Off::default(), true, &self.hub)
+    }
+
+    /// The pictures main lists, each with the paths in its `with`.
+    fn listed(&self) -> Vec<(String, Vec<String>)> {
+        let list: Value = serde_json::from_str(&self.remote(&["show", "main:previews.json"])).unwrap();
+        let commit = list["commit"].as_str().unwrap();
+        let files = list["files"].as_array().unwrap().iter();
+        files
+            .map(|f| {
+                let path = f["path"].as_str().unwrap().to_string();
+                self.remote(&["cat-file", "-e", &format!("{commit}:previews/{path}")]);
+                (path, f["with"].as_object().unwrap().keys().cloned().collect())
+            })
+            .collect()
     }
 
     fn remote(&self, args: &[&str]) -> String {
@@ -729,7 +764,7 @@ fn a_config_change_takes_the_number_it_is_given() {
 #[test]
 fn a_new_list_goes_through_a_pull_request_too() {
     let repo = Repo::new("reindex");
-    let index = publish::reindex(&repo.git, None, true, &repo.hub).unwrap();
+    let index = publish::reindex(&repo.git, None, None, true, &repo.hub).unwrap();
     assert_eq!(index.serial, 2);
     repo.in_order();
     repo.no_branches_left();
@@ -744,4 +779,189 @@ fn commits_that_github_does_not_have_stop_it() {
     let said = repo.publish(&repo.mod_job("Orbs", b"a new orb")).unwrap_err();
     assert!(said.contains("commits that GitHub does not have"), "{said}");
     assert!(repo.hub.prs.borrow().is_empty());
+}
+
+const HUD: [&str; 2] = ["mod-hud/off", "mod-hud/on"];
+
+#[test]
+fn pictures_go_out_and_edits_by_hand_stay_home() {
+    let repo = Repo::new("pictures");
+    let video = repo.dir.join("pack/video.txt");
+    std::fs::write(&video, "not finished\r\n").unwrap();
+    let list = repo.pictures("shots", &HUD).unwrap();
+    assert_eq!((list.serial, list.files.len()), (1, 2));
+    let own = vec!["addons/pak02_dir.vpk".to_string()];
+    assert_eq!(
+        repo.listed(),
+        [
+            ("mod-hud/off.webp".into(), vec![]),
+            ("mod-hud/on.webp".into(), own)
+        ]
+    );
+    // the pack is as it was, for the players and in the folder
+    assert_eq!(repo.number(), "1.0.0");
+    assert_eq!(repo.remote(&["show", "main:pack/video.txt"]), "text");
+    assert_eq!(std::fs::read_to_string(&video).unwrap(), "not finished\r\n");
+    assert_eq!(git(&repo.dir, &["status", "--porcelain"]), "M pack/video.txt");
+    repo.no_branches_left();
+
+    let off = Off {
+        all: true,
+        rows: Vec::new(),
+    };
+    let list = previews::publish(&repo.git, None, off, true, &repo.hub).unwrap();
+    assert_eq!((list.serial, list.files.len()), (2, 0));
+    assert!(!repo.dir.join("previews").exists());
+    repo.in_order();
+}
+
+#[test]
+fn rows_published_side_by_side_both_arrive() {
+    let repo = Repo::new("two rows");
+    repo.hub.checks.set(Checks::Running);
+    let hud = || repo.pictures("hud", &HUD);
+    hud().unwrap_err();
+    repo.hub.checks.set(Checks::Pass);
+    // two lists with the number 1, which git cannot merge
+    repo.pictures("farz", &["farz/6000", "farz/default"]).unwrap();
+    assert_eq!(repo.hub.prs.borrow().len(), 2);
+    hud().unwrap();
+    assert_eq!(repo.hub.prs.borrow().len(), 2);
+    let names: Vec<String> = repo.listed().into_iter().map(|f| f.0).collect();
+    assert_eq!(
+        names,
+        [
+            "farz/6000.webp",
+            "farz/default.webp",
+            "mod-hud/off.webp",
+            "mod-hud/on.webp"
+        ]
+    );
+    repo.in_order();
+    repo.no_branches_left();
+}
+
+#[test]
+fn a_changed_mod_asks_whether_its_pictures_still_show_it() {
+    let repo = Repo::new("looks");
+    repo.pictures("shots", &[&HUD[..], &["farz/6000", "farz/default"]].concat())
+        .unwrap();
+    // a mod without pictures: nobody is asked, and their list stays
+    repo.publish(&repo.mod_job("Orbs", b"a new orb")).unwrap();
+    let list = |key: &str| {
+        let list: Value = serde_json::from_str(&repo.remote(&["show", "main:previews.json"])).unwrap();
+        list[key].clone()
+    };
+    assert_eq!(list("serial"), 1);
+
+    let mut job = repo.mod_job("HUD++", b"a new HUD");
+    let main = repo.remote(&["rev-parse", "main"]);
+    let said = repo.publish(&job).unwrap_err();
+    assert!(
+        said.contains("mod-hud") && said.contains("--looks same") && !said.contains("farz"),
+        "{said}"
+    );
+    assert_eq!(repo.remote(&["rev-parse", "main"]), main);
+    assert_eq!(repo.branches(), "");
+
+    let before = list("files");
+    job.looks = Some(Looks::Same);
+    repo.publish(&job).unwrap();
+    let after = list("files");
+    assert_eq!(list("serial"), 2);
+    assert_eq!(repo.listed().len(), 4);
+    let hud = |files: &Value| files.as_array().unwrap().last().unwrap().clone();
+    assert_eq!(hud(&before)["sha256"], hud(&after)["sha256"]);
+    assert_ne!(hud(&before)["with"], hud(&after)["with"]);
+    repo.in_order();
+
+    // the other answer for the same file goes into the pull request that is still open
+    let mut job = repo.mod_job("HUD++", b"a quite different HUD");
+    job.looks = Some(Looks::Same);
+    repo.hub.checks.set(Checks::Running);
+    repo.publish(&job).unwrap_err();
+    job.looks = Some(Looks::Different);
+    repo.publish(&job).unwrap_err();
+    repo.hub.checks.set(Checks::Pass);
+    repo.publish(&job).unwrap();
+    let names: Vec<String> = repo.listed().into_iter().map(|f| f.0).collect();
+    assert_eq!(names, ["farz/6000.webp", "farz/default.webp"]);
+    assert!(!repo.dir.join("previews/mod-hud").exists());
+    repo.in_order();
+    repo.no_branches_left();
+}
+
+#[test]
+fn pictures_of_a_mod_that_changed_meanwhile_wait_for_a_look() {
+    let repo = Repo::new("overtaken");
+    repo.hub.checks.set(Checks::Running);
+    repo.pictures("shots", &HUD).unwrap_err();
+    // the change to the mod they show, made elsewhere, reaches main while dlp-ship waits
+    git(
+        &repo.root,
+        &["clone", "-q", repo.hub.remote.to_str().unwrap(), "other"],
+    );
+    let other = repo.root.join("other");
+    git(&other, &["config", "user.name", "tester"]);
+    git(&other, &["config", "user.email", "tester@example.invalid"]);
+    let mut job = repo.mod_job("HUD++", b"a new HUD");
+    job.push = false;
+    publish::publish(&Git::new(&other).unwrap(), &job, &repo.hub).unwrap();
+    git(&other, &["push", "-q", "origin", "main:later"]);
+    *repo.hub.arrives.borrow_mut() = Some("later".into());
+
+    repo.hub.checks.set(Checks::Pass);
+    let said = repo.pictures("shots", &HUD).unwrap_err();
+    assert!(
+        said.contains("Look at them in the game") && said.contains("stays open"),
+        "{said}"
+    );
+    assert_eq!(repo.hub.prs.borrow()[0].1, State::Open);
+    assert_eq!(repo.number(), "1.0.1");
+    // looked at, and sent again
+    repo.pictures("shots", &HUD).unwrap();
+    assert_eq!(repo.listed().len(), 2);
+    repo.in_order();
+    repo.no_branches_left();
+}
+
+#[test]
+fn a_picture_changed_on_github_is_not_written_over() {
+    let repo = Repo::new("their picture");
+    repo.hub.checks.set(Checks::Running);
+    let hud = || repo.pictures("hud", &HUD);
+    hud().unwrap_err();
+    let branch = repo.branches();
+    repo.pushed_there(&branch, "previews/mod-hud/more.webp", "theirs");
+    let theirs = repo.remote(&["rev-parse", &branch]);
+    repo.hub.checks.set(Checks::Pass);
+    repo.publish(&repo.mod_job("Orbs", b"a new orb")).unwrap();
+    let said = hud().unwrap_err();
+    assert!(
+        said.contains("changed on GitHub") && said.contains("stays open"),
+        "{said}"
+    );
+    assert_eq!(repo.remote(&["rev-parse", &branch]), theirs);
+}
+
+#[test]
+fn a_new_list_for_a_pack_that_was_changed_without_it() {
+    let repo = Repo::new("squashed");
+    repo.pictures("shots", &HUD).unwrap();
+    // someone merges another HUD by hand, with none of the lists
+    let there = &repo.hub.merger;
+    repo.hub.on(&["fetch", "-q", "origin"]);
+    repo.hub.on(&["checkout", "-q", "-B", "main", "origin/main"]);
+    pack::store(&there.join("pack"), "addons/pak02_dir.vpk", &vpk(b"by hand")).unwrap();
+    repo.hub.on(&["commit", "-qam", "by hand"]);
+    repo.hub.on(&["push", "-q", "origin", "main"]);
+
+    let run = |looks| publish::reindex(&repo.git, None, looks, true, &repo.hub);
+    let said = run(None).unwrap_err();
+    assert!(said.contains("--looks same"), "{said}");
+    assert_eq!(repo.branches(), "");
+    run(Some(Looks::Different)).unwrap();
+    assert_eq!(repo.listed(), []);
+    repo.in_order();
+    repo.no_branches_left();
 }

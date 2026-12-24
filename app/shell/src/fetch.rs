@@ -29,7 +29,7 @@ const TOTAL_LIMIT: u64 = 500 * 1024 * 1024;
 const KINDS: [&str; 5] = ["vpk", "cfg", "gi", "txt", "json"];
 /// Downloads at once.
 const JOBS: usize = 4;
-const TRIES: u32 = 3;
+pub(crate) const TRIES: u32 = 3;
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
 pub struct Blob {
@@ -74,7 +74,7 @@ pub struct Index {
     pub files: Vec<FileEntry>,
 }
 
-fn is_hex(text: &str, len: usize) -> bool {
+pub(crate) fn is_hex(text: &str, len: usize) -> bool {
     text.len() == len && text.bytes().all(|b| b.is_ascii_hexdigit())
 }
 
@@ -166,7 +166,7 @@ fn index_in(set: &Path) -> Option<Index> {
     Index::parse(&std::fs::read(set.join("index.json")).ok()?).ok()
 }
 
-fn has_size(path: &Path, size: u64) -> bool {
+pub(crate) fn has_size(path: &Path, size: u64) -> bool {
     path.metadata().is_ok_and(|m| m.is_file() && m.len() == size)
 }
 
@@ -236,6 +236,8 @@ pub fn wanted_latest(
 pub struct Failure {
     /// No server answered.
     pub offline: bool,
+    /// It could not be saved on this PC.
+    pub disk: bool,
     pub why: String,
 }
 
@@ -243,11 +245,15 @@ impl Failure {
     fn new(why: impl Into<String>) -> Failure {
         Failure {
             offline: false,
+            disk: false,
             why: why.into(),
         }
     }
     fn disk(e: std::io::Error) -> Failure {
-        Failure::new(format!("It could not be saved: {e}."))
+        Failure {
+            disk: true,
+            ..Failure::new(format!("It could not be saved: {e}."))
+        }
     }
 }
 
@@ -265,7 +271,7 @@ pub enum Progress {
     View(PathBuf),
 }
 
-fn hex(bytes: &[u8]) -> String {
+pub(crate) fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
 
@@ -284,7 +290,7 @@ fn hash_file(path: &Path) -> Option<(u64, String)> {
     }
 }
 
-fn matches(path: &Path, size: u64, sha256: &str) -> bool {
+pub(crate) fn matches(path: &Path, size: u64, sha256: &str) -> bool {
     has_size(path, size) && hash_file(path).is_some_and(|(_, s)| s.eq_ignore_ascii_case(sha256))
 }
 
@@ -296,7 +302,7 @@ fn part(target: &Path) -> PathBuf {
 }
 
 /// Gives `target` these bytes, all or nothing.
-fn put(target: &Path, bytes: &[u8]) -> Result<(), Failure> {
+pub(crate) fn put(target: &Path, bytes: &[u8]) -> Result<(), Failure> {
     if let Some(dir) = target.parent() {
         std::fs::create_dir_all(dir).map_err(Failure::disk)?;
     }
@@ -443,7 +449,7 @@ impl<R: Read> Read for Seen<R> {
 /// One download, checked (the stored form and the unpacked one) before it gets its name. `count` is told the bytes
 /// as they come.
 #[allow(clippy::too_many_arguments)]
-fn download_once(
+pub(crate) fn download_once(
     net: &dyn Downloader,
     url: &str,
     gz: Option<&Blob>,
@@ -465,8 +471,11 @@ fn download_once(
             let again = !e.contains("(404)");
             (Failure::new(format!("A file was not given. {e}")), again)
         } else {
-            let why = "No connection to GitHub.".to_string();
-            (Failure { offline: true, why }, true)
+            let offline = Failure {
+                offline: true,
+                ..Failure::new("No connection to GitHub.")
+            };
+            (offline, true)
         }
     })?;
     let mut raw = Seen {

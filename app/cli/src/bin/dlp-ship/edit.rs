@@ -25,6 +25,15 @@ pub fn mods(manifest: &Value) -> Result<&Vec<Value>, String> {
         .ok_or_else(|| "manifest.json lists no mods.".into())
 }
 
+/// A name in small letters and digits, with one dash for every run of anything else.
+pub fn slug(name: &str) -> String {
+    name.to_lowercase()
+        .split(|c: char| !c.is_ascii_alphanumeric())
+        .filter(|p| !p.is_empty())
+        .collect::<Vec<_>>()
+        .join("-")
+}
+
 /// The mod called `which`, by its name or its file ("pak02" or "pak02_dir.vpk").
 pub fn find(manifest: &Value, which: &str) -> Result<usize, String> {
     let which = which.to_lowercase();
@@ -165,6 +174,20 @@ pub fn variant(manifest: &mut Value, at: usize, id: &str, names: &Label) -> Resu
         .unwrap_or(options.len());
     options.insert(place, json!({ "id": id, "label": label, "tip": tip }));
     Ok(path)
+}
+
+/// The mod called `which`, and where its own file or that of one of its choices goes, below pack/.
+pub fn target(
+    manifest: &mut Value,
+    which: &str,
+    choice: Option<&(String, Label)>,
+) -> Result<(usize, String), String> {
+    let at = find(manifest, which)?;
+    let path = match choice {
+        Some((id, names)) => variant(manifest, at, id, names)?,
+        None => format!("addons/{}", text(&mods(manifest)?[at], "file")),
+    };
+    Ok((at, path))
 }
 
 /// What a new mod is, apart from its file.
@@ -385,6 +408,19 @@ mod tests {
 
     fn notes(n: &str) -> Vec<String> {
         vec![n.to_string()]
+    }
+
+    #[test]
+    fn a_name_as_a_slug() {
+        for (name, short) in [
+            ("HUD++", "hud"),
+            ("Flat HP bars", "flat-hp-bars"),
+            ("4:3 menu fixes", "4-3-menu-fixes"),
+            ("Sinner's Sacrifice lights fix", "sinner-s-sacrifice-lights-fix"),
+            ("Alive counter (R6 style)", "alive-counter-r6-style"),
+        ] {
+            assert_eq!(slug(name), short);
+        }
     }
 
     #[test]

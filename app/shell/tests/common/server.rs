@@ -152,6 +152,26 @@ impl Server {
             "{{\"schema\":1,\"serial\":{serial},\"commit\":\"{commit}\",\"pack\":\"{version}\"{extra},\"files\":{entries}}}"
         )
     }
+
+    /// Publishes pictures the way dlp-ship does: each in the commit made from the serial, and previews.json naming
+    /// them in this order.
+    pub fn publish_previews(&self, files: &[(&str, &[u8])], serial: u64) {
+        self.put("raw/previews.json", self.publish_preview_files(files, serial));
+    }
+
+    /// The files of `publish_previews`, and the list's text without putting it up.
+    pub fn publish_preview_files(&self, files: &[(&str, &[u8])], serial: u64) -> String {
+        let commit = commit(serial);
+        let mut entries = Vec::new();
+        for (path, bytes) in files {
+            self.put(&format!("commit/{commit}/previews/{path}"), *bytes);
+            entries.push(
+                serde_json::json!({"path": path, "size": bytes.len(), "sha256": sha(bytes),
+                "build": 6956, "with": {"addons/pak05_dir.vpk": sha(b"the mod it was taken with")}}),
+            );
+        }
+        serde_json::json!({"schema": 1, "serial": serial, "commit": commit, "files": entries}).to_string()
+    }
 }
 
 /// Mod files larger than this have their head beside them.

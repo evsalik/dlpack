@@ -18,9 +18,11 @@ import sys
 import tempfile
 
 # Checksums and commit ids are not secrets. Only these values are left out, never the rest of their line, so that a
-# file written on one line is still searched.
+# file written on one line is still searched. previews.json also names files of the pack with their checksum:
+# "addons/pak05_dir.vpk": "<sha256>".
 PUBLIC_VALUES = re.compile(
-    rb'"sha256"\s*:\s*"([0-9a-f]{64})"|"commit"\s*:\s*"([0-9a-f]{40})"|^\s*checksum = "([0-9a-f]{64})"', re.M)
+    rb'"sha256"\s*:\s*"([0-9a-f]{64})"|"commit"\s*:\s*"([0-9a-f]{40})"|^\s*checksum = "([0-9a-f]{64})"'
+    rb'|"[\w/.-]+\.vpk"\s*:\s*"([0-9a-f]{64})"', re.M)
 
 
 def git(repo, *args, data=None):
