@@ -234,10 +234,11 @@ fn first_install_setup() {
     assert_eq!(s.choices["fresh"], json!(true));
     assert_eq!(s.choices["hide"], json!("on"));
     let c = choices(&s);
-    // on a new PC every mod is as the pack recommends it
+    // on a new PC every mod is as the pack starts it, and the two choices with files of their own as well
     for m in &s.mods {
-        assert_eq!(c.mods.get(&m.name), Some(&m.on), "{}", m.name);
+        assert_eq!(c.mods.get(&m.name), Some(&m.start), "{}", m.name);
     }
+    let start = |id: &str| row(&s, id).rec.as_str().unwrap().to_string();
     assert_eq!(
         (
             c.thick.as_str(),
@@ -246,7 +247,13 @@ fn first_install_setup() {
             c.low.as_str(),
             c.snow.as_str()
         ),
-        ("1.5", "full", "brighter", "on", "ground"),
+        (
+            start("thick").as_str(),
+            start("flash").as_str(),
+            "brighter",
+            "on",
+            "ground"
+        ),
         "{}",
         s.choices
     );
@@ -615,6 +622,36 @@ mod installs {
         assert!(s.choices.get("hide").is_none(), "{}", s.choices);
     }
 
+    /// Whoever has a pack keeps what is in the game, whatever a later pack recommends.
+    #[test]
+    fn a_new_recommendation_changes_nothing_for_an_installed_pack() {
+        need_pack!();
+        let _t = turn();
+        let pc = Pc::new("keeps");
+        let set = Set::new("keeps-set", 1);
+        said(&set, false);
+        let mut session = pc.session_with(set.pack());
+        let first = session.setup("test");
+        let s = installed(&mut session, &choices(&first));
+        let had = choices(&s);
+        said(&set, true);
+        let check = |what: &str| {
+            let s = pc.session_with(set.pack()).setup("test");
+            let c = choices(&s);
+            assert_eq!(s.choices["fresh"], json!(false), "{what}");
+            assert_eq!((c.thick.as_str(), c.flash.as_str()), ("1.5", "full"), "{what}");
+            assert_eq!(c.mods, had.mods, "{what}");
+            assert_eq!(c.mods.get("No music, quieter guns"), Some(&true), "{what}");
+        };
+        check("6.5.0 in the game");
+        // the pack's own width is not noted, as in 6.4.0 and older: its absence must not read as a first install
+        let record = std::fs::read_to_string(pc.citadel().join("deadlockpack_install.json")).unwrap();
+        assert!(!record.contains("outlineWidth"), "{record}");
+        // after a game update Valve's gameinfo.gi is back
+        put(&pc.citadel().join("gameinfo.gi"), STOCK_GI);
+        check("after a game update");
+    }
+
     #[test]
     fn a_game_update_keeps_the_picks() {
         need_pack!();
@@ -840,7 +877,7 @@ fn new_mods_and_choices_come_from_the_manifest() {
     assert_eq!(s.serial, 2);
     let new = s.mods.iter().find(|m| m.name == "New thing").unwrap();
     assert_eq!(
-        (new.tab, new.group, new.on, new.fps.as_str(), new.tip.as_str()),
+        (new.tab, new.group, new.start, new.fps.as_str(), new.tip.as_str()),
         ("map", "fps", false, "+3%", "A new thing.")
     );
     for (id, wanted) in [
@@ -871,7 +908,7 @@ fn new_mods_and_choices_come_from_the_manifest() {
             .find(|e| e["name"] == m.name.as_str())
             .unwrap();
         assert_eq!(
-            (m.tab, m.on),
+            (m.tab, m.start),
             (
                 entry["tab"].as_str().unwrap_or("mods"),
                 entry["default"].as_bool().unwrap_or(false)
@@ -881,10 +918,90 @@ fn new_mods_and_choices_come_from_the_manifest() {
         );
     }
     assert!(
-        !old.map_fps.low.is_empty() && !old.map_fps.light.is_empty(),
+        !old.map_mods.low.fps.is_empty() && !old.map_mods.light.fps.is_empty(),
         "{:?}",
-        old.map_fps
+        old.map_mods
     );
+}
+
+/// The keys of pack 6.6.0 put into the test pack, or taken out of it.
+fn said(set: &Set, says: bool) {
+    set.manifest(|m| {
+        for (file, start) in [("pak96_dir.vpk", false), ("pak99_dir.vpk", false)] {
+            let m = mod_of(m, file);
+            m["default"] = json!(!says || start);
+        }
+        for file in [
+            "pak04_dir.vpk",
+            "pak05_dir.vpk",
+            "pak28_dir.vpk",
+            "pak96_dir.vpk",
+            "pak99_dir.vpk",
+        ] {
+            let m = mod_of(m, file).as_object_mut().unwrap();
+            m.remove("recommended");
+            if says {
+                m.insert("recommended".into(), json!(false));
+            }
+        }
+        let narrow = mod_of(m, "pak07_dir.vpk").as_object_mut().unwrap();
+        narrow.remove("recommendedAt");
+        if says {
+            narrow.insert("recommendedAt".into(), json!(["4:3", 7, "wide", "5:4", "4:0"]));
+        }
+        mod_of(m, "pak03_dir.vpk")["choice"]["rec"] = json!(if says { "1" } else { "1.5" });
+        mod_of(m, "pak08_dir.vpk")["choice"]["rec"] = json!(if says { "classic" } else { "full" });
+        let m = m.as_object_mut().unwrap();
+        m.remove("rows");
+        m["sol"].as_object_mut().unwrap().remove("colorsAbout");
+        if says {
+            m.insert(
+                "rows".into(),
+                json!({ "fov": { "recommended": [1.9, 2.5] }, "res": { "recommended": false } }),
+            );
+            m["sol"]["colorsAbout"] = json!("How strong.");
+        }
+    });
+}
+
+#[test]
+fn recommended_and_started_with_are_two_things() {
+    need_pack!();
+    let pc = Pc::new("said");
+    let set = Set::new("said-set", 2);
+    said(&set, true);
+    let s = pc.session_with(set.pack()).setup("test");
+    let of = |s: &Setup, name: &str| s.mods.iter().find(|m| m.name == name).unwrap().clone();
+    let music = of(&s, "No music, quieter guns");
+    assert_eq!((music.start, music.recommended), (false, None));
+    let narrow = of(&s, "4:3 menu fixes");
+    assert_eq!((narrow.start, narrow.recommended), (true, Some(true)));
+    // what is no shape is left out
+    assert_eq!(narrow.at, ["4:3", "5:4"]);
+    assert_eq!(of(&s, "HUD++").recommended, Some(true));
+    assert!(!of(&s, "HUD++").about.is_empty() && !row(&s, "flash").more.is_empty());
+    assert!(!row(&s, "voice").recommended && row(&s, "flash").recommended);
+    assert_eq!(row(&s, "voice").rec, json!(100));
+    assert_eq!(s.map_mods.low.recommended, Some(false));
+    assert!(!s.map_mods.light.about.is_empty());
+    assert_eq!(s.rows["fov"]["recommended"], json!([1.9, 2.5]));
+    assert_eq!(s.sol_colors_about, "How strong.");
+    // a first install starts with the new picks
+    let c = choices(&s);
+    assert_eq!((c.thick.as_str(), c.flash.as_str()), ("1", "classic"));
+    assert_eq!(c.mods.get("Kill sounds"), Some(&false));
+
+    // a pack from before 6.6.0 says none of it
+    said(&set, false);
+    let s = pc.session_with(set.pack()).setup("test");
+    let music = of(&s, "No music, quieter guns");
+    assert_eq!((music.start, music.recommended), (true, Some(true)));
+    assert!(of(&s, "4:3 menu fixes").at.is_empty());
+    assert!(of(&s, "HUD++").about.is_empty() && row(&s, "flash").more.is_empty());
+    assert_eq!(s.map_mods.low.recommended, None);
+    assert!(s.rows.is_null() && s.sol_colors_about.is_empty());
+    let c = choices(&s);
+    assert_eq!((c.thick.as_str(), c.flash.as_str()), ("1.5", "full"));
 }
 
 #[cfg(not(feature = "practice-only"))]

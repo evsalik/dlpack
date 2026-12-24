@@ -17,8 +17,8 @@ const nothing = () => ({ view: false, share: 0, pending: [], size: 0, problem: n
 const LIMITS = { fov: [1.6, 3], res: [480, 16384] }, limits = id => `${LIMITS[id][0]} to ${LIMITS[id][1]} only`, allowed = (id, v) => v >= LIMITS[id][0] && v <= LIMITS[id][1]; let refused = '';
 let turned = null;   // what the last install changed, for the finished screen
 let first = HOST.empty ? nothing() : null, trying = 0, tries = 0, brought = '';   // trying: when Try again was pressed. brought: what the last install put in the game
-// `x` is the setup as read from the game. A key it leaves out is something this player's pack didn't have yet: that starts as recommended and is marked "New"
-const full = x => { const r = P.empty(); return { ...r, ...x, fresh: !!x.fresh, mods: { ...r.mods, ...x.mods }, options: { ...r.options, ...x.options } }; };
+// `x` is the setup as read from the game. A key it leaves out is something this player's pack didn't have yet: that starts as on a first install and is marked "New"
+const full = x => { const { now, res, cw, ch } = { ...P.empty(), ...x }, r = P.empty({ now, res, cw, ch }); return { ...r, ...x, fresh: !!x.fresh, mods: { ...r.mods, ...x.mods }, options: { ...r.options, ...x.options } }; };
 const take = x => { s = full(x); was = x.fresh ? null : copy(x); aside = null; };
 const notes = (...l) => l.filter(Boolean).map(t => `<span>${t}</span>`).join('');
 const isNew = id => { const d = P.by[id]; return !!was && (!d ? !(id in was.mods) : d.mod ? !(d.mod in was.mods) : !d.only && id !== 'preset' && !(id in was)); };
@@ -38,19 +38,19 @@ const meet = () => { for (const e of $$('[data-row],[data-mod]', rows)) if (e.of
 const all = () => Object.keys(P.topicOf).flatMap(mine);
 
 /* ---------- pieces ---------- */
-const opt = (d, v) => d.opts.find(o => String(o.id) === String(v)), typed = (d, v) => typeof d.rec === 'number' ? +v : v;
+const opt = (d, v) => d.opts.find(o => String(o.id) === String(v)), typed = (d, v) => typeof d.start === 'number' ? +v : v;
 const OLD = 'partly outdated', BEHIND = 'Deadlock has updated a few of these files since. It still works.';
 const gain = f => f ? `<em>${f.replace('~', 'about ')} FPS</em>` : '';
 const link = (act, t) => `<button class="link" data-act="${act}">${t}</button>`;
-const row = (d, control) => `<div class="row" data-row="${d.id}"${d.group && d.topic === 'mods' ? ` data-in="${d.group}"` : ''}>${control}</div>`;
+const row = (d, control) => `<div class="row${control.includes('class="flip"') ? '' : ' lit'}" data-row="${d.id}"${d.group && d.topic === 'mods' ? ` data-in="${d.group}"` : ''}>${control}</div>`;
 const head = d => `<span class="nm" id="n-${d.id}">${d.name}<i class="get"></i><small></small></span>`;
-const choice = (d, o) => { const [name, note] = String(o.label).split(/ (?=lowest$|highest$)/); return `<button role="radio"${o.id === d.rec ? ' class="rec"' : ''} data-id="${d.id}" data-v="${o.id}">${o.id === 'keep' ? esc(s.now) : name}${note ? `<em>${note}</em>` : ''}${gain(o.fps)}</button>`; };
+const choice = (d, o) => { const [name, note] = String(o.label).split(/ (?=lowest$|highest$)/); return `<button role="radio"${d.rec !== undefined && P.good(d, o.id) ? ' class="rec"' : ''} data-id="${d.id}" data-v="${o.id}">${o.id === 'keep' ? esc(s.now) : name}${note ? `<em>${note}</em>` : ''}${gain(o.fps)}</button>`; };
 const choices = d => `<div class="seg" role="radiogroup" aria-labelledby="n-${d.id}"><i></i>${d.opts.filter(o => d.id !== 'res' || o.id.replace('x', '×') !== s.now).map(o => choice(d, o)).join('')}</div>`;   // no size twice
-const seg = id => row(P.by[id], head(P.by[id]) + choices(P.by[id]) + (P.by[id].topic === 'mods' ? does(tellOf(P.by[id])) : ''));
+const seg = id => row(P.by[id], head(P.by[id]) + choices(P.by[id]) + (P.by[id].explained ? does(P.by[id].about, 'always') : P.by[id].topic === 'mods' ? does(tellOf(P.by[id])) : ''));
 const tellOf = d => (P.mods.find(m => m.name === d.mod) || {}).tip || d.about;
-const does = t => t ? `<span class="what">${esc(t)}</span>` : '';   // one line on what a mod does, only seen after "What they do"
+const does = (t, always = '') => t ? `<span class="what ${always}">${esc(t)}</span>` : '';   // one line on what a mod does, only seen after "What they do". `always`: a row that needs its explanation
 const flip = (attr, name, fps, note, text) => `<button class="flip" role="switch" ${attr}><span class="nm">${esc(name)}<i class="get"></i><small>${notes(note)}</small>${does(text)}</span>${gain(fps)}<i class="sw"></i></button>`;
-const track = input => `<span class="track"><span class="fill"><span></span></span><i class="ring"></i><i class="best"></i>${input}<i class="knob"></i></span>`;   // a slider carries the same two marks as the choices
+const track = input => `<span class="track"><span class="fill"><span></span></span><i class="ring"></i><i class="best"></i>${input}<i class="knob"></i></span>`;   // a slider carries the same two marks as the choices, a recommended range the same line as they do
 const tog = id => row(P.by[id], flip(`data-tog="${id}"`, P.by[id].name, P.by[id].fps, P.by[id].old && OLD));
 const only = (html, attr = '', cls = '') => `<div class="row ${cls}" ${attr}>${html}</div>`;
 const box = (attr, name) => `<input class="box" ${attr} inputmode="decimal" aria-label="${name}">`;
@@ -96,7 +96,7 @@ const PANELS = {
 // what `x` has other than recommended, line by line
 function changesOf(x, name, act, cls) {
   const c = P.changes(x), off = [...P.off(x).map(m => m.name), ...skinsOff(x)], on = P.added(x).map(m => m.name), names = (w, l) => l.length ? `<span class="kv line">${w} <b>${l.map(esc).join(', ')}</b></span>` : '';
-  return c.length + off.length + on.length ? say(name, c.map(id => `<span class="kv line">${P.by[id].name} <b>${esc(P.label(x, id))}</b>, recommended <b>${id === 'res' ? 'as you play now' : esc(P.recLabel(id))}</b></span>`).join('') + names('Off', off) + names('On', on), act, cls) : '';
+  return c.length + off.length + on.length ? say(name, c.map(id => `<span class="kv line">${P.by[id].name} <b>${esc(P.label(x, id))}</b>, recommended <b>${esc(P.recLabel(id))}</b></span>`).join('') + names('Off', off) + names('On', on), act, cls) : '';
 }
 
 // what Install changes in the game, against what is in there now. A setting that only counts with another one is part of that one. null on a first install: there everything is new
@@ -162,28 +162,35 @@ const edges = () => { const l = $('#log>[tabindex]'); if (l) l.parentNode.classN
 rows.addEventListener('scroll', edges, true);
 const since = (list, v) => list.slice(0, Math.max(1, list.findIndex(x => x[0] === v)));
 
-// one line at the foot of the panel explains the choice pointed at, or the row around it
+// the foot of the panel explains the choice pointed at, or the row around it: [the text, what is added right now, what a pick can add]
+const NEW = ' New in the pack.', LATE = ' Still downloading.', low = t => /^O(n|ff)$/.test(t) ? t.toLowerCase() : t;
+function explain(e) {
+  const o = e.closest('[data-id]'), f = e.closest('.flip'), r = e.closest('[data-row]'), small = e.closest('.nm small');
+  if (small && small.textContent.includes(OLD)) return [BEHIND];
+  if (o) { const d = P.by[o.dataset.id], v = o.dataset.v, best = o.matches('.rec'); return [v === 'keep' ? `As you play now${s.hz ? `, at ${s.hz} Hz` : ''}.` : opt(d, v).tip, best ? ' Recommended.' : v !== 'keep' && v === inGame(d.id) ? ' In your game now.' : '', best ? [] : [' In your game now.']]; }
+  if (r) { const d = P.by[r.dataset.row], best = d.rec === undefined ? '' : ` Recommended ${low(P.recLabel(d.id))}.`, t = d.id === 'fov' ? `${P.label(s, 'fov')} is about ${P.degrees(s.fov)}° wide. ${d.about}` : d.more || (d.explained || said(r) && tellOf(d) === d.about ? '' : d.about);
+    return [t, d.needs && !P.usable(s, d.id) ? ` It is part of ${P.by[d.needs].name}, which is off.` : r.matches('.coming') ? LATE : isNew(d.id) ? NEW : P.changed(s, d.id) && !f ? best : '', [best]]; }
+  if (f && f.dataset.mod) { const m = P.mods.find(m => m.name === f.dataset.mod); return [m.about || (said(f) ? '' : m.tip), f.closest('.coming') ? LATE : isNew(m.name) ? NEW : '']; }
+  if (f && f.dataset.skin) { const k = P.skins.find(k => k.name === f.dataset.skin); return [s.skins[k.name] ? k.note || 'Stays as it is.' : 'Moves to the backup.']; }
+  if (f && f.dataset.own) return ['The pack itself sets no limit.']; if (e.closest('#more')) return ['Six more settings, for when the preset is not enough.']; if (e.closest('[data-act=group]')) return ['Switches this whole group.']; if (e.closest('[data-act=what]')) return [telling ? 'Hides the explanations.' : 'Explains every mod under its name.'];
+}
 function tip(e) {
-  const o = e.closest('[data-id]'), f = e.closest('.flip'), r = e.closest('[data-row]'); let t = '';
-  const small = e.closest('.nm small'); if (small && small.textContent.includes(OLD)) t = BEHIND;
-  else if (o) { const d = P.by[o.dataset.id], v = o.dataset.v; t = (v === 'keep' ? `As you play now${s.hz ? `, at ${s.hz} Hz` : ''}.` : opt(d, v).tip) + mark(d.id, v); }
-  else if (r) { const d = P.by[r.dataset.row]; t = d.id === 'fov' ? `${P.label(s, 'fov')} is about ${P.degrees(s.fov)}° wide. ${d.about}` : said(r) && tellOf(d) === d.about ? '' : d.about; t += P.usable(s, d.id) ? r.matches('.coming') ? LATE : f && !isNew(d.id) && P.changed(s, d.id) ? '' : about(d.id) : ` It is part of ${P.by[d.needs].name}, which is off.`; }
-  else if (f && f.dataset.mod) { const m = P.mods.find(m => m.name === f.dataset.mod), on = m.on !== false; t = (said(f) ? '' : m.tip) + (f.closest('.coming') ? LATE : isNew(m.name) ? NEW : s.mods[m.name] !== on ? '' : was && was.mods[m.name] === on ? SAME : ' As recommended.'); }
-  else if (f && f.dataset.skin) { const k = P.skins.find(k => k.name === f.dataset.skin); t = s.skins[k.name] ? k.note || 'Stays as it is.' : 'Moves to the backup.'; }
-  else if (f && f.dataset.own) t = 'The pack itself sets no limit.'; else if (e.closest('#more')) t = 'Six more settings, for when the preset is not enough.'; else if (e.closest('[data-act=group]')) t = 'Switches this whole group.'; else if (e.closest('[data-act=what]')) t = telling ? 'Hides the explanations.' : 'Explains every mod under its name.'; else return;
-  t = t.trim(); aimed = true; if (hint.textContent !== t) { hint.textContent = t; fit(); }
+  const l = explain(e); if (!l) return; const t = (l[0] + (l[1] || '')).trim(); aimed = true; if (hint.textContent !== t) { hint.textContent = t; fit(); } if (!t) legend();
+}
+// the foot has room for the longest text of what is listed above it, whatever is pointed at: the window keeps its height while the mouse goes down the list
+let roomFor = '';
+function room() {
+  const l = $$('[data-row],[data-mod]', rows).filter(e => (e.closest('[data-in]') || { dataset: { in: group } }).dataset.in === group).flatMap(e => [e, ...$$('[data-id]', e)]).map(explain).flatMap(([t, now = '', add = []]) => [now, ...add].map(x => t + x));
+  const p = document.createElement('div'); p.className = 'gauge'; p.style.width = hint.clientWidth + 'px'; p.innerHTML = l.map(t => `<p>${esc(t)}</p>`).join(''); panel.append(p);
+  const high = Math.max(18, ...$$('p', p).map(x => x.offsetHeight)); p.remove(); hint.style.minHeight = l.length ? high + 14 + 'px' : '';
 }
 
-// the same two marks in words, for the choice or the row pointed at
-const SAME = ' In your game as recommended.', NEW = ' New in the pack.', LATE = ' Still downloading.', low = t => /^O(n|ff)$/.test(t) ? t.toLowerCase() : t;
-const mark = (id, v) => { const r = v === String(P.by[id].rec), n = v === inGame(id); return r && n ? SAME : r ? ' Recommended.' : n ? ' In your game now.' : ''; };
-const about = id => isNew(id) ? NEW : P.changed(s, id) ? ` Recommended ${id === 'res' ? s.now : low(P.recLabel(id))}.` : id === 'res' && was || inGame(id) === String(P.value(s, id)) ? SAME : ' As recommended.';
 // while nothing is pointed at, the foot line says what the two marks mean. Only the marks that are on the screen
 let aimed = false;
 function legend() {
-  const seen = q => $$(q, rows).some(e => e.offsetParent); aimed = false; if (!seen('.rec,.best')) return;
+  const seen = q => $$(q, rows).some(e => e.offsetParent); aimed = false;
   const key = (l, t) => { const on = l.filter(([q]) => seen(q)); return on.length ? `<span class="key" aria-hidden="true">${on.map(([, c]) => `<i class="${c}"></i>`).join('')}${t}</span>` : ''; };
-  const t = key([['.rec', 'bar'], ['.best:not(.off)', 'dot']], 'Recommended') + key([['.now', 'box'], ['.ring:not(.off)', 'ball']], 'In your game now'); if (hint.innerHTML !== t) hint.innerHTML = t;
+  const t = key([['.rec,.best.range', 'bar'], ['.best:not(.off,.range)', 'dot']], 'Recommended') + key([['.now', 'box'], ['.ring:not(.off)', 'ball']], 'In your game now'); if ((t || hint.querySelector('.key')) && hint.innerHTML !== t) hint.innerHTML = t;
 }
 
 /* ---------- keeping the screen true to `s` ---------- */
@@ -209,6 +216,7 @@ function marks() {
   for (const f of $$('[data-mod]', rows)) set(f.parentNode, coming(f.dataset.mod));
 }
 function sync(first) {
+  P.follow(s);
   late = 0; if (first) rows.classList.add('still');   // on opening, everything is simply there. It only slides when something changes
   for (const b of $$('button', nav)) { const c = mine(b.dataset.t), n = news(b.dataset.t); b.classList.toggle('mine', c.length > 0); b.classList.toggle('fresh', n.length > 0); b.title = [...n.map(x => 'New: ' + x), ...c].join('\n'); b.hidden = b.dataset.t === 'yours' && !Object.keys(s.skins).length; b.setAttribute('aria-expanded', String(open === b.dataset.t)); }
   const t = nav.querySelector('[aria-expanded=true]'); if (t) { const z = $$('button:not([hidden])', nav).pop(); line.style.width = z.offsetLeft + z.offsetWidth + 4 + 'px'; travel(line, t.offsetLeft, t.offsetLeft + t.offsetWidth); } line.offsetWidth; line.classList.toggle('on', !!t);
@@ -220,16 +228,16 @@ function sync(first) {
     r.classList.toggle('waits', !can); if (g) g.inert = !can;   // what needs another switch keeps its place while that is off, so nothing below it moves
     const here = inGame(id), v = String(P.value(s, id)); note(r, notes(isNew(id) && '<b>New</b>', id === 'fov' && refused === id && `<i class="only">${limits(id)}</i>`, !can && 'needs ' + P.by[d.needs].name, f && (P.changed(s, id) ? 'recommended ' + low(P.recLabel(id)) : d.old && s[id] === 'on' && OLD))); if (f) check(f, s[id] === 'on'); if (g) { pickIn(g, b => b.dataset.v === v); for (const b of $$('[role=radio]', g)) { const n = b.dataset.v === here; b.classList.toggle('now', n && here !== v); b.setAttribute('aria-description', [b.matches('.rec') ? 'recommended' : '', n ? 'in your game now' : ''].filter(Boolean).join(', ')); } } if (z) { const was = z.hidden; z.hidden = s.res !== 'custom'; z.firstElementChild.textContent = refused === id ? limits(id) : ''; if (was && !z.hidden && !first) move(z, { opacity: 0, transform: 'translateY(-4px)' }, 200); }
     const at = x => id === 'fov' ? Math.min(1, Math.max(0, (x - 1.6) / 1.4)) : d.opts.findIndex(o => String(o.id) === String(x)) / (d.opts.length - 1), ring = r.querySelector('.ring');
-    if (ring) { r.querySelector('.best').style.setProperty('--x', at(d.rec)); r.querySelector('.best').classList.toggle('off', v === String(d.rec)); ring.classList.toggle('off', here === null || here === v); if (here !== null) ring.style.setProperty('--x', at(here)); }
+    if (ring) { const b = r.querySelector('.best'), range = Array.isArray(d.rec), [from, to] = range ? d.rec : [d.rec]; b.hidden = from === undefined; b.classList.toggle('range', range); b.classList.toggle('off', v === String(from) && !range); b.style.setProperty('--x', at(from)); if (range) b.style.setProperty('--to', at(to)); ring.classList.toggle('off', here === null || here === v); if (here !== null) ring.style.setProperty('--x', at(here)); }
     if (i) { const n = d.opts.findIndex(o => o.id === s[id]); i.value = n; slide(i, n / (d.opts.length - 1)); i.setAttribute('aria-valuetext', d.opts[n].label); r.querySelector('output').textContent = d.opts[n].label; }
-    if (id === 'fov') { const f = r.querySelector('[data-fov]'), n = $('#fov'); f.value = s.fov; slide(f, (s.fov - 1.6) / 1.4); if (document.activeElement !== n) n.value = P.label(s, 'fov'); }
+    if (id === 'fov') { const f = r.querySelector('[data-fov]'), n = $('#fov'); f.value = s.fov; if (d.rec !== undefined) for (const i of [f, n]) i.setAttribute('aria-description', 'recommended ' + P.recLabel(id)); slide(f, (s.fov - 1.6) / 1.4); if (document.activeElement !== n) n.value = P.label(s, 'fov'); }
   }
   if ($('#more')) show($('#more'), !fine, first); if ($('#solnote')) show($('#solnote'), s.light === 'sol', first);
   if (open === 'mods') { pickIn($('#groups .tabs'), b => b.dataset.group === group); for (const b of $$('#groups [role=tab]')) { const n = news('mods', b.dataset.group); b.classList.toggle('fresh', n.length > 0); b.title = n.map(x => 'New: ' + x).join('\n'); } $('#groups [data-act=group]').textContent = groupOn() ? 'All off' : 'All on'; $('#groups [data-act=what]').setAttribute('aria-expanded', String(telling)); }
-  for (const f of $$('[data-mod]', rows)) { const on = s.mods[f.dataset.mod], m = P.mods.find(m => m.name === f.dataset.mod); check(f, on); note(f, notes(isNew(m.name) && '<b>New</b>', on ? m.on === false ? 'recommended off' : m.old && OLD : m.on !== false && 'recommended on')); }
+  for (const f of $$('[data-mod]', rows)) { const on = s.mods[f.dataset.mod], m = P.mods.find(m => m.name === f.dataset.mod), best = P.advice(s, m); check(f, on); note(f, notes(isNew(m.name) && '<b>New</b>', on ? best === false ? 'recommended off' : m.old && OLD : best && 'recommended on')); }
   for (const f of $$('[data-skin]', rows)) check(f, s.skins[f.dataset.skin]); for (const f of $$('[data-own]', rows)) check(f, s.own[f.dataset.own]);
   for (const i of $$('[data-size]', rows)) if (document.activeElement !== i) i.value = s[i.dataset.size];
-  marks(); edges(); if (first) { rows.offsetWidth; rows.classList.remove('still'); } if (!aimed) legend(); fit();
+  marks(); edges(); const where = [open, group, innerWidth].join(); if (first || where !== roomFor) { roomFor = where; room(); } if (first) { rows.offsetWidth; rows.classList.remove('still'); } if (!aimed) legend(); fit();
 }
 const inGroup = () => P.mods.filter(m => m.group === group && tabOf(m) === 'mods'), groupOn = () => inGroup().every(m => s.mods[m.name]);
 let counted = null;
@@ -402,14 +410,14 @@ const arrival = () => { const l = P.whatsNew || [], one = l.length === 1 && `${l
 const one = v => `<span class="one">${esc(v)}</span>`;   // a version never breaks at its hyphen
 const share = u => Math.round((u.share || 0) * 100) + '%';
 // the line in the versions panel: the same in a full sentence
-const status = () => (({ checking: 'Checking now.', current: up.stale ? `GitHub gave an older answer. ${seen ? `Last checked at ${esc(seen)}` : 'Try again in five minutes'}.` : `Nothing newer than ${one(P.pack)}, checked at ${esc(up.at)}.`, downloading: `Downloading ${up.what === 'mods' ? 'mods' : up.what + ' ' + one(up.version)}, ${share(up)}.`, offline: `No connection at ${esc(up.at)}. The app works with the pack it has.`, closed: `The pack's page on GitHub is still private, so the app can't check yet. It works with the pack it has.`,
-  restart: `App ${one(up.version)} is downloaded and starts the next time you open the app. ${link('restart', 'Restart now')}`, pack: `${one(arrival()[0])} downloaded at ${esc(up.at)}.`, failed: `${esc(up.why)} ${link('check', 'Try again')}` }[up.state] || (first && fetching ? `Getting the mods, ${percent(first.share)}.` : 'Not checked yet.')) + (newer() ? P.pack !== P.packInGame ? ` Your game has ${one(P.packInGame)} until you press Install.` : ' Not in your game until you press Install.' : ''));
+const status = () => (({ checking: 'Checking now.', current: up.stale ? `GitHub gave an older answer. ${seen ? `Last checked at ${esc(seen)}` : 'Try again in five minutes'}.` : `Nothing newer than pack ${one(P.pack)}, checked at ${esc(up.at)}.`, downloading: `Downloading ${up.what === 'mods' ? 'mods' : up.what + ' ' + one(up.version)}, ${share(up)}.`, offline: `No connection at ${esc(up.at)}. The app works with the pack it has.`, closed: `The pack's page on GitHub is still private, so the app can't check yet. It works with the pack it has.`,
+  restart: `App ${one(up.version)} is downloaded and starts the next time you open the app. ${link('restart', 'Restart now')}`, pack: `${one(arrival()[0])} downloaded at ${esc(up.at)}.`, failed: `${esc(up.why)} ${link('check', 'Try again')}` }[up.state] || (first && fetching ? `Getting the mods, ${percent(first.share)}.` : 'Not checked yet.')) + (newer() ? P.pack !== P.packInGame ? ` Your game has pack ${one(P.packInGame)} until you press Install.` : ' Not in your game until you press Install.' : ''));
 // the same in the title bar, in as few words as possible. Downloaded and installed are never mixed up
-const told = () => ({ checking: 'Checking', current: state === 'installing' ? '' : up.stale ? seen ? `Last checked at ${esc(seen)}` : 'Try again in 5 minutes' : !newer() ? `You have the latest, ${esc(P.pack)}` : P.pack !== P.packInGame ? `${esc(P.pack)} is the latest` : 'The latest is downloaded',
-  downloading: `${up.what === 'app' ? 'New app version' : up.what === 'mods' ? 'Mods' : up.version && up.version !== P.pack ? 'Pack ' + esc(up.version) : 'New mods'} <span aria-hidden="true">${share(up)}</span>`, restart: link('restart', 'Restart to update'),
+const told = () => ({ checking: 'Checking', current: state === 'installing' ? '' : up.stale ? seen ? `Last checked at ${esc(seen)}` : 'Try again in 5 minutes' : !newer() ? `You have the latest pack, ${esc(P.pack)}` : P.pack !== P.packInGame ? `Pack ${esc(P.pack)} is the latest` : 'The latest mods are downloaded',
+  downloading: `${up.what === 'app' ? 'New app version' : up.what === 'mods' ? 'Mods' : up.version && up.version !== P.pack ? 'Pack ' + esc(up.version) : 'New mods'} <span aria-hidden="true">${share(up)}</span>`, restart: link('restart', 'Restart to update the app'),
   pack: state === 'ready' ? `${esc(arrival()[0])} downloaded` : newer() ? link('again', esc(arrival().join(' ')) + ' ready') : '', offline: 'No connection', failed: link('about', 'Update failed'), closed: 'Updates are off' }[up.state] || '');
-// beside a long version number (a beta, a practice copy) "You have the latest" doesn't fit: then it says the same in fewer words. Every other line keeps its link and its share
-function bar(t) { now.innerHTML = t; if (t.startsWith('You have the latest,') && now.scrollWidth > now.clientWidth) now.textContent = now.textContent.replace('You have the latest,', 'Up to date,'); }
+// beside a long version number (a beta, a practice copy) "You have the latest pack" doesn't fit: then it says the same in fewer words. Every other line keeps its link and its share
+function bar(t) { now.innerHTML = t; if (t.startsWith('You have the latest pack,') && now.scrollWidth > now.clientWidth) now.textContent = now.textContent.replace('You have the latest', 'Latest'); }
 // a pack has been downloaded while the window is open, also one that takes the place of another that was waiting: the heading comes up in mustard and cools down
 const arrived = h => h.animate([{ transform: 'translateY(8px)', opacity: 0, color: '#c08f1f', easing: 'cubic-bezier(.22,1,.36,1)' }, { transform: 'none', opacity: 1, color: '#c08f1f', offset: .16 }, { color: '#c08f1f', offset: .6 }, {}], 1800);
 function update(u) {   // the arrow always finishes its turn, so a quick answer doesn't flicker
@@ -418,7 +426,7 @@ function update(u) {   // the arrow always finishes its turn, so a quick answer 
 }
 function report(u) {
   const same = up.state === u.state && up.what === u.what; up = u; if (u.state === 'current' && !u.stale || u.state === 'pack') seen = u.at; body.dataset.up = u.state; $('#check').style.setProperty('--p', u.share || 0); clearTimeout(bye); now.classList.remove('bye');
-  if (u.state === 'pack') { s = full(s); const n = P.settings.length + P.mods.length; if (n !== known) { known = n; led = false; if (open && open !== 'news') build(open); } else if (open === 'changes') rows.innerHTML = PANELS.changes(); }   // picks stay; what the new pack adds starts as recommended and is marked "New"
+  if (u.state === 'pack') { s = full(s); const n = P.settings.length + P.mods.length; if (n !== known) { known = n; led = false; if (open && open !== 'news') build(open); } else if (open === 'changes') rows.innerHTML = PANELS.changes(); }   // picks stay; what the new pack adds starts as on a first install and is marked "New"
   const alone = u.state === 'restart' && idle && !open && (state === 'ready' || !!first && state !== 'installing'), t = alone ? 'Restarting' : told();
   if (same && now.querySelector('span')) now.querySelector('span').textContent = share(u); else { bar(t); if (t) move(now, { opacity: 0 }); }
   if (/current|closed/.test(u.state) || u.state === 'pack' && state === 'ready') bye = setTimeout(() => now.classList.add('bye'), u.state === 'pack' ? 6000 : 3000);
@@ -444,7 +452,7 @@ function swapped(act, from) {
 }
 const ACTS = {
   plan: () => toggle('plan'), about: () => toggle('about'), changes: () => toggle('changes'), shut: () => toggle(open), older: allVersions, check: () => HOST.check(), restart: () => state !== 'installing' && HOST.restart(copy(s)), fine: () => { fine = true; sync(); rows.querySelector('[data-row=textures] [tabindex="0"]').focus({ focusVisible: false }); }, reset: useRecommended, undo: putBack, again: () => become('ready'), hold,
-  what: tell, group: () => { const to = !groupOn(); inGroup().forEach(m => s.mods[m.name] = to); sync(); },
+  what: tell, group: () => { const to = !groupOn(); inGroup().forEach(m => { s.mods[m.name] = to; s.touched[m.name] = true; }); sync(); },
   backup: () => HOST.open('backup'), log: () => HOST.open('log'), folder: async () => { if (await HOST.chooseFolder()) { met.clear(); take(HOST.read() || s); become('ready'); } }
 };
 document.addEventListener('click', e => {
@@ -453,7 +461,7 @@ document.addEventListener('click', e => {
   if (b === go) { if (first && first.problem && state === 'ready') return fetchMods(); return { ready: install, failed: install, done: () => HOST.close(), lost: ACTS.folder, getting: () => {}, nonet: fetchMods }[state](); }
   if (d.group) { meet(); const l = Object.keys(P.groups), dir = Math.sign(l.indexOf(d.group) - l.indexOf(group)); group = d.group; unrolled(); hint.textContent = ''; aimed = false; sync(); return dir && enter(dir, () => $$('#rows>[data-in]:not([hidden])')); }
   if (d.id && d.id === refused) refused = '';
-  if (d.id) P.put(s, d.id, typed(P.by[d.id], d.v)); else if (d.tog) s[d.tog] = s[d.tog] === 'on' ? 'off' : 'on'; else if (d.mod) s.mods[d.mod] = !s.mods[d.mod]; else if (d.skin) s.skins[d.skin] = !s.skins[d.skin]; else if (d.own) s.own[d.own] = !s.own[d.own];
+  if (d.id) P.put(s, d.id, typed(P.by[d.id], d.v)); else if (d.tog) s[d.tog] = s[d.tog] === 'on' ? 'off' : 'on'; else if (d.mod) { s.mods[d.mod] = !s.mods[d.mod]; s.touched[d.mod] = true; } else if (d.skin) s.skins[d.skin] = !s.skins[d.skin]; else if (d.own) s.own[d.own] = !s.own[d.own];
   sync(); tip(b); if (d.v === 'custom') { const w = $('[data-size=cw]'); w.focus(); w.select(); }
 });
 for (const n of ['pointerover', 'focusin']) rows.addEventListener(n, e => e.pointerType !== 'touch' && tip(e.target));
@@ -461,7 +469,7 @@ rows.addEventListener('pointerleave', legend);
 // while a slider is dragged its marks are out of the way; they come back where they still differ
 let held = null; const letGo = () => { if (held) held.track.classList.remove('moving', 'quick'); held = null; };
 rows.addEventListener('pointerdown', e => { if (e.target.type === 'range') held = { track: e.target.parentNode, n: 0 }; }); for (const n of ['pointerup', 'pointercancel', 'blur']) addEventListener(n, letGo);
-rows.addEventListener('input', e => { const i = e.target, d = i.dataset; if (refused) { refused = ''; if (i.type !== 'range') sync(); } if (held && i.type === 'range') { held.track.classList.add('moving'); held.track.classList.toggle('quick', ++held.n > 1); } if (d.size) { s[d.size] = i.value.replace(/\D/g, '').slice(0, 5); return tip(i); } if (d.slide) s[d.slide] = P.by[d.slide].opts[+i.value].id; else if ('fov' in d) s.fov = +(+i.value).toFixed(2); else return; sync(); tip(i); });
+rows.addEventListener('input', e => { const i = e.target, d = i.dataset; if (refused) { refused = ''; if (i.type !== 'range') sync(); } if (held && i.type === 'range') { held.track.classList.add('moving'); held.track.classList.toggle('quick', ++held.n > 1); } if (d.size) { s[d.size] = i.value.replace(/\D/g, '').slice(0, 5); sync(); return tip(i); } if (d.slide) s[d.slide] = P.by[d.slide].opts[+i.value].id; else if ('fov' in d) s.fov = +(+i.value).toFixed(2); else return; sync(); tip(i); });
 rows.addEventListener('change', e => { const i = e.target, k = i.dataset.size;
   const accept = (id, v) => { const ok = allowed(id, v); refused = ok || !i.value.trim() ? '' : id; return ok; };   // an emptied box just gets its number back
   if (i.id === 'fov') { const v = parseFloat(i.value.replace(',', '.')); if (accept('fov', v)) s.fov = v; i.value = P.label(s, 'fov'); tip(i); }

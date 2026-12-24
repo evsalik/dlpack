@@ -5,7 +5,7 @@
   const esc = t => String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   // the design's own list and rows, to start from again on every read
   const designMods = P.mods.map(m => ({ ...m }));
-  const designRows = P.settings.map(d => ({ ...d, opts: d.opts.slice() }));
+  const designRows = P.settings.map(d => ({ rec: undefined, ...d, opts: d.opts.slice() }));   // with every key: a later pack may not have what this one put there
   const designOpts = Object.fromEntries(designRows.map(d => [d.id, d.opts]));
   const designEstimate = { ...P.estimate };
   // text from the pack that goes into the page's HTML: no markup of its own
@@ -41,14 +41,16 @@
     P.mods.splice(0, P.mods.length, ...r.mods.map(m => {
       // a pack that says which tab a mod is in also says its group and its text
       const d = m.tab === undefined && named(m);
-      return { name: m.name, group: d ? d.group : m.group, tip: d ? d.tip : m.tip, fps: plain(m.fps), old: r.old.includes(m.name), tab: m.tab || 'mods', on: m.on !== false };
+      return { name: m.name, group: d ? d.group : m.group, tip: d ? d.tip : m.tip, fps: plain(m.fps), old: r.old.includes(m.name), tab: m.tab || 'mods',
+        about: m.about, start: m.start, rec: m.recommended ?? undefined, at: m.at };
     }));
 
     rowMod = { low: 'Low detail map', light: 'Brighter lighting', voice: 'Voice lines' };
     for (const c of r.choiceMods || []) {
       const num = c.id === 'voice';   // the voice volume is a number everywhere
+      const start = num ? +c.rec : c.rec;
       const given = {
-        name: plain(c.name), about: c.about || '', rec: num ? +c.rec : c.rec,
+        name: plain(c.name), about: c.about || '', more: c.more, start, rec: c.recommended ? start : undefined,
         opts: c.options.map(o => ({ id: num ? +o.id : plain(o.id), label: plain(o.label), tip: o.tip || '', fps: o.fps ? plain(o.fps) : undefined }))
       };
       let d = P.by[c.id];
@@ -64,12 +66,21 @@
     for (const d of P.settings) if (d.mod) P.asChoice[d.mod] = d.id;
 
     Object.assign(P.estimate, designEstimate, r.estimate);
-    if (r.mapFps) {
-      const light = P.by.light;
-      if (r.mapFps.light) light.opts = light.opts.map(o => o.id === 'brighter' ? { ...o, fps: plain(r.mapFps.light) } : o);
-      if (r.mapFps.low) P.by.low.fps = plain(r.mapFps.low);
-      P.by.low.old = r.old.includes(rowMod.low);
+    const { low, light } = r.mapMods, row = P.by;
+    row.light.opts = row.light.opts.map(o => o.id === 'brighter' ? { ...o, tip: light.about || o.tip, fps: plain(light.fps) || o.fps } : o);
+    if (low.fps) row.low.fps = plain(low.fps);
+    row.low.more = low.about;
+    row.low.old = r.old.includes(rowMod.low);
+    if (light.recommended) row.light.rec = row.light.start;
+    if (low.recommended) row.low.rec = row.low.start;
+    // the rows that are no mod: nothing recommended, or a range where the value is a number. Anything else is for a later app
+    for (const [id, x] of Object.entries(r.rows || {})) {
+      const d = designOpts[id] && row[id], to = x && x.recommended;
+      if (!d) continue;
+      if (to === false) d.rec = undefined;
+      else if (id === 'fov' && Array.isArray(to) && to.length === 2 && to.every(Number.isFinite) && to[0] < to[1]) d.rec = to;
     }
+    row.solc.about = r.solColorsAbout || row.solc.about;
   }
 
   // Reads the setup. False when there is nothing to read yet: the mods are still to be downloaded.
@@ -95,10 +106,10 @@
     sol = r.solColors;
 
     offered('solv', r.solVersions, v => ({ id: v, label: esc(v), tip: `Project Sol ${v}.` }));
-    offered('solc', r.solColors.map(c => c[0]), v => {
-      const name = (r.solColors.find(c => c[0] === v) || [v, v])[1];
-      return { id: v, label: esc(name), tip: `${name}.` };
-    });
+    const colour = c => ({ id: c.id, label: esc(c.name), tip: c.tip || `${c.name}.` });
+    // a pack that explains the row has words for players in it, before that the design's are better
+    if (r.solColorsAbout) P.by.solc.opts = r.solColors.map(colour);
+    else offered('solc', r.solColors.map(c => c.id), v => colour(r.solColors.find(c => c.id === v)));
     const sizes = r.resolutions;
     offered('res', sizes.length ? ['keep', ...sizes, 'custom'] : [], v => ({ id: v, label: v.replace('x', '×'), tip: '' }));
     if (!r.sol) P.by.light.opts = P.by.light.opts.filter(o => o.id !== 'sol');
@@ -118,7 +129,7 @@
 
   // the choices as the Rust side takes them
   function choices(s) {
-    const { fresh, now, hz, ...rest } = s;
+    const { fresh, now, hz, touched, ...rest } = s;
     if (rest.textures === YOURS_MIP) rest.textures = 'yours';
     return rest;
   }
@@ -129,7 +140,7 @@
     if (s.low === 'on') extra.push('Low detail map');
     if (s.light === 'brighter') extra.push('Brighter lighting');
     if (s.voice < 100) extra.push(`Hero voices at ${s.voice}%`);
-    const colours = (sol.find(c => c[0] === s.solc) || ['', ''])[1];
+    const colours = (sol.find(c => c.id === s.solc) || { name: '' }).name;
     const screen = [['Resolution', l('res') + (s.res === 'keep' ? ', kept' : '')], ...(s.hz ? [['Refresh rate', `${s.hz} Hz, kept`]] : []), ['Field of view', l('fov')],
       ['Processor type', l('cpu')], ['Draw distance', l('farz')], ['Map extents', l('ext')],
       ...(s.own.fps === undefined ? [] : [['FPS limit', s.own.fps ? `${P.fpsLimit}, yours` : 'none']])];

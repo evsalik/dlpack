@@ -484,8 +484,13 @@ impl Session {
             sol_versions: Vec::new(),
             sol_colors: maps::sol_colors(&self.pack.manifest)
                 .iter()
-                .map(|c| (str_of(prop(c, "id")), str_of(prop(c, "name"))))
+                .map(|c| SolColor {
+                    id: str_of(prop(c, "id")),
+                    name: str_of(prop(c, "name")),
+                    tip: str_of(prop(c, "tip")),
+                })
                 .collect(),
+            sol_colors_about: str_of(maps::sol(&self.pack.manifest).and_then(|s| prop(s, "colorsAbout"))),
             resolutions: Vec::new(),
             choices: Value::Null,
             yours: BTreeMap::new(),
@@ -496,7 +501,11 @@ impl Session {
             serial: self.pack.serial,
             newer: false,
             choice_mods,
-            map_fps: map_fps(&self.pack.manifest),
+            map_mods: map_mods(&self.pack.manifest),
+            rows: prop(&self.pack.manifest, "rows")
+                .filter(|r| r.is_object())
+                .cloned()
+                .unwrap_or_default(),
             estimate: prop(&self.pack.manifest, "estimate")
                 .filter(|e| e.is_object())
                 .cloned()
@@ -691,8 +700,14 @@ pub struct ModInfo {
     pub fps: String,
     /// The tab the row is on: "mods", "map", "graphics" or "sound".
     pub tab: &'static str,
-    /// Whether the pack recommends it.
-    pub on: bool,
+    /// What it does in two to four sentences, "" when the pack has only the short text.
+    pub about: String,
+    /// Whether a first install starts with it.
+    pub start: bool,
+    /// Whether the pack recommends it on or off. None: it recommends neither.
+    pub recommended: Option<bool>,
+    /// The shapes of the picture ("4:3") it is recommended at, everywhere when empty.
+    pub at: Vec<String>,
 }
 
 /// A mod that is a row of choices, as the manifest's `choice` describes it.
@@ -706,8 +721,12 @@ pub struct ChoiceMod {
     pub about: String,
     pub tab: &'static str,
     pub group: &'static str,
-    /// Numbers for "voice", as the page holds that choice.
+    /// What it does in two to four sentences, "" when the pack has only `about`.
+    pub more: String,
+    /// What a first install starts with. Numbers for "voice", as the page holds that choice.
     pub rec: Value,
+    /// Whether the pack also recommends `rec`.
+    pub recommended: bool,
     /// The id of the mod's own file.
     pub base: Value,
     /// Whether there is an "off" choice: the mod is not installed.
@@ -716,10 +735,26 @@ pub struct ChoiceMod {
     pub options: Vec<Value>,
 }
 
+/// The mod behind a row of the Map tab.
+#[derive(Serialize, Debug, Clone, Default)]
+pub struct MapMod {
+    pub fps: String,
+    pub about: String,
+    /// None when the pack doesn't say.
+    pub recommended: Option<bool>,
+}
+
 #[derive(Serialize, Debug, Clone)]
-pub struct MapFps {
-    pub low: String,
-    pub light: String,
+pub struct MapMods {
+    pub low: MapMod,
+    pub light: MapMod,
+}
+
+#[derive(Serialize, Debug, Clone)]
+pub struct SolColor {
+    pub id: String,
+    pub name: String,
+    pub tip: String,
 }
 
 /// A mod that is new or changed since the last install made with this app.
@@ -751,9 +786,11 @@ pub struct Setup {
     pub sol: bool,
     /// A Sol map in the game is for an older version of the game's map. It stays; nothing is preselected for it.
     pub sol_stale: bool,
-    /// The Project Sol releases the pack offers, and its colour choices as (id, name).
+    /// The Project Sol releases the pack offers, its colour choices, and what the colours are ("" when the pack
+    /// doesn't say).
     pub sol_versions: Vec<String>,
-    pub sol_colors: Vec<(String, String)>,
+    pub sol_colors: Vec<SolColor>,
+    pub sol_colors_about: String,
     /// The pack's resolution presets, "WIDTHxHEIGHT".
     pub resolutions: Vec<String>,
     /// The page's setup as found, or null without a game folder.
@@ -770,7 +807,10 @@ pub struct Setup {
     /// The pack in use has something the last install made with this app did not put into the game.
     pub newer: bool,
     pub choice_mods: Vec<ChoiceMod>,
-    pub map_fps: MapFps,
+    pub map_mods: MapMods,
+    /// The manifest's `rows`: what the pack recommends in the rows that are no mod, or null. The page takes what it
+    /// knows of it.
+    pub rows: Value,
     /// The manifest's FPS estimate of the settings, or null.
     pub estimate: Value,
     pub whats_new: Vec<News>,
@@ -785,10 +825,44 @@ fn mod_list(manifest: &Value) -> Vec<ModInfo> {
             group: group_of(&m),
             fps: fps_of(&m),
             tab: tab_of(&m, "mods"),
-            on: m.default,
+            about: long_text(manifest, &m),
+            start: m.default,
+            recommended: match recommended(&m) {
+                Some(false) => None,
+                _ => Some(m.default),
+            },
+            at: shapes(&m),
             name: m.name,
         })
         .collect()
+}
+
+/// The mod's `recommended`, None when it says nothing.
+fn recommended(m: &ModEntry) -> Option<bool> {
+    prop(&m.raw, "recommended").and_then(Value::as_bool)
+}
+
+/// The mod's `recommendedAt`: shapes such as "4:3". Anything else in it is left out.
+fn shapes(m: &ModEntry) -> Vec<String> {
+    let whole = |s: &str| !s.is_empty() && s.len() < 4 && s.bytes().all(|b| b.is_ascii_digit());
+    ps::list(prop(&m.raw, "recommendedAt"))
+        .into_iter()
+        .filter_map(Value::as_str)
+        .filter(|s| {
+            s.split_once(':')
+                .is_some_and(|(w, h)| whole(w) && whole(h) && h != "0")
+        })
+        .map(str::to_string)
+        .collect()
+}
+
+/// The description, for the window's foot. A pack without `rows` is older than 6.6.0: its descriptions were
+/// written for another window, and the short texts are used instead.
+fn long_text(manifest: &Value, m: &ModEntry) -> String {
+    match prop(manifest, "rows") {
+        Some(_) => m.description.clone(),
+        None => String::new(),
+    }
 }
 
 /// Where the window lists a mod: `section`, else its category (which also orders the install).
@@ -827,11 +901,18 @@ fn fps_of(m: &ModEntry) -> String {
     }
 }
 
-fn map_fps(manifest: &Value) -> MapFps {
-    let fps = |m: Option<ModEntry>| m.map(|m| fps_of(&m)).unwrap_or_default();
-    MapFps {
-        low: fps(variants::snow_mod(manifest)),
-        light: fps(maps::lighting_mod(manifest)),
+fn map_mods(manifest: &Value) -> MapMods {
+    let of = |m: Option<ModEntry>| {
+        m.map(|m| MapMod {
+            fps: fps_of(&m),
+            about: long_text(manifest, &m),
+            recommended: recommended(&m),
+        })
+        .unwrap_or_default()
+    };
+    MapMods {
+        low: of(variants::snow_mod(manifest)),
+        light: of(maps::lighting_mod(manifest)),
     }
 }
 
@@ -848,10 +929,10 @@ fn choice_ids(m: &ModEntry) -> Vec<String> {
 fn choice_mods(manifest: &Value) -> Vec<ChoiceMod> {
     let mut mods = state::listed_mods(manifest);
     mods.extend(variants::voice_mod(manifest));
-    mods.iter().filter_map(choice_mod).collect()
+    mods.iter().filter_map(|m| choice_mod(manifest, m)).collect()
 }
 
-fn choice_mod(m: &ModEntry) -> Option<ChoiceMod> {
+fn choice_mod(manifest: &Value, m: &ModEntry) -> Option<ChoiceMod> {
     let choice = prop(&m.raw, "choice").filter(|c| c.is_object())?;
     let keys = |table| variants::variant_keys(m, table);
     let voice = variants::is_voice_mod(m);
@@ -930,7 +1011,9 @@ fn choice_mod(m: &ModEntry) -> Option<ChoiceMod> {
             .unwrap_or_else(|| pack::short_text(m)),
         tab: tab_of(m, if voice { "sound" } else { "mods" }),
         group: group_of(m),
+        more: long_text(manifest, m),
         rec: value(&rec),
+        recommended: recommended(m) != Some(false),
         base: value(&base),
         off,
         options,

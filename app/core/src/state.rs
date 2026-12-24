@@ -277,7 +277,11 @@ impl Window {
             hideout_fix: quality::hideout_fix_pick(Some(ctx)),
             snow_mode: variants::installed_snow_mode(&ctx.addons_dir, manifest, pack_dir, &ctx.pack_paths)
                 .into(),
-            flash_mode: variants::installed_flash_mode(&ctx.addons_dir, manifest, pack_dir),
+            flash_mode: if ctx.first_install {
+                variants::recommended_flash(manifest)
+            } else {
+                variants::installed_flash_mode(&ctx.addons_dir, manifest, pack_dir)
+            },
             options,
             // a recorded width the pack has no file for reads as 1.5x
             outline_width: ps::lower_inv(&quality::width_pick(Some(ctx), manifest)),

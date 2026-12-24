@@ -74,23 +74,26 @@ nav [data-t=full]{margin-left:auto}/* the last one, at the right edge: nothing t
 .nm{margin-right:auto;font-weight:500;transition:color var(--hover)}.flip .nm{overflow-wrap:anywhere}.nm small{font-size:13px;line-height:18px;font-weight:400;color:var(--mid)}.nm small span{margin-left:12px;white-space:nowrap}
 em{font-style:normal;font-size:13px}
 /* "What they do": a line on every mod under its name. The name, the switch and the choices stay at the same place in their row, only the row gets longer. app.js moves it */
-.what{display:none;font-size:13px;line-height:18px;font-weight:400;color:var(--mid);text-wrap:pretty}.told .what{display:block}.told .row>.what{flex:0 0 100%;margin:-5px 0 5px}
+.what{display:none;font-size:13px;line-height:18px;font-weight:400;color:var(--mid);text-wrap:pretty}:is(.told .what,.what.always){display:block}.told .row>.what{flex:0 0 100%;margin:-5px 0 5px}.row>.what.always{flex:0 0 100%;margin:3px 0 4px}/* clear of the plate, which stands above it */
 .told [data-in] .flip{align-items:flex-start;padding:5px 0}.told [data-in] .sw{margin-top:1px}.told .half{align-items:flex-start;padding:8px 0}.told .half .get{left:auto;top:auto;margin:6px 0 0 8px}
 .rolling>[data-in],.rolling+#hint{will-change:translate}
 /* one line that belongs to the pick above it */
 .aside{min-height:0;padding:0 0 9px;font-size:13px;line-height:18px;color:var(--mid)}
 
 /* two marks: a mustard line along the foot of what the pack recommends, and once something else is picked, an outline around what is in the game now.
-   On a slider they are a mustard circle and a ring on the track. The foot line says what they mean */
+   On a slider they are a mustard circle and a ring on the track, and a line under it for a range. The foot line says what they mean */
 .rec::after{content:'';position:absolute;inset:0;border-radius:inherit;box-shadow:inset 0 -2px 0 var(--gold);pointer-events:none}
 .seg button::before{content:'';position:absolute;inset:0;border-radius:inherit;box-shadow:inset 0 0 0 1px var(--line);opacity:0;transition:opacity var(--hover)}.seg .now::before{opacity:1}
 /* slide() in app.js moves the knob and the grey part behind it. They glide to a click, and stay under the pointer while dragging */
 .track{position:relative;display:flex;width:190px;height:24px;container-type:inline-size;background:linear-gradient(var(--well) 0 0) 0 50%/100% 4px no-repeat}
 .fill{position:absolute;inset:10px 0;overflow:hidden;pointer-events:none}.fill>span{position:absolute;inset:0;background:#8c8c8c}
 .fill>span,.track .knob{transition:translate var(--move),scale var(--press)}
-.track>i{position:absolute;top:50%;left:calc(8px + (100% - 16px)*var(--x,0));border-radius:50%;translate:-50% -50%;pointer-events:none;transition:scale var(--hover),opacity var(--hover)}
-.best{width:10px;height:10px;background:var(--gold)}.ring{width:16px;height:16px;background:var(--panel);box-shadow:inset 0 0 0 1px #8c8c8c}
-.track>.off,.moving>:is(.best,.ring){scale:.8;opacity:0;transition-duration:.1s}/* they leave faster than they come */
+.track>i{position:absolute;top:50%;left:calc(8px + (100% - 16px)*var(--x,0));border-radius:50%;translate:-50% -50%;pointer-events:none;transition:scale var(--hover),opacity var(--hover),background-color var(--hover)}.lit:hover .ring{background:#2c2c2c}
+.best{width:10px;height:10px;background:var(--gold)}
+/* a range has the line of the choices, under its stretch of the track. It stays, also while the knob is in it or moves */
+.track>.best.range{top:auto;bottom:0;width:calc((100% - 16px)*(var(--to,0) - var(--x,0)));height:2px;border-radius:1px;translate:0}
+.ring{width:16px;height:16px;background:var(--panel);box-shadow:inset 0 0 0 1px #8c8c8c}
+.track>.off,.moving>:is(.best:not(.range),.ring){scale:.8;opacity:0;transition-duration:.1s}/* they leave faster than they come */
 .track .knob{left:8px;width:16px;height:16px;background:var(--ink)}@media(hover:hover) and (pointer:fine){.track:hover .knob{scale:1.06}}.track:active .knob{scale:1.12}
 .quick .fill>span,.quick .knob{transition-duration:.1s,.12s}.quick:has([data-fov]) .fill>span,.quick:has([data-fov]) .knob{transition-duration:.05s,.12s;transition-timing-function:linear,ease}
 .key{margin-right:18px}.key i{display:inline-block;vertical-align:middle;margin:-2px 8px 0 0}.key .bar{width:16px;height:2px;border-radius:1px;background:var(--gold)}.key .dot{width:8px;height:8px;border-radius:50%;background:var(--gold)}
@@ -117,9 +120,10 @@ em{font-style:normal;font-size:13px}
 #groups .link{font-size:13px;white-space:nowrap}#groups [aria-expanded=true]{text-decoration-color:#ffffff40}#groups .link+.link{min-width:40px;margin-left:6px;text-align:right}
 
 .flip{flex:1 1 100%;min-height:32px;display:flex;align-items:center;gap:10px;position:relative;isolation:isolate}
-/* a soft light on the switch row under the pointer: the whole row is the button. Far fainter than the plate of a choice, and nothing moves */
-.flip::before{content:'';position:absolute;z-index:-1;inset:-4px -10px;border-radius:9px;background:#ffffff0b;opacity:0;pointer-events:none;transition:opacity var(--hover),background-color var(--hover)}.half .flip::before{inset:-7px -10px -8px}.half:has(small>*) .flip::before{bottom:-11px}/* the note under a name is on it too */
-.flip:hover::before{opacity:1}.flip:active::before{background:#ffffff14}.rolling .flip::before{opacity:0}
+/* a soft light on the row under the pointer. On a switch the whole row is the button, there it also answers a press. Far fainter than the plate of a choice, and nothing moves */
+.lit{position:relative;isolation:isolate}.lit:hover .nm{color:#fff}
+:is(.flip,.lit)::before{content:'';position:absolute;z-index:-1;inset:-4px -10px;border-radius:9px;background:#ffffff0b;opacity:0;pointer-events:none;transition:opacity var(--hover),background-color var(--hover)}.lit::before{inset:1px -10px}.half .flip::before{inset:-7px -10px -8px}.half:has(small>*) .flip::before{bottom:-11px}/* the note under a name is on it too */
+:is(.flip,.lit):hover::before{opacity:1}.flip:active::before{background:#ffffff14}.rolling :is(.flip,.lit)::before{opacity:0}
 .sw{flex:none;width:34px;height:20px;border-radius:10px;background:var(--well);position:relative}.sw::before{content:'';position:absolute;inset:0;border-radius:inherit;background:var(--gold);opacity:0;transition:opacity var(--hover)}
 .sw::after{content:'';position:absolute;inset:0;--l:4px;--r:16px;clip-path:rect(4px var(--r) 16px var(--l) round 6px);background:#7c7c7c;transition:--l var(--front),--r var(--rear),background-color var(--hover)}
 [aria-checked=true]>.sw::after{--l:18px;--r:30px;background:#fff;transition:--l var(--rear),--r var(--front),background-color var(--hover)}
@@ -137,6 +141,7 @@ em{font-style:normal;font-size:13px}
 .size:focus-within{outline:2px solid var(--ink)}.size .box:focus{outline:0}
 
 #hint{font-size:13px;line-height:18px;min-height:32px;padding:2px 0 12px;color:var(--mid)}#hint.soon{visibility:hidden}
+.gauge{position:absolute;visibility:hidden;font-size:13px;line-height:18px}/* measures the texts of the foot, see room() */
 
 /* the lists behind the small print: what will be installed, and about */
 .say{flex:1 1 100%;display:grid;grid-template-columns:104px 1fr;gap:0 16px;padding:5px 0;font-size:13px;line-height:20px}
