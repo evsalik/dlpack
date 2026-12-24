@@ -1,8 +1,8 @@
 //! The FPS figures from the pack's manifest to the finished screen: what is said beside Install is what the engine works
 //! out from the game afterwards.
 use crate::common::{self, need_pack, unpack_zip, zip_bytes};
-use crate::desk::Window;
-use crate::pc::{Pc, put, temp, turn};
+use crate::desk::{Window, on_a_clock};
+use crate::pc::{Pc, put, soon, temp, turn};
 use dlpack_engine::Engine;
 use dlpack_model::flow::{Act, Block, GainView, Piece};
 use dlpack_model::{Action, State, Val};
@@ -123,19 +123,35 @@ fn the_finished_screen_says_what_the_window_said_before() {
     std::fs::remove_dir_all(dir.ancestors().nth(2).unwrap()).unwrap();
 }
 
-/// Every install ends with a full bar, for a moment and no longer.
+/// Every install ends with a full bar, for a moment and no longer. The clock stands still: only the test moves it.
 #[test]
 fn the_bar_stands_full_before_the_finished_screen() {
     need_pack!();
     let _turn = turn();
     let pc = Pc::new("full bar");
-    let mut window = Window::started(pc.with_pack());
-    window.desk.act(Action::Flow(Act::Go));
-    let full = |d: &dlpack_engine::Desk| d.view().main.button.label == "100%" && d.next().is_some();
-    window.until("the full bar", |d| full(d) || d.view().main.state == State::Done);
-    let main = window.desk.view().main;
-    assert_eq!((main.state, main.button.share), (State::Installing, Some(1.0)));
-    assert!(window.desk.next() <= Some(Duration::from_millis(180)));
-    window.look();
-    assert_eq!(window.desk.view().main.state, State::Done);
+    let (mut desk, clock) = on_a_clock(&pc);
+    desk.act(Action::Flow(Act::Go));
+    soon("the full bar", || {
+        desk.poll();
+        desk.asks();
+        assert_ne!(desk.view().main.state, State::Done, "it was never full");
+        desk.next() == Some(Duration::from_millis(180))
+    });
+    let start = clock.get();
+    for (ms, state) in [
+        (0, State::Installing),
+        (179, State::Installing),
+        (180, State::Done),
+    ] {
+        clock.set(start + ms);
+        desk.poll();
+        let main = desk.view().main;
+        assert_eq!(main.state, state, "after {ms} ms");
+        if state == State::Installing {
+            assert_eq!(
+                (main.button.label.as_str(), main.button.share),
+                ("100%", Some(1.0))
+            );
+        }
+    }
 }

@@ -131,7 +131,7 @@ fn a_start_after_a_restart_has_the_picks_of_before() {
 }
 
 /// A window of a PC with a pack, and its clock, which only the test moves.
-fn on_a_clock(pc: &Pc) -> (Desk, Rc<Cell<u64>>) {
+pub fn on_a_clock(pc: &Pc) -> (Desk, Rc<Cell<u64>>) {
     let clock = Rc::new(Cell::new(5000));
     let now = clock.clone();
     let engine = pc.with_pack().with_menu(pc.menu());
