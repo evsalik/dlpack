@@ -7,11 +7,18 @@
 //! something before the window opens, `--then '{"mod": "HUD++"}'` after it is there; both can be
 //! given several times and take the model's actions as JSON.
 //!
+//! `--pictures` says that this PC has the pictures of the settings, so rows have an eye. They are
+//! made up and drawn on the spot; `--then '{"peek": {"setting": "light"}}'` opens one.
+//!
 //! `--zoom 1.5` draws it larger, `--at 0,0` places the window. `--virtual` stops the clock and
 //! `--adv 120` moves it on after the `--then`s, for a picture of one moment.
 #![cfg_attr(windows, windows_subsystem = "windows")]
 
+#[path = "../../kit/examples/gallery/scene.rs"]
+mod scene;
+
 use std::rc::Rc;
+use std::sync::Arc;
 use std::time::Duration;
 
 use dlpack_kit::gpui::{
@@ -20,14 +27,17 @@ use dlpack_kit::gpui::{
 };
 use dlpack_kit::{Kit, KitOptions, PANEL, col, root, zoom};
 use dlpack_model::{Action, Model, Panel};
-use dlpack_settings::{Send, focus, panel};
-use serde_json::Value;
+use dlpack_pictures::Album;
+use dlpack_settings::{Send, escape, focus, panel};
+use scene::Look;
+use serde_json::{Value, json};
 
 struct Options {
     panel: Panel,
     who: String,
     setup: Vec<Value>,
     acts: Vec<Action>,
+    pictures: bool,
     then: Vec<Action>,
     zoom: f32,
     at: Option<(f32, f32)>,
@@ -41,6 +51,7 @@ fn options() -> Options {
         who: "yours".into(),
         setup: Vec::new(),
         acts: Vec::new(),
+        pictures: false,
         then: Vec::new(),
         zoom: 1.0,
         at: None,
@@ -51,6 +62,10 @@ fn options() -> Options {
     while let Some(flag) = args.next() {
         if flag == "--virtual" {
             o.stopped_clock = true;
+            continue;
+        }
+        if flag == "--pictures" {
+            o.pictures = true;
             continue;
         }
         let value = args.next().unwrap_or_else(|| panic!("{flag} needs a value"));
@@ -92,11 +107,40 @@ fn model(o: &Options) -> Model {
     let setup = Box::new(serde_json::from_value(setup).expect("the engine's setup"));
     let mut model = Model::new();
     model.apply(Action::Load { setup, picks: None });
+    if o.pictures {
+        let here = json!({
+            "light": ["game", "brighter", "sol"], "solc": ["today", "richer", "vibrant"], "low": ["off", "on"],
+            "snow": ["off", "ground", "falling"], "thick": ["off", "1", "1.5", "2"], "fov": ["3"],
+            "see-far": ["off", "on"], "farz": ["6000", "default"], "preset": ["comp", "bal", "qual"],
+            "textures": ["4", "2", "0"], "mod-hud": ["off", "on"], "mod-flat-hp-bars": ["off", "on"],
+        });
+        model.apply(Action::Pictures(
+            serde_json::from_value(here).expect("rows and choices"),
+        ));
+    }
     model.apply(Action::Toggle(o.panel));
     for action in &o.acts {
         model.apply(action.clone());
     }
     model
+}
+
+/// A made-up picture of a choice, as the WebP file the app would have on the disk.
+fn webp(row: &str, choice: &str) -> Option<Vec<u8>> {
+    let look = match (row, choice) {
+        (_, "game" | "off" | "0" | "default") => Look::Night,
+        ("snow", "ground") => Look::Snow,
+        ("snow", "falling") => Look::Falling,
+        (_, "sol" | "vibrant" | "qual" | "2") => Look::Warm,
+        (_, "4" | "comp" | "6000") => Look::Plain,
+        _ => Look::Bright,
+    };
+    let (w, h) = if row == "fov" { (1792, 1008) } else { (1280, 720) };
+    let mut webp = Vec::new();
+    image::codecs::webp::WebPEncoder::new_lossless(&mut webp)
+        .encode(&scene::pixels(look, w, h), w, h, image::ExtendedColorType::Rgba8)
+        .ok()?;
+    Some(webp)
 }
 
 struct Panels {
@@ -115,12 +159,15 @@ impl Panels {
 impl Render for Panels {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         Kit::of(cx).frame(window);
+        if let Some(album) = Album::of(cx) {
+            album.frame(window, cx);
+        }
         let this = cx.entity().downgrade();
         let send: Send = Rc::new(move |action, window, cx| {
             this.update(cx, |this, cx| this.act(action, window, cx)).ok();
         });
         let view = self.model.view().rows.expect("a panel with rows is open");
-        let drawn = panel(&view, send, window, cx);
+        let drawn = panel(&view, send.clone(), window, cx);
         let wanted = size(px((560.0 * zoom()).round()), px((drawn.height * zoom()).round()));
         if window.viewport_size() != wanted {
             window.resize(wanted);
@@ -128,6 +175,11 @@ impl Render for Panels {
         root(window, cx)
             .size_full()
             .bg(col(PANEL))
+            .capture_key_down(move |ev, window, cx| {
+                if ev.keystroke.key == "escape" && escape(&view, &send, window, cx) {
+                    cx.stop_propagation();
+                }
+            })
             .child(div().child(drawn.element))
     }
 }
@@ -171,6 +223,7 @@ fn main() {
             stopped_clock: o.stopped_clock,
         };
         Kit::install(cx, kit).expect("the fonts");
+        Album::install(cx, Arc::new(webp));
         cx.on_window_closed(|cx, _| {
             if cx.windows().is_empty() {
                 cx.quit();
