@@ -579,6 +579,7 @@ impl Run<'_> {
         let mut note = journal::Journal {
             pack: ps::str_of(ps::prop(self.manifest, "version")),
             first: ctx.first_install,
+            build: journal::build_now(&self.env.backup_root, &record.prev, &ctx.citadel),
             game: ps::show(&ctx.game_path),
             maps,
             made: record.made.clone(),

@@ -13,7 +13,7 @@ use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
 use std::time::SystemTime;
 
-const APP_ID: &str = "1422450";
+pub const APP_ID: &str = "1422450";
 
 static USRLOCAL: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r#"(?im)^\s*"?UserSettingsPathID"?\s+"?USRLOCAL"?"#).expect("regex"));

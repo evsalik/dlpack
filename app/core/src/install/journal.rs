@@ -61,6 +61,8 @@ pub fn this_pc() -> String {
 pub struct Journal {
     /// The PC it was written on.
     pub pc: String,
+    /// The game's version (`valve::steam::build`), "" when it is not known to be the one that gameinfo.gi was of.
+    pub build: String,
     /// "install", "removal", or for a folder that only holds copies: "undo", "failed", and "unfinished" until all
     /// copies are made.
     pub what: String,
@@ -103,7 +105,7 @@ impl Journal {
             })
             .collect();
         json!({
-            "format": 1, "pc": this_pc(), "what": self.what, "pack": self.pack, "first": self.first, "game": self.game,
+            "format": 1, "pc": this_pc(), "build": self.build, "what": self.what, "pack": self.pack, "first": self.first, "game": self.game,
             "prev": self.prev, "files": files,
             "maps": self.maps.iter().map(MapNote::to_json).collect::<Vec<_>>(),
             "made": self.made.iter().map(|p| ps::show(p)).collect::<Vec<_>>(),
@@ -131,6 +133,7 @@ impl Journal {
         }
         Some(Journal {
             pc: text(v, "pc"),
+            build: text(v, "build"),
             what: text(v, "what"),
             pack: text(v, "pack"),
             first: ps::truthy(ps::prop(v, "first")),
@@ -300,10 +303,21 @@ fn valves(dir: &Path) -> Option<Vec<u8>> {
     own.then(|| valve::without_addons_bytes(bytes))
 }
 
-/// Valve's gameinfo.gi from the newest backup that holds one: Steam brings a newer one only over the pack's, and the
-/// next install then backs that up.
-pub fn valve_gameinfo(root: &Path) -> Option<Vec<u8>> {
-    folders(root).iter().rev().find_map(|n| valves(&root.join(n)))
+/// Valve's gameinfo.gi from every backup that holds one, newest first, with the game's version it was of. The newest
+/// is the likeliest: Steam brings a newer one only over the pack's, and the next install then backs that up.
+pub fn valve_gameinfos(root: &Path) -> Vec<(Vec<u8>, String)> {
+    let build = |dir: &Path| Journal::of(dir).map(|j| j.build).unwrap_or_default();
+    let dirs = folders(root).into_iter().rev().map(|n| root.join(n));
+    dirs.filter_map(|d| Some((valves(&d)?, build(&d)))).collect()
+}
+
+/// The version for a new note, when the gameinfo.gi that it backs up is of that version for all the app knows: not
+/// when the backup before this one, `prev`, is of a removal that had to put in one that may be older.
+pub fn build_now(root: &Path, prev: &str, citadel: &Path) -> String {
+    match Journal::of(&root.join(prev)) {
+        Some(j) if j.what == "removal" && j.build.is_empty() => String::new(),
+        _ => valve::steam::build(citadel),
+    }
 }
 
 /// The newest backup from before the pack was in the game: the player's own video.txt and autoexec.cfg are in it.

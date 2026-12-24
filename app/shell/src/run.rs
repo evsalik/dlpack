@@ -31,6 +31,9 @@ pub struct Reply {
     pub why: String,
     /// Things the player should know after an install that worked.
     pub notes: Vec<String>,
+    /// After a removal: Steam should check the game's files (`Went::check`).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub check: bool,
     /// What the game gains now and what this install changed, after an install that worked.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub gain: Option<Box<Gain>>,

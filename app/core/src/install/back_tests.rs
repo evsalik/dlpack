@@ -66,7 +66,7 @@ struct Pc {
 impl Drop for Pc {
     fn drop(&mut self) {
         hooks::clear();
-        let _ = std::fs::remove_dir_all(&self.root);
+        let _ = std::fs::remove_dir_all(self.root.parent().unwrap());
     }
 }
 
@@ -80,8 +80,9 @@ fn sol_map() -> Vec<u8> {
 impl Pc {
     /// A player's PC before the pack: Valve's gameinfo.gi, own settings, a skin on a number the pack uses.
     fn new(tag: &str) -> Pc {
-        let root = std::env::temp_dir().join(format!("dlp-back-{}-{tag}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&root);
+        let steamapps = std::env::temp_dir().join(format!("dlp-back-{}-{tag}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&steamapps);
+        let root = steamapps.join("common");
         let pack = root.join("pack");
         put(
             &pack.join("addons/pak01_dir.vpk"),
@@ -153,6 +154,7 @@ impl Pc {
             game_runs: Cell::new(false),
         };
         put(&pc.citadel("gameinfo.gi"), valve::GAMEINFO);
+        pc.update("6950");
         put(&pc.citadel("cfg/autoexec.cfg"), AUTOEXEC);
         put(&pc.citadel("cfg/user_keys_0_slot0.vcfg"), "keys");
         put(&pc.citadel("addons/pak01_dir.vpk"), skin("abrams"));
@@ -162,6 +164,25 @@ impl Pc {
     }
     fn citadel(&self, name: &str) -> PathBuf {
         self.root.join("game/game/citadel").join(name)
+    }
+    /// The game is of this version now. Its gameinfo.gi is left as it is.
+    fn update(&self, version: &str) {
+        let text = format!("ClientVersion={version}\r\nServerVersion={version}\r\n");
+        put(&self.citadel("steam.inf"), text);
+    }
+    /// Steam's list of the installed files: in two parts, the second with the hash of `file`.
+    fn steam_lists(&self, file: &[u8]) {
+        let part = |id: u32| format!("\"{id}\"\n{{\n\"manifest\"\t\t\"{id}0\"\n}}\n");
+        let acf = format!(
+            "\"AppState\"\n{{\n\"InstalledDepots\"\n{{\n{}{}}}\n}}\n",
+            part(1),
+            part(2)
+        );
+        put(&self.root.with_file_name("appmanifest_1422450.acf"), acf);
+        let list = |hash: &[u8]| [&[0xD0, 0x17, 0xF6, 0x71, 9, 9], hash, &[7; 40]].concat();
+        put(&self.root.join("steam/depotcache/1_10.manifest"), list(&[1; 20]));
+        let sha = <sha1::Sha1 as sha2::Digest>::digest(file);
+        put(&self.root.join("steam/depotcache/2_20.manifest"), list(&sha));
     }
     fn video(&self) -> PathBuf {
         self.root.join("steam/userdata/1001/1422450/local/cfg/video.txt")
@@ -992,4 +1013,72 @@ fn what_another_pc_did_is_left_alone() {
     assert_eq!(pc.backups().len(), 2);
     let all = std::fs::read_dir(&pc.env.backup_root).unwrap().flatten();
     assert_eq!(all.filter(|e| e.path().is_dir()).count(), 11);
+}
+
+fn gameinfo(pc: &Pc) -> Vec<u8> {
+    std::fs::read(pc.citadel("gameinfo.gi")).unwrap()
+}
+
+#[test]
+fn an_older_versions_gameinfo_is_never_called_valves_own() {
+    let pc = Pc::new("older");
+    let older = [b"// older\r\n", valve::GAMEINFO].concat();
+    put(&pc.citadel("gameinfo.gi"), &older);
+    pc.update("6900");
+    pc.install(|_| {});
+    // of the version that is installed
+    assert!(!ok(pc.remove(false)).check);
+    assert_eq!(gameinfo(&pc), older);
+    ok(pc.undo());
+    // Steam has updated the game, and nothing tells whether this file is another one now
+    pc.update("6960");
+    assert!(ok(pc.remove(false)).check);
+    assert_eq!(gameinfo(&pc), older);
+    // an install and another removal don't make it any surer
+    pc.install(|_| {});
+    assert!(ok(pc.remove(false)).check);
+    // Steam's file has come over the pack's: that one is of the version there is
+    pc.install(|_| {});
+    let newer = [b"// newer\r\n", valve::GAMEINFO].concat();
+    put(&pc.citadel("gameinfo.gi"), &newer);
+    assert!(!ok(pc.remove(false)).check);
+    assert_eq!(gameinfo(&pc), newer);
+}
+
+#[test]
+fn the_built_in_gameinfo_is_valves_own_for_its_version_only() {
+    for (version, check) in [("6950", false), ("6951", true), ("", true)] {
+        let pc = Pc::new("built-in");
+        pc.install(|_| {});
+        std::fs::remove_dir_all(&pc.env.backup_root).unwrap();
+        pc.update(version);
+        assert_eq!(ok(pc.remove(true)).check, check, "{version}");
+    }
+}
+
+#[test]
+fn steams_list_tells_which_gameinfo_is_the_right_one() {
+    let pc = Pc::new("list");
+    let older = [b"// older\r\n", valve::GAMEINFO].concat();
+    put(&pc.citadel("gameinfo.gi"), &older);
+    pc.install(|_| {});
+    // an update that has not changed the file
+    pc.update("6960");
+    pc.steam_lists(&older);
+    assert!(!ok(pc.remove(false)).check);
+    assert_eq!(gameinfo(&pc), older);
+    ok(pc.undo());
+    // the right one is not the newest copy
+    pc.steam_lists(valve::GAMEINFO);
+    assert!(!ok(pc.remove(false)).check);
+    assert_eq!(gameinfo(&pc), valve::GAMEINFO);
+    ok(pc.undo());
+    // none of the copies is the right one, whatever the version says
+    pc.update("6950");
+    pc.steam_lists(b"another");
+    assert!(ok(pc.remove(false)).check);
+    ok(pc.undo());
+    // one list is missing: the version decides
+    std::fs::remove_file(pc.root.join("steam/depotcache/2_20.manifest")).unwrap();
+    assert!(!ok(pc.remove(false)).check);
 }

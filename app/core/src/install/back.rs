@@ -8,7 +8,8 @@ use crate::addons::SlotKind;
 use crate::context::Context;
 use crate::env::Env;
 use crate::ps::{self, eq_ci, pj};
-use crate::{autoexec, maps, valve, video};
+use crate::valve::{self, steam};
+use crate::{autoexec, maps, video};
 use serde_json::Value;
 use std::path::{Path, PathBuf};
 
@@ -63,6 +64,9 @@ pub struct Went {
     pub why: String,
     /// What the player should know after one that worked.
     pub notes: Vec<String>,
+    /// Nothing shows that the gameinfo.gi a removal put in is the one of the installed game version: Steam should
+    /// check the files.
+    pub check: bool,
     /// The backup folder of the install or removal that was undone, or of this removal.
     pub backup: PathBuf,
 }
@@ -259,6 +263,8 @@ struct Removal {
     files: Vec<Change<'static>>,
     maps: Vec<maps::MapRow>,
     notes: Vec<String>,
+    /// The gameinfo.gi is the one of the installed game version.
+    current: bool,
 }
 
 /// Everything of the pack in the game, and what each file becomes. `None`: nothing of it is there.
@@ -306,11 +312,7 @@ fn removal(ctx: &Context, manifest: &Value, env: &Env, keep_own: bool) -> Option
 
     // gameinfo.gi: Valve's own, with the lines for the player's own mods if any stay
     let have = std::fs::read(&ctx.gameinfo_path).unwrap_or_default();
-    let mut text = if ctx.gameinfo_is_stock && !have.is_empty() {
-        valve::without_addons_bytes(have.clone())
-    } else {
-        journal::valve_gameinfo(&env.backup_root).unwrap_or_else(|| valve::GAMEINFO.to_vec())
-    };
+    let (mut text, current) = valves_own(ctx, env, &have);
     if keep_own && of(SlotKind::Foreign).next().is_some() {
         match valve::with_addons(&ps::decode(&text)) {
             Some(with) => text = with.into_bytes(),
@@ -396,6 +398,7 @@ fn removal(ctx: &Context, manifest: &Value, env: &Env, keep_own: bool) -> Option
         files,
         maps,
         notes,
+        current,
     })
 }
 
@@ -420,6 +423,29 @@ fn this_card(ctx: &Context, manifest: &Value, path: &Path, before: Vec<u8>) -> V
         return before;
     }
     ctx.encode(path, &video::merge(&old, &set, &drop))
+}
+
+/// Valve's gameinfo.gi for the game version that is installed, and whether that is certain. `have` is the file in the
+/// game: when it is Valve's, Steam has put it there.
+fn valves_own(ctx: &Context, env: &Env, have: &[u8]) -> (Vec<u8>, bool) {
+    let now = steam::build(&ctx.citadel);
+    let mut all: Vec<(Vec<u8>, bool)> = Vec::new();
+    if ctx.gameinfo_is_stock && !have.is_empty() {
+        all.push((valve::without_addons_bytes(have.to_vec()), true));
+    }
+    let backups = journal::valve_gameinfos(&env.backup_root).into_iter();
+    let built_in = (valve::GAMEINFO.to_vec(), valve::GAMEINFO_BUILD.to_string());
+    all.extend(
+        backups
+            .chain([built_in])
+            .map(|(file, of)| (file, !now.is_empty() && of == now)),
+    );
+    let lists = steam::Lists::read(&ctx.game_path, env.steam_path.as_deref());
+    let says: Vec<Option<bool>> = all.iter().map(|(file, _)| lists.has(file)).collect();
+    let at = |ok: &dyn Fn(usize) -> bool| (0..all.len()).find(|i| ok(*i));
+    let listed = at(&|i| says[i] == Some(true));
+    let sure = listed.or_else(|| at(&|i| says[i].is_none() && all[i].1));
+    (all.swap_remove(sure.unwrap_or(0)).0, sure.is_some())
 }
 
 /// What can be done now. Compares files, which takes a moment.
@@ -498,7 +524,11 @@ impl Bar<'_> {
     }
     fn at(&mut self, text: &'static str, percent: f64) {
         self.text = text;
-        (self.events)(Event::Progress { text, percent, left: None });
+        (self.events)(Event::Progress {
+            text,
+            percent,
+            left: None,
+        });
     }
     /// `n` bytes of the map at `path` are written.
     fn wrote(&mut self, path: &Path, n: u64) {
@@ -660,6 +690,11 @@ pub fn remove(
         let mut save = || -> Result<(), String> {
             let mut note = Journal {
                 game: ps::show(&ctx.game_path),
+                build: if r.current {
+                    steam::build(&ctx.citadel)
+                } else {
+                    String::new()
+                },
                 ..Journal::bare("removal", prev.clone())
             };
             let files: Vec<&Path> = r.files.iter().map(|c| c.path.as_path()).collect();
@@ -713,6 +748,7 @@ pub fn remove(
         Ok(Went {
             ok: true,
             notes: r.notes,
+            check: !r.current,
             backup: dir,
             ..Default::default()
         })

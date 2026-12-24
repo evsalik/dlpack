@@ -506,20 +506,20 @@ async function goBack() {
     const tick = t => { const k = ms ? Math.min(1, Math.max(0, (t - t0) / ms)) : 1; paint(from + (share - from) * k); if (k < 1) raf = requestAnimationFrame(tick); }; raf = requestAnimationFrame(tick); };
   const r = await (q.what === 'undo' ? HOST.undo(step) : HOST.remove(q.own, step)); delete body.dataset.back; if (me !== run) return;
   if (!r.ok) { ended = r.title || ''; why = r.why || ''; return become('nope'); }
-  went = { ...q, u, kept: q.what === 'remove' && q.own && own > 0, notes: r.notes || [], steam: '' }; met.clear(); brought = ''; take(HOST.read() || P.empty()); known = P.settings.length + P.mods.length;
+  went = { ...q, u, kept: q.what === 'remove' && q.own && own > 0, notes: r.notes || [], check: !!r.check, steam: '' }; met.clear(); brought = ''; take(HOST.read() || P.empty()); known = P.settings.length + P.mods.length;
   become('went', 'went'); move(h, { opacity: 0, transform: 'translateY(4px)' }, 200);
 }
 async function clean() {
   ask.busy = true; go.inert = true; words(); const r = await HOST.cleanBackups(back.backups.old.names); go.inert = false; back = undefined;
   tidied = r.freed ? room4(r.freed) + ' freed' : 'nothing freed'; if (r.why) tidied += `. ${r.why}`; const t = tidied; become('ready', 'about'); tidied = t;
 }
-const wentWords = () => went.what === 'remove' ? ['The pack is out', went.kept ? 'Only your own mods load now' : 'The game is as Valve ships it', 'Close']
+const wentWords = () => went.what === 'remove' ? ['The pack is out', went.kept ? 'Only your own mods load now' : went.check ? 'One step left: let Steam check the files' : 'The game is as Valve ships it', 'Close']
   : ['Undone', went.u.what === 'removal' ? 'The pack is back in your game' : went.u.first ? 'The game is as it was before the pack' : went.u.to ? `Your game has pack ${esc(went.u.to)} again` : 'Your game is as it was before', 'Close'];
 const wentPanel = () => (went.notes.length ? `<p class="facts"><span>${went.notes.map(esc).join(' ')}</span></p>` : '')
   + (went.what === 'remove' ? `<div class="say ways" id="steam">${steamRow()}</div>` : '')
   + `<p class="facts${went.what === 'remove' || went.notes.length ? '' : ' end'}"><span>${link('backup', 'Your old files are in the backup')}</span>${went.what === 'remove' ? `<span id="undone">${link('back', 'Undo')}</span>` : link('again', 'Change something')}</p>`;
-// Steam's own check only ever starts with a press of this link
-const steamRow = () => `<b>Optional</b><span>${went.steam ? esc(went.steam) : link('steam', 'Let Steam check the game files too')}<span class="line">Steam puts changed game files back. It may take a few minutes.${went.kept ? ' Your own mods stop loading then.' : ''}</span></span>`;
+// Steam's own check only ever starts with a press of this link. check: nothing shows that the gameinfo.gi put in is the one of the installed game version
+const steamRow = () => `<b>${went.check ? 'Recommended' : 'Optional'}</b><span>${went.steam ? esc(went.steam) : link('steam', went.check ? 'Let Steam check the game files' : 'Let Steam check the game files too')}<span class="line">${went.check ? 'gameinfo.gi may be from an older version of the game. Steam then puts the right one in' : 'Steam puts changed game files back'}. It may take a few minutes.${went.kept ? ' Your own mods stop loading then.' : ''}</span></span>`;
 async function steamCheck() { const w = went, r = await HOST.steamCheck(); w.steam = r || 'Steam is checking now. You can close this app.'; if (open === 'went') { $('#steam').innerHTML = steamRow(); fit(); } }
 
 /* ---------- updates: the app and the pack have a version each. host.js does the work and reports it with APP.update() ---------- */

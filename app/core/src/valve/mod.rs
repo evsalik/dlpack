@@ -4,8 +4,13 @@ use crate::ps;
 use regex::Regex;
 use std::sync::LazyLock;
 
+pub mod steam;
+
 /// As build 6950 (23 Dec 2026) ships it, byte for byte: the SHA-1 is the one in Steam's list of the game's files.
 pub const GAMEINFO: &[u8] = include_bytes!("gameinfo.gi");
+
+/// Its version in steam.inf.
+pub const GAMEINFO_BUILD: &str = "6950";
 
 /// Ends every line `with_addons` adds.
 const MARK: &str = "// added by Deadlock Pack so that your own mods load";

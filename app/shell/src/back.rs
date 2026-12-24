@@ -214,6 +214,7 @@ fn go(
             Reply {
                 ok: true,
                 notes: w.notes,
+                check: w.check,
                 ..Reply::default()
             }
         }
