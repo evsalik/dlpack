@@ -176,6 +176,20 @@ fn this_pc_is_read() {
     assert_eq!(json!(undone.pack_in_game), expect["goingBack"]["undo"]["to"]);
 }
 
+/// A practice start on such a PC keeps to its own folder.
+#[test]
+fn practice_leaves_it_alone() {
+    let Some((root, _)) = here() else { return };
+    let (server, dir) = (Server::new(), folder(&root));
+    let practice = crate::pc::temp("left-practice");
+    crate::pc::put(&practice.join("webview/a"), "a");
+    let mut start = Start::default();
+    start.options.sandbox = Some(practice.clone());
+    engine(&root, &server, start).shown();
+    assert!(!practice.join("webview").exists() && dir.join("webview").exists());
+    std::fs::remove_dir_all(practice).unwrap();
+}
+
 /// That app has downloaded this one and started it: the picks come along, and it hears that the window is up.
 #[test]
 fn the_picks_come_along() {
@@ -217,5 +231,6 @@ fn what_1_3_1_left() {
 #[test]
 fn what_1_3_2_left() {
     on("1.3.2", "this_pc_is_read", false);
+    on("1.3.2", "practice_leaves_it_alone", false);
     on("1.3.2", "the_picks_come_along", true);
 }

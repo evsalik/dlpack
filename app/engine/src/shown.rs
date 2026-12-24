@@ -1,6 +1,8 @@
 //! What is due once the window's first picture is on the screen, or once it is clear that there will be none.
 use crate::{Engine, VERSION, caught};
 use dlpack_shell::{fetch, run, update};
+use std::fs::{remove_dir_all, rename};
+use std::path::Path;
 
 impl Engine {
     /// The window is up. Call it once, away from the window's thread.
@@ -16,10 +18,9 @@ impl Engine {
             if let (Some(store), Ok(_lock)) = (store, run::lock()) {
                 fetch::tidy(store, self.mods.in_use().as_deref());
             }
-            // The window up to 1.3.x was a web page and kept a browser's profile here, tens of MB. It goes at the
-            // first start that is not an update's: until then the old version may still have it open, or come back
+            // not on an update's start: until the next one the old version may still have it open, or come back
             if let (Some(store), None) = (store, &self.drawn) {
-                let _ = std::fs::remove_dir_all(store.dir.join("webview"));
+                delete_browser_folder(&store.dir);
             }
             // the program may have been moved since the last start
             if let Some(menu) = &self.menu {
@@ -37,5 +38,21 @@ impl Engine {
     /// its place and says so in its own window.
     pub fn old_version_waits(&self) -> bool {
         self.drawn.is_some()
+    }
+}
+
+/// The window up to 1.3.x was a web page, and Windows' browser kept a profile for it in the app's own folder, tens of
+/// MB. Where an old version still runs, it is in use, and half a profile would break that window. So it gets another
+/// name first, which Windows refuses while anything in it is open, and is deleted under that one. What a deletion that
+/// was cut off has left goes at the next start. A file or a link of such a name is not the browser's and stays.
+fn delete_browser_folder(dir: &Path) {
+    let (folder, old) = (dir.join("webview"), dir.join("webview.old"));
+    let is_folder = |path: &Path| path.symlink_metadata().is_ok_and(|m| m.is_dir());
+    if is_folder(&old) {
+        let _ = remove_dir_all(&old);
+    }
+    let free = old.symlink_metadata().is_err();
+    if free && is_folder(&folder) && rename(&folder, &old).is_ok() {
+        let _ = remove_dir_all(&old);
     }
 }
