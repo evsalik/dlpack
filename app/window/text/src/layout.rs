@@ -1,0 +1,271 @@
+//! Where every piece of text of a panel stands, in px of the design. The numbers are those of the 1.3.x page.
+
+use dlpack_kit::{ARCHIVO_600, Type};
+use dlpack_model::flow::{Block, Chip, Link, LinkPiece, Piece, Say, SayKind};
+
+use crate::flow::Flow;
+use crate::run::{Ink, Measure, Run, Style};
+
+/// The width of a panel's content.
+pub const WIDTH: f32 = 504.0;
+/// The column of the labels, and the room between it and the lists.
+pub const LABEL_WIDTH: f32 = 104.0;
+const LABEL_GAP: f32 = 16.0;
+const BODY_LEFT: f32 = LABEL_WIDTH + LABEL_GAP;
+const BODY_WIDTH: f32 = WIDTH - BODY_LEFT;
+
+/// The lists' text.
+pub const LIST: Type = Type {
+    line: 20.0,
+    ..Type::NOTE
+};
+/// A small heading over a part of a panel.
+pub const LEAD: Type = Type {
+    family: ARCHIVO_600,
+    ..Type::BODY
+};
+
+/// Between two values that stand side by side, and between two links.
+const APART: f32 = 18.0;
+/// "Copy details" keeps the room of "Could not copy".
+const DETAILS_WIDTH: f32 = 6.9 * 13.0;
+/// The row "Go back" has its two lines' room before the engine's answer is there.
+const WAYS_HEIGHT: f32 = 40.0;
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct LinkAt {
+    pub act: Link,
+    pub label: String,
+}
+
+/// A panel's text, laid out.
+#[derive(Clone, Debug, PartialEq, Default)]
+pub struct Laid {
+    pub height: f32,
+    pub runs: Vec<Run>,
+    /// What [`Style::link`] counts.
+    pub links: Vec<LinkAt>,
+    /// Top and height of every block.
+    pub blocks: Vec<(f32, f32)>,
+}
+
+/// Lays out the blocks from top to bottom. A block of a kind this crate does not draw takes no room.
+pub fn lay_out(measure: &dyn Measure, blocks: &[Block]) -> Laid {
+    let mut out = Setter {
+        measure,
+        laid: Laid::default(),
+    };
+    let mut led = false;
+    for (n, block) in blocks.iter().enumerate() {
+        let (top, first) = (out.laid.height, out.laid.runs.len());
+        out.laid.height += match block {
+            Block::Lead { text, link } => {
+                let after_list = n > 0 && matches!(blocks[n - 1], Block::Say(_));
+                led = true;
+                out.lead(top, after_list, text, link.as_ref())
+            }
+            Block::Say(say) => {
+                // the line about updates stands right above the versions
+                let status = matches!(blocks.get(n + 1), Some(Block::Log { .. }));
+                let tight = led || !(status || say.kind == SayKind::Ways || has_link(&say.body));
+                let room = if tight { 4.0 } else { 5.0 };
+                room + out.say(top + room, say, status) + room
+            }
+            _ => 0.0,
+        };
+        for run in &mut out.laid.runs[first..] {
+            run.block = n;
+        }
+        out.laid.blocks.push((top, out.laid.height - top));
+    }
+    out.laid
+}
+
+fn has_link(pieces: &[Piece]) -> bool {
+    pieces.iter().any(|p| match p {
+        Piece::Link(_) => true,
+        Piece::One(l) | Piece::Line(l) => has_link(l),
+        Piece::Chip(c) => has_link(&c.pieces),
+        _ => false,
+    })
+}
+
+struct Setter<'a> {
+    measure: &'a dyn Measure,
+    laid: Laid,
+}
+
+/// What decides how the pieces of a list look.
+#[derive(Clone, Copy)]
+struct Look {
+    kind: SayKind,
+    status: bool,
+    ink: Ink,
+}
+
+impl Setter<'_> {
+    fn lead(&mut self, top: f32, after_list: bool, words: &str, link: Option<&LinkPiece>) -> f32 {
+        let room = if after_list { 13.0 } else { 5.0 };
+        let mut width = WIDTH;
+        if let Some(l) = link {
+            let style = self.link_style(l, Type::BODY, Ink::Mid);
+            let mut flow = Flow::new(self.measure, WIDTH);
+            flow.piece(&l.label, style, 0.0);
+            width -= flow.one_line();
+            flow.lay(width, top + room, Type::BODY, &mut self.laid.runs);
+        }
+        let mut flow = Flow::new(self.measure, width);
+        flow.words(words, plain(LEAD, Ink::Ink));
+        let lines = flow.lay(0.0, top + room, LEAD, &mut self.laid.runs);
+        room + lines.max(1) as f32 * LEAD.line + 3.0
+    }
+
+    /// A label and its list. Returns the height without the room above and below.
+    fn say(&mut self, top: f32, say: &Say, status: bool) -> f32 {
+        let mut name = Flow::new(self.measure, LABEL_WIDTH);
+        name.words(&say.name, plain(LIST, Ink::Mid));
+        let mut label = name.lay(0.0, top, LIST, &mut self.laid.runs);
+        if let Some(mark) = &say.mark {
+            let mut flow = Flow::new(self.measure, LABEL_WIDTH);
+            flow.words(mark, plain(LIST, Ink::Ink));
+            let y = top + label as f32 * LIST.line;
+            label += flow.lay(0.0, y, LIST, &mut self.laid.runs);
+        }
+        let mut flow = Flow::new(self.measure, BODY_WIDTH);
+        let look = Look {
+            kind: say.kind,
+            status,
+            ink: Ink::Ink,
+        };
+        self.pieces(&mut flow, &say.body, look, true);
+        let lines = flow.lay(BODY_LEFT, top, LIST, &mut self.laid.runs);
+        let least = if say.kind == SayKind::Ways && say.name == "Go back" {
+            WAYS_HEIGHT
+        } else {
+            LIST.line
+        };
+        (lines.max(label) as f32 * LIST.line).max(least)
+    }
+
+    fn link_style(&mut self, l: &LinkPiece, ty: Type, ink: Ink) -> Style {
+        self.laid.links.push(LinkAt {
+            act: l.act,
+            label: l.label.clone(),
+        });
+        Style {
+            ty,
+            ink,
+            link: Some(self.laid.links.len() - 1),
+            selectable: false,
+        }
+    }
+
+    /// Puts pieces into the flow. `outer`: they are the list itself, not a part of one of its pieces.
+    fn pieces(&mut self, flow: &mut Flow, pieces: &[Piece], look: Look, outer: bool) {
+        let words = Style {
+            selectable: true,
+            ..plain(LIST, look.ink)
+        };
+        let strong = Style {
+            ink: if look.kind == SayKind::Past {
+                Ink::Mid
+            } else {
+                Ink::Ink
+            },
+            ..words
+        };
+        for (n, piece) in pieces.iter().enumerate() {
+            let link_before = n > 0 && matches!(pieces[n - 1], Piece::Link(_));
+            match piece {
+                Piece::Text(t) | Piece::Tick(t) => flow.words(t, words),
+                Piece::Strong(t) => flow.words(t, strong),
+                Piece::Soft(t) => {
+                    flow.margin(8.0);
+                    let grey = Style {
+                        ink: Ink::Mid,
+                        ..words
+                    };
+                    flow.whole(|flow| flow.words(t, grey));
+                }
+                Piece::Day(t) => {
+                    flow.whole(|flow| flow.piece(t, words, 96.0));
+                    flow.gap(APART);
+                }
+                Piece::One(l) => flow.whole(|flow| self.pieces(flow, l, look, false)),
+                Piece::Line(l) => {
+                    flow.end_line();
+                    self.pieces(flow, l, look, false);
+                    flow.end_line();
+                }
+                Piece::Break => flow.end_line(),
+                Piece::Chip(c) => self.chip(flow, c, look),
+                Piece::Link(l) => {
+                    let alone = outer && look.kind != SayKind::Pair && look.kind != SayKind::Ways;
+                    if alone && !look.status {
+                        flow.end_line();
+                    } else if link_before {
+                        flow.gap(APART);
+                    } else if look.kind == SayKind::Ways && outer && n > 0 {
+                        flow.margin(14.0);
+                    }
+                    let ink = if look.status { Ink::Ink } else { Ink::Mid };
+                    let style = self.link_style(l, LIST, ink);
+                    let least = match l.act {
+                        // its answer, "Copied", takes no less room
+                        Link::Copy => self.measure.width("Copy setup", LIST),
+                        Link::Details | Link::UpdateDetails => DETAILS_WIDTH,
+                        _ => 0.0,
+                    };
+                    flow.piece(&l.label, style, least);
+                    if alone && !look.status {
+                        flow.end_line();
+                    }
+                }
+            }
+        }
+    }
+
+    /// A name with its value: on a line of its own, or beside others and then in one piece.
+    fn chip(&mut self, flow: &mut Flow, chip: &Chip, look: Look) {
+        let look = Look {
+            ink: Ink::Mid,
+            ..look
+        };
+        if chip.line {
+            flow.end_line();
+            self.pieces(flow, &chip.pieces, look, false);
+            flow.end_line();
+            return;
+        }
+        flow.gap(APART);
+        flow.words(" ", plain(LIST, Ink::Mid));
+        let measure = self.measure;
+        let mut put = |flow: &mut Flow| {
+            for piece in &chip.pieces {
+                if matches!(piece, Piece::Strong(_)) && !chip.from {
+                    flow.margin(4.0);
+                }
+                self.pieces(flow, std::slice::from_ref(piece), look, false);
+            }
+        };
+        let mut alone = Flow::new(measure, BODY_WIDTH);
+        put(&mut alone);
+        if alone.one_line() + APART > BODY_WIDTH {
+            flow.end_line();
+            put(flow);
+            flow.end_line();
+        } else {
+            flow.whole(put);
+            flow.after(APART);
+        }
+    }
+}
+
+fn plain(ty: Type, ink: Ink) -> Style {
+    Style {
+        ty,
+        ink,
+        link: None,
+        selectable: false,
+    }
+}
