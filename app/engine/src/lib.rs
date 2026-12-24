@@ -29,7 +29,7 @@ use std::sync::atomic::AtomicBool;
 use std::time::Duration;
 
 pub use change::OnStep;
-pub use desk::{Ask, Desk};
+pub use desk::{Ask, Desk, PictureReader};
 pub use dlpack_shell::VERSION;
 
 /// The command line, as far as the installer needs it.

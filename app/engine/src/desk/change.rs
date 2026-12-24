@@ -1,5 +1,5 @@
 //! What changes the game, and the wait for Deadlock before it.
-use super::Desk;
+use super::{Desk, pictures};
 use crate::{Engine, OnStep};
 use dlpack_model::Effect;
 use dlpack_model::flow::{Act, Reply};
@@ -38,7 +38,17 @@ impl Desk {
                 });
             }
             Effect::Undo { run } => self.go_back(run, |engine, step| engine.undo(step)),
-            Effect::Remove { run, own } => self.go_back(run, move |engine, step| engine.remove(own, step)),
+            Effect::Remove { run, own } => {
+                let post = self.post.clone();
+                self.go_back(run, move |engine, step| {
+                    let reply = engine.remove(own, step);
+                    if reply.as_ref().is_ok_and(|r| r.ok) {
+                        engine.remove_pictures();
+                        pictures::show(engine, &post);
+                    }
+                    reply
+                });
+            }
             _ => {}
         }
     }
