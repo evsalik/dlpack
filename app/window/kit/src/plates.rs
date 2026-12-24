@@ -351,6 +351,8 @@ impl RenderOnce for Plates {
             .on_key_down(move |ev, window, cx| {
                 // past the last one comes the first, as with the page's choices
                 let to = match ev.keystroke.key.as_str() {
+                    // none is picked: the one the ring is on
+                    "enter" | "space" if picked.is_none() && !ev.is_held => stands,
                     "left" | "up" => (stands + n - 1) % n,
                     "right" | "down" => (stands + 1) % n,
                     "home" => 0,

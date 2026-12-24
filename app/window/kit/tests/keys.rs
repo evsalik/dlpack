@@ -113,3 +113,15 @@ fn the_kinds_of_mod_are_one_stop_and_arrows_go_round_them(cx: &mut TestAppContex
     press(cx, "shift-tab");
     assert!(stands_on(cx, id("first")));
 }
+
+#[gpui::test]
+fn space_picks_where_nothing_is_picked(cx: &mut TestAppContext) {
+    let (parts, cx) = &mut parts(cx);
+    press(cx, "tab tab tab space");
+    assert_eq!(parts.read_with(cx, |p, _| p.picked), Some(0));
+    press(cx, "right");
+    assert_eq!(parts.read_with(cx, |p, _| p.picked), Some(1));
+    // what is picked stays when it is pressed
+    press(cx, "enter");
+    assert_eq!(parts.read_with(cx, |p, _| p.picked), Some(1));
+}
