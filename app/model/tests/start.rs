@@ -110,3 +110,38 @@ fn a_pack_waits_for_the_engine() {
     assert_eq!(fx, [later]);
     assert_eq!(act(&mut m, Act::PackCame(news())), [take]);
 }
+
+/// The picks of an install as the engine reads them, on a PC with this mip bias in the game.
+fn installs(textures: serde_json::Value) -> serde_json::Value {
+    let text = include_str!("setups/installed-1080.json");
+    let mut setup: serde_json::Value = serde_json::from_str(text).expect("a setup");
+    setup["choices"]["textures"] = textures;
+    let setup = serde_json::from_value(setup).expect("a setup");
+    let mut m = Model::new();
+    m.apply(Action::Load { setup, picks: None });
+    act(&mut m, Act::Clock(5000));
+    act(&mut m, Act::Go);
+    let run = m.flow.run;
+    let closed = Act::GameClosed { run, closed: true };
+    let sent = act(&mut m, closed).into_iter().find_map(|fx| match fx {
+        Effect::Install { picks, .. } => Some(picks),
+        _ => None,
+    });
+    serde_json::to_value(sent.expect("an install")).expect("picks")
+}
+
+/// The engine takes the mip bias and the voice volume as whole numbers, and a number written "4.0" for none.
+#[test]
+fn an_install_writes_whole_numbers_as_the_engine_reads_them() {
+    let sent = installs(4.into());
+    assert_eq!(sent["textures"].as_u64(), Some(4));
+    assert_eq!(sent["voice"].as_u64(), Some(100));
+    assert_eq!(sent["fov"].as_f64(), Some(2.4));
+}
+
+/// The window holds a mip bias the pack has no step for as a number of its own. The engine's word for it is
+/// "yours" (host.js `choices`).
+#[test]
+fn an_install_leaves_a_mip_bias_of_ones_own() {
+    assert_eq!(installs("yours".into())["textures"], "yours");
+}

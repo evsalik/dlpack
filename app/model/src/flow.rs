@@ -33,7 +33,7 @@ pub mod update;
 
 use crate::action::{Action, Effect};
 use crate::model::Model;
-use crate::pack::{Estimate, Pack};
+use crate::pack::Pack;
 use crate::picks::Picks;
 use crate::setup::{Entry, News, Setup};
 use crate::view::Panel;
@@ -101,8 +101,6 @@ pub struct Flow {
     pub run: u64,
     /// The time, ms, as the window last said it.
     pub now: u64,
-    /// The panel that was open after the last action.
-    pub opened: Option<Panel>,
     pub world: World,
     pub start: start::Start,
     pub full: full::Full,
@@ -550,10 +548,15 @@ pub(crate) fn turn_to(model: &mut Model, state: State, to: Option<Panel>, fx: &m
     build(model, to, fx);
 }
 
-/// Opens a panel or none (the page's `build`). What of it belongs to the rows is in act.rs.
+/// Opens a panel or none (the page's `build`). What of it belongs to the rows is `Model::open`.
 pub(crate) fn build(model: &mut Model, to: Option<Panel>, fx: &mut Vec<Effect>) {
-    model.ui.open = to;
-    model.ui.refused = None;
+    model.open(to);
+    built(model, fx);
+}
+
+/// What a panel that was just opened or shut means for the states.
+fn built(model: &mut Model, fx: &mut Vec<Effect>) {
+    let to = model.ui.open;
     if model.flow.state != State::Lost {
         model.flow.start.wrong.clear();
     }
@@ -587,49 +590,20 @@ pub(crate) fn known(model: &mut Model, setup: &Setup) {
     world.whats_new = setup.whats_new.clone();
     // they belong to the install before
     world.notes.clear();
-    let (pack, version) = (&mut model.pack, &world.about.version);
-    pack.version = if setup.practice {
-        format!("{version} · Practice")
-    } else {
-        version.clone()
-    };
-    pack.pack = setup.pack.clone();
-    pack.pack_in_game = setup.pack_in_game.clone();
-    pack.newer = setup.newer;
-    pack.practice = setup.practice;
-    pack.path = setup.path.clone();
-    pack.backup = setup.backup.clone();
-    pack.fps_limit = setup.fps_limit.clone();
-    pack.skins = setup.skins.clone();
-    pack.sol_stale = setup.sol_stale;
-    pack.sol_colors = setup.sol_colors.clone();
-    pack.figures = setup.figures.clone();
-    let part = |k: &str| setup.estimate.get(k).and_then(Value::as_f64).unwrap_or(0.0);
-    pack.estimate = Estimate {
-        base: part("base"),
-        farz: part("farz"),
-        ext: part("ext"),
-    };
 }
 
 /// Runs after every other action took place.
 pub(crate) fn after(model: &mut Model, action: &Action, effects: &mut Vec<Effect>) {
     match action {
         Action::Load { setup, picks } => start::begin(model, setup, picks.as_deref(), effects),
-        Action::Toggle(t) => {
-            // act.rs opens or shuts the panel; as long as it does not yet, this does
+        Action::Toggle(_) => {
+            // act.rs opened or shut the panel
             before_build(model);
-            let open = if model.ui.open == model.flow.opened {
-                if model.ui.open == Some(*t) { None } else { Some(*t) }
-            } else {
-                model.ui.open
-            };
-            build(model, open, effects);
+            built(model, effects);
         }
         _ => {}
     }
     memory::keep(model, effects);
-    model.flow.opened = model.ui.open;
 }
 
 pub(crate) fn view(model: &Model) -> MainView {
@@ -696,7 +670,7 @@ impl Model {
 
     /// What the game lost since the last install: "gameinfo", "mods" or "newer". The engine writes "" for nothing.
     pub fn dropped(&self) -> Option<&str> {
-        self.s.dropped.as_deref().filter(|d| !d.is_empty())
+        self.s.dropped()
     }
 
     /// The first start is still under way: not every mod is on this PC yet (the page's `first`).

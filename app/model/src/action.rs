@@ -124,7 +124,8 @@ pub enum Effect {
     AwaitGame { run: u64, seen: bool },
     /// Call that wait off.
     StopWaiting { run: u64 },
-    /// Install these picks. `Act::Step` and `Act::Installed` come back with the same `run`.
+    /// Install these picks, written as the engine takes them. `Act::Step` and `Act::Installed` come back with the
+    /// same `run`.
     Install { run: u64, picks: Box<crate::Picks> },
     /// Undo the last install or removal. `Act::Step` and `Act::WentBack` come back.
     Undo { run: u64 },

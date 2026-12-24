@@ -156,8 +156,8 @@ fn arrived(model: &mut Model, fx: &mut Vec<Effect>) {
     let n = model.pack.settings.len() + model.pack.mods.len();
     if n != model.flow.update.known {
         model.flow.update.known = n;
-        // The Mods tab opens at the kind of mod where something is new, once per pack: that `led` is false again
-        // from here on belongs to the rows.
+        // the Mods tab opens at the kind of mod where something is new, once per pack
+        model.ui.led = false;
         if let Some(open) = model.ui.open.filter(|p| *p != Panel::News) {
             super::build(model, Some(open), fx);
         }

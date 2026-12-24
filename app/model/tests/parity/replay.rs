@@ -18,7 +18,7 @@ mod trace;
 
 use dlpack_model::action::Place;
 use dlpack_model::flow::Act;
-use dlpack_model::{Action, Effect, Model, Panel, Picks, Setup, Val};
+use dlpack_model::{Action, Effect, Model, Panel, Picks, Setup, Val, YOURS_MIP};
 use serde_json::{Value, json};
 
 pub struct Replay {
@@ -170,7 +170,14 @@ fn call(fx: &Effect) -> Option<Value> {
         Effect::Seen => c("seen", json!([])),
         Effect::AwaitGame { seen, .. } => c("gameClosed", json!([seen])),
         Effect::StopWaiting { .. } => c("stopWaiting", json!([])),
-        Effect::Install { picks, .. } => c("install", json!([p(picks)])),
+        Effect::Install { picks, .. } => {
+            // the page handed host.js its own picks, and host.js wrote them the engine's way
+            let mut x = (**picks).clone();
+            if x.word("textures") == "yours" {
+                x.set("textures", YOURS_MIP);
+            }
+            c("install", json!([p(&x)]))
+        }
         Effect::Undo { .. } => c("undo", json!([])),
         Effect::Remove { own, .. } => c("remove", json!([own])),
         Effect::GoingBack { .. } => c("goingBack", json!([])),

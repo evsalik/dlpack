@@ -7,13 +7,6 @@ mod replay;
 macro_rules! runs {
     ($($test:ident $trace:literal)*) => { $( #[test] fn $test() { super::replay::replay($trace); } )* };
 }
-/// Runs that stop where the other half of the crate is not written yet.
-macro_rules! waiting {
-    ($why:literal: $($test:ident $trace:literal)*) => {
-        $( #[test] #[ignore = $why] fn $test() { super::replay::replay($trace); } )*
-    };
-}
-
 /// The window as it comes up on a PC that has the pack.
 mod smoke {
     runs! {
@@ -115,7 +108,7 @@ mod full {
         updated_off "full-updated-off"
         updated_pack "full-updated-pack"
     }
-    waiting! { "needs the row actions (act.rs)":
+    runs! {
         changes "full-changes"
         done_change "full-done-change"
         done_loss "full-done-loss"
@@ -130,7 +123,7 @@ mod full {
         preset_mix "full-preset-mix"
         total "full-total"
     }
-    waiting! { "needs the pack's rows read from the setup (Pack::read)":
+    runs! {
         rows "full-rows"
     }
 }
@@ -170,7 +163,7 @@ mod memory {
         plan_mix "memory-plan-mix"
         rows_less "memory-rows-less"
     }
-    waiting! { "needs the row actions (act.rs)":
+    runs! {
         keep_follows "memory-keep-follows"
         keep_mods "memory-keep-mods"
         keep_own "memory-keep-own"
@@ -183,7 +176,7 @@ mod memory {
         plan_between "memory-plan-between"
         plan_byhand "memory-plan-byhand"
     }
-    waiting! { "needs the pack's rows read from the setup (Pack::read)":
+    runs! {
         paste_nosol "memory-paste-nosol"
         plan_pack "memory-plan-pack"
         rows_kept "memory-rows-kept"
@@ -235,7 +228,7 @@ mod update {
         welcome_lost "update-welcome-lost"
         welcome_unknown "update-welcome-unknown"
     }
-    waiting! { "needs the pack's rows read from the setup (Pack::read)":
+    runs! {
         pack_rows "update-pack-rows"
     }
 }

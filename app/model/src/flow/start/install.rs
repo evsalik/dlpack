@@ -7,7 +7,9 @@ use crate::action::{Cue, Effect, Focus};
 use crate::flow::engine::{Reply, Step};
 use crate::flow::{Act, Link, Piece, State, Timer, back, full, say, turn_to};
 use crate::model::Model;
+use crate::picks::{Picks, YOURS_MIP};
 use crate::setup::Setup;
+use crate::val::Val;
 
 /// How long a step's name stays at least, ms.
 const STAY: u64 = 600;
@@ -141,8 +143,18 @@ pub(crate) fn game_closed(model: &mut Model, run: u64, closed: bool, fx: &mut Ve
     start.bar.say(quiet);
     fx.push(Effect::Install {
         run,
-        picks: Box::new(model.s.clone()),
+        picks: Box::new(choices(&model.s)),
     });
+}
+
+/// The picks as the engine takes them (host.js `choices`): a mip bias the pack has no step for is "yours" there.
+/// `fresh`, `now`, `hz`, `dropped` and `touched` are the window's own and the engine does not read them.
+fn choices(s: &Picks) -> Picks {
+    let mut x = s.clone();
+    if x.get("textures").is_some_and(|v| v.same(&Val::from(YOURS_MIP))) {
+        x.set("textures", "yours");
+    }
+    x
 }
 
 /// What this install puts in the game, for the finished screen's line. "": the pack, by its version.
