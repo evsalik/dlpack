@@ -12,6 +12,7 @@ path = "src/lib.rs"
 [dependencies]
 dlpack-kit = { path = "../kit" }
 dlpack-model = { path = "../../model" }
+dlpack-text = { path = "../text" }
 # named for the derive macro, which looks for it by this name
 gpui.workspace = true
 

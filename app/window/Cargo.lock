@@ -933,6 +933,7 @@ version = "0.1.0"
 dependencies = [
  "dlpack-kit",
  "dlpack-model",
+ "dlpack-text",
  "gpui",
  "gpui_platform",
  "gpui_platform_windows",

@@ -1,9 +1,10 @@
 //! A few pieces of small text, set into lines: the words beside the big figure and the facts at the foot of a panel.
 
-use dlpack_kit::gpui::{AnyElement, ElementId, Rgba, Window, div, prelude::*};
+use dlpack_kit::gpui::{AnyElement, Rgba, Window, div, prelude::*};
 use dlpack_kit::{ARCHIVO_500, Kit, Link as KitLink, Type, text, z};
 use dlpack_model::Action;
 use dlpack_model::flow::{Act, Link, Piece};
+use dlpack_text::link_id;
 
 use crate::button::OnAction;
 use crate::lines::{Run, Word, set};
@@ -19,11 +20,6 @@ pub(crate) struct Para {
     ty: Type,
     kinds: Vec<Kind>,
     lines: Vec<Vec<Run>>,
-}
-
-/// The id of a link in a panel. Another one than in the head: "Undo this install" can stand in both.
-pub(crate) fn link_id(link: Link) -> ElementId {
-    ("panel-link", link as usize).into()
 }
 
 fn style(ty: Type, kind: &Kind) -> Type {
