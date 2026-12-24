@@ -9,7 +9,7 @@ use dlpack_kit::gpui::{App, Window};
 use dlpack_model::View;
 use dlpack_model::view::Panel;
 
-use crate::screen::{Drawn, Screen, Send};
+use crate::screen::{Coming, Drawn, Screen, Send};
 
 /// The screens by their place in the window.
 pub struct Screens {
@@ -47,11 +47,13 @@ impl Screens {
         &mut self,
         panel: Panel,
         view: &View,
+        coming: Coming,
         send: &Send,
         window: &mut Window,
         cx: &mut App,
     ) -> Drawn {
         let screen = self.panels.get_mut(&panel).unwrap_or(&mut self.missing);
+        screen.coming(coming);
         screen.draw(view, send, window, cx)
     }
 
