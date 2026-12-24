@@ -1,0 +1,101 @@
+//! Drawing the blocks.
+
+use std::rc::Rc;
+
+use dlpack_kit::{Fade, GOLD, INK, Kit, MID, PANEL, Type, col, text, z};
+use dlpack_model::flow::{Block, Link};
+use gpui::{App, ElementId, IntoElement, RenderOnce, Rgba, Window, div, prelude::*};
+
+use crate::{Arrival, Ink, Laid, Measure, WIDTH, lay_out};
+
+/// Measures on the screen the window is on.
+struct OnScreen<'a>(&'a Kit, &'a Window);
+
+impl Measure for OnScreen<'_> {
+    fn width(&self, words: &str, ty: Type) -> f32 {
+        self.0.width(self.1, words, ty)
+    }
+}
+
+type OnLink = Rc<dyn Fn(&Link, &mut Window, &mut App)>;
+
+/// The id of the link that does `act`, for setting the keyboard focus on it:
+/// `kit.focus_handle(Key::new(&link_id(act)), cx)`.
+pub fn link_id(act: Link) -> ElementId {
+    ElementId::from(("text-link", act as usize))
+}
+
+/// The blocks of a panel under one another, [`WIDTH`] wide and [`TextBlocks::height`] high.
+#[derive(IntoElement)]
+pub struct TextBlocks {
+    blocks: Vec<Block>,
+    arrival: Arrival,
+    on_link: Option<OnLink>,
+}
+
+impl TextBlocks {
+    pub fn new(blocks: &[Block]) -> Self {
+        TextBlocks {
+            blocks: blocks.to_vec(),
+            arrival: Arrival::There,
+            on_link: None,
+        }
+    }
+
+    /// Where the panel's coming in stands.
+    pub fn arrival(mut self, arrival: Arrival) -> Self {
+        self.arrival = arrival;
+        self
+    }
+
+    /// What a press on a link does: send `Action::Flow(Act::Link(link))`.
+    pub fn on_link(mut self, f: impl Fn(&Link, &mut Window, &mut App) + 'static) -> Self {
+        self.on_link = Some(Rc::new(f));
+        self
+    }
+
+    /// How high the blocks are, in px of the design.
+    pub fn height(kit: &Kit, window: &Window, blocks: &[Block]) -> f32 {
+        lay_out(&OnScreen(kit, window), blocks).height
+    }
+}
+
+fn colour(ink: Ink) -> Rgba {
+    col(match ink {
+        Ink::Ink => INK,
+        Ink::Mid => MID,
+        Ink::Gold => GOLD,
+    })
+}
+
+impl RenderOnce for TextBlocks {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let kit = Kit::of(cx);
+        let Laid {
+            height, runs, links, ..
+        } = lay_out(&OnScreen(&kit, window), &self.blocks);
+        let mut page = div().relative().flex_none().w(z(WIDTH)).h(z(height));
+        for run in runs {
+            let (share, right, down) = self.arrival.at(run.block);
+            let fade = Fade::new(share, PANEL);
+            let place = div().absolute().left(z(run.x + right)).top(z(run.y + down));
+            page = page.child(match run.style.link {
+                None => place.child(text(run.words, run.style.ty, fade.ink(colour(run.style.ink)))),
+                Some(n) => {
+                    let act = links[n].act;
+                    let mut link = dlpack_kit::Link::new(link_id(act), run.words)
+                        .ty(run.style.ty)
+                        .fade(fade);
+                    if run.style.ink == Ink::Ink {
+                        link = link.lit(true).quiet_line();
+                    }
+                    if let Some(f) = self.on_link.clone() {
+                        link = link.on_click(move |_, window, cx| f(&act, window, cx));
+                    }
+                    place.child(link)
+                }
+            });
+        }
+        page
+    }
+}

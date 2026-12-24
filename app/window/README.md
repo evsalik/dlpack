@@ -7,6 +7,7 @@ with 1.97, and GPUI's crates stay out of that line's `Cargo.lock`. `rust-toolcha
 | Crate | What |
 |---|---|
 | `kit` (`dlpack-kit`) | The parts every screen is drawn with. `cargo run --example gallery` shows them |
+| `text` (`dlpack-text`) | The model's blocks of text: labels with lists, small headings, links. Its tests hold every word against the 1.3.x page |
 
 ## Which GPUI
 
