@@ -185,6 +185,18 @@ fn the_field_of_view_is_one_picture_of_the_picked_number() {
 }
 
 #[test]
+fn every_row_with_an_eye_says_what_its_picture_shows() {
+    let mut m = model(true, |_| {});
+    m.apply(Action::Toggle(Panel::Map));
+    let rows = m.view().rows.unwrap().rows;
+    assert!(rows.iter().any(|r| r.eye == Some(false)));
+    for r in rows {
+        assert_eq!(r.sides, m.sides(&r.key));
+        assert_eq!(r.sides.is_some(), r.eye.is_some(), "{:?}", r.key);
+    }
+}
+
+#[test]
 fn an_eye_needs_the_plain_picture_and_one_more() {
     let mut m = model(true, |_| {});
     let with = |m: &mut Model, list: Value| {
@@ -219,7 +231,7 @@ fn the_eye_opens_one_picture_at_a_time_and_only_on_a_row_that_counts() {
         m.view().rows.map(|p| {
             p.rows
                 .into_iter()
-                .filter(|r| r.sides.is_some())
+                .filter(|r| r.eye == Some(true))
                 .map(|r| r.key)
                 .collect::<Vec<_>>()
         })
