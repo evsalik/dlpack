@@ -15,7 +15,7 @@ cargo run -p dlpack-window -- --view <a View as JSON>
 
 | Part | Where in the window (px of the design, 560 wide) | Drawn by |
 |---|---|---|
-| Title bar | 0 to 36 | the window (`src/frame.rs`) |
+| Title bar: name and version, the line about updates, round arrow, minimise, close | 0 to 36 | the window (`src/title.rs`) |
 | Head: heading, the line under it, FPS total, big button | from 36, as high as it says (70 with one line under the heading) | a screen |
 | Tabs | 14 under the head, 48 high, only while `view.main.tabs` | the window |
 | Panel | under the tabs; 24 under the head where there are no tabs. As high as it says | a screen for each of the fourteen `Panel`s |
@@ -116,7 +116,9 @@ repository.
 
 ## Not in it yet
 
-- The title bar has no buttons. The window is closed by Windows' own ways until they are there.
+- In the title bar: the round arrow does not turn while updates are looked for and is no ring while
+  something is downloaded; the line about updates comes without the page's fade-in, and a line that is too
+  long is not shortened; the version does not roll over after an update.
 - The window follows its height with GPUI's plain resize. The route that passed on Windows (the frame
   stretched behind the window, no title buttons of Windows) is not in yet, nor the place rule.
 - The folder picker cannot start in the game's folder (`Ask::PickFolder` names it; GPUI's own picker takes
