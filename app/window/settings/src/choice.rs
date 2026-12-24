@@ -1,7 +1,7 @@
 //! A row with a few words to choose from.
 
 use dlpack_kit::gpui::{AnyElement, div, prelude::*};
-use dlpack_kit::{Choice, ChoiceRow, Key, MID, Plates, Type, coming, z};
+use dlpack_kit::{Choice, ChoiceRow, Key, MID, Plates, Type, coming, spot};
 use dlpack_kit::{col, text};
 use dlpack_model::Action;
 use dlpack_model::view::{ChoiceView, OptionView, RowKey, RowView};
@@ -27,16 +27,15 @@ impl Draw<'_> {
         let top = ALWAYS_TOP + choice.tall() - ChoiceRow::HEIGHT;
         let height = top + Type::NOTE.line * lines.len() as f32 + ALWAYS_FOOT;
         let colour = self.fade.ink(col(MID));
-        let said = lines
-            .iter()
-            .fold(div().absolute().left(z(0.0)).top(z(top)), |said, line| {
-                said.child(text(line.clone(), Type::NOTE, colour))
-            });
+        let said = lines.iter().enumerate().map(|(n, line)| {
+            let line = text(line.clone(), Type::NOTE, colour);
+            spot(0.0, top + n as f32 * Type::NOTE.line, line)
+        });
         let both = div()
             .relative()
             .size_full()
             .child(choice.height(height))
-            .child(said);
+            .children(said);
         (height, both.into_any_element())
     }
 

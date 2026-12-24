@@ -1,7 +1,7 @@
 //! The rows that are only words: the link "Fine-tune", a small heading, a note.
 
 use dlpack_kit::gpui::{AnyElement, div, prelude::*};
-use dlpack_kit::{Key, Link, MID, Touch, Type, col, text, z};
+use dlpack_kit::{Key, Link, MID, Place, Touch, Type, col, spot, text, z};
 use dlpack_model::Action;
 use dlpack_model::view::RowView;
 
@@ -34,27 +34,25 @@ impl Draw<'_> {
             .id(id)
             .relative()
             .size_full()
-            .child(div().absolute().left(z(0.0)).top(z(top)).child(link))
+            .child(div().absolute().left(z(0.0)).child(link).at(top))
             .touch_with_hint(key, hint, self.cx);
         (height, row.into_any_element())
     }
 
     pub fn part(&mut self, words: &str) -> (f32, AnyElement) {
         let (height, top) = PART;
-        let words = text(words.to_string(), Type::NOTE, self.fade.ink(col(MID)))
-            .absolute()
-            .left(z(0.0))
-            .top(z(top));
-        (height, words.into_any_element())
+        let words = text(words.to_string(), Type::NOTE, self.fade.ink(col(MID)));
+        (height, spot(0.0, top, words).into_any_element())
     }
 
     pub fn aside(&mut self, words: &str) -> (f32, AnyElement) {
         let lines = self.kit.wrap(self.window, words, Type::NOTE, ROW);
         let colour = self.fade.ink(col(MID));
         let height = Type::NOTE.line * lines.len() as f32 + ASIDE_FOOT;
-        let words = lines.iter().fold(div().flex().flex_col(), |all, line| {
-            all.child(text(line.clone(), Type::NOTE, colour))
+        let words = lines.iter().enumerate().map(|(n, line)| {
+            let line = text(line.clone(), Type::NOTE, colour);
+            spot(0.0, n as f32 * Type::NOTE.line, line)
         });
-        (height, words.into_any_element())
+        (height, div().children(words).into_any_element())
     }
 }

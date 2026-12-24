@@ -3,7 +3,7 @@
 
 use dlpack_kit::gpui::{AnyElement, SharedString, div, prelude::*};
 use dlpack_kit::motion::{ARRIVE_DROP, WORD_MS, arrived};
-use dlpack_kit::{ChoiceRow, Fade, INK, Key, NumberBox, NumberPair, Type, col, text, z};
+use dlpack_kit::{ChoiceRow, Fade, INK, Key, NumberBox, NumberPair, Place, Type, col, text, z};
 use dlpack_model::view::{ChoiceView, RowView, SizeView};
 use dlpack_model::{Action, Side};
 
@@ -55,10 +55,9 @@ impl Draw<'_> {
             .relative()
             .size_full()
             .child(choice)
-            .child(div().absolute().right(z(0.0)).top(z(top)).child(boxes));
+            .child(div().absolute().right(z(0.0)).child(boxes).at(top));
         if let Some((words, _)) = words {
-            let place = div().absolute().right(z(width + GAP)).top(z(top + 5.0));
-            all = all.child(place.child(words));
+            all = all.child(div().right(z(width + GAP)).child(words).at(top + 5.0));
         }
         (height, all.into_any_element())
     }

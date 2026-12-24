@@ -2,7 +2,7 @@
 
 use dlpack_kit::gpui::{AnyElement, App, ElementId, SharedString, Window, div, prelude::*};
 use dlpack_kit::motion::{ARRIVE_DROP, ARRIVE_MS, arrive_wait, arrived};
-use dlpack_kit::{Fade, Key, Kit, Type, z};
+use dlpack_kit::{Fade, Key, Kit, Place, Type, tall, z};
 use dlpack_model::view::{Control, Hint, Note as Said, NoteKind, RowKey, RowView};
 
 use crate::Send;
@@ -111,10 +111,10 @@ impl<'a> Draw<'a> {
         let moved = div()
             .absolute()
             .left(z(0.0))
-            .top(z(-drop))
             .w_full()
-            .h(z(height))
-            .child(element);
+            .h(tall(height))
+            .child(element)
+            .at(-drop);
         (height, moved.into_any_element())
     }
 }
@@ -147,10 +147,10 @@ pub fn beside(element: AnyElement, right: f32, down: f32, height: f32) -> AnyEle
     div()
         .absolute()
         .left(z(right))
-        .top(z(down))
         .w_full()
-        .h(z(height))
+        .h(tall(height))
         .child(element)
+        .at(down)
         .into_any_element()
 }
 
