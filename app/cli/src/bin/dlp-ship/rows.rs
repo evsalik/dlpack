@@ -256,8 +256,11 @@ mod tests {
         ] {
             assert_eq!(rows.own_files(row, choice).unwrap(), files, "{row}/{choice}");
         }
-        // every choice of every row has its files in the real pack
-        assert_eq!(rows.ids().count(), 12 + 4 + 16);
+        // every choice of every row has its files in the real pack, however many mods that has
+        let own = |m: &&Value| m.get("choice").is_none() && m.get("group").is_none();
+        let mods = pack::list(&manifest, "mods").into_iter().filter(own).count();
+        assert!(mods >= 16);
+        assert_eq!(rows.ids().count(), 12 + 4 + mods);
         for row in rows.ids().filter(|r| *r != "fov") {
             for choice in rows.row(row).unwrap().1 {
                 assert!(rows.own_files(row, choice).is_some(), "{row}/{choice}");
