@@ -167,6 +167,11 @@ impl<'a> Draw<'a> {
 /// How wide one line of words is, in px of the design.
 pub type Measure<'a> = &'a dyn Fn(&str, Type) -> f32;
 
+/// Free between a name with what is behind it and the control, as on the page.
+const FREE: f32 = 10.0;
+/// The same in a row with an eye, which the page did not have: "Shader detail" and its choices leave no more.
+const FREE_BY_EYE: f32 = 5.0;
+
 /// What is left for the name of a row of `room` px that has `behind` px right behind it and then its notes.
 pub fn name_room(row: &RowView, behind: f32, room: f32, width: Measure) -> f32 {
     let beside: f32 = notes(&row.notes)
@@ -181,7 +186,12 @@ pub fn name_room(row: &RowView, behind: f32, room: f32, width: Measure) -> f32 {
         .sum();
     // in a half row the notes stand under the name
     let beside = if row.half { behind } else { behind + beside };
-    room - beside - 10.0
+    let free = if row.eye.is_some() && !row.half {
+        FREE_BY_EYE
+    } else {
+        FREE
+    };
+    room - beside - free
 }
 
 /// Something `height` high, drawn this far to the right and down of its place.
