@@ -1,8 +1,9 @@
 //! What the window reads: about the app itself and about this PC.
-use crate::{Engine, VERSION, same::same};
-use dlpack_model::Picks;
-use dlpack_model::flow::About;
-use dlpack_shell::update;
+use crate::{Engine, VERSION, caught, same::same};
+use dlpack_model::flow::{About, GoingBack};
+use dlpack_model::{Picks, Setup};
+use dlpack_shell::setup::Session;
+use dlpack_shell::{back, details, trouble, update};
 
 impl Engine {
     /// What the window needs about the app itself, once, before it shows anything. The picks from before a restart
@@ -32,5 +33,31 @@ impl Engine {
         if let Some(store) = &self.mods.store {
             store.seen(VERSION);
         }
+    }
+
+    /// Runs `work` on what is known of this PC. None: there is no pack to read yet.
+    pub(crate) fn session<T>(&self, work: impl FnOnce(&mut Session) -> T) -> Result<Option<T>, String> {
+        caught(|| self.mods.with(work))?
+    }
+
+    /// This PC's setup and the pack's rows. None on a PC that has nothing to read yet: the mods are still to be
+    /// fetched. The error is written for the player.
+    pub fn setup(&self) -> Result<Option<Setup>, String> {
+        match self.session(|s| s.setup(VERSION)) {
+            Ok(None) => Ok(None),
+            Ok(Some(setup)) => same(&setup).map(Some),
+            Err(e) => Err(trouble::unread(&self.mods, &e)),
+        }
+    }
+
+    /// What somebody who helps needs to know, for the clipboard. `said` is what the window says.
+    pub fn details(&self, said: &str) -> Result<String, String> {
+        caught(|| details::text(&self.mods, said))
+    }
+
+    /// What can be undone, taken out and cleaned up. It compares files, which can take a second.
+    pub fn going_back(&self) -> Result<Option<GoingBack>, String> {
+        let ways = self.session(back::going_back)?;
+        ways.map(|ways| same(&ways)).transpose()
     }
 }

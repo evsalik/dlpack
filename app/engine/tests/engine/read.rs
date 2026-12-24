@@ -1,5 +1,9 @@
-use crate::pc::{Pc, put};
+use crate::common::{self, need_pack};
+use crate::pc::{Pc, pack_dir, put};
 use dlpack_engine::{Engine, Start, VERSION};
+use dlpack_shell::Mods;
+use dlpack_shell::back;
+use serde_json::{Value, to_value};
 
 #[test]
 fn about_says_the_version_and_its_news() {
@@ -42,4 +46,62 @@ fn the_picks_of_before_a_restart_go_to_the_new_version_once() {
     put(&file, picks);
     assert!(Engine::new(pc.start()).about().picks.is_none());
     assert!(!file.exists());
+}
+
+/// Without what stands for "nothing", which one side may leave out.
+fn told(mut json: Value) -> Value {
+    if let Some(map) = json.as_object_mut() {
+        map.retain(|_, v| !v.is_null() && v != "");
+        map.values_mut().for_each(|v| *v = told(v.take()));
+    }
+    json
+}
+
+#[test]
+fn a_pc_without_mods_has_nothing_to_read() {
+    let pc = Pc::new("nothing");
+    let engine = Engine::new(pc.start());
+    // a development build also takes a pack folder beside the program, and there is none here
+    assert!(engine.setup().unwrap().is_none());
+    assert!(engine.going_back().unwrap().is_none());
+}
+
+#[test]
+fn the_setup_says_all_that_the_page_was_told() {
+    need_pack!();
+    let pc = Pc::new("setup");
+    let start = pc.start();
+    let mods = Mods::new(start.options, Some(pack_dir()));
+    let page = mods.with(|s| s.setup(VERSION)).unwrap().unwrap();
+    let ours = pc.with_pack().setup().unwrap().unwrap();
+    assert!(ours.found && ours.practice && !ours.mods.is_empty() && ours.choices.is_some());
+    assert_eq!(told(to_value(&ours).unwrap()), told(to_value(&page).unwrap()));
+
+    let page = mods.with(back::going_back).unwrap().unwrap();
+    let ours = pc.with_pack().going_back().unwrap().unwrap();
+    assert_eq!(told(to_value(&ours).unwrap()), told(to_value(&page).unwrap()));
+}
+
+#[test]
+fn a_pack_that_cannot_be_read_is_said_in_plain_words() {
+    let pc = Pc::new("unread");
+    let engine = Engine::new(Start {
+        pack: Some(pc.root.join("no pack here")),
+        ..pc.start()
+    });
+    let why = engine.setup().unwrap_err();
+    assert!(!why.is_empty() && !why.contains("os error"), "{why}");
+}
+
+#[test]
+fn the_details_hold_what_the_window_said() {
+    need_pack!();
+    let text = Pc::new("details")
+        .with_pack()
+        .details("Nothing was changed.")
+        .unwrap();
+    assert!(
+        text.contains(VERSION) && text.contains("Nothing was changed."),
+        "{text}"
+    );
 }

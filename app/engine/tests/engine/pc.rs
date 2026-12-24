@@ -1,9 +1,11 @@
 //! A made-up PC in a temp folder: a game folder and Steam's, and the practice marker, so that nothing outside of it
 //! is ever written. And what a window's thread would have: an engine for that PC.
-use dlpack_engine::Start;
+use crate::common::{self, zip_bytes};
+use dlpack_engine::{Engine, Start};
 use dlpack_shell::setup::{MARKER, Options};
 use dlpack_shell::update::Store;
 use std::path::{Path, PathBuf};
+use std::sync::OnceLock;
 
 pub use crate::common::server::temp;
 
@@ -21,6 +23,13 @@ const VIDEO: [(&str, &str); 10] = [
     ("setting.r_texture_stream_mip_bias", "4"),
     ("setting.r_citadel_shader_quality", "0"),
 ];
+
+/// The repository's pack, unpacked once for all tests.
+pub fn pack_dir() -> PathBuf {
+    static DIR: OnceLock<PathBuf> = OnceLock::new();
+    DIR.get_or_init(|| common::unpack_zip(zip_bytes().unwrap(), &temp("pack")).unwrap())
+        .clone()
+}
 
 pub fn put(path: &Path, bytes: impl AsRef<[u8]>) {
     std::fs::create_dir_all(path.parent().unwrap()).unwrap();
@@ -68,6 +77,14 @@ impl Pc {
             options: self.options(),
             ..Start::default()
         }
+    }
+
+    /// The app with the repository's pack, as --pack gives it.
+    pub fn with_pack(&self) -> Engine {
+        Engine::new(Start {
+            pack: Some(pack_dir()),
+            ..self.start()
+        })
     }
 
     /// Where the app keeps its notes and downloads.
