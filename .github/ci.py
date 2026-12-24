@@ -26,8 +26,8 @@ PROGRAMS = APP / 'target' / 'ci-programs'
 
 # The two release lists and the texts. No test reads any of them, and the program is not built from them.
 LISTS = re.compile(r'release\.json$|app\.json$|docs/|README\.md$')
-# The pack. The app is not built from it: the test programs read it when they run.
-PACK = re.compile(r'pack/|pack\.json$|mods\.json$|\.secrets\.baseline$')
+# The pack and the setting pictures. The app is not built from them: the test programs read them when they run.
+PACK = re.compile(r'pack/|pack\.json$|mods\.json$|previews/|previews\.json$|\.secrets\.baseline$')
 
 # Test programs whose tests take turns (installs share one lock file in the temp folder), run in this many parts,
 # each with a temp folder of its own.
