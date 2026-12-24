@@ -181,13 +181,15 @@ function versions() {
   const all = ['app', 'pack'].map(k => P.NEWS[k].map(x => [k === 'app' ? 'App' : 'Pack', x])), row = ([name, x]) => version(name, x), rest = byDay(...all.map(l => l.slice(1))), top = all.map(l => l[0] ? row(l[0]) : '').join('');
   return older ? `<div id="log" style="height:${older}px"><div tabindex="0" role="region" aria-label="All versions">${top}${rest.map(row).join('')}</div></div>` : `<div id="log">${top}${rest.length ? say('', link('older', 'Earlier versions')) : ''}</div>`;
 }
-// "Earlier versions": the window keeps its height. The part with the versions becomes a list that scrolls, and moves up just far enough to show the first earlier one
+// "Earlier versions": the window keeps its height. The part with the versions becomes a list that scrolls, and moves up just far enough to show the first earlier one.
+// On a screen too low for the whole panel the list takes only the room there is, so nothing around it scrolls as well, and what was in sight stays there (`from`)
 function allVersions() {
-  older = $('#log').offsetHeight; $('#log').outerHTML = versions();
+  const low = panel.matches('.scroll'), from = low ? panel.scrollTop : 0;
+  older = Math.max(140, $('#log').offsetHeight - (low ? panel.scrollHeight - panel.clientHeight : 0)); $('#log').outerHTML = versions();
   const l = $('#log>div'), next = l.children[Math.min(2, l.children.length - 1)], to = Math.min(l.scrollHeight - l.clientHeight, Math.max(0, next.offsetTop + Math.min(next.offsetHeight, l.clientHeight * .6) - l.clientHeight + 26));
-  l.focus({ preventScroll: true }); sync(); if (byKey.contains('keys')) { l.scrollTop = to; return; }
+  l.scrollTop = from; l.focus({ preventScroll: true }); sync(); if (byKey.contains('keys')) { l.scrollTop = to; return; }
   let held = false; for (const n of ['wheel', 'pointerdown', 'keydown']) l.addEventListener(n, () => { held = true; }, { once: true, passive: true });
-  const t0 = performance.now(), tick = t => { if (held || !l.isConnected) return; const k = Math.min(1, Math.max(0, (t - t0) / 320)); l.scrollTop = to * (1 - (1 - k) ** 3); if (k < 1) requestAnimationFrame(tick); }; requestAnimationFrame(tick);   // our own movement: Chrome's stands still when Windows' animation effects are off
+  const t0 = performance.now(), tick = t => { if (held || !l.isConnected) return; const k = Math.min(1, Math.max(0, (t - t0) / 320)); l.scrollTop = from + (to - from) * (1 - (1 - k) ** 3); if (k < 1) requestAnimationFrame(tick); }; requestAnimationFrame(tick);   // our own movement: Chrome's stands still when Windows' animation effects are off
 }
 // a soft edge where there is more to read
 const edges = () => { const l = $('#log>[tabindex]'); if (l) l.parentNode.className = [l.scrollTop > 2 && 'up', l.scrollTop < l.scrollHeight - l.clientHeight - 2 && 'down'].filter(Boolean).join(' '); };
