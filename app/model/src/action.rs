@@ -83,4 +83,90 @@ pub enum Effect {
     FocusRow(String),
     /// Put the cursor into the width box and select what is in it ("Custom" was picked).
     FocusSize,
+
+    // ---- for the states (flow.rs) ----
+    /// The picks that are not in the game yet have changed: keep them for the next start, None: there are none
+    /// any more (the page's `HOST.keep`). With `files`, the file of every own mod named in them. The engine writes
+    /// them after 400 ms of quiet, and at once before it closes, installs or reads another folder.
+    Keep(Option<serde_json::Value>),
+    /// Get the first mods (the `fetch` command). News comes back as `Act::Fetched`.
+    Fetch,
+    /// Look for updates. `asked`: the player pressed for it, so the newest lists are read, not GitHub's copies.
+    /// News comes back as `Act::Update`.
+    Check { asked: bool },
+    /// Restart into the downloaded app version, with what is picked right now.
+    Restart(Box<crate::Picks>),
+    /// The news of this version has been on the screen (the `seen` command).
+    Seen,
+    /// Wait until Deadlock is closed. `seen`: an install, an undo or a removal has just found it running, so there
+    /// is no need to ask. `Act::GameRuns` comes if there is something to wait for, `Act::GameClosed` at the end.
+    AwaitGame { run: u64, seen: bool },
+    /// Call that wait off.
+    StopWaiting { run: u64 },
+    /// Install these picks. `Act::Step` and `Act::Installed` come back with the same `run`.
+    Install { run: u64, picks: Box<crate::Picks> },
+    /// Undo the last install or removal. `Act::Step` and `Act::WentBack` come back.
+    Undo { run: u64 },
+    /// Take the pack out of the game. `own`: the player's own mods stay.
+    Remove { run: u64, own: bool },
+    /// Ask what can be undone, removed and cleaned up. `Act::Back` comes back with the same `look`.
+    GoingBack { look: u64 },
+    /// Delete these old backups. `Act::Cleaned` comes back.
+    Clean(Vec<String>),
+    /// Start Steam's own check of the game's files. `Act::SteamChecked` comes back.
+    SteamCheck,
+    /// Close the app, once the picks are kept (the engine waits for that for a second at most).
+    Close,
+    /// Show a folder or a file in Windows.
+    Open(Place),
+    /// Let the player choose the game's folder. `Act::Folder` comes back.
+    ChooseFolder,
+    /// Put the app into the Start menu, or take it out. `Act::StartMenu` comes back.
+    SetStartMenu(bool),
+    /// Put this text into the clipboard. `Act::Copied` comes back.
+    Copy { what: crate::flow::Copied, text: String },
+    /// Put what somebody who helps needs to know into the clipboard: `said` is what the window says, the engine
+    /// adds the rest (the `details` command). `Act::Copied` comes back.
+    Details { what: crate::flow::Copied, said: String },
+    /// Read the clipboard. `Act::Paste` comes back.
+    ReadClipboard,
+    /// Hand this action to the model again after so many ms.
+    After { ms: u32, act: Box<crate::flow::Act> },
+    /// Something comes into view with a movement of its own. Nothing depends on it.
+    Cue(Cue),
+    /// Where the keyboard focus goes, for somebody who walks through the window with keys.
+    Focus(Focus),
+}
+
+/// What `Effect::Open` shows.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Place {
+    Backup,
+    Log,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Cue {
+    /// The heading has other words: it rises 4 px into place.
+    Heading,
+    /// A pack arrived while the window is open: the heading comes up in mustard and cools down.
+    Arrived,
+    /// The first start of a new version: its number rolls over in the title bar, in mustard.
+    Version,
+    /// The line under the heading has other words.
+    Sub,
+    /// A list in a panel has changed in place ("Use everything recommended", "Put mine back").
+    Swapped,
+    /// The finished screen is there: its figure counts up, its bars run out one after another.
+    Finished,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Focus {
+    /// The big button.
+    Go,
+    /// A tab, or the title for the versions.
+    Tab(Panel),
+    /// A link in a text.
+    Link(crate::flow::Link),
 }

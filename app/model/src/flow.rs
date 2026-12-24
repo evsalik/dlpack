@@ -1,9 +1,45 @@
-//! The ten states of the window and what stands above the tabs: heading, the line under it, the big button, the
-//! title bar. Everything here is about where an install stands; the rows of settings are in `show.rs`.
+//! The ten states of the window and what stands above and instead of the rows: heading, the line under it, the big
+//! button, the title bar, the panels of text. Everything here is about where an install stands; the rows of
+//! settings are in `show.rs`.
+//!
+//! The page kept all of this in app.js. Its variables are the fields of [`Flow`], by area:
+//!
+//! | File | What |
+//! |---|---|
+//! | `flow/start.rs` | the first start, installing, waiting, the heading and the big button in every state |
+//! | `flow/full.rs` | "Full list": what Install changes, "New", the FPS total, the finished screen |
+//! | `flow/memory.rs` | picks kept and recalled, "Use everything recommended", "Put mine back", a pasted setup |
+//! | `flow/update.rs` | every update sentence, the title bar, the versions panel, "What's new" |
+//! | `flow/back.rs` | undo, removal, clean-up: what is possible, the question, what was done |
+//! | `flow/say.rs` | small words many of them need: numbers, counts, days |
+//! | `flow/text.rs` | the pieces a text is made of |
+//! | `flow/engine.rs` | the engine's answers |
+//!
+//! The model has no clock. The window says what time it is with [`Act::Clock`] before any other action, and
+//! what has to happen later comes back as `Effect::After`.
+
+pub mod back;
+pub mod engine;
+pub mod full;
+pub mod memory;
+pub mod say;
+pub mod start;
+pub mod text;
+pub mod update;
 
 use crate::action::{Action, Effect};
 use crate::model::Model;
+use crate::picks::Picks;
+use crate::setup::{Entry, News, Setup};
+use crate::view::Panel;
+pub use engine::{
+    About, Backups, Cleaned, Fetch, Gain, GainRow, GoingBack, Old, Remove, Reply, Step, Undo, Update,
+};
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
+pub use text::{
+    BarView, Block, Chip, GainView, LinkPiece, NewsView, Piece, Say, SayKind, SwitchRow, TextPanel, Trend,
+};
 
 /// Where the window stands.
 #[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -28,23 +64,291 @@ pub enum State {
     Nope,
 }
 
-/// What the states need to remember.
+/// What is known of the world outside besides the rows and the picks, as it was last read. The page kept these on
+/// `P` and in host.js.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct World {
+    /// The app itself: its version and changelog, and the version it was updated from.
+    pub about: About,
+    /// The setup as found in the game (the page's `HOST.read()`). None without a game folder.
+    pub found: Option<Picks>,
+    /// Picks from the last start that were not installed, as they were kept (the page's `last` in host.js), with
+    /// their `files`.
+    pub last: Option<Value>,
+    /// The pack's changelog, newest first.
+    pub changelog: Vec<Entry>,
+    /// What the next install brings: each mod that changed since the last install.
+    pub whats_new: Vec<News>,
+    /// Whether the app is in the Start menu: "in", "out", or None where the app has no say in it.
+    pub start_menu: Option<String>,
+    /// What the last install gained, for the finished screen.
+    pub gain: Option<Gain>,
+    /// What the last install wants the player to know.
+    pub notes: Vec<String>,
+}
+
+/// What the states need to remember: the page's variables, area by area.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct Flow {
     pub state: State,
+    /// Counts every change of state that ends what was under way (the page's `run`). An answer of the engine that
+    /// carries an older number comes too late and is dropped.
+    pub run: u64,
+    /// The time, ms, as the window last said it.
+    pub now: u64,
+    pub world: World,
+    pub start: start::Start,
+    pub full: full::Full,
+    pub memory: memory::Memory,
+    pub update: update::Up,
+    pub back: back::Back,
 }
 
-/// What happens in a state: the big button, the links, news from the engine about an install or an update.
-#[derive(Debug, Clone, PartialEq)]
+/// A link in a text, by what a press on it does. The names are the page's `data-act`.
+#[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[serde(rename_all = "lowercase")]
+pub enum Link {
+    /// "Copy setup".
+    Copy,
+    /// "Paste setup", "Try again" after a paste that held no setup.
+    Paste,
+    /// "Use this setup".
+    Use,
+    /// "Put mine back", after a pasted setup was used.
+    Mine,
+    /// "Leave it", "Close": away from a pasted setup.
+    Leave,
+    /// "3 changes from recommended": opens the panel of the player's changes.
+    Plan,
+    /// "Update failed" in the title bar: opens the versions panel.
+    About,
+    /// "What's new".
+    Changes,
+    /// "Close" in the news after an update.
+    Shut,
+    /// "Earlier versions".
+    Older,
+    /// "Try again" in the versions panel: checks for updates.
+    Check,
+    /// "Restart to update the app", "Restart now".
+    Restart,
+    /// "Use everything recommended".
+    Reset,
+    /// "Put mine back", after "Use everything recommended".
+    Undo,
+    /// "Drop them", "Drop last picks".
+    Forget,
+    /// "Change something", "Pack 6.7.0 is ready" in the title bar: back to the settings.
+    Again,
+    /// "Install later", "Cancel": calls off what waits.
+    Hold,
+    /// "Undo the last install", "Undo the removal", "Undo this install", "Undo".
+    Back,
+    /// "Remove everything".
+    Out,
+    /// "Clean up".
+    Tidy,
+    /// "Cancel" under a question.
+    Stay,
+    /// The switch "Keep your own mods" in the question before a removal.
+    Own,
+    /// "Let Steam check the game files".
+    Steam,
+    /// "Copy details" in the line under the heading.
+    Details,
+    /// "Copy details" in the versions panel's line about updates.
+    UpdateDetails,
+    /// "Add it", "Remove": the Start menu entry.
+    Menu,
+    /// "Open folder", "Open backup", "Your old files are in the backup".
+    Backup,
+    /// "Open log".
+    Log,
+    /// "Change": another game folder.
+    Folder,
+}
+
+/// What was copied for the player.
+#[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum Copied {
+    /// "Copy setup".
+    Setup,
+    /// "Copy details" in the line under the heading.
+    Details,
+    /// "Copy details" in the versions panel.
+    UpdateDetails,
+}
+
+/// Something that happens by itself a while after an action. The number is the one the model gave it: a timer
+/// that was overtaken by a newer one of its kind does nothing.
+#[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum Timer {
+    /// A step's name has stood for its 600 ms: the next one may come.
+    Title(u64),
+    /// No news about the time left for 10 s: the line goes back to its quiet words.
+    Still(u64),
+    /// Good news in the title bar has been read: it fades.
+    Bye(u64),
+    /// "Copied" becomes "Copy setup" or "Copy details" again.
+    Label(Copied, u64),
+}
+
+/// The answer after "Choose folder" or "Change".
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
+#[serde(rename_all = "lowercase")]
+pub enum Folder {
+    /// Nothing was picked.
+    None,
+    /// A folder was picked and read. Without `found` in it, it is no game folder after all.
+    Read(Box<Setup>),
+    /// Why the picked folder is not the game's.
+    Wrong(String),
+}
+
+/// What happens in a state: the big button, the links, the clock, and the engine's news about an install, an undo
+/// or an update.
+///
+/// Every answer of the engine has the JSON the shell sends today. Where the page read the setup again before it
+/// went on (after an install, an undo, a new pack, the first mods), the answer carries that setup.
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
+#[serde(rename_all = "lowercase")]
 pub enum Act {
+    // ---- the player ----
     /// The big button.
     Go,
+    /// A link in a text.
+    Link(Link),
+    /// The round arrow in the title bar.
+    Check,
+    /// The Escape key.
+    Escape,
+    /// The clipboard's text: after Ctrl+V anywhere but in a box, and as the answer to `Effect::ReadClipboard`.
+    /// None: Windows did not let the app at the clipboard.
+    Paste(Option<String>),
+    /// Any key or mouse button went down. Until the first one the app may restart by itself into a new version.
+    Touched,
+
+    // ---- the clock ----
+    /// The time now, ms from any fixed moment. The window sends it before every other action.
+    Clock(u64),
+    /// A timer the model asked for with `Effect::After` has run out.
+    Timer(Timer),
+
+    // ---- the engine: the start ----
+    /// The app's own facts. Comes first, before the setup.
+    About(About),
+    /// The window's first picture is there and nothing could be read: no mods are on this PC yet (the page's
+    /// `HOST.empty`). With a setup, `Action::Load` comes instead.
+    Empty,
+    /// The setup could not be read at all: the window says so and offers the details.
+    Unreadable(String),
+    /// Whether the app is in the Start menu ("in", "out", None where it has no say), at the start and after the
+    /// first install; `refused`: this answers "Add it" or "Remove", and Windows did not allow it.
+    StartMenu { state: Option<String>, refused: bool },
+
+    // ---- the engine: the first mods ----
+    /// News of the first download. With "view" and "ready" the setup that can be read now; without one although
+    /// there should be, the window sends state "failed" with [`engine::UNREADABLE_MODS`].
+    Fetched { event: Fetch, setup: Option<Box<Setup>> },
+
+    // ---- the engine: updates ----
+    /// News about updates. With "pack" the setup as the new pack reads it; when that failed, the window sends
+    /// state "failed" with [`engine::unreadable_pack`] as `why`.
+    Update {
+        update: Update,
+        setup: Option<Box<Setup>>,
+    },
+
+    // ---- the engine: an install, an undo, a removal ----
+    /// Deadlock runs: the window waits for it to be closed. Answers `Effect::AwaitGame`.
+    GameRuns { run: u64 },
+    /// Deadlock is closed (or never ran): what waited goes on. `closed` false: the wait was called off.
+    GameClosed { run: u64, closed: bool },
+    /// A step of an install, an undo or a removal.
+    Step { run: u64, step: Step },
+    /// An install has ended. `setup`: the game as it is now, read again after an install that worked.
+    Installed {
+        run: u64,
+        reply: Box<Reply>,
+        setup: Option<Box<Setup>>,
+    },
+    /// What can be undone, removed and cleaned up. None: it could not be read. Answers `Effect::GoingBack`.
+    Back { look: u64, back: Option<Box<GoingBack>> },
+    /// An undo or a removal has ended. `setup`: the game as it is now.
+    WentBack {
+        run: u64,
+        reply: Box<Reply>,
+        setup: Option<Box<Setup>>,
+    },
+    /// Old backups were deleted.
+    Cleaned(Cleaned),
+    /// Steam's own check was started: "" or why it was not.
+    SteamChecked(String),
+    /// Answers `Effect::ChooseFolder`.
+    Folder(Folder),
+    /// Whether a text reached the clipboard. Answers `Effect::Copy` and `Effect::Details`.
+    Copied { what: Copied, ok: bool },
+}
+
+/// The big button.
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Default)]
+pub struct ButtonView {
+    /// "Install", "Try again", "42%", "Waiting", "Close".
+    pub label: String,
+    /// While it is the progress bar: how far, 0 to 1.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub share: Option<f64>,
+    /// How long the bar takes to get to `share`, ms, 0: at once.
+    pub ms: u32,
+    /// Not to be pressed right now ("Checking", "Deleting").
+    pub inert: bool,
+    /// Not there at all: the setup could not be read.
+    pub hidden: bool,
+}
+
+/// The title bar.
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Default)]
+pub struct TitleView {
+    /// Behind "Deadlock Pack": the app's version.
+    pub version: String,
+    /// The versions panel or the news is open.
+    pub open: bool,
+    /// What is said about updates, "" for nothing.
+    pub line: Vec<Piece>,
+    /// The state of the round arrow (`Update::state`): "checking" turns it, "downloading" makes it a ring.
+    pub up: String,
+    /// How full the ring is, 0 to 1.
+    pub share: f64,
+    /// The line has been read and fades away.
+    pub bye: bool,
+    /// The line and the arrow are not shown: nothing may restart the app during an install.
+    pub hidden: bool,
 }
 
 /// What the window shows above and instead of the rows.
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Default)]
 pub struct MainView {
     pub state: State,
+    /// Something waits (for Deadlock to be closed, for the last mods): the bar is grey and a link calls it off.
+    pub waits: bool,
+    /// An undo or a removal is running.
+    pub back: bool,
+    pub heading: String,
+    /// The line under the heading.
+    pub sub: Vec<Piece>,
+    /// At the right end of that line: the FPS of everything that is picked ("about +49% FPS"). Empty for none.
+    pub total: Vec<Piece>,
+    pub button: ButtonView,
+    pub title: TitleView,
+    /// The tabs are there.
+    pub tabs: bool,
+    /// The open panel when it is one of text. None while no panel or one with rows is open.
+    pub panel: Option<TextPanel>,
+    /// What the foot line says under a panel of text, "" for nothing ("To read this again, click Deadlock Pack at
+    /// the top.").
+    pub hint: String,
 }
 
 /// Whether the action may happen in this state. While something is written to the game, no tab opens.
@@ -52,17 +356,237 @@ pub(crate) fn allows(model: &Model, action: &Action) -> bool {
     !(model.flow.state == State::Installing && matches!(action, Action::Toggle(_)))
 }
 
-pub(crate) fn apply(_model: &mut Model, act: Act) -> Vec<Effect> {
+pub(crate) fn apply(model: &mut Model, act: Act) -> Vec<Effect> {
+    let mut fx = Vec::new();
     match act {
-        Act::Go => Vec::new(),
+        Act::Clock(now) => model.flow.now = now,
+        Act::Touched => model.flow.update.idle = false,
+        Act::Go => start::go(model, &mut fx),
+        Act::Link(link) => self::link(model, link, &mut fx),
+        Act::Check => update::arrow(model, &mut fx),
+        Act::Escape => escape(model, &mut fx),
+        Act::Paste(text) => memory::pasted(model, text, &mut fx),
+        Act::Timer(Timer::Title(n)) => start::title_due(model, n, &mut fx),
+        Act::Timer(Timer::Still(n)) => start::still(model, n, &mut fx),
+        Act::Timer(Timer::Bye(n)) => update::bye(model, n, &mut fx),
+        Act::Timer(Timer::Label(what, n)) => say::label_due(model, what, n, &mut fx),
+        Act::About(about) => update::about_known(model, about, &mut fx),
+        Act::Empty => start::empty(model, &mut fx),
+        Act::Unreadable(why) => start::unreadable(model, why, &mut fx),
+        Act::StartMenu { state, refused } => update::start_menu(model, state, refused, &mut fx),
+        Act::Fetched { event, setup } => start::fetched(model, event, setup, &mut fx),
+        Act::Update { update, setup } => update::report(model, update, setup, &mut fx),
+        Act::GameRuns { run } => start::game_runs(model, run, &mut fx),
+        Act::GameClosed { run, closed } => start::game_closed(model, run, closed, &mut fx),
+        Act::Step { run, step } => start::step(model, run, step, &mut fx),
+        Act::Installed { run, reply, setup } => start::installed(model, run, *reply, setup, &mut fx),
+        Act::Back { look, back } => back::looked(model, look, back.map(|b| *b), &mut fx),
+        Act::WentBack { run, reply, setup } => back::went_back(model, run, *reply, setup, &mut fx),
+        Act::Cleaned(cleaned) => back::cleaned(model, cleaned, &mut fx),
+        Act::SteamChecked(why) => back::steam_checked(model, why, &mut fx),
+        Act::Folder(answer) => update::folder(model, answer, &mut fx),
+        Act::Copied { what, ok } => say::copied(model, what, ok, &mut fx),
+    }
+    fx
+}
+
+/// A press on a link (the page's `ACTS`).
+fn link(model: &mut Model, link: Link, fx: &mut Vec<Effect>) {
+    match link {
+        Link::Copy => memory::copy_setup(model, fx),
+        Link::Paste => fx.push(Effect::ReadClipboard),
+        Link::Use => memory::use_setup(model, fx),
+        Link::Mine => memory::mine_back(model, fx),
+        Link::Leave => memory::leave(model, fx),
+        Link::Plan => toggle(model, Panel::Plan, fx),
+        Link::About => toggle(model, Panel::About, fx),
+        Link::Changes => toggle(model, Panel::Changes, fx),
+        Link::Shut => {
+            if let Some(open) = model.ui.open {
+                toggle(model, open, fx);
+            }
+        }
+        Link::Older => update::older(model, fx),
+        Link::Check => fx.push(Effect::Check { asked: true }),
+        Link::Restart => update::restart(model, fx),
+        Link::Reset => memory::use_recommended(model, fx),
+        Link::Undo => memory::put_back(model, fx),
+        Link::Forget => memory::forget(model, fx),
+        Link::Again => turn_to(model, State::Ready, None, fx),
+        Link::Hold => start::hold(model, fx),
+        Link::Back => back::question(model, back::What::Undo, fx),
+        Link::Out => back::question(model, back::What::Remove, fx),
+        Link::Tidy => back::question(model, back::What::Clean, fx),
+        Link::Stay => back::stay(model, fx),
+        Link::Own => back::keep_own(model, fx),
+        Link::Steam => fx.push(Effect::SteamCheck),
+        Link::Details => say::details(model, Copied::Details, fx),
+        Link::UpdateDetails => say::details(model, Copied::UpdateDetails, fx),
+        Link::Menu => update::set_menu(model, fx),
+        Link::Backup => fx.push(Effect::Open(crate::action::Place::Backup)),
+        Link::Log => fx.push(Effect::Open(crate::action::Place::Log)),
+        Link::Folder => fx.push(Effect::ChooseFolder),
+    }
+}
+
+/// The Escape key (the page's keydown handler, in its order).
+fn escape(model: &mut Model, fx: &mut Vec<Effect>) {
+    let state = model.flow.state;
+    match model.ui.open {
+        Some(Panel::Paste) => memory::leave(model, fx),
+        Some(open) if matches!(state, State::Ready | State::Lost | State::Getting | State::Nonet) => {
+            toggle(model, open, fx);
+            fx.push(Effect::Focus(crate::action::Focus::Tab(open)));
+        }
+        _ if state == State::Ask => back::stay(model, fx),
+        _ => {}
+    }
+}
+
+/// A click on a tab or on a link that opens a panel (the page's `toggle`): opens it, or shuts it when it is open.
+/// The title opens the versions at any time, but never interrupts an install.
+pub(crate) fn toggle(model: &mut Model, t: Panel, fx: &mut Vec<Effect>) {
+    if model.flow.state == State::Installing {
+        return;
+    }
+    before_build(model);
+    let to = if model.ui.open == Some(t) { None } else { Some(t) };
+    build(model, to, fx);
+}
+
+/// What `toggle` does before the panel changes: the versions list is short again, and every state that only shows
+/// a result gives way to the settings.
+fn before_build(model: &mut Model) {
+    model.flow.update.older = false;
+    if !matches!(model.flow.state, State::Lost | State::Getting | State::Nonet) {
+        model.flow.state = State::Ready;
+    }
+}
+
+/// Another state (the page's `become`). `to`: the panel that is open in it.
+pub(crate) fn turn_to(model: &mut Model, state: State, to: Option<Panel>, fx: &mut Vec<Effect>) {
+    model.flow.state = state;
+    if state == State::Installing {
+        // a look that is still under way saw the files from before
+        model.flow.back.known = back::Known::Unasked;
+        model.flow.back.looks += 1;
+    }
+    update::say_now(model);
+    model.flow.run += 1;
+    model.flow.start.bar = start::Bar::default();
+    build(model, to, fx);
+}
+
+/// The state a finished install leaves: its panel is the finished screen.
+pub(crate) fn finished(model: &mut Model, fx: &mut Vec<Effect>) {
+    turn_to(model, State::Done, Some(Panel::Done), fx);
+}
+
+/// Opens a panel or none (the page's `build`). What of it belongs to the rows is in act.rs.
+pub(crate) fn build(model: &mut Model, to: Option<Panel>, fx: &mut Vec<Effect>) {
+    model.ui.open = to;
+    model.ui.refused = None;
+    if model.flow.state != State::Lost {
+        model.flow.start.wrong.clear();
+    }
+    model.flow.update.hint.clear();
+    if to == Some(Panel::About) {
+        back::look(model, fx);
+    } else {
+        model.flow.back.tidied.clear();
     }
 }
 
 /// Runs after every other action took place.
-pub(crate) fn after(_model: &mut Model, _action: &Action, _effects: &mut Vec<Effect>) {}
+pub(crate) fn after(model: &mut Model, action: &Action, effects: &mut Vec<Effect>) {
+    match action {
+        Action::Load { setup, picks } => start::begin(model, setup, picks.as_deref(), effects),
+        Action::Toggle(_) => {
+            // act.rs has opened or shut the panel; the rest of the page's `toggle` and `build` is ours
+            before_build(model);
+            let open = model.ui.open;
+            build(model, open, effects);
+        }
+        _ => {}
+    }
+    memory::keep(model, effects);
+}
 
 pub(crate) fn view(model: &Model) -> MainView {
+    let flow = &model.flow;
+    let words = start::words(model);
     MainView {
-        state: model.flow.state,
+        state: flow.state,
+        waits: flow.start.waits.is_some(),
+        back: flow.back.running,
+        heading: words.heading,
+        sub: words.sub,
+        total: full::tally(model),
+        button: words.button,
+        title: update::title(model),
+        tabs: !matches!(
+            flow.state,
+            State::Installing
+                | State::Getting
+                | State::Nonet
+                | State::Lost
+                | State::Done
+                | State::Ask
+                | State::Went
+        ),
+        panel: panel(model),
+        hint: flow.update.hint.clone(),
+    }
+}
+
+/// The open panel, when it is one of text (the page's `PANELS`).
+fn panel(model: &Model) -> Option<TextPanel> {
+    let panel = model.ui.open?;
+    let blocks = match panel {
+        Panel::Full => full::full(model),
+        Panel::Done => full::done(model),
+        Panel::Plan => memory::plan(model),
+        Panel::Paste => memory::offered(model),
+        Panel::Changes => update::changes(model),
+        Panel::About => update::about(model),
+        Panel::News => update::news(model),
+        Panel::Ask => back::ask(model),
+        Panel::Went => back::went(model),
+        Panel::Map | Panel::Graphics | Panel::Sound | Panel::Mods | Panel::Yours => return None,
+    };
+    Some(TextPanel { panel, blocks })
+}
+
+// ---------- what several areas ask ----------
+
+impl Model {
+    /// A newer pack is on this PC than in the game. Its version may be the same: one mod changed.
+    pub fn newer(&self) -> bool {
+        !self.s.fresh && self.s.dropped.is_none() && self.pack.newer
+    }
+
+    /// The first start is still under way: not every mod is on this PC yet (the page's `first`).
+    pub fn first(&self) -> Option<&start::First> {
+        self.flow.start.first.as_ref()
+    }
+
+    /// What is waiting for Install, by name, and "is" or "are" for the sentence around it. The version of the
+    /// pack stays the same when only mods changed; a name that is too long for one line is counted instead.
+    pub fn arrival(&self) -> (String, &'static str) {
+        let l = &self.flow.world.whats_new;
+        if self.pack.pack != self.pack.pack_in_game {
+            return (format!("Pack {}", self.pack.pack), "is");
+        }
+        if let [one] = l.as_slice() {
+            let name = format!("{} v{}", one.name, one.version);
+            if say::length(&name) < 21 {
+                return (name, "is");
+            }
+        }
+        match l.len() {
+            0 => ("An update".into(), "is"),
+            1 => ("1 mod update".into(), "is"),
+            n => (format!("{n} mod updates"), "are"),
+        }
     }
 }
