@@ -133,9 +133,20 @@ fn seen(look: Look, x: f32, y: f32) -> Colour {
     colour
 }
 
-/// A picture `w` x `h` pixels large. Its height always shows the same, a wider one shows more at
-/// its sides.
+/// For the kit, which takes pictures as the graphics card has them.
+#[allow(dead_code, reason = "another example takes the pixels")]
 pub fn picture(look: Look, w: u32, h: u32) -> Arc<RenderImage> {
+    let mut pixels = pixels(look, w, h);
+    for pixel in pixels.as_chunks_mut::<4>().0 {
+        pixel.swap(0, 2);
+    }
+    let frame = ImageFrame::from_bgra(w, h, pixels, Duration::ZERO).expect("four bytes a pixel");
+    Arc::new(RenderImage::from_frames([frame]))
+}
+
+/// A picture `w` x `h` pixels large, four bytes each: red, green, blue, 255. Its height always
+/// shows the same, a wider one shows more at its sides.
+pub fn pixels(look: Look, w: u32, h: u32) -> Vec<u8> {
     let mut pixels = Vec::with_capacity((w * h * 4) as usize);
     for row in 0..h {
         for column in 0..w {
@@ -155,9 +166,8 @@ pub fn picture(look: Look, w: u32, h: u32) -> Arc<RenderImage> {
                 sum = std::array::from_fn(|i| sum[i] + c[i] / 4.0);
             }
             let byte = |v: f32| (v.clamp(0.0, 1.0) * 255.0).round() as u8;
-            pixels.extend([byte(sum[2]), byte(sum[1]), byte(sum[0]), 255]);
+            pixels.extend([byte(sum[0]), byte(sum[1]), byte(sum[2]), 255]);
         }
     }
-    let frame = ImageFrame::from_bgra(w, h, pixels, Duration::ZERO).expect("four bytes a pixel");
-    Arc::new(RenderImage::from_frames([frame]))
+    pixels
 }
