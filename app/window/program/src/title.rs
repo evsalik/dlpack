@@ -4,17 +4,16 @@
 //! 560 x 36 px of the design. Every size in here is measured on the page of app 1.3.x.
 
 mod arrow;
+mod line;
 
 use dlpack_kit::gpui::{
     App, Div, ElementId, MouseButton, Rgba, Stateful, Window, WindowControlArea, div, point, prelude::*, px,
 };
-use dlpack_kit::motion::Bez;
 use dlpack_kit::{
-    Brush, FILL, INK, Key, Kit, Link, MID, PRESSED, Touch, Type, col, col_a, mix, painted, stop, stroke,
-    text, thinned, tip, z, z_up,
+    Brush, FILL, INK, Key, Kit, MID, PRESSED, Touch, Type, col, col_a, mix, painted, stop, stroke, text,
+    thinned, tip, z, z_up,
 };
 use dlpack_model::Action;
-use dlpack_model::flow::text::{Piece, plain};
 use dlpack_model::flow::{Act, Link as Linked, MainView, State, TitleView};
 
 use crate::WIDTH;
@@ -29,19 +28,20 @@ const BUTTON: f32 = 42.0;
 const CHECK: f32 = 434.0;
 const MINIMISE: f32 = 476.0;
 const CLOSE: f32 = 518.0;
-/// The line that fades when it has been read, ms.
-const BYE_MS: f64 = 300.0;
 
 /// What the title bar keeps between two pictures.
 #[derive(Default)]
 pub struct Title {
     turn: arrow::Turn,
+    said: line::Said,
 }
 
 impl Title {
     /// The model says this now.
     pub fn heard(&mut self, main: &MainView, cx: &App) {
-        self.turn.heard(&main.title.up, Kit::of(cx).now());
+        let kit = Kit::of(cx);
+        self.turn.heard(&main.title.up, kit.now());
+        self.said.heard(main, kit.now(), kit.keys());
     }
 }
 
@@ -120,6 +120,13 @@ pub fn about_key() -> Key {
     Key::new(&ElementId::from("title-about"))
 }
 
+/// How wide the name with its space is, and all of it with the version.
+fn widths(title: &TitleView, window: &Window, cx: &App) -> (f32, f32) {
+    let wide = |words: &str| Kit::of(cx).width(window, words, Type::SMALL);
+    let name = wide("Deadlock Pack ");
+    (name, name + 4.0 + wide(&title.version))
+}
+
 /// "Deadlock Pack 2.0.0": opens the versions, or shuts them.
 fn about(title: &TitleView, send: &Send, window: &mut Window, cx: &mut App) -> Stateful<Div> {
     let kit = Kit::of(cx);
@@ -127,8 +134,7 @@ fn about(title: &TitleView, send: &Send, window: &mut Window, cx: &mut App) -> S
     let focus = stop(key, window, cx);
     let lit = title.open || kit.hovered(key) || focus.ring;
     let ink = mix(col(MID), col(INK), kit.fade(key, if lit { 1.0 } else { 0.0 }));
-    let name = kit.width(window, "Deadlock Pack ", Type::SMALL);
-    let width = name + 4.0 + kit.width(window, &title.version, Type::SMALL);
+    let (name, width) = widths(title, window, cx);
     let (send, ring) = (send.clone(), focus.ring);
     div()
         .id("title-about")
@@ -162,60 +168,6 @@ fn about(title: &TitleView, send: &Send, window: &mut Window, cx: &mut App) -> S
         .touch(key, cx)
 }
 
-/// What is said about updates, at the left of the round arrow. It goes faint once it has been read.
-fn line(title: &TitleView, send: &Send, window: &mut Window, cx: &mut App) -> Option<Stateful<Div>> {
-    if title.hidden || title.line.is_empty() {
-        return None;
-    }
-    let kit = Kit::of(cx);
-    let there = kit.tween(
-        Key::from("title-line"),
-        if title.bye { 0.0 } else { 1.0 },
-        BYE_MS,
-        Bez::EASE,
-        false,
-    );
-    let mut pieces: Vec<&Piece> = Vec::new();
-    flat(&title.line, &mut pieces);
-    // from the right: the line ends 4 px before the arrow's button
-    let mut right = CHECK - 4.0;
-    let mut row = div()
-        .id("title-line")
-        .occlude()
-        .absolute()
-        .left(z(0.0))
-        .top(z_up(TEXT_TOP));
-    for (n, piece) in pieces.into_iter().enumerate().rev() {
-        let words = plain(std::slice::from_ref(piece));
-        let width = kit.width(window, &words, Type::SMALL);
-        right -= width;
-        let place = div().absolute().left(z(right)).top(z(0.0));
-        row = row.child(match piece {
-            Piece::Link(link) => {
-                let (send, act) = (send.clone(), link.act);
-                place.child(
-                    Link::new(("title-link", n), words)
-                        .on_click(move |_, window, cx| send(Action::Flow(Act::Link(act)), window, cx)),
-                )
-            }
-            Piece::Soft(_) => place.child(text(words, Type::SMALL, thinned(col(MID), 0.75 * there))),
-            _ => place.child(text(words, Type::SMALL, thinned(col(MID), there))),
-        });
-    }
-    Some(row)
-}
-
-/// The pieces of a line one after the other, those inside others too.
-fn flat<'a>(pieces: &'a [Piece], out: &mut Vec<&'a Piece>) {
-    for piece in pieces {
-        match piece {
-            Piece::One(inner) | Piece::Line(inner) => flat(inner, out),
-            Piece::Chip(chip) => flat(&chip.pieces, out),
-            other => out.push(other),
-        }
-    }
-}
-
 /// The whole bar. `close`: the player wants the window shut.
 pub fn bar(
     kept: &Title,
@@ -237,7 +189,8 @@ pub fn bar(
         .window_control_area(WindowControlArea::Drag)
         .on_mouse_down(MouseButton::Left, |_, window, _| window.start_window_move())
         .child(about(title, send, window, cx));
-    if let Some(line) = line(title, send, window, cx) {
+    let end = PAD + widths(title, window, cx).1;
+    if let Some(line) = line::line(&kept.said, main, end, send, window, cx) {
         bar = bar.child(line);
     }
     // with no connection at the first start the line goes and the arrow stays: it tries again
