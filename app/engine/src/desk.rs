@@ -92,6 +92,8 @@ pub struct Desk {
     /// How many changes to the game are asked for and not done.
     changes: Arc<AtomicUsize>,
     arrow: Arrow,
+    /// Where the window stands, in the screen's pixels.
+    place: Option<(i32, i32)>,
     /// The window is to close, at this time at the latest.
     leaving: Option<u64>,
     line: Line,
@@ -128,6 +130,7 @@ impl Desk {
             unkept: None,
             changes: Arc::default(),
             arrow: Arrow::default(),
+            place: None,
             leaving: None,
             line: Line::new(),
             post,
@@ -220,6 +223,11 @@ impl Desk {
         Some(Duration::from_millis(at.saturating_sub(self.now())))
     }
 
+    /// Where the window stands, whenever it is moved: a new version of the app opens in the same place.
+    pub fn moved(&mut self, x: i32, y: i32) {
+        self.place = Some((x, y));
+    }
+
     /// What the window itself has to do now, once.
     pub fn asks(&mut self) -> Vec<Ask> {
         std::mem::take(&mut self.asks)
@@ -275,7 +283,7 @@ impl Desk {
             | Effect::Install { .. }
             | Effect::Undo { .. }
             | Effect::Remove { .. } => self.change(effect),
-            Effect::Fetch | Effect::Check { .. } | Effect::UsePack(_) => {
+            Effect::Fetch | Effect::Check { .. } | Effect::UsePack(_) | Effect::Restart(_) => {
                 self.update(effect);
             }
             other => self.answer(other),

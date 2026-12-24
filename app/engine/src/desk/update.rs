@@ -1,10 +1,11 @@
-//! News over the network: the first mods, the look for something newer and a new pack taken into use. Each on a thread of its own, everything else goes on meanwhile.
-use super::{Desk, Post};
+//! News over the network: the first mods, the look for something newer, a new pack taken into use, and the restart
+//! into a new version of the app. Each on a thread of its own, everything else goes on meanwhile.
+use super::{Ask, Desk, News, Post};
 use crate::Engine;
 use dlpack_core::install::log_time;
 use dlpack_model::flow::engine::{UNREADABLE_MODS, unreadable_pack};
 use dlpack_model::flow::{Act, Fetch, Update};
-use dlpack_model::{Action, Effect};
+use dlpack_model::{Action, Effect, Picks};
 
 /// One turn of the round arrow in the title bar, ms.
 const TURN: u64 = 900;
@@ -78,6 +79,7 @@ impl Desk {
                 };
                 post.act(Act::Update { update, setup });
             }),
+            Effect::Restart(picks) => self.restart(*picks),
             _ => {}
         }
     }
@@ -111,6 +113,15 @@ impl Desk {
             if let Err(why) = done {
                 tell(&post, failed(why));
             }
+        });
+    }
+
+    /// The app ends once the new version's window is up.
+    fn restart(&self, picks: Picks) {
+        let (engine, post, at) = (self.engine.clone(), self.post.clone(), self.place);
+        std::thread::spawn(move || match engine.restart(&picks, at) {
+            Ok(()) => post.send(News::Ask(Ask::Close)),
+            Err(why) => tell(&post, failed(why)),
         });
     }
 

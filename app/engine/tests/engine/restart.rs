@@ -1,9 +1,11 @@
 //! The app replaces itself with a version it has downloaded. Here the new one is a shell script, so these run where
 //! there is a shell; ../../../shell/tests/swap.rs does the same with real programs, on Windows too.
 use crate::common::server::{Server, sha};
+use crate::desk::Window;
+use crate::mods::pack;
 use crate::pc::{Pc, put, turn};
 use crate::update::{app, check};
-use dlpack_engine::VERSION;
+use dlpack_engine::{Ask, VERSION};
 use dlpack_model::Picks;
 use dlpack_shell::update::Staged;
 
@@ -79,4 +81,39 @@ fn a_version_from_last_time_takes_over_before_there_is_a_window() {
     stage(&pc, COMES_UP);
     assert!(start().start_waiting_update());
     assert!(std::fs::read_to_string(&exe).unwrap().starts_with("#!/bin/sh"));
+}
+
+#[test]
+fn the_window_restarts_by_itself_when_nobody_has_touched_it() {
+    let _turn = turn();
+    let (pc, server) = (Pc::new("restart desk"), Server::new());
+    let exe = pc.root.join("program");
+    std::fs::write(&exe, "the old one").unwrap();
+    server.publish(&pack("1.0.0"), 1, "");
+    app(&pc, &server).fetch(&mut |_| {}).unwrap();
+    stage(
+        &pc,
+        &format!("printf '%s ' \"$@\" > \"$(dirname \"$0\")/said\"\n{COMES_UP}"),
+    );
+    let mut window = Window::started(app(&pc, &server).with_program(exe.clone()));
+    window.desk.moved(30, -40);
+    while !window.asks().contains(&Ask::Close) {}
+    assert!(!window.desk.may_close(), "the app ends, nothing else begins");
+    let said = std::fs::read_to_string(pc.root.join("said")).unwrap();
+    assert!(said.contains("30") && said.contains("-40"), "{said}");
+}
+
+#[test]
+fn the_window_says_that_a_restart_failed_and_goes_on() {
+    let _turn = turn();
+    let (pc, server) = (Pc::new("restart no"), Server::new());
+    let exe = pc.root.join("program");
+    std::fs::write(&exe, "the old one").unwrap();
+    server.publish(&pack("1.0.0"), 1, "");
+    app(&pc, &server).fetch(&mut |_| {}).unwrap();
+    stage(&pc, "exit 1");
+    let mut window = Window::started(app(&pc, &server).with_program(exe.clone()));
+    window.until("the failure", |d| d.model().flow.update.up.state == "failed");
+    assert!(window.desk.may_close());
+    assert!(!window.desk.asks().contains(&Ask::Close));
 }
