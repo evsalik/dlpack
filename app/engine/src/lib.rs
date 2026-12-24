@@ -45,6 +45,8 @@ pub struct Engine {
     net: Box<dyn Downloader + Send + Sync>,
     /// False for the builds for review: they never replace themselves, what is downloaded would not be one of them.
     app_updates: bool,
+    /// The program an update replaces. None: the running one.
+    program: Option<PathBuf>,
 }
 
 impl Engine {
@@ -60,6 +62,7 @@ impl Engine {
             checking: AtomicBool::new(false),
             net: Box::new(HttpDownloader),
             app_updates: !run::PRACTICE_ONLY,
+            program: None,
         }
     }
 
@@ -68,6 +71,14 @@ impl Engine {
         Engine {
             net: Box::new(net),
             app_updates: true,
+            ..self
+        }
+    }
+
+    /// The same engine for another program than the running one, for tests: an update replaces that one.
+    pub fn with_program(self, exe: PathBuf) -> Engine {
+        Engine {
+            program: Some(exe),
             ..self
         }
     }

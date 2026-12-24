@@ -3,6 +3,7 @@ use crate::mods::pack;
 use crate::pc::Pc;
 use dlpack_core::download::HttpDownloader;
 use dlpack_engine::{Engine, Start};
+use dlpack_model::Picks;
 use dlpack_model::flow::{Fetch, Update};
 use dlpack_shell::update::Redirect;
 
@@ -80,4 +81,16 @@ fn a_new_pack_is_downloaded_by_a_look_and_used_when_asked() {
     engine.use_pack().unwrap();
     assert_eq!(shown(), "1.1.0");
     assert_eq!(check(&engine).last().unwrap().state, "current");
+}
+
+#[test]
+fn an_app_that_does_not_update_itself_does_not_restart() {
+    let pc = Pc::new("review");
+    let why = Engine::new(Start {
+        pack: Some(pc.root.clone()),
+        ..pc.start()
+    })
+    .restart(&Picks::default(), None)
+    .unwrap_err();
+    assert_eq!(why, "This build does not replace itself.");
 }

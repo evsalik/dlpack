@@ -7,4 +7,6 @@ mod keep;
 mod mods;
 mod pc;
 mod read;
+#[cfg(unix)]
+mod restart;
 mod update;
