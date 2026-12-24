@@ -1268,6 +1268,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "dlpack-flows"
+version = "0.1.0"
+dependencies = [
+ "dlpack-kit",
+ "dlpack-model",
+ "dlpack-text",
+ "gpui",
+ "gpui_platform",
+ "gpui_platform_windows",
+]
+
+[[package]]
 name = "dlpack-kit"
 version = "0.1.0"
 dependencies = [
@@ -1323,11 +1335,24 @@ dependencies = [
 ]
 
 [[package]]
+name = "dlpack-text"
+version = "0.1.0"
+dependencies = [
+ "dlpack-kit",
+ "dlpack-model",
+ "gpui",
+ "harfrust 0.5.2",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "dlpack-window"
 version = "0.1.0"
 dependencies = [
  "async-channel",
  "dlpack-engine",
+ "dlpack-flows",
  "dlpack-kit",
  "dlpack-model",
  "dlpack-settings",

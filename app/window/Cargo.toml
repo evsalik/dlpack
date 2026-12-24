@@ -2,7 +2,7 @@
 # a newer Rust than the 1.3.x line is released with, and its crates stay out of that line's
 # Cargo.lock. README.md here says which GPUI this is and how to move to another.
 [workspace]
-members = ["kit", "program", "settings"]
+members = ["kit", "text", "flows", "program", "settings"]
 resolver = "3"
 
 [workspace.package]

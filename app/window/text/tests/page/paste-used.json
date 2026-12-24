@@ -1,0 +1,22 @@
+{
+ "panel": {"panel": "paste", "blocks": [{"lead": {"text": "Picked. Now press Install"}}, {"say": {"name": "Settings", "body": [{"chip": {"line": true, "from": false, "pieces": [{"text": "Lighting from Project Sol to "}, {"strong": "Brighter"}]}}, {"chip": {"line": true, "from": false, "pieces": [{"text": "Field of view from 1.8 to "}, {"strong": "2.2"}]}}, {"chip": {"line": true, "from": false, "pieces": [{"text": "Hero voices from 100% to "}, {"strong": "25%"}]}}], "kind": "plain"}}, {"say": {"name": "On", "body": [{"text": "Small things far away"}], "kind": "plain"}}, {"say": {"name": "Off", "body": [{"text": "HUD++"}], "kind": "plain"}}, {"say": {"name": "Stays as it is", "body": [{"chip": {"line": true, "from": false, "pieces": [{"text": "Resolution, processor type, IAD keybind, 4:3 menu fixes, your own mods"}]}}], "kind": "plain"}}, {"say": {"name": "", "body": [{"link": {"label": "Put mine back", "act": "mine"}}], "kind": "pair"}}]},
+ "height": 230,
+ "runs": [
+  ["Picked. Now press Install", 0, 172.3, 16, "ink", "15px 600", false],
+  ["Settings", 0, 47.7, 44, "mid", "13px 400", false],
+  ["Lighting from Project Sol to", 120, 274.3, 44, "mid", "13px 400", true],
+  ["Brighter", 277.02, 323.19, 44, "ink", "13px 400", true],
+  ["Field of view from 1.8 to", 120, 254.47, 64, "mid", "13px 400", true],
+  ["2.2", 257.19, 275.53, 64, "ink", "13px 400", true],
+  ["Hero voices from 100% to", 120, 268.2, 84, "mid", "13px 400", true],
+  ["25%", 270.92, 298.08, 84, "ink", "13px 400", true],
+  ["On", 0, 17.58, 112, "mid", "13px 400", false],
+  ["Small things far away", 120, 241.02, 112, "ink", "13px 400", true],
+  ["Off", 0, 17.27, 140, "mid", "13px 400", false],
+  ["HUD++", 120, 164.88, 140, "ink", "13px 400", true],
+  ["Stays as it is", 0, 71.09, 168, "mid", "13px 400", false],
+  ["Resolution, processor type, IAD keybind, 4:3 menu fixes, your own", 120, 497.88, 168, "mid", "13px 400", true],
+  ["mods", 120, 152.59, 188, "mid", "13px 400", true],
+  ["Put mine back", 120, 201.69, 216, "mid", "13px 400", true]
+ ]
+}

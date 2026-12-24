@@ -117,7 +117,7 @@ all of them.
 | `Tabs::thick(id)` | The main tabs, 2 px line: `.tab()`, `.open()`, `.spread()`, `.on_pick()` | 48 high |
 | `Tabs::thin(id)` | The groups under them, 1 px line, `.rule(left, width)` for the grey line | 38 high |
 | `Tab::new(name).dot(Dot::Gold).tip("..")`, `Dot::{None, Ink, Gold}` | A tab, its dot, its tooltip |  |
-| `Link::new(id, words)` | A link on one line: `.ty()`, `.lit()`, `.quiet_line()`, `.min_width()`, `.hint()`, `.on_click()` | its line |
+| `Link::new(id, words)` | A link on one line: `.ty()`, `.lit()`, `.quiet_line()`, `.min_width()`, `.coming()` for a number in it that counts on, `.hint()`, `.on_click()` | its line |
 | `LinkedText::new(id, width)` | Text that wraps with links inside: `.plain()`, `.link()`, `.lines(..)` | as many lines as it needs |
 | `FootLine::new(room)` | The line under the rows: the hint of what is pointed at, else the key of the marks (`.key(Mark::Bar, "Recommended")`, or `.keys(marks, ..)` for several with one meaning) | `FootLine::room(..)` |
 | `Mark::{Bar, Dot, Box, Ball}`, `mark(mark, fade)` | The small signs the foot line explains |  |
@@ -139,6 +139,7 @@ all of them.
 | `kit.gentle(key, open)`, `kit.unroll(key, open, lines)` | The spring of one thing, and of rows that open one after another |
 | `kit.since_change(key, what)` | Milliseconds since a value changed, for rows that come in (`motion::arrived`) |
 | `kit.turn(ms)` | How far something that never stops is on its way round. The window is drawn all the time meanwhile |
+| `kit.since_turn(key, turn)` | Milliseconds since something came for the `turn`th time, after a key as well: for what plays once |
 | `kit.hint()`, `kit.set_hint(..)`, `kit.set_hint_now(..)`, `kit.clear_hint()` | What the foot line says |
 | `kit.keys()`, `kit.walking()`, `kit.moving()`, `kit.rolling()`, `kit.now()` | The state of keys and movement |
 | `painted(\|brush\| ..)`, `Brush` | An element drawn by hand: `rounded` (glides), `boxed`, `outline` (on whole screen pixels), `level_line`, `foot_of_box`, `pressed_box`, `whole` |

@@ -15,6 +15,7 @@ path = "src/main.rs"
 
 [dependencies]
 dlpack-kit = { path = "../kit" }
+dlpack-flows = { path = "../flows" }
 dlpack-engine = { path = "../../engine" }
 dlpack-model = { path = "../../model" }
 dlpack-settings = { path = "../settings" }
