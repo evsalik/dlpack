@@ -248,6 +248,27 @@
       ]
     },
     {
+      "file": "pak14_dir.vpk",
+      "name": "Souls missing for Quickbuy",
+      "description": "Shows how many souls you still need for your next quickbuy item, right above it. The number goes away when you can buy it. Parts you own and items marked for sale are counted in. Based on Improved Quickbuy by luxus.",
+      "short": "Souls you still need for the next quickbuy item.",
+      "default": false,
+      "recommended": false,
+      "fps": "~0",
+      "fpsKind": "est",
+      "fpsNote": "Two small checks a second; not measured (estimate).",
+      "category": "qol",
+      "version": 1,
+      "changes": [
+        {
+          "version": 1,
+          "lines": [
+            "Souls you still need for the next quickbuy item."
+          ]
+        }
+      ]
+    },
+    {
       "file": "pak96_dir.vpk",
       "name": "No music, quieter guns",
       "description": "No music in the menu, the Hideout or a match. Death sounds are quieter and your own gun is 5 dB quieter, so other sounds stand out more. Pausing, the end of a match and opening the shop are silent too. The short sounds for objectives stay.",
