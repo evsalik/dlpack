@@ -15,7 +15,7 @@ use dlpack_kit::{
 };
 use dlpack_model::Action;
 use dlpack_model::flow::text::{Piece, plain};
-use dlpack_model::flow::{Act, Link as Linked, MainView, TitleView};
+use dlpack_model::flow::{Act, Link as Linked, MainView, State, TitleView};
 
 use crate::WIDTH;
 use crate::screen::Send;
@@ -238,7 +238,8 @@ pub fn bar(
     if let Some(line) = line(title, send, window, cx) {
         bar = bar.child(line);
     }
-    if !title.hidden {
+    // with no connection at the first start the line goes and the arrow stays: it tries again
+    if !title.hidden || main.state == State::Nonet {
         let send = send.clone();
         if kept.turn.turning() {
             window.request_animation_frame();
