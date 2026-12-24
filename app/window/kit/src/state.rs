@@ -91,6 +91,10 @@ struct State {
     changes: HashMap<Key, (u64, Option<f64>)>,
     /// The movements that were asked for since the last [`Kit::frame`].
     asked: HashSet<Key>,
+    /// The last place something had before it went, for as long as it fades.
+    places: HashMap<Key, f32>,
+    /// The slider whose knob is held, and over how many steps it has been dragged so far.
+    drag: Option<(Key, u32)>,
     flags: HashSet<(Key, By)>,
     /// The parts that were drawn since the last [`Kit::frame`] and answer the pointer.
     drawn: HashSet<Key>,
@@ -115,6 +119,8 @@ impl State {
             unrolls: HashMap::new(),
             changes: HashMap::new(),
             asked: HashSet::new(),
+            places: HashMap::new(),
+            drag: None,
             flags: HashSet::new(),
             drawn: HashSet::new(),
             hint: None,
@@ -162,6 +168,7 @@ impl State {
         self.gentles.retain(|key, _| asked.contains(key));
         self.unrolls.retain(|key, _| asked.contains(key));
         self.changes.retain(|key, _| asked.contains(key));
+        self.places.retain(|key, _| asked.contains(key));
 
         let drawn = std::mem::take(&mut self.drawn);
         let hint = &mut self.hint;
@@ -413,7 +420,44 @@ impl Kit {
         e.1.map(|at| now - at)
     }
 
+    /// `place` while there is one, then the last one there was: what goes fades where it stood.
+    pub(crate) fn last_place(&self, key: Key, place: Option<f32>) -> Option<f32> {
+        let mut s = self.0.borrow_mut();
+        s.asked.insert(key);
+        if let Some(place) = place {
+            s.places.insert(key, place);
+        }
+        s.places.get(&key).copied()
+    }
+
     // ---- pointer on things ----
+
+    /// Over how many steps the knob known by `key` has been dragged. None while it is not held.
+    pub(crate) fn drag(&self, key: Key) -> Option<u32> {
+        self.0
+            .borrow()
+            .drag
+            .filter(|(k, _)| *k == key)
+            .map(|(_, steps)| steps)
+    }
+
+    pub(crate) fn start_drag(&self, key: Key) {
+        self.0.borrow_mut().drag = Some((key, 0));
+    }
+
+    pub(crate) fn step_drag(&self, key: Key) {
+        let mut s = self.0.borrow_mut();
+        s.acted_at = s.now();
+        if let Some((_, steps)) = s.drag.as_mut().filter(|(k, _)| *k == key) {
+            *steps += 1;
+        }
+    }
+
+    pub(crate) fn end_drag(&self, key: Key) {
+        let mut s = self.0.borrow_mut();
+        s.acted_at = s.now();
+        s.drag.take_if(|(k, _)| *k == key);
+    }
 
     /// Whether the pointer is on the thing that [`crate::Touch::touch`] watches under this key.
     pub fn hovered(&self, key: Key) -> bool {
