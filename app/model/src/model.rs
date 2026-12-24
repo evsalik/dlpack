@@ -93,8 +93,17 @@ impl Model {
 
     /// Takes an action and says what has to happen outside the model.
     pub fn apply(&mut self, action: Action) -> Vec<Effect> {
+        // Escape shuts an open picture first, before it does anything else in the window
+        if self.ui.peek.is_some() && action == Action::Flow(crate::flow::Act::Escape) {
+            self.ui.peek = None;
+            return Vec::new();
+        }
         if !crate::flow::allows(self, &action) {
             return Vec::new();
+        }
+        // a picture is not remembered over another tab or another kind of mod
+        if matches!(action, Action::Toggle(_) | Action::Group(_) | Action::Load { .. }) {
+            self.ui.peek = None;
         }
         let mut effects = match action.clone() {
             Action::Flow(act) => crate::flow::apply(self, act),
@@ -104,6 +113,7 @@ impl Model {
         self.pack.follow(&mut self.s);
         crate::flow::after(self, &action, &mut effects);
         self.pack.follow(&mut self.s);
+        self.peek_after();
         effects
     }
 

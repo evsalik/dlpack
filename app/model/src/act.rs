@@ -242,13 +242,7 @@ pub(crate) fn apply(model: &mut Model, action: Action) -> Vec<Effect> {
                 model.s.set(key, now);
             }
         }
-        Action::Peek(key) => {
-            model.ui.peek = if model.ui.peek.as_ref() == Some(&key) {
-                None
-            } else {
-                Some(key)
-            }
-        }
+        Action::Peek(key) => model.peek(key),
         Action::Pictures(pictures) => model.ui.pictures = pictures,
         Action::Flow(_) => {}
     }

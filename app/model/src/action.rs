@@ -87,8 +87,9 @@ pub enum Action {
     Pictures(Pictures),
 }
 
-/// The pictures that are on this PC: a row's id or a mod's name, and the choices with a picture, written as the
-/// row's choices are ("off" and "on" for a switch or a mod).
+/// The pictures that are on this PC, as the list of pictures names them: the folder (a row's id such as "light" or
+/// "see-far", "fov", or "mod-hud" for a mod, see [`crate::folder_of`]) and the choices in it that have a picture
+/// ("off" and "on" for a switch or a mod). Only rows whose pictures are all there belong in it.
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Default)]
 pub struct Pictures(pub std::collections::BTreeMap<String, Vec<String>>);
 

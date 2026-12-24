@@ -216,6 +216,11 @@ impl Model {
         self.in_group().iter().all(|m| self.s.has(&m.name))
     }
 
+    /// The two halves of a row's picture while it is open.
+    fn open_sides(&self, key: &RowKey) -> Option<crate::view::Sides> {
+        self.sides(key).filter(|_| self.ui.peek.as_ref() == Some(key))
+    }
+
     /// A mod that is still being downloaded: the first start says so, or the engine did with `Action::Pending`.
     fn awaited(&self, name: &str) -> bool {
         self.coming(name) || self.ui.pending.iter().any(|p| p == name)
@@ -509,8 +514,8 @@ impl Model {
             what,
             control,
             hint: self.row_hint(d, switch, group.is_some()),
-            eye: None,
-            sides: None,
+            eye: self.eye(&RowKey::Setting(d.id.clone())),
+            sides: self.open_sides(&RowKey::Setting(d.id.clone())),
         }
     }
 
@@ -573,8 +578,8 @@ impl Model {
                 gain: gain(Some(&m.fps)),
             }),
             hint,
-            eye: None,
-            sides: None,
+            eye: self.eye(&RowKey::Mod(m.name.clone())),
+            sides: self.open_sides(&RowKey::Mod(m.name.clone())),
         }
     }
 
