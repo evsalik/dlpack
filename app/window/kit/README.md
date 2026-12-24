@@ -121,7 +121,7 @@ all of them.
 | `NumberPair::new(first, second)` | Two boxes as one field, "1920 × 1080" | `NumberPair::width(window, cx)` x 32 |
 | `Eye::new(id, label)` | The eye behind a row's name, for `.after_name(eye, Eye::WIDTH)`: `.open()`, `.waiting()`, `.on_press()`. It keeps its press to itself, the row does not flip. `label` is for screen readers | 32 x 28, pressed on 44 x 42 |
 | `Tabs::thick(id)` | The main tabs, 2 px line: `.tab()`, `.open()`, `.spread()`, `.on_pick()` | 48 high |
-| `Tabs::thin(id)` | The groups under them, 1 px line, `.rule(left, width)` for the grey line | 38 high |
+| `Tabs::thin(id)` | The groups under them, 1 px line, `.rule(left, width)` for the grey line. One Tab stop, arrows go round | 38 high |
 | `Tabs::key(id, nth)` | The key of one tab, for `kit.focus_handle(..)`: the keyboard comes back to a tab |  |
 | `Tab::new(name).dot(Dot::Gold).tip("..")`, `Dot::{None, Ink, Gold}` | A tab, its dot, its tooltip |  |
 | `Link::new(id, words)` | A link on one line: `.ty()`, `.lit()`, `.quiet_line()`, `.light()`, `.min_width()`, `.coming()` for a number in it that counts on, `.hint()`, `.on_click()` | its line |
@@ -189,7 +189,8 @@ all of them.
 
 ## Pictures and tests
 
-`cargo test` runs the kit's own tests; the movements are tested in `app/motion`.
+`cargo test` runs the kit's own tests; the movements are tested in `app/motion`. `tests/keys.rs` presses
+keys in windows nobody sees (GPUI's own test platform): copy from there to test a screen's keys.
 
 The gallery takes `--zoom 1.5`, `--at 0,0`, `--group 1..3`, `--told`, `--extras`, `--fields` (sliders and
 number boxes, in a window of their own), and for a picture of one

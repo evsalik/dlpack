@@ -71,8 +71,10 @@ type Pick = Rc<dyn Fn(&usize, &mut Window, &mut App)>;
 
 /// A row of tabs with its sliding line.
 ///
-/// Thick: the main tabs. 48 high, names in the heavier face 26 apart, a 2 px line at the foot.
-/// Thin: the groups under them. 38 high, plain names 22 apart, a 1 px line.
+/// Thick: the main tabs. 48 high, names in the heavier face 26 apart, a 2 px line at the foot. Each is a
+/// button that opens and shuts its panel, and a stop for the Tab key.
+/// Thin: the groups under them. 38 high, plain names 22 apart, a 1 px line. One of them is always open: they
+/// are one stop, and the arrow keys go round them.
 #[derive(IntoElement)]
 pub struct Tabs {
     id: ElementId,
@@ -191,6 +193,7 @@ impl RenderOnce for Tabs {
             }
         });
 
+        let n = widths.len();
         let dot_ms = if thick { DOT_MS } else { GROUP_DOT_MS };
         let mut row = div()
             .id(self.id)
@@ -206,6 +209,8 @@ impl RenderOnce for Tabs {
             let on = kit.fade(k.part(OPEN), if is_open { 1.0 } else { 0.0 });
             let colour = mix(col(MID), col(INK), lit.max(on));
             let focus = stop(k, window, cx);
+            // of the thin ones Tab only comes to the open one
+            let walked_to = thick || open.map_or(i == 0, |open| open == i);
             let mut one = div()
                 .id(("tab", i))
                 .absolute()
@@ -213,7 +218,7 @@ impl RenderOnce for Tabs {
                 .top(z(0.0))
                 .w(z(widths[i]))
                 .h(z(height))
-                .track_focus(&focus.handle)
+                .track_focus(&focus.handle.clone().tab_stop(walked_to))
                 .child(
                     text(tab.name.clone(), ty, colour)
                         .absolute()
@@ -259,6 +264,26 @@ impl RenderOnce for Tabs {
                     f(&i, window, cx);
                 }
             });
+            if !thick {
+                let on_pick = self.on_pick.clone();
+                one = one.on_key_down(move |ev, window, cx| {
+                    let to = match ev.keystroke.key.as_str() {
+                        "left" | "up" => (i + n - 1) % n,
+                        "right" | "down" => (i + 1) % n,
+                        "home" => 0,
+                        "end" => n - 1,
+                        _ => return,
+                    };
+                    cx.stop_propagation();
+                    let to_tab = Kit::of(cx).focus_handle(Self::nth(key, to), cx);
+                    to_tab.focus(window, cx);
+                    if Some(to) != open
+                        && let Some(f) = &on_pick
+                    {
+                        f(&to, window, cx);
+                    }
+                });
+            }
             row = row.child(one);
         }
         row
