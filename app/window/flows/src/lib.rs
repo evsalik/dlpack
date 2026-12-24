@@ -6,7 +6,9 @@
 
 mod bar;
 mod button;
+mod head;
 pub mod lines;
 
 pub use bar::slice;
 pub use button::{BUTTON_HEIGHT, BUTTON_WIDTH, GO, Go, OnAction};
+pub use head::{Cues, Head, focus_key};
