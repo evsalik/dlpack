@@ -190,7 +190,15 @@ pub fn recover(root: &Path) -> Result<bool, String> {
     };
     let note: Value = serde_json::from_str(&text).unwrap_or_default();
     let done = ps::truthy(ps::prop(&note, "done"));
-    for f in ps::list(ps::prop(&note, "files")).into_iter().rev() {
+    let files = ps::list(ps::prop(&note, "files"));
+    // a game on a drive that is not there now: the list waits for it
+    for f in files.iter().filter(|f| ps::truthy(ps::prop(f, "old"))) {
+        let path = PathBuf::from(ps::str_of(ps::prop(f, "path")));
+        if !path.parent().is_some_and(Path::is_dir) {
+            return Err(format!("{} can't be reached.", path.display()));
+        }
+    }
+    for f in files.into_iter().rev() {
         let path = PathBuf::from(ps::str_of(ps::prop(f, "path")));
         let is = |key: &str| ps::truthy(ps::prop(f, key));
         if !done {
@@ -372,6 +380,28 @@ mod tests {
             assert_eq!(files(&t.game()), t.after(), "step {n}");
         }
         assert!(back > 8 && forward > 1, "{back} {forward}");
+    }
+
+    #[test]
+    fn the_list_waits_while_the_game_is_out_of_reach() {
+        let t = Try::new("drive");
+        let before = files(&t.game());
+        hooks::set(|what, p| {
+            assert!(what != "move" || !p.ends_with("d"), "the program ends");
+            Ok(())
+        });
+        assert!(std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| t.run())).is_err());
+        hooks::clear();
+        let away = t.root.join("away");
+        std::fs::rename(t.game(), &away).unwrap();
+        assert!(
+            recover(&t.root.join("backup"))
+                .unwrap_err()
+                .ends_with("can't be reached.")
+        );
+        std::fs::rename(&away, t.game()).unwrap();
+        assert!(recover(&t.root.join("backup")).unwrap());
+        assert_eq!(files(&t.game()), before);
     }
 
     #[test]
