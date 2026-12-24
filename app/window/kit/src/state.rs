@@ -61,8 +61,12 @@ impl Default for KitOptions {
     }
 }
 
-const HOVER: u64 = 0x0f01;
-const PRESS: u64 = 0x0f02;
+/// What the pointer does to a part.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+enum By {
+    Over,
+    Down,
+}
 
 enum Clock {
     Running(Instant),
@@ -77,13 +81,25 @@ struct State {
     walk: bool,
     /// When the player last did something; a movement that follows starts then, not a picture later.
     acted_at: f64,
+    /// The moment the last picture shows.
+    drawn_at: f64,
     tweens: HashMap<Key, Tween>,
     strips: HashMap<Key, Elastic>,
     gentles: HashMap<Key, Gentle>,
     unrolls: HashMap<Key, Unroll>,
     /// What last changed for a key, and when.
     changes: HashMap<Key, (u64, Option<f64>)>,
-    flags: HashSet<Key>,
+    /// The movements that were asked for since the last [`Kit::frame`].
+    asked: HashSet<Key>,
+    /// The last place something had before it went, for as long as it fades.
+    places: HashMap<Key, f32>,
+    /// Something that goes round and round was drawn since the last [`Kit::frame`].
+    turning: bool,
+    /// The slider whose knob is held, and over how many steps it has been dragged so far.
+    drag: Option<(Key, u32)>,
+    flags: HashSet<(Key, By)>,
+    /// The parts that were drawn since the last [`Kit::frame`] and answer the pointer.
+    drawn: HashSet<Key>,
     hint: Option<(Key, SharedString)>,
     widths: HashMap<(SharedString, &'static str, u32), f32>,
     wraps: HashMap<(SharedString, &'static str, u32, u32), Rc<[SharedString]>>,
@@ -92,6 +108,32 @@ struct State {
 }
 
 impl State {
+    fn new(clock: Clock) -> Self {
+        Self {
+            clock,
+            keys: false,
+            walk: false,
+            acted_at: -1000.0,
+            drawn_at: 0.0,
+            tweens: HashMap::new(),
+            strips: HashMap::new(),
+            gentles: HashMap::new(),
+            unrolls: HashMap::new(),
+            changes: HashMap::new(),
+            asked: HashSet::new(),
+            places: HashMap::new(),
+            turning: false,
+            drag: None,
+            flags: HashSet::new(),
+            drawn: HashSet::new(),
+            hint: None,
+            widths: HashMap::new(),
+            wraps: HashMap::new(),
+            focus: HashMap::new(),
+            root_focus: None,
+        }
+    }
+
     fn now(&self) -> f64 {
         match self.clock {
             Clock::Running(t0) => t0.elapsed().as_secs_f64() * 1000.0,
@@ -118,12 +160,38 @@ impl State {
         }
     }
 
+    /// Forgets the parts that were not in the last picture. A part that is not drawn any more
+    /// never hears that the pointer has left it: it is not pointed at, and what the foot line
+    /// said about it goes with it.
+    fn forget_gone(&mut self) {
+        // seen again, a part is in its place at once, as everything is when a panel opens
+        self.turning = false;
+        let asked = std::mem::take(&mut self.asked);
+        self.tweens.retain(|key, _| asked.contains(key));
+        self.strips.retain(|key, _| asked.contains(key));
+        self.gentles.retain(|key, _| asked.contains(key));
+        self.unrolls.retain(|key, _| asked.contains(key));
+        self.changes.retain(|key, _| asked.contains(key));
+        self.places.retain(|key, _| asked.contains(key));
+
+        let drawn = std::mem::take(&mut self.drawn);
+        let hint = &mut self.hint;
+        self.flags.retain(|(key, _)| {
+            let there = drawn.contains(key);
+            if !there && hint.as_ref().is_some_and(|(k, _)| k == key) {
+                *hint = None;
+            }
+            there
+        });
+    }
+
     fn rolling(&self) -> bool {
         self.gentles.values().any(Gentle::moving) || self.unrolls.values().any(Unroll::moving)
     }
 
     fn moving(&self, now: f64) -> bool {
         self.rolling()
+            || self.turning
             || self.tweens.values().any(|t| t.moving(now))
             || self.strips.values().any(|e| e.moving(now))
             || self
@@ -152,23 +220,7 @@ impl Kit {
         } else {
             Clock::Running(Instant::now())
         };
-        cx.set_global(Kit(Rc::new(RefCell::new(State {
-            clock,
-            keys: false,
-            walk: false,
-            acted_at: -1000.0,
-            tweens: HashMap::new(),
-            strips: HashMap::new(),
-            gentles: HashMap::new(),
-            unrolls: HashMap::new(),
-            changes: HashMap::new(),
-            flags: HashSet::new(),
-            hint: None,
-            widths: HashMap::new(),
-            wraps: HashMap::new(),
-            focus: HashMap::new(),
-            root_focus: None,
-        }))));
+        cx.set_global(Kit(Rc::new(RefCell::new(State::new(clock)))));
         Ok(())
     }
 
@@ -185,16 +237,34 @@ impl Kit {
     }
 
     /// First thing in the root view's `render`: moves the springs on and asks for the next
-    /// picture while anything moves. Without it nothing animates.
+    /// picture while anything moves. Without it nothing animates. What was not drawn since the
+    /// last call is forgotten, so every part on the screen has to be drawn each time: no part of
+    /// the window may be a cached view.
     pub fn frame(&self, window: &mut Window) {
         let mut s = self.0.borrow_mut();
         let now = s.now();
         if matches!(s.clock, Clock::Running(_)) {
             s.step(now);
         }
-        if s.moving(now) {
-            window.request_animation_frame();
-        }
+        s.forget_gone();
+        s.drawn_at = now;
+        // Most movements only begin while this picture is drawn, after this call: so whether
+        // another picture is needed is asked once it is there.
+        let kit = self.clone();
+        window.on_next_frame(move |window, _| {
+            let unfinished = {
+                let s = kit.0.borrow();
+                s.moving(s.drawn_at)
+            };
+            if unfinished {
+                window.refresh();
+            }
+        });
+    }
+
+    /// Whether the clock stands, for pictures of one moment.
+    pub(crate) fn stopped(&self) -> bool {
+        matches!(self.0.borrow().clock, Clock::Stopped(_))
     }
 
     /// Moves a stopped clock on by `ms`, in the 4 ms frames the 1.3.x page was measured with.
@@ -280,6 +350,7 @@ impl Kit {
         let mut s = self.0.borrow_mut();
         let now = s.now();
         let start = s.start(now);
+        s.asked.insert(key);
         let t = s.tweens.entry(key).or_insert_with(|| Tween::at_rest(to as f64));
         t.go_or_set(start, to as f64, ms, bez, at_once);
         t.value(now) as f32
@@ -304,6 +375,7 @@ impl Kit {
         let now = s.now();
         let start = s.start(now);
         let keys = s.keys;
+        s.asked.insert(key);
         let e = s
             .strips
             .entry(key)
@@ -319,6 +391,7 @@ impl Kit {
         let now = s.now();
         let start = s.start(now);
         let keys = s.keys;
+        s.asked.insert(key);
         let g = s.gentles.entry(key).or_insert_with(|| Gentle::new(open));
         g.set_open(start, open, keys);
         *g
@@ -331,6 +404,7 @@ impl Kit {
         let now = s.now();
         let start = s.start(now);
         let keys = s.keys;
+        s.asked.insert(key);
         let u = s.unrolls.entry(key).or_insert_with(|| Unroll::new(lines, open));
         if u.len() != lines {
             *u = Unroll::new(lines, open);
@@ -348,6 +422,7 @@ impl Kit {
         let now = s.now();
         let start = s.start(now);
         let keys = s.keys;
+        s.asked.insert(key);
         let e = s.changes.entry(key).or_insert((what, None));
         if e.0 != what {
             *e = (what, if keys { None } else { Some(start) });
@@ -355,34 +430,93 @@ impl Kit {
         e.1.map(|at| now - at)
     }
 
+    /// How far something that never stops is on its way round, 0 to 1, when one round takes `ms`.
+    /// The window is drawn all the time while this is asked: only for what shows work going on.
+    pub fn turn(&self, ms: f64) -> f32 {
+        let mut s = self.0.borrow_mut();
+        s.turning = true;
+        ((s.now() / ms).fract()) as f32
+    }
+
+    /// `place` while there is one, then the last one there was: what goes fades where it stood.
+    pub(crate) fn last_place(&self, key: Key, place: Option<f32>) -> Option<f32> {
+        let mut s = self.0.borrow_mut();
+        s.asked.insert(key);
+        if let Some(place) = place {
+            s.places.insert(key, place);
+        }
+        s.places.get(&key).copied()
+    }
+
     // ---- pointer on things ----
+
+    /// Over how many steps the knob known by `key` has been dragged. None while it is not held.
+    pub(crate) fn drag(&self, key: Key) -> Option<u32> {
+        self.0
+            .borrow()
+            .drag
+            .filter(|(k, _)| *k == key)
+            .map(|(_, steps)| steps)
+    }
+
+    pub(crate) fn start_drag(&self, key: Key) {
+        self.0.borrow_mut().drag = Some((key, 0));
+    }
+
+    pub(crate) fn step_drag(&self, key: Key) {
+        let mut s = self.0.borrow_mut();
+        s.acted_at = s.now();
+        if let Some((_, steps)) = s.drag.as_mut().filter(|(k, _)| *k == key) {
+            *steps += 1;
+        }
+    }
+
+    pub(crate) fn end_drag(&self, key: Key) {
+        let mut s = self.0.borrow_mut();
+        s.acted_at = s.now();
+        s.drag.take_if(|(k, _)| *k == key);
+    }
 
     /// Whether the pointer is on the thing that [`crate::Touch::touch`] watches under this key.
     pub fn hovered(&self, key: Key) -> bool {
-        self.0.borrow().flags.contains(&key.part(HOVER))
+        self.0.borrow().flags.contains(&(key, By::Over))
     }
 
     /// Whether the pointer is held down on it.
     pub fn pressed(&self, key: Key) -> bool {
-        self.0.borrow().flags.contains(&key.part(PRESS))
+        self.0.borrow().flags.contains(&(key, By::Down))
     }
 
     pub(crate) fn set_hovered(&self, key: Key, on: bool) -> bool {
-        self.set_flag(key.part(HOVER), on)
+        self.set_flag(key, By::Over, on)
     }
 
     pub(crate) fn set_pressed(&self, key: Key, on: bool) -> bool {
-        self.set_flag(key.part(PRESS), on)
+        self.set_flag(key, By::Down, on)
     }
 
     /// True if that changed anything.
-    fn set_flag(&self, key: Key, on: bool) -> bool {
+    fn set_flag(&self, key: Key, by: By, on: bool) -> bool {
         let mut s = self.0.borrow_mut();
         s.acted_at = s.now();
         if on {
-            s.flags.insert(key)
+            s.flags.insert((key, by))
         } else {
-            s.flags.remove(&key)
+            s.flags.remove(&(key, by))
+        }
+    }
+
+    /// A part that answers the pointer is drawn. If the foot line speaks about it, it says
+    /// `hint` from now on: the words of a row change while the pointer stays on it.
+    pub(crate) fn draws(&self, key: Key, hint: Option<&SharedString>) {
+        let mut s = self.0.borrow_mut();
+        s.drawn.insert(key);
+        if let Some(text) = hint
+            && let Some((k, said)) = &mut s.hint
+            && *k == key
+            && said != text
+        {
+            *said = text.clone();
         }
     }
 
@@ -513,6 +647,55 @@ pub fn wrap_words(text: &str, width: f32, width_of: impl Fn(&str) -> f32) -> Vec
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn what_is_gone_is_forgotten() {
+        let kit = Kit(Rc::new(RefCell::new(State::new(Clock::Stopped(0.0)))));
+        let (row, fade) = (Key::from("row"), Key::from("fade"));
+        let picture = |drawn: bool| {
+            kit.0.borrow_mut().forget_gone();
+            if drawn {
+                kit.draws(row, None);
+            }
+        };
+        picture(true);
+        kit.set_hovered(row, true);
+        kit.set_hint(row, "Snow".into());
+        kit.fade(fade, 0.0);
+        picture(true);
+        assert!(kit.hovered(row) && kit.hint().is_some());
+        // still asked for: it sets out from where it was
+        assert_eq!(kit.fade(fade, 1.0), 0.0);
+        picture(false);
+        // drawn in the picture before this one
+        assert!(kit.hovered(row));
+        picture(true);
+        assert!(!kit.hovered(row) && kit.hint().is_none());
+        // not asked for in a whole picture: seen again it is there at once
+        assert_eq!(kit.fade(fade, 1.0), 1.0);
+    }
+
+    #[test]
+    fn what_goes_round_keeps_the_window_drawing_only_while_it_is_there() {
+        let kit = Kit(Rc::new(RefCell::new(State::new(Clock::Stopped(350.0)))));
+        assert!(!kit.moving());
+        assert_eq!(kit.turn(1400.0), 0.25);
+        assert!(kit.moving());
+        kit.0.borrow_mut().forget_gone();
+        assert!(!kit.moving());
+    }
+
+    #[test]
+    fn a_hint_keeps_up_with_its_words() {
+        let kit = Kit(Rc::new(RefCell::new(State::new(Clock::Stopped(0.0)))));
+        let (row, other) = (Key::from("row"), Key::from("other"));
+        kit.draws(row, Some(&"1.8 is about 90° wide.".into()));
+        assert_eq!(kit.hint(), None);
+        kit.set_hint(row, "1.8 is about 90° wide.".into());
+        kit.draws(other, Some(&"Another row.".into()));
+        kit.draws(row, Some(&"2 is about 95° wide.".into()));
+        assert_eq!(kit.hint().as_deref(), Some("2 is about 95° wide."));
+    }
 
     /// Every character 6 px wide.
     fn six(s: &str) -> f32 {

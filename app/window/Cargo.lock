@@ -1291,6 +1291,17 @@ name = "dlpack-motion"
 version = "0.1.0"
 
 [[package]]
+name = "dlpack-settings"
+version = "0.1.0"
+dependencies = [
+ "dlpack-kit",
+ "dlpack-model",
+ "gpui_platform",
+ "gpui_platform_windows",
+ "serde_json",
+]
+
+[[package]]
 name = "dlpack-setup-code"
 version = "0.1.0"
 
