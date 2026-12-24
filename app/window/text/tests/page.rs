@@ -130,6 +130,7 @@ pages! {
     plan_with_more_picks "plan-mine";
     plan_after_everything_recommended "plan-reset";
     paste "paste";
+    paste_with_an_empty_clipboard "paste-none";
     paste_used "paste-used";
     paste_cut_off "paste-broken";
     paste_already_picked "paste-same";

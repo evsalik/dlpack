@@ -11,12 +11,14 @@
 
 mod arrival;
 mod flow;
+mod keys;
 mod layout;
 mod run;
 mod swapped;
 mod view;
 
 pub use arrival::Arrival;
+pub use keys::Command;
 pub use layout::{LABEL_WIDTH, LEAD, LIST, Laid, LinkAt, WIDTH, lay_out};
 pub use run::{Ink, Measure, Run, Sep, Style};
 pub use swapped::Swapped;
