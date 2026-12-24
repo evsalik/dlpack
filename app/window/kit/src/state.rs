@@ -61,8 +61,12 @@ impl Default for KitOptions {
     }
 }
 
-const HOVER: u64 = 0x0f01;
-const PRESS: u64 = 0x0f02;
+/// What the pointer does to a part.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+enum By {
+    Over,
+    Down,
+}
 
 enum Clock {
     Running(Instant),
@@ -83,7 +87,9 @@ struct State {
     unrolls: HashMap<Key, Unroll>,
     /// What last changed for a key, and when.
     changes: HashMap<Key, (u64, Option<f64>)>,
-    flags: HashSet<Key>,
+    flags: HashSet<(Key, By)>,
+    /// The parts that were drawn since the last [`Kit::frame`] and answer the pointer.
+    drawn: HashSet<Key>,
     hint: Option<(Key, SharedString)>,
     widths: HashMap<(SharedString, &'static str, u32), f32>,
     wraps: HashMap<(SharedString, &'static str, u32, u32), Rc<[SharedString]>>,
@@ -116,6 +122,20 @@ impl State {
         for u in self.unrolls.values_mut() {
             u.step(now);
         }
+    }
+
+    /// A part that is not drawn any more never hears that the pointer has left it. It is not
+    /// pointed at, and what the foot line said about it goes with it.
+    fn forget_gone(&mut self) {
+        let drawn = std::mem::take(&mut self.drawn);
+        let hint = &mut self.hint;
+        self.flags.retain(|(key, _)| {
+            let there = drawn.contains(key);
+            if !there && hint.as_ref().is_some_and(|(k, _)| k == key) {
+                *hint = None;
+            }
+            there
+        });
     }
 
     fn rolling(&self) -> bool {
@@ -163,6 +183,7 @@ impl Kit {
             unrolls: HashMap::new(),
             changes: HashMap::new(),
             flags: HashSet::new(),
+            drawn: HashSet::new(),
             hint: None,
             widths: HashMap::new(),
             wraps: HashMap::new(),
@@ -192,6 +213,7 @@ impl Kit {
         if matches!(s.clock, Clock::Running(_)) {
             s.step(now);
         }
+        s.forget_gone();
         if s.moving(now) {
             window.request_animation_frame();
         }
@@ -359,30 +381,44 @@ impl Kit {
 
     /// Whether the pointer is on the thing that [`crate::Touch::touch`] watches under this key.
     pub fn hovered(&self, key: Key) -> bool {
-        self.0.borrow().flags.contains(&key.part(HOVER))
+        self.0.borrow().flags.contains(&(key, By::Over))
     }
 
     /// Whether the pointer is held down on it.
     pub fn pressed(&self, key: Key) -> bool {
-        self.0.borrow().flags.contains(&key.part(PRESS))
+        self.0.borrow().flags.contains(&(key, By::Down))
     }
 
     pub(crate) fn set_hovered(&self, key: Key, on: bool) -> bool {
-        self.set_flag(key.part(HOVER), on)
+        self.set_flag(key, By::Over, on)
     }
 
     pub(crate) fn set_pressed(&self, key: Key, on: bool) -> bool {
-        self.set_flag(key.part(PRESS), on)
+        self.set_flag(key, By::Down, on)
     }
 
     /// True if that changed anything.
-    fn set_flag(&self, key: Key, on: bool) -> bool {
+    fn set_flag(&self, key: Key, by: By, on: bool) -> bool {
         let mut s = self.0.borrow_mut();
         s.acted_at = s.now();
         if on {
-            s.flags.insert(key)
+            s.flags.insert((key, by))
         } else {
-            s.flags.remove(&key)
+            s.flags.remove(&(key, by))
+        }
+    }
+
+    /// A part that answers the pointer is drawn. If the foot line speaks about it, it says
+    /// `hint` from now on: the words of a row change while the pointer stays on it.
+    pub(crate) fn draws(&self, key: Key, hint: Option<&SharedString>) {
+        let mut s = self.0.borrow_mut();
+        s.drawn.insert(key);
+        if let Some(text) = hint
+            && let Some((k, said)) = &mut s.hint
+            && *k == key
+            && said != text
+        {
+            *said = text.clone();
         }
     }
 

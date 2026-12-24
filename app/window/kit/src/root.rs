@@ -69,6 +69,7 @@ impl Touch for Stateful<Div> {
 
     fn touch_with_hint(self, key: Key, hint: Option<SharedString>, cx: &App) -> Self {
         let kit = Kit::of(cx);
+        kit.draws(key, hint.as_ref());
         let press = |down: bool| {
             let kit = kit.clone();
             move |window: &mut Window| {
