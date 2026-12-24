@@ -1,13 +1,25 @@
 //! The window's outermost element, and what makes a thing answer the pointer and the keys.
 
 use gpui::{
-    App, DispatchPhase, Div, KeyDownEvent, Modifiers, MouseButton, MouseExitEvent, MouseMoveEvent,
-    PlatformInput, SharedString, Stateful, Window, canvas, div, point, prelude::*, px,
+    App, Bounds, DispatchPhase, Div, KeyDownEvent, Modifiers, MouseButton, MouseExitEvent, MouseMoveEvent,
+    MouseUpEvent, PlatformInput, SharedString, Stateful, Window, canvas, div, point, prelude::*, px,
 };
 
 use crate::scale::z;
 use crate::state::{Key, Kit};
 use crate::theme::{INK, col};
+
+/// The pointer is told to be far outside the window, once what is going on is done.
+fn pointer_away(window: &mut Window, cx: &mut App) {
+    window.defer(cx, |window, cx| {
+        let away = MouseMoveEvent {
+            position: point(px(-1e4), px(-1e4)),
+            pressed_button: None,
+            modifiers: Modifiers::default(),
+        };
+        window.dispatch_event(PlatformInput::MouseMove(away), cx);
+    });
+}
 
 /// The outermost element of the window. Every screen's content goes into it.
 ///
@@ -57,16 +69,16 @@ pub fn root(window: &mut Window, cx: &mut App) -> Stateful<Div> {
             canvas(
                 |_, _, _| (),
                 |_, _, window, _| {
-                    window.on_mouse_event(|_: &MouseExitEvent, phase, window, cx| {
-                        if phase == DispatchPhase::Bubble {
-                            window.defer(cx, |window, cx| {
-                                let away = MouseMoveEvent {
-                                    position: point(px(-1e4), px(-1e4)),
-                                    pressed_button: None,
-                                    modifiers: Modifiers::default(),
-                                };
-                                window.dispatch_event(PlatformInput::MouseMove(away), cx);
-                            });
+                    window.on_mouse_event(|left: &MouseExitEvent, phase, window, cx| {
+                        // with a button held something is dragged, and it goes on outside
+                        if phase == DispatchPhase::Bubble && left.pressed_button.is_none() {
+                            pointer_away(window, cx);
+                        }
+                    });
+                    window.on_mouse_event(|up: &MouseUpEvent, phase, window, cx| {
+                        let inside = Bounds::new(point(px(0.0), px(0.0)), window.viewport_size());
+                        if phase == DispatchPhase::Bubble && !inside.contains(&up.position) {
+                            pointer_away(window, cx);
                         }
                     });
                 },
