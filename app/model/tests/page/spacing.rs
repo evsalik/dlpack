@@ -28,7 +28,12 @@ fn open_at(p: &mut Page, panel: Panel, group: Option<Group>) {
 /// The names that are there with the small words behind them, without the links and small headings between
 /// them.
 fn rows(p: &Page) -> Vec<(String, String)> {
-    let is_link = |key: &RowKey| matches!(key, RowKey::Fine | RowKey::SeeHead | RowKey::SolNote);
+    let is_link = |key: &RowKey| {
+        matches!(
+            key,
+            RowKey::Fine | RowKey::Less | RowKey::SeeHead | RowKey::SolNote
+        )
+    };
     let rows = p.panel().rows.into_iter();
     rows.filter(|r| r.shown && !is_link(&r.key))
         .map(|r| (r.name.clone(), words(&r)))

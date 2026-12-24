@@ -1,9 +1,9 @@
-//! The rows that are only words: the link "Fine-tune", a small heading, a note.
+//! The rows that are only words: the links "Fine-tune" and "Less", a small heading, a note.
 
 use dlpack_kit::gpui::{AnyElement, div, prelude::*};
 use dlpack_kit::{Key, Link, MID, Place, Touch, Type, col, spot, text, z};
 use dlpack_model::Action;
-use dlpack_model::view::RowView;
+use dlpack_model::view::{RowKey, RowView};
 
 use crate::ROW;
 use crate::row::{Draw, hint, id, part};
@@ -19,11 +19,15 @@ impl Draw<'_> {
     pub fn link(&mut self, row: &RowView, words: &str) -> (f32, AnyElement) {
         let (height, top) = LINK;
         let send = self.send.clone();
+        let action = match row.key {
+            RowKey::Less => Action::Less,
+            _ => Action::Fine,
+        };
         let id = id(&row.key);
         let link = Link::new(part(&row.key, "link"), words.to_string())
             .ty(Type::BODY)
             .fade(self.fade)
-            .on_click(move |_, window, cx| send(Action::Fine, window, cx));
+            .on_click(move |_, window, cx| send(action.clone(), window, cx));
         let hint = hint(&row.hint);
         let link = match &hint {
             Some(hint) => link.hint(hint.clone()),

@@ -709,6 +709,14 @@ impl Model {
                     },
                     ..plain_row(RowKey::Fine, "", Control::Link("Fine-tune".to_string()))
                 });
+                rows.push(RowView {
+                    shown: ui.fine,
+                    hint: Hint {
+                        text: "Hides these settings again. What you picked stays.".to_string(),
+                        ..Hint::default()
+                    },
+                    ..plain_row(RowKey::Less, "", Control::Link("Less".to_string()))
+                });
                 for id in FINE {
                     add(id, Kind::Choice, &mut rows, &mut told);
                 }
