@@ -3,6 +3,7 @@
 
 pub mod args;
 mod frame;
+pub mod pipe;
 pub mod screen;
 pub mod screens;
 mod scroll;
