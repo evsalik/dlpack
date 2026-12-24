@@ -27,7 +27,7 @@ Windows 10 and 11 · [What's new in the pack](pack/CHANGELOG.txt) · [What's new
 
 About **+76%** together: 374 FPS instead of 212 in the same 30 seconds of a recorded match, measured on one PC. The slowest moments (1% lows) gain about 54%. The figures of the single mods are CompLock's, the settings' share is worked out from the total. "Full list" in the app says who measured what. Yours will differ.
 
-### A HUD you can read at a glance
+### Improved HUD
 
 ![HUD++: ult cooldowns, team souls and buff timers at the top, your own cooldowns in seconds, and a clean minimap with timers](docs/pack-hud.jpg)
 
@@ -50,7 +50,7 @@ About **+76%** together: 374 FPS instead of 212 in the same 30 seconds of a reco
 - **Vindicta scope**: a plain round scope with thin lines.
 - **Two map fixes**: teleporters you can see through from behind, and proper lights on Sinner's Sacrifice machines.
 
-### The map, your way
+### Map
 
 ![The same street three times: the game's own look, Brighter lighting with lighter walls and shadows, and Low detail map with dark billboards](docs/pack-map.jpg)
 
@@ -58,7 +58,7 @@ Use one or both, or neither. You also choose the snow:
 
 ![The same street three times: no snow, snow on the ground, and falling snow too](docs/pack-snow.jpg)
 
-### Also there if you want it
+### Optional
 
 - **No music, quieter guns**, **Quake kill sounds** and **quieter hero voices**.
 - **Project Sol**, a daytime map in three colour strengths, about 1 GB more to download. Its author is still fixing it for the game's newest map.
