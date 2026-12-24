@@ -17,6 +17,7 @@ const PLATE: u64 = 0x9101;
 const PICKED: u64 = 0x9102;
 const GAME: u64 = 0x9103;
 const PRESS: u64 = 0x9104;
+const WAITS: u64 = 0x9105;
 /// The first of the choices' own keys.
 const CHOICES: u64 = 16;
 
@@ -163,13 +164,10 @@ impl RenderOnce for Plates {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let kit = Kit::of(cx);
         let key = Key::new(&self.id);
-        let fade = if self.waiting {
-            Fade {
-                share: self.fade.share * 0.35,
-                ..self.fade
-            }
-        } else {
-            self.fade
+        let dim = kit.fade(key.part(WAITS), if self.waiting { 0.35 } else { 1.0 });
+        let fade = Fade {
+            share: self.fade.share * dim,
+            ..self.fade
         };
         let widths: Vec<f32> = self
             .choices
