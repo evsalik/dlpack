@@ -124,6 +124,21 @@ impl<'a> Draw<'a> {
     }
 }
 
+/// Something `height` high, drawn this far to the right and down of its place.
+pub fn beside(element: AnyElement, right: f32, down: f32, height: f32) -> AnyElement {
+    if right == 0.0 && down == 0.0 {
+        return element;
+    }
+    div()
+        .absolute()
+        .left(z(right))
+        .top(z(down))
+        .w_full()
+        .h(z(height))
+        .child(element)
+        .into_any_element()
+}
+
 /// The element id of a row. The window has one of each.
 pub fn id(key: &RowKey) -> ElementId {
     let name = match key {

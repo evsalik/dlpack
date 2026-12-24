@@ -38,21 +38,48 @@ const ROW: f32 = 504.0;
 const PAD: f32 = 28.0;
 const TOP: f32 = 14.0;
 
+/// Where the nth thing of a panel is while the panel comes in, counted from 0 over what is shown: how far it
+/// has come, 0 to 1, and how far to the right and down of its place it is, in px of the design. The window
+/// knows it (`Coming::at` in the program).
+pub type Arrive<'a> = &'a dyn Fn(usize) -> (f32, f32, f32);
+
 /// The panel `view` describes.
 pub fn panel(view: &RowsPanel, send: Send, window: &mut Window, cx: &mut App) -> Drawn {
+    panel_coming(view, send, &|_| (1.0, 0.0, 0.0), window, cx)
+}
+
+/// The panel `view` describes, while it comes in as `at` says. The line at the foot does not come in.
+pub fn panel_coming(view: &RowsPanel, send: Send, at: Arrive, window: &mut Window, cx: &mut App) -> Drawn {
     let kit = Kit::of(cx);
     let mut draw = Draw::new(send.clone(), Fade::new(1.0, PANEL), window, cx);
     let mut head = Column::new();
     let mut rows = Column::new();
     let mut slide = 0.0;
     if let Some(groups) = &view.groups {
-        head = head.row(mods::BAR, mods::bar(groups, &send, &kit, draw.window));
-        (rows, slide) = draw.mods(groups, &view.rows);
+        // the line with the kinds is the first thing of the panel; nothing in it lies on something else, so
+        // GPUI's own opacity fades it as one
+        let (share, right, down) = at(0);
+        let bar = div()
+            .size_full()
+            .opacity(share)
+            .child(mods::bar(groups, &send, &kit, draw.window));
+        head = head.row(
+            mods::BAR,
+            row::beside(bar.into_any_element(), right, down, mods::BAR),
+        );
+        (rows, slide) = draw.mods(groups, &view.rows, at);
     } else {
         head = head.space(TOP);
+        let mut nth = 0;
         for row in &view.rows {
-            if let Some((height, element)) = draw.row(row) {
-                rows = rows.row(height, element);
+            let (share, right, down) = at(nth);
+            let whole = draw.fade;
+            draw.fade.share *= share;
+            let drawn = draw.row(row);
+            draw.fade = whole;
+            if let Some((height, element)) = drawn {
+                nth += 1;
+                rows = rows.row(height, row::beside(element, right, down, height));
             }
         }
     }
