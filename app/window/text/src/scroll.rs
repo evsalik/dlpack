@@ -1,4 +1,5 @@
-//! How far the list of versions is scrolled. No window is needed for it.
+//! How far the list of versions is scrolled. No window is needed for it. The program scrolls a panel that is
+//! too high for the screen by the same rules.
 
 /// "Earlier versions" moves the list up in this time.
 const OPEN_MS: f64 = 320.0;

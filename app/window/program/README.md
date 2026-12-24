@@ -121,6 +121,9 @@ Two keys are the window's own wherever the keyboard stands: Escape (`Act::Escape
 shuts) and Ctrl+V or Shift+Insert (`Act::Paste` with the clipboard's text). A box for typing comes first: it
 stops the keys it takes (`cx.stop_propagation()`).
 
+While the panel scrolls, the arrows up and down, Page Up, Page Down, Home and End move it, unless what has
+the focus took the key and stopped it, as a row of choices does with the arrows.
+
 ### Rules
 
 The six rules of the kit hold (`kit/README.md`). Besides:
@@ -137,6 +140,11 @@ The six rules of the kit hold (`kit/README.md`). Besides:
   it in the middle: everything opens downwards from there. After an update it opens where the old version
   stood (`--at x,y`), if a screen is still there.
 - It is never taller than its screen without the taskbar, and never lower than 120 px.
+- On a screen too low for the whole panel the window ends at the screen's edge and the panel scrolls
+  (`scroll.rs`), as on the 1.3.x page: the title bar, the head and the tabs stay. The wheel, the keys and the
+  bar in the right margin follow the rules of the list of versions (`dlpack_text::scroll`), and the bar has
+  its look. Another panel begins at its top. A screen states its panel's whole height as always and knows
+  nothing of this; a list of its own inside the panel keeps the wheel to itself.
 - On Windows a new height and, if needed, a new place are one call that does not take the focus, and the
   picture is drawn before the call returns. The window goes up only as far as it must to stay on the screen
   and comes back as it gets shorter, unless the player moved it meanwhile. Windows' own frame lies behind the
@@ -167,8 +175,7 @@ repository.
 - In the title bar: the round arrow does not turn while updates are looked for and is no ring while
   something is downloaded; the line about updates comes without the page's fade-in, and a line that is too
   long is not shortened; the version does not roll over after an update.
-- On a screen too low for the whole panel the window ends at the screen's edge and the panel is cut off; the
-  1.3.x page scrolled it.
+- In a panel that scrolls, Tab can reach a row that is out of sight: the panel does not follow the focus yet.
 - The program has no manifest and no icon of its own yet: without the manifest Windows stretches it at 150 %.
 - The folder picker cannot start in the game's folder (`Ask::PickFolder` names it; GPUI's own picker takes
   no start folder).

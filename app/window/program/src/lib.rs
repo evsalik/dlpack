@@ -5,6 +5,7 @@ pub mod args;
 mod frame;
 pub mod screen;
 pub mod screens;
+mod scroll;
 mod title;
 mod win;
 
