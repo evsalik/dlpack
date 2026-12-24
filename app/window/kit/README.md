@@ -44,7 +44,7 @@ fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoEl
 }
 ```
 
-Six rules, and the reasons for them:
+Seven rules, and the reasons for them:
 
 1. **Say what is true now.** No part is told to "animate". A screen passes its state (`.on(true)`,
    `.picked(2)`, `.open(Some(1))`) every time it draws, and the kit moves from where the part is to where it
@@ -62,6 +62,9 @@ Six rules, and the reasons for them:
 6. **The screen works out its own height** from the heights given here (`SwitchRow::FULL_HEIGHT`,
    `Unroll::room`, `GentlePanel::room`, `FootLine::room`, `Column::height`) and sizes the window by it. The
    kit never sizes a window.
+7. **Every part on the screen is drawn in every picture**, so no part of the window may be a cached view. The
+   kit forgets what was not drawn in the last picture: a row that comes back is in its place at once, and
+   nothing stays lit that the pointer never left.
 
 Handlers have the shape `Fn(&T, &mut Window, &mut App)`, so `cx.listener(|this, value, window, cx| ..)` fits
 all of them.
@@ -103,9 +106,9 @@ all of them.
 | `SwitchRow::new(id, name)` | A row that is a switch: `.on()`, `.gain()`, `.note()`, `.after_name()`, `.explanation(lines, opened)`, `.hint()`, `.waiting()`, `.fade()`, `.on_flip()` | 504 x 42 |
 | `SwitchRow` with `.half()` | Two beside one another, `HALF_GAP` apart; notes go under the name | 236 x 48 |
 | `Switch::new(key)` | The switch alone | 34 x 20 |
-| `Note::plain(..)`, `Note::strong(..)` | "partly outdated", "New" |  |
-| `Plates::new(id)` | Choices on a plate that glides: `.choice()`, `.picked()`, `.recommended()`, `.in_game()`, `.on_pick()`. One Tab stop, arrows move | 32 high |
-| `Choice::new(label).small("+4%")` | One choice |  |
+| `Note::plain(..)`, `Note::strong(..)` | "partly outdated", "New"; `.hint()` for a foot line of its own |  |
+| `Plates::new(id)` | Choices on a plate that glides: `.choice()`, `.picked()`, `.recommended()`, `.in_game()`, `.on_pick()`. `.picked(None)` has no plate. One Tab stop, arrows move | 32 high |
+| `Choice::new(label).small("+4%")` | One choice; `.hint()` for a foot line of its own while it is pointed at |  |
 | `ChoiceRow::new(id, name, plates)` | A name with choices at the right | 504 x 42 |
 | `Tabs::thick(id)` | The main tabs, 2 px line: `.tab()`, `.open()`, `.spread()`, `.on_pick()` | 48 high |
 | `Tabs::thin(id)` | The groups under them, 1 px line, `.rule(left, width)` for the grey line | 38 high |
@@ -145,7 +148,8 @@ all of them.
 - **A preview that opens gently**: put a `GentlePanel` under the row and add `GentlePanel::room(..)` to the
   height. It uses the same spring as the explanations and never jumps; turned round half way it goes on from
   where it is. Its content is told how far it is open (`reveal.alpha`) and fades with it.
-- **Hints**: give rows and links `.hint(..)`. Put `FootLine` under the rows, and call `kit.clear_hint()` when
+- **Hints**: give rows and links `.hint(..)`, choices and notes too if they have words of their own. Words that
+  change while the pointer stays are followed. Put `FootLine` under the rows, and call `kit.clear_hint()` when
   the pointer leaves the panel (`on_hover` of the panel). A foot line never changes its height while the
   pointer moves: `FootLine::room` measures the longest hint once.
 - **A link in a row** (the eye that opens a picture): `.after_name(Link::new(..), width)`. A link keeps its
