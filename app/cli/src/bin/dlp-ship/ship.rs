@@ -7,6 +7,7 @@
 use crate::edit;
 use crate::git::Git;
 use crate::index::{self, Index};
+use crate::previews::{self, Looks};
 use crate::publish::{self, Change, Job};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
@@ -59,8 +60,10 @@ pub const LOOKS: u32 = 360;
 pub enum What<'a> {
     /// The job and its notes, tidied.
     Change(&'a Job, &'a [String]),
-    /// A new mods.json, with this --min-app.
-    Reindex(Option<&'a str>),
+    /// New lists, with this --min-app and --looks.
+    Reindex(Option<&'a str>, Option<Looks>),
+    /// New setting pictures, or rows of them taken off.
+    Pictures(&'a previews::Set),
 }
 
 impl What<'_> {
@@ -74,7 +77,8 @@ impl What<'_> {
     fn min_app(&self) -> Option<&str> {
         match self {
             What::Change(job, _) => job.min_app.as_deref(),
-            What::Reindex(min_app) => *min_app,
+            What::Reindex(min_app, _) => *min_app,
+            What::Pictures(_) => None,
         }
     }
 }
@@ -100,13 +104,13 @@ fn edits(git: &Git) -> Result<Vec<Edit>, String> {
 }
 
 fn short(name: &str) -> String {
-    let slug: String = name
-        .to_lowercase()
-        .split(|c: char| !c.is_ascii_alphanumeric())
-        .filter(|p| !p.is_empty())
-        .collect::<Vec<_>>()
-        .join("-");
-    slug.chars().take(30).collect()
+    edit::slug(name).chars().take(30).collect()
+}
+
+/// A few letters of the exact name, for two that shorten to one ("Red dot", "Red-dot").
+fn exact(name: &str) -> String {
+    let sha = Sha256::digest(name.trim().to_lowercase());
+    sha.iter().take(3).map(|b| format!("{b:02x}")).collect()
 }
 
 /// What is being changed, as the branch's name, and a mark of exactly what was given for it. The same command gives
@@ -116,11 +120,18 @@ fn branch_of(git: &Git, what: &What, edits: &[Edit]) -> Result<(String, String),
     let mut add = |part: &[u8]| parts.push(part.to_vec());
     let file = |f: &Path| std::fs::read(f).map_err(|e| format!("{}: {e}", f.display()));
     let slug = match what {
-        What::Reindex(_) => {
+        What::Reindex(_, looks) => {
+            add(format!("{looks:?}").as_bytes());
             add(git.run(&["rev-parse", "origin/main:pack"])?.as_bytes());
             "index".to_string()
         }
+        What::Pictures(set) => {
+            add(&previews::mark(git, set)?);
+            let name = set.name();
+            format!("previews-{}-{}", short(&name), exact(&name))
+        }
         What::Change(job, notes) => {
+            add(format!("{:?}", job.looks).as_bytes());
             notes.iter().for_each(|n| add(n.as_bytes()));
             let fps = &job.fps;
             for figure in [&fps.average, &fps.low, &fps.source, &fps.build] {
@@ -161,13 +172,7 @@ fn branch_of(git: &Git, what: &What, edits: &[Edit]) -> Result<(String, String),
                     }
                     add(new.tab.as_deref().unwrap_or("\0").as_bytes());
                     add(&file(f)?);
-                    // two names can shorten to one ("Red dot", "Red-dot"): a few letters of the exact one too
-                    let exact: String = Sha256::digest(new.name.trim().to_lowercase())
-                        .iter()
-                        .take(3)
-                        .map(|b| format!("{b:02x}"))
-                        .collect();
-                    format!("new-{}-{exact}", short(&new.name))
+                    format!("new-{}-{}", short(&new.name), exact(&new.name))
                 }
                 Change::Config => {
                     add(format!("{:?}", job.bump).as_bytes());
@@ -289,10 +294,14 @@ fn write_note(git: &Git, branch: &str, note: &Note) -> Result<(), String> {
     .map_err(|e| e.to_string())
 }
 
-/// Whether someone else has changed pack/ on the branch since this PC pushed `pushed`.
+/// What dlp-ship writes, and nothing else does.
+const OURS: [&str; 4] = ["pack", index::NAME, previews::DIR, previews::NAME];
+
+/// Whether someone else has changed the pack or the setting pictures on the branch since this PC pushed `pushed`.
 fn changed_on_github(git: &Git, branch: &str, note: Option<&Note>) -> bool {
     let theirs = format!("origin/{branch}");
-    note.is_some_and(|n| !git.yes(&["diff", "--quiet", &n.pushed, &theirs, "--", "pack"]))
+    let made = ["pack", previews::DIR, previews::NAME];
+    note.is_some_and(|n| !git.yes(&[&["diff", "--quiet", &n.pushed, &theirs, "--"][..], &made].concat()))
 }
 
 fn forget(git: &Git, branch: &str) {
@@ -349,16 +358,21 @@ fn catch_up(wait: &Waiting) -> Result<bool, Stop> {
     let note = read_note(git, branch);
     if changed_on_github(git, branch, note.as_ref()) {
         return Err(Stop::Stuck(
-            "main has moved on, and pack/ was also changed on GitHub in this pull request. Bring it up to date \
-             there."
+            "main has moved on, and the pack or its pictures were also changed on GitHub in this pull request. \
+             Bring it up to date there."
                 .into(),
         ));
     }
     let (_, change) = branch_of(git, what, edits).map_err(Stop::Stuck)?;
     if note.is_some_and(|n| n.change != change) {
-        return Err(Stop::Stuck(
-            "main has moved on, and the file you gave has changed since. Run dlp-ship again with it.".into(),
-        ));
+        return Err(Stop::Stuck(match what {
+            What::Pictures(_) => {
+                "main has moved on, and the pack now has other files than the ones these pictures show. Look at \
+                 them in the game, take them again if they differ, then run dlp-ship again."
+            }
+            _ => "main has moved on, and the file you gave has changed since. Run dlp-ship again with it.",
+        }
+        .into()));
     }
     println!("  main has moved on: making the change again on top of it.");
     let pushed = push(git, what, edits, branch, &theirs).map_err(Stop::Stuck)?;
@@ -495,36 +509,44 @@ fn prepare(work: &Work, what: &What, edits: &[Edit]) -> Result<(String, String),
             }
             publish::commit_change(git, job, notes)?
         }
-        What::Reindex(min_app) => {
-            let index = publish::commit_index(git, Some(min_app.unwrap_or(&main_index.min_app)))?;
-            (
-                format!("index {}", index.serial),
-                "A new mods.json for the pack as it is.".into(),
-            )
+        What::Reindex(min_app, looks) => {
+            let min_app = Some(min_app.unwrap_or(&main_index.min_app));
+            let (index, pictures) = publish::commit_lists(git, min_app, *looks)?;
+            let body = format!("A new mods.json for the pack as it is.\n\n{pictures}");
+            (format!("index {}", index.serial), body.trim_end().into())
         }
+        What::Pictures(set) => previews::commit_set(git, set)?,
     };
     Ok(said)
 }
 
-/// Takes main into the work folder. Where the two meet in pack/ or mods.json, main's are taken: both are made again.
+/// Takes main into the work folder. Where the two meet in what dlp-ship writes, main's are taken: it is made
+/// again.
 fn take_main(git: &Git) -> Result<(), String> {
     if git.run(&["merge", "-q", "--no-edit", "origin/main"]).is_ok() {
         return Ok(());
     }
     let clashes = git.run(&["diff", "--name-only", "--diff-filter=U"])?;
-    let ours = |p: &str| p == index::NAME || p.starts_with("pack/");
+    let ours = |p: &str| OURS.contains(&p.split('/').next().unwrap_or(p));
     if clashes.is_empty() || !clashes.lines().all(ours) {
-        return Err("The pull request and main have changed the same files outside pack/.".into());
+        return Err(
+            "The pull request and main have changed the same files outside pack/ and previews/.".into(),
+        );
     }
     main_pack(git)?;
     git.run(&["commit", "-q", "--no-edit"]).map(|_| ())
 }
 
-/// pack/ and mods.json as main has them, staged.
+/// The pack, the setting pictures and both lists as main has them, staged.
 fn main_pack(git: &Git) -> Result<(), String> {
-    git.run(&["rm", "-rqf", "--ignore-unmatch", "--", "pack"])?;
-    git.run(&["checkout", "-q", "origin/main", "--", "pack", index::NAME])
-        .map(|_| ())
+    for path in OURS {
+        git.run(&["rm", "-rqf", "--ignore-unmatch", "--", path])?;
+        // main has no pictures before the first ones are published
+        if git.tree("origin/main", path).is_some() {
+            git.run(&["checkout", "-q", "origin/main", "--", path])?;
+        }
+    }
+    Ok(())
 }
 
 struct Pushed {
@@ -544,7 +566,7 @@ fn push(git: &Git, what: &What, edits: &[Edit], branch: &str, from: &str) -> Res
             // an earlier try is on the branch: start over from main's pack, so that no number goes up twice
             if !work
                 .git
-                .yes(&["diff", "--quiet", "origin/main", "--", "pack", index::NAME])
+                .yes(&[&["diff", "--quiet", "origin/main", "--"][..], &OURS].concat())
             {
                 main_pack(&work.git)?;
                 work.git.run(&[
@@ -592,7 +614,12 @@ pub fn ship(git: &Git, what: &What, hub: &dyn Hub) -> Result<Index, String> {
     hub.ready().map_err(nothing)?;
     on_main(git).map_err(nothing)?;
     git.run(&["fetch", "-q", "origin", "main"]).map_err(nothing)?;
-    let found = edits(git)?;
+    // edits by hand in pack/ are none of the pictures' business: they are neither taken along nor cleared away
+    let by_hand = || match what {
+        What::Pictures(_) => Ok(Vec::new()),
+        _ => edits(git),
+    };
+    let found = by_hand()?;
     let (branch, change) = branch_of(git, what, &found)?;
     let note = read_note(git, &branch);
     let pr = hub.find(&branch).map_err(nothing)?;
@@ -602,14 +629,14 @@ pub fn ship(git: &Git, what: &What, hub: &dyn Hub) -> Result<Index, String> {
     }
 
     settle(git, &found).map_err(nothing)?;
-    let edits = edits(git)?;
+    let edits = by_hand()?;
     let dirty = publish::dirty(git)?;
     match what {
         What::Change(job, _) => publish::allowed(&job.change, &dirty)?,
-        What::Reindex(_) if !dirty.is_empty() => {
+        What::Reindex(..) if !dirty.is_empty() => {
             return Err(format!("pack/ has changes that are not committed:\n{dirty}"));
         }
-        What::Reindex(_) => {}
+        What::Reindex(..) | What::Pictures(_) => {}
     }
     let (_, change) = branch_of(git, what, &edits)?;
     let open = pr.filter(|p| p.state == State::Open);
@@ -643,7 +670,9 @@ pub fn ship(git: &Git, what: &What, hub: &dyn Hub) -> Result<Index, String> {
             pr.url
         );
         if changed_on_github(git, &branch, note.as_ref()) {
-            println!("pack/ was also changed in it on GitHub: what you give now takes that change's place.");
+            println!(
+                "Someone also changed this in it on GitHub: what you give now takes that change's place."
+            );
         }
         before = Some(head);
     }

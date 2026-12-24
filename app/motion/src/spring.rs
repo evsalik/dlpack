@@ -42,6 +42,13 @@ impl Spring {
         self.next = Some((now + delay_ms, to));
     }
 
+    /// Shuts it with the gentler pull of opening: what it gives up another one that opens at the
+    /// same moment takes, to the pixel.
+    pub fn yield_to_opening(&mut self, now: f64) {
+        self.aim(now, 0.0, 0.0);
+        self.opening = true;
+    }
+
     /// There at once: a change made by a key, or another set of rows.
     pub fn jump(&mut self, to: f64) {
         *self = Self::at_rest(to);

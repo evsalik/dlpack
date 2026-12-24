@@ -401,6 +401,18 @@ impl Kit {
         *g
     }
 
+    /// Shuts what is known by `key` because another one of the same height opens in this very
+    /// picture: together they keep that height. Say it before [`Kit::gentle`] or a
+    /// [`crate::GentlePanel`] hears that it is shut.
+    pub fn make_room(&self, key: Key) {
+        let mut s = self.0.borrow_mut();
+        let start = s.start(s.now());
+        let keys = s.keys;
+        if let Some(g) = s.gentles.get_mut(&key) {
+            g.make_room(start, keys);
+        }
+    }
+
     /// `lines` lines that open and shut together, one after another, as they stand now.
     /// Another number of lines means other rows: those are at rest.
     pub fn unroll(&self, key: Key, open: bool, lines: usize) -> Unroll {

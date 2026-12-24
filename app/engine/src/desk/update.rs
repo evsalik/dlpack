@@ -1,5 +1,6 @@
 //! News over the network: the first mods, the look for something newer, a new pack taken into use, and the restart
 //! into a new version of the app. Each on a thread of its own, everything else goes on meanwhile.
+use super::pictures;
 use super::{Ask, Desk, News, Post};
 use crate::Engine;
 use dlpack_core::install::log_time;
@@ -111,8 +112,9 @@ impl Desk {
                 }
             });
             if let Err(why) = done {
-                tell(&post, failed(why));
+                return tell(&post, failed(why));
             }
+            pictures::fetch(&engine, &post);
         });
     }
 

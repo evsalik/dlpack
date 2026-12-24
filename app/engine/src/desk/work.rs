@@ -1,14 +1,15 @@
 //! The engine's calls that answer quickly, one after the other.
 use super::leave::Busy;
-use super::{Ask, Desk, News, Post};
+use super::{Ask, Desk, News, Post, pictures};
 use crate::Engine;
 use dlpack_model::flow::{Act, Cleaned, Folder};
 use dlpack_model::{Action, Effect};
 use std::path::PathBuf;
+use std::sync::Arc;
 
 impl Desk {
     /// Has `work` done after everything that was asked for before.
-    pub(super) fn queue(&self, work: impl FnOnce(&Engine, &Post) + Send + 'static) {
+    pub(super) fn queue(&self, work: impl FnOnce(&Arc<Engine>, &Post) + Send + 'static) {
         let (engine, post) = (self.engine.clone(), self.post.clone());
         self.line.push(move || work(&engine, &post));
     }
@@ -17,10 +18,14 @@ impl Desk {
     pub(super) fn queue_change(&self, work: impl FnOnce(&Engine, &Post) -> Act + Send + 'static) {
         let busy = Busy::new(&self.changes);
         self.queue(move |engine, post| {
+            engine.hold_pictures(true);
             let done = work(engine, post);
+            engine.hold_pictures(false);
             // whoever hears of it may close the window
             drop(busy);
             post.act(done);
+            let (engine, post) = (engine.clone(), post.clone());
+            std::thread::spawn(move || pictures::fetch(&engine, &post));
         });
     }
 

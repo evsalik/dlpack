@@ -20,6 +20,7 @@ use dlpack_model::action::Focus;
 use dlpack_model::flow::Act;
 use dlpack_model::view::{Panel, TabView};
 use dlpack_model::{Action, View};
+use dlpack_pictures::Album;
 use dlpack_text::{BAR_EDGE, BAR_WIDTH, THUMB, THUMB_HOVER, WHEEL_LINE};
 
 use crate::args::{Args, Step};
@@ -96,6 +97,10 @@ impl Frame {
                 move || kit.now() as u64,
             )
         });
+        if let Some(desk) = &desk {
+            let pictures = desk.pictures();
+            Album::install(cx, Arc::new(move |row, choice| pictures.read(row, choice)));
+        }
         let frame = cx.entity().downgrade();
         let mut frame = Frame {
             view: Rc::new(view),
@@ -279,6 +284,21 @@ impl Frame {
     fn touch(&mut self, cx: &mut Context<Frame>) {
         if !std::mem::replace(&mut self.touched, true) {
             self.act(Action::Flow(Act::Touched), cx);
+        }
+    }
+
+    /// What is open in a panel shuts first, and then the key means nothing else.
+    fn escape(&mut self, window: &mut Window, cx: &mut Context<Frame>) {
+        let (view, frame) = (self.view.clone(), cx.entity().downgrade());
+        // what the panel sends comes back here once this is done
+        let send: Send = Rc::new(move |action, _, cx: &mut App| {
+            let frame = frame.clone();
+            cx.defer(move |cx| {
+                let _ = frame.update(cx, |frame, cx| frame.act(action, cx));
+            });
+        });
+        if self.screens.escape(&view, &send, window, cx) {
+            cx.stop_propagation();
         }
     }
 
@@ -480,6 +500,9 @@ impl Render for Frame {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let kit = Kit::of(cx);
         kit.frame(window);
+        if let Some(album) = Album::of(cx) {
+            album.frame(window, cx);
+        }
         for ask in std::mem::take(&mut self.asks) {
             if let Ask::Focus(Focus::Tab(panel)) = ask {
                 self.focus_tab(panel, window, cx);
@@ -509,7 +532,13 @@ impl Render for Frame {
             .overflow_hidden()
             .bg(col(BASE))
             .capture_any_mouse_down(cx.listener(|frame, _, _, cx| frame.touch(cx)))
-            .capture_key_down(cx.listener(|frame, _, _, cx| frame.touch(cx)))
+            .capture_key_down(cx.listener(|frame, ev: &KeyDownEvent, window, cx| {
+                frame.touch(cx);
+                // an open picture shuts first, and then nothing else hears the key
+                if ev.keystroke.key == "escape" && !ev.keystroke.modifiers.modified() && !ev.is_held {
+                    frame.escape(window, cx);
+                }
+            }))
             .on_key_down(cx.listener(|frame, key, _, cx| frame.key(key, cx)))
             // Ctrl+V and Shift+Insert, on a Russian keyboard too
             .on_paste(cx.listener(|frame, text: &String, _, cx| {

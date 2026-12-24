@@ -2,6 +2,7 @@
 use crate::edit::{self, Bump, Fps, Label, NewMod};
 use crate::git::Git;
 use crate::pack::{self, text};
+use crate::previews::{self, Looks};
 use crate::publish::{self, Change, Job};
 use serde_json::Value;
 use std::io::Write;
@@ -271,6 +272,7 @@ pub fn job(git: &Git, dropped: Option<PathBuf>, push: bool) -> Result<Option<Job
         }
     };
     let notes = notes()?;
+    let looks = looks(&previews::in_question(git, &change)?)?;
     let before = publish::committed_number(git)?;
     let bump = match &change {
         Change::Config if pack::version(&manifest) == before => Some(which_number(&before)?),
@@ -295,8 +297,27 @@ pub fn job(git: &Git, dropped: Option<PathBuf>, push: bool) -> Result<Option<Job
         notes,
         min_app: None,
         bump,
+        looks,
         push,
     }))
+}
+
+/// `rows`: the setting pictures that show what is changed.
+fn looks(rows: &[String]) -> Result<Option<Looks>, String> {
+    if rows.is_empty() {
+        return Ok(None);
+    }
+    println!(
+        "\nThe app has pictures that show this, of: {}.\nIf they are out of date, they go until there are new ones.",
+        rows.join(", ")
+    );
+    loop {
+        match line("Does it look different now? (y/n)")?.to_lowercase().as_str() {
+            "y" | "yes" => return Ok(Some(Looks::Different)),
+            "n" | "no" => return Ok(Some(Looks::Same)),
+            _ => println!("  Type y or n. Look at it in the game if you are not sure."),
+        }
+    }
 }
 
 fn which_number(before: &str) -> Result<Bump, String> {

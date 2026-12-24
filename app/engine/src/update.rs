@@ -2,6 +2,7 @@
 use crate::{Engine, VERSION, caught, same::same};
 use dlpack_model::Picks;
 use dlpack_model::flow::{Fetch, Update};
+use dlpack_shell::previews;
 use dlpack_shell::run;
 use dlpack_shell::trouble::{self, Places};
 use dlpack_shell::update::{self, SwapError};
@@ -26,11 +27,14 @@ impl Engine {
                 app_updates: self.app_updates,
             };
             let at = Places::downloads(Some(store));
+            let mut follow = false;
             update::check_with(store, self.net.as_ref(), &have, asked, &mut |news| {
+                follow = previews::may_follow(&news);
                 if let Ok(news) = same(&trouble::update(news, &at)) {
                     on(news);
                 }
             });
+            self.pictures_may_come.store(follow, Ordering::SeqCst);
         });
         self.checking.store(false, Ordering::SeqCst);
         done

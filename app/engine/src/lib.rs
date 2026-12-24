@@ -9,6 +9,7 @@
 mod change;
 mod desk;
 mod keep;
+mod pictures;
 mod read;
 mod same;
 mod shown;
@@ -17,6 +18,7 @@ mod wait;
 
 use dlpack_core::download::{Downloader, HttpDownloader};
 use dlpack_shell::Mods;
+use dlpack_shell::previews::Previews;
 use dlpack_shell::run;
 use dlpack_shell::setup::Options;
 use dlpack_shell::shortcut::{self, StartMenu};
@@ -27,7 +29,7 @@ use std::sync::atomic::AtomicBool;
 use std::time::Duration;
 
 pub use change::OnStep;
-pub use desk::{Ask, Desk};
+pub use desk::{Ask, Desk, PictureReader};
 pub use dlpack_shell::VERSION;
 
 /// The command line, as far as the installer needs it.
@@ -61,12 +63,19 @@ pub struct Engine {
     app_updates: bool,
     /// The program an update replaces. None: the running one.
     program: Option<PathBuf>,
+    /// The pictures of the settings. None with --pack.
+    previews: Option<Previews>,
+    /// The last look for updates ended so that pictures may be fetched.
+    pictures_may_come: AtomicBool,
+    /// No picture is fetched right now.
+    pictures_wait: AtomicBool,
 }
 
 impl Engine {
     pub fn new(start: Start) -> Engine {
         let mods = Mods::new(start.options, start.pack);
         let menu = shortcut::of_this_start(mods.store.as_ref(), mods.options.sandbox.is_some(), false);
+        let previews = mods.store.as_ref().map(Previews::new);
         Engine {
             mods,
             drawn: start.drawn,
@@ -80,6 +89,9 @@ impl Engine {
             net: Box::new(HttpDownloader),
             app_updates: !run::PRACTICE_ONLY,
             program: None,
+            previews,
+            pictures_may_come: AtomicBool::new(false),
+            pictures_wait: AtomicBool::new(false),
         }
     }
 

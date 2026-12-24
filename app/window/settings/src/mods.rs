@@ -122,6 +122,7 @@ impl Draw<'_> {
         // the line with the kinds was the first thing of the panel
         let mut nth = 1;
         for (n, line) in lines.into_iter().enumerate() {
+            let row = line.rows[0].0;
             let (share, right, down) = at(nth);
             nth += line.rows.len();
             let whole = self.fade;
@@ -129,6 +130,9 @@ impl Draw<'_> {
             let (height, element) = self.line(line, unroll.p(n) as f32);
             self.fade = whole;
             column = column.row(height, crate::row::beside(element, right, down, height));
+            if let Some((height, element)) = self.picture(row) {
+                column = column.row(height, element);
+            }
         }
         (column, from * (1.0 - come) * ARRIVE_SLIDE as f32)
     }

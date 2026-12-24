@@ -124,6 +124,12 @@ stops the keys it takes (`cx.stop_propagation()`).
 While the panel scrolls, the arrows up and down, Page Up, Page Down, Home and End move it, unless what has
 the focus took the key and stopped it, as a row of choices does with the arrows.
 
+Escape goes to `Screen::escape` of the open panel before anything else in the window hears it: true if something
+was open there and has shut, such as the picture of a setting.
+
+The pictures of the settings come from the desk (`Desk::pictures`) and are held by the `Album` of
+`../pictures`, which the window tidies first thing in every drawing.
+
 ### Rules
 
 The six rules of the kit hold (`kit/README.md`). Besides:

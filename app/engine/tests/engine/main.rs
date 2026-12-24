@@ -10,6 +10,7 @@ mod keep;
 mod mods;
 mod news;
 mod pc;
+mod pictures;
 mod read;
 #[cfg(unix)]
 mod restart;

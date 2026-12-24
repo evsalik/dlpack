@@ -6,7 +6,7 @@ decided in the model. The looks are those of the 1.3.x page.
 
 `cargo run --example panels -- --panel graphics` opens one panel in a window of its own, on the made-up PC of
 the model's tests. Its clicks go to a real model, so everything in it works. `examples/panels.rs` lists what
-else it takes.
+else it takes; `--pictures` gives its rows an eye and made-up pictures.
 
 ## How a window uses it
 
@@ -16,11 +16,19 @@ let drawn = dlpack_settings::panel(view.rows.as_ref()?, send.clone(), window, cx
 
 // after an action the model can ask for the keyboard: Effect::FocusRow, Effect::FocusSize
 dlpack_settings::focus(&effect, window, cx);
+
+// Escape, before anything else in the window hears it: true if it shut a picture
+dlpack_settings::escape(rows, &send, window, cx);
+
+// the pictures under the rows: once, and then first in every drawing
+Album::install(cx, source);
+Album::of(cx).unwrap().frame(window, cx);
 ```
 
 `send` is `Rc<dyn Fn(Action, &mut Window, &mut App)>`. The height runs from the panel's top edge to the
 window's foot, with the 14 px above the first row and the foot line. The grey behind the panel is the window's.
-The height changes at once when rows come or go, and picture by picture while "What they do" opens.
+The height changes at once when rows come or go, and picture by picture while "What they do" or the picture of
+a setting opens. When one picture shuts because another opens, the height stays the same.
 
 ## Where what is
 
@@ -30,6 +38,7 @@ The height changes at once when rows come or go, and picture by picture while "W
 | `row.rs` | What all rows have in common: id, notes, hint, how a new row drops in |
 | `switch.rs`, `choice.rs`, `slide.rs`, `size.rs`, `words.rs` | One file for each kind of row: a switch; words to choose from; the voices and the field of view; the two boxes under "Custom" and why a number was refused; links, headings and notes |
 | `mods.rs` | The Mods panel: the bar with the three kinds, half rows side by side, "What they do" |
+| `picture.rs` | The eye behind a name, the picture it opens under the row, what is read for it and when |
 | `foot.rs`, `fit.rs` | The foot line and its room; names too long for their row |
 
 A new row of the model needs nothing here as long as it is one of these kinds.
@@ -42,4 +51,9 @@ A new row of the model needs nothing here as long as it is one of these kinds.
 - A name too long for its row ends in an ellipsis, and the foot line says the whole. There it ran over several
   lines.
 
-`RowView::eye` and `RowView::sides`, the pictures under a row, are not drawn yet.
+## Pictures
+
+A row with `RowView::eye` has an eye behind its name; half rows never do. The model says which row is open and
+what is left and right. Pictures come from `../pictures`: they are read when the pointer or the keyboard comes to
+an eye, held while their row is open or shuts, and let go of then. A picture that is still being read leaves its
+side dark and fades in. A picture shuts without a jump also when its row is hidden or its eye goes.

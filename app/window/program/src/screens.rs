@@ -74,6 +74,12 @@ impl Screens {
         screen.draw(view, send, window, cx)
     }
 
+    /// Escape goes to the open panel. True when it shut something there.
+    pub fn escape(&mut self, view: &View, send: &Send, window: &mut Window, cx: &mut App) -> bool {
+        let panel = open_panel(view).and_then(|panel| self.panels.get_mut(&panel));
+        panel.is_some_and(|screen| screen.escape(view, send, window, cx))
+    }
+
     /// True when a screen took it.
     pub fn ask(&mut self, ask: &Ask, window: &mut Window, cx: &mut App) -> bool {
         let screens = std::iter::once(&mut self.head).chain(self.panels.values_mut());

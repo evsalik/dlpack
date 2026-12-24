@@ -84,6 +84,12 @@ pub trait Screen: 'static {
     fn ask(&mut self, _ask: &Ask, _window: &mut Window, _cx: &mut App) -> bool {
         false
     }
+
+    /// Escape was pressed. True: something of this screen's was open and has shut. Only the open panel is asked,
+    /// before anything else in the window hears the key.
+    fn escape(&mut self, _view: &View, _send: &Send, _window: &mut Window, _cx: &mut App) -> bool {
+        false
+    }
 }
 
 #[cfg(test)]

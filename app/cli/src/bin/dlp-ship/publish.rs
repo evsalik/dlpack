@@ -4,6 +4,7 @@ use crate::edit::{self, Bump, Fps, Label, NewMod};
 use crate::git::Git;
 use crate::index::{self, Index};
 use crate::pack;
+use crate::previews::{self, Looks};
 use crate::ship::{self, Hub, What};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
@@ -32,6 +33,8 @@ pub struct Job {
     pub min_app: Option<String>,
     /// Which number a config change raises. A mod's own change says it itself.
     pub bump: Option<Bump>,
+    /// Whether the setting pictures of what is changed still show it. Asked for only when there are any.
+    pub looks: Option<Looks>,
     pub push: bool,
 }
 
@@ -66,11 +69,7 @@ pub fn up_to_date(git: &Git) -> Result<(), String> {
 
 /// Writes mods.json for the newest commit of pack/ and commits it. Gives the index.
 pub fn commit_index(git: &Git, min_app: Option<&str>) -> Result<Index, String> {
-    let mut commit = git.run(&["log", "-1", "--format=%H", "--", "pack"])?;
-    // after a merge of two changes, that commit may hold only one of them
-    if git.run(&["rev-parse", &format!("{commit}:pack")])? != git.run(&["rev-parse", "HEAD:pack"])? {
-        commit = git.run(&["rev-parse", "HEAD"])?;
-    }
+    let commit = git.pin("pack")?;
     let files = pack::read(git.files(&commit, "pack")?)?;
     let manifest = pack::check(&files)?;
     let history = index::history(git)?;
@@ -156,11 +155,7 @@ fn apply(git: &Git, job: &Job, notes: &[String]) -> Result<String, String> {
         }
         Change::Mod { which, file, variant } => {
             let bytes = vpk_file(file)?;
-            let at = edit::find(&manifest, which)?;
-            let path = match variant {
-                Some((id, names)) => edit::variant(&mut manifest, at, id, names)?,
-                None => format!("addons/{}", pack::text(&edit::mods(&manifest)?[at], "file")),
-            };
+            let (at, path) = edit::target(&mut manifest, which, variant.as_ref())?;
             (at, path, bytes)
         }
         Change::New { new, file } => {
@@ -217,6 +212,17 @@ fn remember_classic(manifest: &mut Value, at: usize, path: &str, old: &[u8]) {
     }
 }
 
+/// Takes back the commits since `orig` and what they did to the lists and the setting pictures.
+fn undo_lists(git: &Git, orig: &str) -> Result<(), String> {
+    git.run(&["reset", "-q", "--mixed", orig])?;
+    if git.yes(&["cat-file", "-e", &format!("{orig}:{}", index::NAME)]) {
+        git.run(&["checkout", "-q", orig, "--", index::NAME])?;
+    } else {
+        let _ = std::fs::remove_file(git.repo.join(index::NAME));
+    }
+    previews::restore(git, orig)
+}
+
 /// Takes back what a publish that failed did, leaving what was edited by hand. `written`: the files a config change
 /// gets written into, as they were.
 fn undo(
@@ -225,12 +231,7 @@ fn undo(
     change: &Change,
     written: &[(PathBuf, Option<Vec<u8>>)],
 ) -> Result<(), String> {
-    git.run(&["reset", "-q", "--mixed", orig])?;
-    if git.yes(&["cat-file", "-e", &format!("{orig}:{}", index::NAME)]) {
-        git.run(&["checkout", "-q", orig, "--", index::NAME])?;
-    } else {
-        let _ = std::fs::remove_file(git.repo.join(index::NAME));
-    }
+    undo_lists(git, orig)?;
     if matches!(change, Change::Config) {
         for (path, bytes) in written {
             if let Some(bytes) = bytes {
@@ -269,12 +270,16 @@ pub fn commit_change(git: &Git, job: &Job, notes: &[String]) -> Result<(String, 
     });
     let done = apply(git, job, notes).and_then(|title| {
         let files = pack::read(pack::walk(&git.repo.join("pack"))?)?;
-        pack::check(&files)?;
-        let body: String = notes.iter().map(|n| format!("- {n}\n")).collect();
+        let manifest = pack::check(&files)?;
+        let mut body: String = notes.iter().map(|n| format!("- {n}\n")).collect();
         let title = format!("pack: {title}");
         git.run(&["add", "-A", "--", "pack"])?;
         git.run(&["commit", "-q", "-m", &title, "-m", body.trim_end()])?;
-        commit_index(git, job.min_app.as_deref())?;
+        let index = commit_index(git, job.min_app.as_deref())?;
+        let pictures = previews::follow(git, &manifest, &index, job.looks)?;
+        if !pictures.is_empty() {
+            body += &format!("\n{pictures}\n");
+        }
         Ok((title, body))
     });
     done.map_err(|e| match undo(git, &orig, &job.change, &written) {
@@ -290,6 +295,7 @@ pub fn publish(git: &Git, job: &Job, hub: &dyn Hub) -> Result<Index, String> {
         .map(|n| n.trim().trim_start_matches("- ").to_string())
         .filter(|n| !n.is_empty())
         .collect();
+    previews::no_hand_edits(git)?;
     if notes.is_empty() {
         return Err("Say what changed (--note \"...\"). Nothing was published.".into());
     }
@@ -304,19 +310,45 @@ pub fn publish(git: &Git, job: &Job, hub: &dyn Hub) -> Result<Index, String> {
 }
 
 /// A new index for the pack as committed: after the commits were moved or squashed.
-pub fn reindex(git: &Git, min_app: Option<&str>, push: bool, hub: &dyn Hub) -> Result<Index, String> {
+pub fn reindex(
+    git: &Git,
+    min_app: Option<&str>,
+    looks: Option<Looks>,
+    push: bool,
+    hub: &dyn Hub,
+) -> Result<Index, String> {
+    previews::no_hand_edits(git)?;
     if push {
-        return ship::ship(git, &What::Reindex(min_app), hub);
+        return ship::ship(git, &What::Reindex(min_app, looks), hub);
     }
     let dirty = dirty(git)?;
     if !dirty.is_empty() {
         return Err(format!("pack/ has changes that are not committed:\n{dirty}"));
     }
-    commit_index(git, min_app)
+    let orig = git.run(&["rev-parse", "HEAD"])?;
+    commit_lists(git, min_app, looks)
+        .map(|(index, _)| index)
+        .map_err(|e| match undo_lists(git, &orig) {
+            Ok(()) => format!("{e}\nNothing was published."),
+            Err(u) => format!("{e}\nNothing was published, and the folder could not be put back: {u}"),
+        })
 }
 
-/// That mods.json and pack/ as committed belong together, for the checks on GitHub.
-pub fn check(git: &Git) -> Result<Index, String> {
+/// Commits new lists for the pack as it is. Gives the index, and what was done to the setting pictures.
+pub fn commit_lists(
+    git: &Git,
+    min_app: Option<&str>,
+    looks: Option<Looks>,
+) -> Result<(Index, String), String> {
+    let index = commit_index(git, min_app)?;
+    let manifest = edit::read_manifest(&git.repo.join("pack"))?;
+    let pictures = previews::follow(git, &manifest, &index, looks)?;
+    Ok((index, pictures))
+}
+
+/// That mods.json and pack/ as committed belong together, and the setting pictures with them, for the checks on
+/// GitHub.
+pub fn check(git: &Git) -> Result<(Index, Option<previews::List>), String> {
     let text = git
         .bytes(&["show", &format!("HEAD:{}", index::NAME)])
         .map_err(|_| "mods.json is not in the last commit: run dlp-ship --reindex.".to_string())?;
@@ -327,12 +359,7 @@ pub fn check(git: &Git) -> Result<Index, String> {
     if index.schema != 1 {
         problems.push("mods.json: the schema is not 1.".to_string());
     }
-    let commit = format!("{}^{{commit}}", index.commit);
-    let hex = index.commit.len() == 40 && index.commit.chars().all(|c| c.is_ascii_hexdigit());
-    if !hex
-        || !git.yes(&["cat-file", "-e", &commit])
-        || !git.yes(&["merge-base", "--is-ancestor", &commit, "HEAD"])
-    {
+    if !git.in_history(&index.commit) {
         problems.push(format!(
             "mods.json names commit {}, which is not in this history.",
             index.commit
@@ -355,10 +382,14 @@ pub fn check(git: &Git) -> Result<Index, String> {
     if index.serial == 0 || history.iter().any(newer) {
         problems.push("mods.json: the serial must be higher than every earlier one.".into());
     }
-    if problems.is_empty() {
-        Ok(index)
-    } else {
+    if !problems.is_empty() {
         problems.push("Run dlp-ship and publish the change (or dlp-ship --reindex).".into());
+    }
+    let (pictures, more) = previews::check(git, &manifest, &index)?;
+    problems.extend(more);
+    if problems.is_empty() {
+        Ok((index, pictures))
+    } else {
         Err(problems.join("\n"))
     }
 }

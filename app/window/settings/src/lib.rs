@@ -8,6 +8,7 @@ mod choice;
 mod fit;
 mod foot;
 mod mods;
+mod picture;
 mod row;
 mod size;
 mod slide;
@@ -55,6 +56,7 @@ pub fn panel_coming(view: &RowsPanel, send: Send, at: Arrive, window: &mut Windo
     let mut head = Column::new();
     let mut rows = Column::new();
     let mut slide = 0.0;
+    picture::one_for_another(&view.rows, &kit, draw.window, draw.cx);
     if let Some(groups) = &view.groups {
         // the line with the kinds is the first thing of the panel; nothing in it lies on something else, so
         // GPUI's own opacity fades it as one
@@ -80,6 +82,9 @@ pub fn panel_coming(view: &RowsPanel, send: Send, at: Arrive, window: &mut Windo
             if let Some((height, element)) = drawn {
                 nth += 1;
                 rows = rows.row(height, row::beside(element, right, down, height));
+            }
+            if let Some((height, element)) = draw.picture(row) {
+                rows = rows.row(height, element);
             }
         }
     }
@@ -107,6 +112,13 @@ pub fn panel_coming(view: &RowsPanel, send: Send, at: Arrive, window: &mut Windo
         .child(all)
         .into_any_element();
     Drawn { element, height }
+}
+
+/// Escape was pressed: shuts the open picture, if there is one, and puts the keyboard on its eye.
+/// False if there is none, then Escape is free for something else. Call it before anything in the
+/// window hears the key.
+pub fn escape(view: &RowsPanel, send: &Send, window: &mut Window, cx: &mut App) -> bool {
+    picture::escape(&view.rows, send, window, cx)
 }
 
 /// Puts the keyboard where the model asks for it: on the choices of a row, or into the box for the

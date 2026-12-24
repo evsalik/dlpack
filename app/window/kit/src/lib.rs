@@ -7,11 +7,13 @@
 mod column;
 mod coming;
 mod edit;
+mod eye;
 mod foot;
 mod link;
 mod number;
 mod paint;
 mod panel;
+mod picture;
 mod plates;
 mod root;
 mod scale;
@@ -28,11 +30,13 @@ pub use gpui;
 
 pub use column::Column;
 pub use coming::coming;
+pub use eye::Eye;
 pub use foot::{FootLine, Mark, mark};
 pub use link::{Link, LinkedText, press_share};
 pub use number::{NumberBox, NumberPair};
 pub use paint::{Brush, foot_of_box, painted, rounded, stroke};
 pub use panel::GentlePanel;
+pub use picture::{GamePicture, Side};
 pub use plates::{Choice, ChoiceRow, Plates};
 pub use root::{Stop, Touch, ring, root, stop};
 pub use scale::{z, zoom};

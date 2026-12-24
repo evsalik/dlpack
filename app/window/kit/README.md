@@ -114,6 +114,7 @@ all of them.
 | `SliderRow::new(id, name, slider)` | A name with a slider at the right: `.value("75%")` or `.end(element, width)` behind it, `.note()`, `.after_name()`, `.hint()` | 504 x 42 |
 | `NumberBox::new(id, text)` | A box one types into. It shows `text` until it is typed in, then what is typed: `.on_type()` with all of it at every change, `.on_done()` when it is left or Enter is pressed and it is another text. `.hint()`. To put the cursor into it: `kit.focus_handle(Key::new(&id), cx).focus(window, cx)`, which selects everything | 56 x 32 |
 | `NumberPair::new(first, second)` | Two boxes as one field, "1920 × 1080" | `NumberPair::width(window, cx)` x 32 |
+| `Eye::new(id, label)` | The eye behind a row's name, for `.after_name(eye, Eye::WIDTH)`: `.open()`, `.waiting()`, `.on_press()`. It keeps its press to itself, the row does not flip. `label` is for screen readers | 32 x 28, pressed on 44 x 42 |
 | `Tabs::thick(id)` | The main tabs, 2 px line: `.tab()`, `.open()`, `.spread()`, `.on_pick()` | 48 high |
 | `Tabs::thin(id)` | The groups under them, 1 px line, `.rule(left, width)` for the grey line | 38 high |
 | `Tabs::key(id, nth)` | The key of one tab, for `kit.focus_handle(..)`: the keyboard comes back to a tab |  |
@@ -123,6 +124,7 @@ all of them.
 | `FootLine::new(room)` | The line under the rows: the hint of what is pointed at, else the key of the marks (`.key(Mark::Bar, "Recommended")`, or `.keys(marks, ..)` for several with one meaning) | `FootLine::room(..)` |
 | `Mark::{Bar, Dot, Box, Ball}`, `mark(mark, fade)` | The small signs the foot line explains |  |
 | `GentlePanel::new(id, height)` | **Something that opens and shuts gently**: `.open()`, `.behind()`, `.content(\|reveal\| ..)`; `GentlePanel::room(..)`, `::growth(..)` | its height when open |
+| `GamePicture::new(id, name, Side::new(picture, words))` | **The game as a setting makes it look**, for a `GentlePanel` (5 px above it, 10 below). `.against(side)` puts the other side right of a line that follows the pointer, also outside the window, and the arrow keys, Home and End; without it there is one picture that answers nothing. `.beside(words)`: words at the right without a picture. `.closer(3.0 / fov)` cuts a field of view out of the widest picture, by the same factor in width and height, as the game does. `.alpha(reveal.alpha)`. A side without a picture yet is dark; the picture fades in when it comes, and over the one before when it changes. Give pictures in the frame's own screen pixels: the graphics card does not shrink them well | 504 x `GamePicture::height(window)` |
 | `coming(row_key, on, half, fade, cx)` | The small running ring behind the name of what is still being downloaded, for `.after_name(..)`. It fades when the thing has come and keeps its room | 11 across |
 | `tip(words)` | A tooltip for GPUI's `.tooltip(..)` |  |
 | `Column::new().row(height, element)` | Rows under one another that do not drift |  |
@@ -138,6 +140,7 @@ all of them.
 | `kit.fade(key, to)`, `kit.fade_keys(key, to)`, `kit.tween(key, to, ms, curve, at_once)` | A value that goes to where it should be: 150 ms; the same but at once after a key; any time and curve |
 | `kit.strip(key, left, right)` | Two edges that travel elastically, as the plate and the lines do |
 | `kit.gentle(key, open)`, `kit.unroll(key, open, lines)` | The spring of one thing, and of rows that open one after another |
+| `kit.make_room(key)` | Shuts one because another of the same height opens in the same picture: nothing below them moves |
 | `kit.since_change(key, what)` | Milliseconds since a value changed, for rows that come in (`motion::arrived`) |
 | `kit.turn(ms)` | How far something that never stops is on its way round. The window is drawn all the time meanwhile |
 | `kit.since_turn(key, turn)` | Milliseconds since something came for the `turn`th time, after a key as well: for what plays once |

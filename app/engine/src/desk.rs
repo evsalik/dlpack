@@ -10,6 +10,7 @@ mod keep;
 mod later;
 mod leave;
 mod line;
+mod pictures;
 mod update;
 mod work;
 
@@ -28,6 +29,7 @@ use std::time::{Duration, Instant};
 use update::Arrow;
 
 pub use ask::Ask;
+pub use pictures::PictureReader;
 
 /// What the threads bring back.
 enum News {
@@ -165,6 +167,7 @@ impl Desk {
                 state: engine.start_menu().unwrap_or_default(),
                 refused: false,
             });
+            pictures::show(engine, post);
             if let Some(press) = engine.open.as_deref().and_then(press) {
                 post.action(press);
             }

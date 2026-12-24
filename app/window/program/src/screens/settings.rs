@@ -3,7 +3,7 @@
 use dlpack_engine::Ask;
 use dlpack_kit::gpui::{App, Window};
 use dlpack_model::{Effect, View};
-use dlpack_settings::{focus, panel_coming};
+use dlpack_settings::{escape, focus, panel_coming};
 
 use crate::screen::{Coming, Drawn, Screen, Send};
 
@@ -33,5 +33,12 @@ impl Screen for Settings {
             _ => return false,
         };
         focus(&effect, window, cx)
+    }
+
+    /// The picture of a setting shuts.
+    fn escape(&mut self, view: &View, send: &Send, window: &mut Window, cx: &mut App) -> bool {
+        view.rows
+            .as_ref()
+            .is_some_and(|rows| escape(rows, send, window, cx))
     }
 }
