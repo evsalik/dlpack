@@ -491,6 +491,7 @@ impl RenderOnce for SwitchRow {
         let on = self.on;
         let on_flip = self.on_flip;
         row.track_focus(&focus.handle)
+            .cursor_pointer()
             .touch_with_hint(key, hint, cx)
             .on_click(move |_, window, cx| {
                 if let Some(f) = &on_flip {
