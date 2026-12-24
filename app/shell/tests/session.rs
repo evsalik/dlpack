@@ -1534,7 +1534,7 @@ fn an_update_that_makes_the_packs_config_faster_shows_it() {
     let gains = |low: bool| {
         move |m: &mut Value| {
             m["configGains"] = json!([
-                { "name": "No particle limit", "fps": "18.7", "fpsKind": "measured", "was": { "r_particle_timescale": "0.5" } },
+                { "name": "No particle limit", "fps": "18.7", "was": { "r_particle_timescale": "0.5" } },
             ]);
             if low {
                 m["estimate"]["low"] = json!(15);

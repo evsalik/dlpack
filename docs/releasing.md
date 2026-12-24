@@ -48,7 +48,7 @@ Every FPS figure the app shows comes from `manifest.json` too. This is for app 1
 When the pack's own config gets faster, say so in `configGains`, or an update tells players "FPS is as before". From app 1.3.2 on, whoever still has the old line sees the gain with a row of its own; older apps ignore it:
 
 ```json
-"configGains": [{ "name": "No particle limit", "fps": "18.7", "fpsKind": "measured", "was": { "cl_particle_max_count": "800" } }]
+"configGains": [{ "name": "No particle limit", "fps": "18.4", "was": { "cl_particle_max_count": "800" } }]
 ```
 
 - `was` has the lines of `gameinfo.gi` as the pack before had them. The app looks for them in the player's game, not for a version: with any other value it promises nothing. `dlp-ship` refuses an entry whose old value is still in the pack, and lines of which a player's own value can stay.

@@ -664,7 +664,7 @@ mod tests {
             check_config_gains(&v, gi, &mut problems);
             problems.len()
         };
-        let gains = |name: Value, fps: Value, was: Value| json!({"configGains": [{"name": name, "fps": fps, "fpsKind": "measured", "was": was}]});
+        let gains = |name: Value, fps: Value, was: Value| json!({"configGains": [{"name": name, "fps": fps, "was": was}]});
         let name = || json!("No limit");
         for good in [
             json!({}),
