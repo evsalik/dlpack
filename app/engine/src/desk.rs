@@ -8,6 +8,7 @@ mod ask;
 mod keep;
 mod later;
 mod line;
+mod work;
 
 use crate::Engine;
 use dlpack_core::install::log_time;
@@ -22,17 +23,27 @@ use std::time::{Duration, Instant};
 
 pub use ask::Ask;
 
+/// What the threads bring back.
+enum News {
+    Act(Action),
+    Ask(Ask),
+}
+
 /// The way back from the threads to the desk.
 #[derive(Clone)]
 struct Post {
-    to: Sender<Action>,
+    to: Sender<News>,
     wake: Arc<dyn Fn() + Send + Sync>,
 }
 
 impl Post {
-    fn action(&self, action: Action) {
-        let _ = self.to.send(action);
+    fn send(&self, news: News) {
+        let _ = self.to.send(news);
         (self.wake)();
+    }
+
+    fn action(&self, action: Action) {
+        self.send(News::Act(action));
     }
 
     fn act(&self, act: Act) {
@@ -52,7 +63,7 @@ pub struct Desk {
     unkept: Option<Unkept>,
     line: Line,
     post: Post,
-    inbox: Receiver<Action>,
+    inbox: Receiver<News>,
     started: bool,
 }
 
@@ -96,8 +107,7 @@ impl Desk {
 
     /// What the page did first: the app's own facts, the setup, the Start menu.
     fn start(&self) {
-        let (engine, post) = (self.engine.clone(), self.post.clone());
-        self.line.push(move || {
+        self.queue(|engine, post| {
             let about = engine.about();
             let picks = about.picks.clone();
             let setup = engine.setup();
@@ -140,12 +150,8 @@ impl Desk {
     /// window is drawn anew.
     pub fn poll(&mut self) -> bool {
         let mut news = false;
-        while let Ok(action) = self.inbox.try_recv() {
-            self.started |= matches!(
-                action,
-                Action::Load { .. } | Action::Flow(Act::Empty | Act::Unreadable(_))
-            );
-            self.apply(action);
+        while let Ok(came) = self.inbox.try_recv() {
+            self.take(came);
             news = true;
         }
         while let Some(act) = self.later.take(self.now()) {
@@ -170,6 +176,19 @@ impl Desk {
         std::mem::take(&mut self.asks)
     }
 
+    fn take(&mut self, news: News) {
+        match news {
+            News::Act(action) => {
+                self.started |= matches!(
+                    action,
+                    Action::Load { .. } | Action::Flow(Act::Empty | Act::Unreadable(_))
+                );
+                self.apply(action);
+            }
+            News::Ask(ask) => self.asks.push(ask),
+        }
+    }
+
     fn now(&self) -> u64 {
         (self.clock)()
     }
@@ -191,7 +210,7 @@ impl Desk {
             Effect::FocusSize => self.asks.push(Ask::FocusSize),
             Effect::Copy { what, text } => self.asks.push(Ask::Copy { what, text }),
             Effect::ReadClipboard => self.asks.push(Ask::ReadClipboard),
-            _ => {}
+            other => self.answer(other),
         }
     }
 }

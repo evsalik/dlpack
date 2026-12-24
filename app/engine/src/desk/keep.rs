@@ -37,8 +37,7 @@ impl Desk {
         let Some(Unkept { picks, .. }) = self.unkept.take() else {
             return;
         };
-        let engine = self.engine.clone();
-        self.line.push(move || {
+        self.queue(move |engine, _| {
             let _ = engine.keep_picks(picks.as_ref());
         });
     }

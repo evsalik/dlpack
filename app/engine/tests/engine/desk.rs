@@ -11,8 +11,8 @@ use serde_json::{Value, json};
 use std::cell::Cell;
 use std::rc::Rc;
 use std::sync::Arc;
-use std::sync::mpsc::{Receiver, RecvTimeoutError, channel};
-use std::time::Duration;
+use std::sync::mpsc::{Receiver, channel};
+use std::time::{Duration, Instant};
 
 /// A desk, and what a window's thread does with it: it sleeps until it is woken, then looks in.
 pub struct Window {
@@ -32,17 +32,21 @@ impl Window {
         }
     }
 
+    /// Sleeps until there is something to do, then looks in.
+    pub fn look(&mut self) {
+        let next = self.desk.next();
+        let woken = self.woken.recv_timeout(next.unwrap_or(Duration::from_secs(60)));
+        assert!(woken.is_ok() || next.is_some(), "nothing comes");
+        self.desk.poll();
+    }
+
     /// Looks in until it is so.
     pub fn until(&mut self, what: &str, so: impl Fn(&Desk) -> bool) {
+        let end = Instant::now() + Duration::from_secs(60);
         while !so(&self.desk) {
-            let next = self.desk.next().unwrap_or(Duration::from_secs(60));
-            let woken = match self.woken.recv_timeout(next) {
-                Err(RecvTimeoutError::Timeout) if self.desk.next().is_some() => Ok(()),
-                other => other,
-            };
-            let main = self.desk.view().main;
-            woken.unwrap_or_else(|_| panic!("waited for: {what}. The window says {main:?}"));
-            self.desk.poll();
+            let main = || self.desk.view().main;
+            assert!(Instant::now() < end, "waited for: {what}. {:?}", main());
+            self.look();
         }
     }
 

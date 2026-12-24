@@ -1,0 +1,48 @@
+//! The engine's calls that answer quickly, one after the other.
+use super::{Ask, Desk, News, Post};
+use crate::Engine;
+use dlpack_model::Effect;
+use dlpack_model::flow::{Act, Cleaned};
+
+impl Desk {
+    /// Has `work` done after everything that was asked for before.
+    pub(super) fn queue(&self, work: impl FnOnce(&Engine, &Post) + Send + 'static) {
+        let (engine, post) = (self.engine.clone(), self.post.clone());
+        self.line.push(move || work(&engine, &post));
+    }
+
+    pub(super) fn answer(&self, effect: Effect) {
+        match effect {
+            Effect::Seen => self.queue(|engine, _| engine.seen()),
+            Effect::Open(place) => self.queue(move |engine, _| {
+                let _ = engine.open(place);
+            }),
+            Effect::GoingBack { look } => self.queue(move |engine, post| {
+                let back = engine.going_back().ok().flatten().map(Box::new);
+                post.act(Act::Back { look, back });
+            }),
+            Effect::Clean(names) => self.queue(move |engine, post| {
+                let cleaned = engine.clean_backups(&names);
+                post.act(Act::Cleaned(cleaned.unwrap_or_else(|why| Cleaned {
+                    left: names.len(),
+                    why,
+                    ..Cleaned::default()
+                })));
+            }),
+            Effect::SteamCheck => self.queue(|engine, post| {
+                post.act(Act::SteamChecked(engine.steam_check().err().unwrap_or_default()));
+            }),
+            Effect::SetStartMenu(on) => self.queue(move |engine, post| {
+                let state = engine.set_start_menu(on);
+                let refused = state.is_err();
+                let state = state.unwrap_or_default();
+                post.act(Act::StartMenu { state, refused });
+            }),
+            Effect::Details { what, said } => self.queue(move |engine, post| match engine.details(&said) {
+                Ok(text) => post.send(News::Ask(Ask::Copy { what, text })),
+                Err(_) => post.act(Act::Copied { what, ok: false }),
+            }),
+            _ => {}
+        }
+    }
+}
