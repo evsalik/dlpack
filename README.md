@@ -1,59 +1,125 @@
 # DeadlockPack
 
-A mod and config pack for Deadlock, and a small Windows app that installs it. The pack is a competitive setup for visual clarity and FPS. You pick what goes in, and your own skin mods can stay.
+A curated list of mods and configs for Deadlock, picked for more FPS and clearer fights. One small Windows app installs them, and you choose what goes in.
+
+Most of the mods are made by other people: see [Credits](#credits).
+
+### [Download DeadlockPack.exe](../../releases/latest/download/DeadlockPack.exe)
+
+Windows 10 and 11 · [What's new in the pack](pack/CHANGELOG.txt) · [What's new in the app](app/CHANGELOG.txt)
+
+![The same moment of a fight twice: with the game's own effects, large flames cover the street. With Particle Pruning the flames are gone and the ring of the ability stays](docs/pack-fight.jpg)
+
+<sub>Our own screenshots, taken in a replay with textures and shaders turned up.</sub>
+
+## What's in the pack
+
+### More FPS
+
+| | What it does | FPS |
+|---|---|---|
+| **Tuned settings** | The game's config files, set for FPS and a clear picture | about +33% |
+| **Sound update cap** | Works out sound positions less often. You can't hear it | +9.7% |
+| **HUD++** | A cleaner HUD that costs less, see below | +7.9% |
+| **Particle Pruning** | Abilities keep their shapes and warnings, without the glow, smoke and sparks | +7.7% |
+| **Brighter lighting** | Brighter, flatter light on the map | +2.1% |
+| **Low detail map** | Simpler walls and roads, dark billboards | +1.4% |
+
+About **+76%** together: 374 FPS instead of 212 in the same 30 seconds of a recorded match, measured on one PC. The slowest moments (1% lows) gain about 54%. The figures of the single mods are CompLock's, the settings' share is worked out from the total. "Full list" in the app says who measured what. Yours will differ.
+
+### Improved HUD
+
+![HUD++: ult cooldowns, team souls and buff timers at the top, your own cooldowns in seconds, and a clean minimap with timers](docs/pack-hud.jpg)
+
+**HUD++** is CompLock's cleaner HUD. **Flat HP bars** put a large HP number over every hero: white for your team, yellow for enemies.
+
+![The same moment twice: the game's own HP bars without a number, and flat white bars with the numbers 1,856 and 2,736 over them](docs/pack-bars.jpg)
+
+- **Bigger damage numbers**: a third bigger, clear of the crosshair.
+- **Alive counter**: shows "4 v 3" for a moment when a hero dies or respawns.
+- **No air move indicator**: hides the small pips next to the stamina bar.
+- **Souls missing** (off at first): the souls you still need for your next quickbuy item.
+- **Parry seconds** (off at first): the seconds left on your own parry.
+
+### Clearer fights
+
+- **Headshot-only hit flash**: body hits don't flash, so a flash always means a headshot.
+- **Thicker outlines**: 1x, 1.5x or 2x. DirectX 11 only.
+- **No camera shake** from abilities and bosses, and **no blur** behind menus.
+- **Smooth soul orb glow**: orbs keep their glow above 60 FPS.
+- **Vindicta scope**: a plain round scope with thin lines.
+- **Two map fixes**: teleporters you can see through from behind, and proper lights on Sinner's Sacrifice machines.
+
+### Map
+
+![The same street three times: the game's own look, Brighter lighting with lighter walls and shadows, and Low detail map with dark billboards](docs/pack-map.jpg)
+
+Use one or both, or neither. You also choose the snow:
+
+![The same street three times: no snow, snow on the ground, and falling snow too](docs/pack-snow.jpg)
+
+### Optional
+
+- **No music, quieter guns**, **Quake kill sounds** and **quieter hero voices**.
+- **Project Sol**, a daytime map in three colour strengths, about 1 GB more to download. Its author is still fixing it for the game's newest map.
+- **4:3 menu fixes**, for playing in 4:3 or 5:4.
+- **Graphics**: resolution, field of view, sharper textures, and switches that bring back details the pack hides.
+
+Your own skin mods can stay.
+
+## Install
 
 <p>
   <img src="docs/app-mods.png" width="49%" align="top" alt="The app before the first install, open at the Mods tab with the mods that give more FPS, and about how much more FPS all picks give together">
-  <img src="docs/app-done.png" width="49%" align="top" alt="The finished screen: about 52% more FPS than the plain game, what each part adds, and a link that undoes the install">
+  <img src="docs/app-done.png" width="49%" align="top" alt="The finished screen: about 76% more FPS than the plain game, what each part adds, and a link that undoes the install">
 </p>
 
-## Download and run
+1. [Download](../../releases/latest/download/DeadlockPack.exe) and run it. The first start fetches the mods (about 20 MB).
+2. Pick what you want, or keep what is recommended.
+3. Press **Install**. If Deadlock is open, the app waits until you close it.
 
-1. Download [DeadlockPack.exe](../../releases/latest/download/DeadlockPack.exe) from the [latest release](../../releases/latest).
-2. Run it. There is nothing to set up. The first start downloads the mods (about 20 MB).
-3. Pick what you want and press Install. If Deadlock is open, the app waits until you close it.
+Your old files are copied first, and you can undo it all in the app.
 
-The app starts from what is in your game now, and keeps picks you have not installed yet. If it cannot find Deadlock, choose the folder yourself. The app remembers it.
+<details>
+<summary><b>Windows says "Windows protected your PC"</b></summary>
 
-The first install puts the app in the Start menu, so Windows search finds it. To give a friend your setup, open "Full list" and press "Copy setup". They press "Paste setup" there and see what would change before they use it.
+The app is not signed, so Windows doesn't know it. Click **More info**, then **Run anyway**. Only do this for a file you downloaded from this page. If Smart App Control is on, Windows can block the app with no "Run anyway" button.
 
-## Windows warnings
+If the app says that Microsoft Edge WebView2 is missing, it offers to open [Microsoft's download page](https://developer.microsoft.com/microsoft-edge/webview2/).
+</details>
 
-The exe is not signed, so Windows may show "Windows protected your PC" and say that Microsoft Defender SmartScreen prevented an unrecognized app from starting. Click **More info**, then **Run anyway**. Only do this for a file you downloaded from this page. If Smart App Control is on, Windows can block the app with no "Run anyway" button.
+<details>
+<summary><b>Updates</b></summary>
 
-Works on Windows 10 and 11. The window needs Microsoft Edge WebView2, which Windows normally already has. If it is missing, the app offers to open [Microsoft's download page](https://developer.microsoft.com/microsoft-edge/webview2/).
+The app updates itself and downloads new mods when it starts. New mods go into your game only when you press Install. If a game update has switched the pack off, the app says so: press Install to put it back.
+</details>
 
-## Updates
+<details>
+<summary><b>Undo or remove it</b></summary>
 
-The app and the pack have version numbers of their own and are updated separately. The app checks GitHub for both when it starts, and when you press the round arrow. At start, GitHub can take a few minutes to show a change. The arrow asks for the newest.
+Press the app's name at the top of the window:
 
-- A new app version is downloaded and put in place by itself, then shows what changed. If you are already using the window, it asks you to restart.
-- New mods are downloaded by themselves, only the files that changed, but they only go into your game when you press Install.
+- **Undo the last install** puts your game back to how it was before that install.
+- **Remove everything** takes the whole pack out. Your own mods stay unless you say otherwise.
 
-If a game update has switched the pack off, the app says so when you open it. Press Install to put it back.
+Backups are in `Documents\DeadlockPack backup`, one folder per install. If the app can't undo an install, follow `HOW TO RESTORE.txt` in that folder.
+</details>
 
-Without a connection the app works with the mods it already has. Only the first start, and the first install of Project Sol, need one.
+<details>
+<summary><b>Share your setup with a friend</b></summary>
 
-## Backups
-
-Before an install changes your files, they are copied to `Documents\DeadlockPack backup`, one folder per install. If an install fails, the app puts them back.
-
-Press the app's name at the top of the window for these:
-
-- **Undo the last install** puts your game back to how it was before that install. It works for installs made with app 1.3.0 or later. Right after an install, "Undo this install" at the foot of the window does the same.
-- **Remove everything** takes the whole pack out. Your own graphics settings and autoexec.cfg from before the pack come back, if a backup has them. Your own mods stay unless you say otherwise. A copy is made first, so this can be undone too.
-- **Clean up** deletes old backups. The first and the newest ones stay.
-
-If the app cannot undo an install, follow `HOW TO RESTORE.txt` in that install's folder.
+Open "Full list" and press "Copy setup". Your friend presses "Paste setup" there and sees what would change before using it.
+</details>
 
 ## Credits
 
-The config builds on the work of bigego, shintt and congracia, with settings from Sqooky and Pidjan. Several mods come from CompLock. The FPS figures in the app come from CompLock's tests and, where there is no test, from our own estimates. None was measured on your PC.
-
-[Project Sol](https://github.com/Mesh82023/Deadlock-Project-Sol) is by Mesh82023. It is an optional set of daytime maps, and the app downloads it (about 1 GB) from its author's page.
+- Config: builds on bigego, shintt and congracia, with settings from Sqooky and Pidjan.
+- [CompLock](https://deadlockconfig.com/) by jcStani and HoppCX: several of the mods, and the FPS tests.
+- [Project Sol](https://github.com/Mesh82023/Deadlock-Project-Sol) by Mesh82023, downloaded from its author's page.
+- Brighter lighting by BreadRollius, HP bars by jcStani, soul orb glow by laund_, teleporters by Mixboat, Sinner's Sacrifice lights by HoppCX. Souls missing is based on Improved Quickbuy by luxus.
 
 Mods in `pack/` belong to their authors.
 
 ---
 
-Building the app: [app/README.md](app/README.md). Publishing changes: [docs/releasing.md](docs/releasing.md).
+[Build the app](app/README.md) · [Publish changes](docs/releasing.md)
