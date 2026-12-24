@@ -5,7 +5,7 @@
 use std::collections::HashMap;
 
 use dlpack_kit::{ARCHIVO_400, ARCHIVO_500, ARCHIVO_600, Type};
-use dlpack_model::flow::TextPanel;
+use dlpack_model::flow::{Block, Piece, Say, SayKind, TextPanel};
 use dlpack_text::{Ink, Measure, lay_out};
 use harfrust::{FontRef, ShaperData, UnicodeBuffer};
 
@@ -108,6 +108,33 @@ fn check(name: &str, json: &str) {
         letters,
         "{name}: every letter once"
     );
+}
+
+/// Said after an undo, held together as one piece or not. The page has it on one line of 384 px: it is 383.97 px as
+/// one text, but 384.42 px when its words are added up. GPUI on Linux measures 384.42 px for the whole line, since
+/// it moves no letter closer to a space, so pictures made there have a second line.
+#[test]
+fn a_line_that_just_fits() {
+    let words = "Deadlock was updated since, so the game's own gameinfo.gi stays.";
+    for piece in [Piece::text(words), Piece::One(vec![Piece::text(words)])] {
+        let block = Block::Say(Say::new("Stays", vec![piece]));
+        let laid = lay_out(&Fonts::new(), &[block]);
+        assert_eq!(laid.runs[1].words, words);
+        assert_eq!(laid.height, 28.0);
+    }
+}
+
+/// After a removal the line under Steam's link is grey. The ways back have their colour.
+#[test]
+fn what_steams_check_does_is_grey() {
+    let line = || Piece::Line(vec![Piece::text("Steam puts changed game files back.")]);
+    let ink = |body: Vec<Piece>| {
+        let block = Block::Say(Say::new("Optional", body).kind(SayKind::Ways));
+        let laid = lay_out(&Fonts::new(), &[block]);
+        laid.runs.last().expect("the line").style.ink
+    };
+    assert_eq!(ink(vec![Piece::text("Steam is checking now."), line()]), Ink::Mid);
+    assert_eq!(ink(vec![line()]), Ink::Ink);
 }
 
 macro_rules! pages {

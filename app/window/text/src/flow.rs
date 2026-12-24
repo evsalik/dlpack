@@ -131,8 +131,11 @@ impl<'a> Flow<'a> {
 
     /// How wide everything is on one line.
     pub fn one_line(&self) -> f32 {
-        let room = |(i, b): (usize, &Bit)| if i == 0 { b.width } else { self.before(b) + b.width };
-        self.bits.iter().enumerate().map(room).sum()
+        let mut pen = Pen::default();
+        for (i, b) in self.bits.iter().enumerate() {
+            pen.put(self.measure, b, if i == 0 { 0.0 } else { self.before(b) });
+        }
+        pen.x
     }
 
     fn space(&self, ty: Type) -> f32 {
@@ -151,8 +154,7 @@ impl<'a> Flow<'a> {
             top,
             line,
             n: 0,
-            x: 0.0,
-            empty: true,
+            pen: Pen::default(),
             sep: Sep::None,
             out,
             measure: self.measure,
@@ -165,19 +167,26 @@ impl<'a> Flow<'a> {
                 end += 1;
             }
             let chunk = &self.bits[i..end];
-            let mut needs = chunk[0].width + chunk[end - i - 1].after;
-            needs += chunk[1..].iter().map(|b| self.before(b) + b.width).sum::<f32>();
+            let mut ahead = lay.pen.clone();
+            for bit in chunk {
+                ahead.put(self.measure, bit, self.before(bit));
+            }
+            let reach = ahead.x + chunk[end - i - 1].after;
             if chunk[0].new_line {
                 lay.next_line(Sep::Line);
-            } else if !lay.empty && lay.x + self.before(&chunk[0]) + needs > self.width + 0.01 {
+            } else if !lay.pen.empty() && reach > self.width + 0.01 {
                 lay.next_line(if chunk[0].space { Sep::Space } else { Sep::None });
             }
             for bit in chunk {
-                let start = lay.empty;
-                let before = if start { bit.margin } else { self.before(bit) };
-                let free = self.width - lay.x - before;
-                if bit.width <= free + 0.01 || bit.style.link.is_some() {
-                    lay.put(&bit.words, bit, before, bit.width);
+                let before = if lay.pen.empty() {
+                    bit.margin
+                } else {
+                    self.before(bit)
+                };
+                let mut ahead = lay.pen.clone();
+                ahead.put(self.measure, bit, before);
+                if ahead.x <= self.width + 0.01 || bit.style.link.is_some() {
+                    lay.put(bit, before);
                 } else {
                     self.cut(bit, before, &mut lay);
                 }
@@ -192,19 +201,24 @@ impl<'a> Flow<'a> {
         let mut before = before;
         let mut rest = bit.words.as_str();
         while !rest.is_empty() {
-            let free = self.width - lay.x - before;
+            let free = self.width - lay.pen.x - before;
             let fits = |end: usize| self.measure.width(&rest[..end], bit.style.ty) <= free + 0.01;
             let mut end = 0;
             for (at, c) in rest.char_indices() {
                 let to = at + c.len_utf8();
-                if !fits(to) && !(at == 0 && lay.empty) {
+                if !fits(to) && !(at == 0 && lay.pen.empty()) {
                     break;
                 }
                 end = to;
             }
             if end > 0 {
                 let words = &rest[..end];
-                lay.put(words, bit, before, self.measure.width(words, bit.style.ty));
+                let part = Bit {
+                    words: words.to_string(),
+                    width: self.measure.width(words, bit.style.ty),
+                    ..bit.clone()
+                };
+                lay.put(&part, before);
                 rest = &rest[end..];
             }
             if !rest.is_empty() {
@@ -232,13 +246,47 @@ fn parts(word: &str) -> impl Iterator<Item = &str> {
     })
 }
 
+/// How far a line is written.
+#[derive(Clone, Default)]
+struct Pen {
+    x: f32,
+    /// The last words that look alike, and where they begin. They are measured as one text: letters stand closer
+    /// to some spaces than a word and a space measured apart would say.
+    run: Option<(f32, String, Style)>,
+}
+
+impl Pen {
+    fn empty(&self) -> bool {
+        self.run.is_none()
+    }
+
+    /// Writes a piece behind the others. True if it goes on with the words before it.
+    fn put(&mut self, measure: &dyn Measure, bit: &Bit, before: f32) -> bool {
+        let plain = bit.gap == 0.0 && bit.margin == 0.0 && bit.style.link.is_none();
+        if let Some((from, words, style)) = &mut self.run
+            && plain
+            && *style == bit.style
+        {
+            if bit.space {
+                words.push(' ');
+            }
+            words.push_str(&bit.words);
+            self.x = *from + measure.width(words, style.ty);
+            return true;
+        }
+        self.x += before;
+        self.run = Some((self.x, bit.words.clone(), bit.style));
+        self.x += bit.width;
+        false
+    }
+}
+
 struct Lay<'a> {
     left: f32,
     top: f32,
     line: Type,
     n: usize,
-    x: f32,
-    empty: bool,
+    pen: Pen,
     sep: Sep,
     out: &'a mut Vec<Run>,
     measure: &'a dyn Measure,
@@ -247,48 +295,38 @@ struct Lay<'a> {
 impl Lay<'_> {
     fn next_line(&mut self, sep: Sep) {
         self.n += 1;
-        self.x = 0.0;
-        self.empty = true;
+        self.pen = Pen::default();
         self.sep = sep;
     }
 
-    fn put(&mut self, words: &str, bit: &Bit, before: f32, width: f32) {
-        let style = bit.style;
-        let y = self.top + self.n as f32 * self.line.line + self.line.baseline() - style.ty.baseline();
-        let plain = bit.gap == 0.0 && bit.margin == 0.0;
-        match self.out.last_mut() {
-            // the same words go on
-            Some(run) if !self.empty && plain && run.style == style && style.link.is_none() => {
-                if bit.space {
-                    run.words.push(' ');
-                }
-                run.words.push_str(words);
-                run.width = self.measure.width(&run.words, style.ty);
-                self.x = run.x - self.left + run.width;
-            }
-            _ => {
-                let sep = if !self.empty {
-                    let apart = bit.space || before > 0.0;
-                    if apart { Sep::Space } else { Sep::None }
-                } else if self.n == 0 {
-                    Sep::Line
-                } else {
-                    self.sep
-                };
-                self.x += before;
-                self.out.push(Run {
-                    x: self.left + self.x,
-                    y,
-                    width,
-                    words: words.to_string(),
-                    style,
-                    sep,
-                    block: 0,
-                });
-                self.x += width;
-            }
+    fn put(&mut self, bit: &Bit, before: f32) {
+        let first = self.pen.empty();
+        let goes_on = self.pen.put(self.measure, bit, before);
+        let Some((from, words, style)) = &self.pen.run else {
+            return;
+        };
+        if goes_on && let Some(run) = self.out.last_mut() {
+            run.words.clone_from(words);
+            run.width = self.pen.x - from;
+            return;
         }
-        self.empty = false;
+        let sep = if !first {
+            let apart = bit.space || before > 0.0;
+            if apart { Sep::Space } else { Sep::None }
+        } else if self.n == 0 {
+            Sep::Line
+        } else {
+            self.sep
+        };
+        self.out.push(Run {
+            x: self.left + from,
+            y: self.top + self.n as f32 * self.line.line + self.line.baseline() - style.ty.baseline(),
+            width: bit.width,
+            words: words.clone(),
+            style: *style,
+            sep,
+            block: 0,
+        });
     }
 }
 
@@ -371,6 +409,28 @@ mod tests {
         assert_eq!(lines(80.0, put), ["abc|def"]);
         // 18 + 20 + 18 px fit, but not with the 18 px behind the second one
         assert_eq!(lines(70.0, put), ["abc", "def"]);
+    }
+
+    /// A space takes 5 px beside a word, but 6 by itself, as with kerning.
+    struct Close;
+    impl Measure for Close {
+        fn width(&self, words: &str, ty: Type) -> f32 {
+            let inner = words.trim().matches(' ').count() as f32;
+            Six.width(words, ty) - if words == "a a" { 0.0 } else { inner }
+        }
+    }
+
+    #[test]
+    fn a_line_is_measured_as_one_text() {
+        let mut flow = Flow::new(&Close, 45.0);
+        flow.words("ab cd ef", STYLE);
+        let mut runs = Vec::new();
+        assert_eq!(flow.lay(0.0, 0.0, Type::NOTE, &mut runs), 2);
+        assert_eq!(flow.one_line(), 46.0);
+        flow.width = 46.0;
+        runs.clear();
+        assert_eq!(flow.lay(0.0, 0.0, Type::NOTE, &mut runs), 1);
+        assert_eq!((runs[0].words.as_str(), runs[0].width), ("ab cd ef", 46.0));
     }
 
     #[test]
