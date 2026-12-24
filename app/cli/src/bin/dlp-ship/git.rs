@@ -122,6 +122,30 @@ impl Git {
         Ok((date.into(), day.trim_start_matches('0').into()))
     }
 
+    /// What `folder` holds in `commit`, as git's own number for it. None: it is not there.
+    pub fn tree(&self, commit: &str, folder: &str) -> Option<String> {
+        self.run(&["rev-parse", "--verify", "-q", &format!("{commit}:{folder}")])
+            .ok()
+    }
+
+    /// The commit a list names for `folder`: the newest one that changed it.
+    pub fn pin(&self, folder: &str) -> Result<String, String> {
+        let commit = self.run(&["log", "-1", "--format=%H", "--", folder])?;
+        // after a merge of two changes, that commit may hold only one of them
+        if commit.is_empty() || self.tree(&commit, folder) != self.tree("HEAD", folder) {
+            return self.run(&["rev-parse", "HEAD"]);
+        }
+        Ok(commit)
+    }
+
+    /// Whether this is the full name of a commit that the newest one is built on.
+    pub fn in_history(&self, commit: &str) -> bool {
+        commit.len() == 40
+            && commit.chars().all(|c| c.is_ascii_hexdigit())
+            && self.yes(&["cat-file", "-e", &format!("{commit}^{{commit}}")])
+            && self.yes(&["merge-base", "--is-ancestor", commit, "HEAD"])
+    }
+
     /// The bytes of every file under `folder` in `commit`, by their path below that folder.
     pub fn files(&self, commit: &str, folder: &str) -> Result<Vec<(String, Vec<u8>)>, String> {
         let list = self.bytes(&["ls-tree", "-r", "-z", "--full-tree", commit, "--", folder])?;
