@@ -33,13 +33,21 @@ pub struct Left {
 }
 
 impl Left {
+    /// `text` with this PC's place in it. A path stands in JSON with its `\` doubled.
+    fn moved(&self, text: &str, root: &Path) -> String {
+        let root = root.to_str().unwrap();
+        let double = |path: &str| path.replace('\\', r"\\");
+        text.replace(&double(self.place), &double(root))
+            .replace(self.place, root)
+    }
+
     /// Puts `files` under `root`, with the times they had: the picks of the last start count for one install only, and
     /// that is told by its file's time.
     fn lay(&self, root: &Path, files: &Value, blobs: &Value) {
         for (name, file) in files.as_object().unwrap() {
             let path = root.join(name);
             match &blobs[file[0].as_u64().unwrap() as usize] {
-                Value::String(text) => put(&path, text.replace(self.place, root.to_str().unwrap())),
+                Value::String(text) => put(&path, self.moved(text, root)),
                 bytes => put(&path, serde_json::from_value::<Vec<u8>>(bytes.clone()).unwrap()),
             }
             let time = UNIX_EPOCH + Duration::from_millis(file[1].as_u64().unwrap());
@@ -62,12 +70,7 @@ impl Left {
         if handover {
             self.lay(&root, &pc["handoverPc"], &left["blobs"]);
         }
-        put(
-            &root.join(EXPECT),
-            pc["expect"]
-                .to_string()
-                .replace(self.place, root.to_str().unwrap()),
-        );
+        put(&root.join(EXPECT), self.moved(&pc["expect"].to_string(), &root));
         let mut program = Command::new(std::env::current_exe().unwrap());
         program
             .args(["--exact", &format!("{}::{case}", self.module), "--nocapture"])

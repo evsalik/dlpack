@@ -7,10 +7,11 @@ mod common;
 mod desk;
 mod flows;
 mod keep;
-#[cfg(unix)]
 mod laid;
 #[cfg(unix)]
 mod left;
+#[cfg(windows)]
+mod left_windows;
 mod mods;
 mod news;
 mod pc;
