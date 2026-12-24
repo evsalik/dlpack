@@ -56,6 +56,24 @@ impl Type {
         ((self.line * scale - (ascent + descent)) / 2.0).floor() + ascent
     }
 
+    /// How tall the page's line gets when words of `inner` stand in a line of this type, both on one
+    /// baseline, and how far under the line's top that baseline is: both in the screen's own pixels at
+    /// `scale`. Chrome puts each font's rounded ascent and descent in the middle of the line height, and
+    /// the line reaches from the higher top to the lower foot. 13 px words in a 15 px line of 22 make
+    /// it 23 at 100 % and 34 for 33 at 150 %; at 125 % it stays as it is.
+    pub fn line_with(&self, inner: Type, scale: f32) -> (f32, f32) {
+        let line = self.line * scale;
+        let own = self.baseline_on_screen(scale);
+        let theirs = Type {
+            line: self.line,
+            ..inner
+        }
+        .baseline_on_screen(scale);
+        let top = own.max(theirs);
+        let foot = (line - own).max(line - theirs);
+        (top + foot, top)
+    }
+
     /// Where GPUI puts the baseline by itself: the font's own ascent and descent, unrounded, and the sum
     /// rounded once, a half going down.
     fn baseline_drawn(&self, scale: f32) -> f32 {
@@ -238,6 +256,28 @@ mod tests {
         let line = Type::NOTE_TIGHT.line_for_the_page(1.5, 1.0).unwrap();
         let at = (line - 1.088 * 19.5) / 2.0 + 0.878 * 19.5;
         assert!((at - 18.25).abs() < 0.001, "{at}");
+    }
+
+    // Chrome with the page's own style sheet: a choice of 15 px with a gain of 13 px behind it, less
+    // its 5 px above and below, at five scalings.
+    #[test]
+    fn a_line_with_smaller_words_is_as_tall_as_the_page_had_it() {
+        let page = [
+            (1.0, 23.0, 16.0),
+            (1.25, 27.5, 19.0),
+            (1.5, 34.0, 24.0),
+            (1.75, 39.5, 27.0),
+            (2.0, 45.0, 32.0),
+        ];
+        for (scale, tall, baseline) in page {
+            assert_eq!(
+                Type::BODY.line_with(Type::SMALL, scale),
+                (tall, baseline),
+                "at {scale}"
+            );
+        }
+        // words of its own size change nothing
+        assert_eq!(Type::BODY.line_with(Type::NAME, 1.5), (33.0, 24.0));
     }
 
     #[test]
