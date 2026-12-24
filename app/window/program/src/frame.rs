@@ -335,6 +335,9 @@ impl Frame {
         if key.keystroke.key == "escape" && plain && !key.is_held {
             cx.stop_propagation();
             self.act(Action::Flow(Act::Escape), cx);
+        } else if plain && self.scroll.key(&key.keystroke.key, Kit::of(cx).now()) {
+            cx.stop_propagation();
+            cx.notify();
         }
     }
 

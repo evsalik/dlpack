@@ -2,7 +2,7 @@
 //! as on the 1.3.x page. The rules are those of the list of versions (`dlpack_text::scroll`). No window is
 //! needed for this.
 
-use dlpack_text::scroll::{Scroll, dragged, thumb};
+use dlpack_text::scroll::{Scroll, dragged, key, thumb};
 
 /// So much of a panel is always seen, however low the screen.
 const LEAST_ROOM: f32 = 48.0;
@@ -75,6 +75,21 @@ impl Scrolled {
         if let Some(cut) = self.cut {
             self.scroll.jump(self.scroll.at(now) + by, cut.most());
         }
+    }
+
+    /// A key that nothing in the window took: the arrows, Page Up and Down, Home and End move the panel.
+    /// True when it was one of them.
+    pub fn key(&mut self, name: &str, now: f64) -> bool {
+        let Some(cut) = self.cut else { return false };
+        // Space is for what has the focus
+        let to = match name {
+            "space" => None,
+            _ => key(name, false, self.scroll.at(now), cut.shown, cut.whole),
+        };
+        if let Some(to) = to {
+            self.scroll.jump(to, cut.most());
+        }
+        to.is_some()
     }
 
     /// Where the bar's handle begins under the panel's top and how long it is, with the 4 px around what is
@@ -194,6 +209,21 @@ mod tests {
         // the button came up outside the window
         assert!(s.pointer(-500.0, true));
         assert!(!s.held() && !s.pointer(10.0, false) && !s.release());
+    }
+
+    #[test]
+    fn keys_move_a_panel_that_is_cut() {
+        let mut s = Scrolled::default();
+        s.place(144.0, None, 150.0, 0.0);
+        assert!(!s.key("pagedown", 0.0));
+        s.place(144.0, Some(160.0), 480.0, 0.0);
+        assert!(s.key("pagedown", 0.0));
+        assert_eq!(s.place(144.0, Some(160.0), 480.0, 0.0), 140.0);
+        assert!(s.key("down", 0.0) && s.key("end", 0.0));
+        assert_eq!(s.place(144.0, Some(160.0), 480.0, 0.0), 320.0);
+        assert!(s.key("home", 0.0));
+        assert_eq!(s.place(144.0, Some(160.0), 480.0, 0.0), 0.0);
+        assert!(!s.key("space", 0.0) && !s.key("a", 0.0) && !s.key("tab", 0.0));
     }
 
     #[test]
