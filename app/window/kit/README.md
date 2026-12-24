@@ -1,0 +1,175 @@
+# The kit
+
+The parts every screen of the window is drawn with, so that a switch, a link or a tab looks and moves the
+same on all of them. The looks and the movements are those of the 1.3.x page, measured there and rebuilt
+here; the numbers behind the movements are in `app/motion` (`dlpack-motion`), which this crate hands on as
+`dlpack_kit::motion`.
+
+`cargo run --example gallery` opens a window with all of it: the Mods page drawn with sample data, and with
+`--extras` the parts that page did not have. The gallery is also the example to copy from
+(`examples/gallery/main.rs`).
+
+**The names below are fixed.** Screens are written against them at the same time by several people. A new
+part is added; a name that is here does not change its meaning.
+
+## How a screen uses it
+
+```rust
+use dlpack_kit::{Kit, KitOptions, Key, Column, SwitchRow, FootLine, root, col, z, BASE};
+
+// once, before the first window
+Kit::install(cx, KitOptions::default())?;
+
+// in the window's view
+fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    let kit = Kit::of(cx);
+    kit.frame(window);                        // first: moves everything on, asks for the next picture
+
+    let rows = Column::new().row(
+        SwitchRow::FULL_HEIGHT,
+        SwitchRow::new("particles", "Fewer particles")
+            .on(self.particles)               // say what is true now; the kit moves there
+            .gain("+12% FPS")
+            .hint("Fewer sparks and less smoke in fights.")
+            .on_flip(cx.listener(|this, on: &bool, _, cx| {
+                this.particles = *on;
+                cx.notify();
+            })),
+    );
+    root(window, cx)                          // the outermost element: keys, focus, Tab
+        .size_full()
+        .bg(col(BASE))
+        .child(rows)
+        .child(FootLine::new(32.0))
+}
+```
+
+Six rules, and the reasons for them:
+
+1. **Say what is true now.** No part is told to "animate". A screen passes its state (`.on(true)`,
+   `.picked(2)`, `.open(Some(1))`) every time it draws, and the kit moves from where the part is to where it
+   should be. Turning round half way, and going at once after a key, come with that.
+2. **Every length is `z(px of the design)`**, never `px(..)`. The design is the 560 px wide page at 100 %.
+3. **Ids differ across the whole window.** A part is remembered between two pictures by its element id
+   (`Key::new(&id)`). Two parts with one id share one movement. A movement a screen asks for itself gets a
+   key of its own from a name, `Key::from("dim")`; such a key never meets an element's.
+4. **Keys are instant.** After any key every change happens at once and without movement, until the pointer is
+   pressed again; `Kit::keys()` says so for a screen's own movements. The focus ring shows only while the
+   player walks with Tab or the arrows (`Kit::walking()`), never after a click.
+5. **Rows go into a `Column`**, or are placed by `top`, and are not simply stacked. GPUI rounds every height
+   to whole screen pixels before laying out, so stacked rows drift: at 125 % eight rows of 42 px end 4 screen
+   pixels short of the height the screen worked out for its window.
+6. **The screen works out its own height** from the heights given here (`SwitchRow::FULL_HEIGHT`,
+   `Unroll::room`, `GentlePanel::room`, `FootLine::room`, `Column::height`) and sizes the window by it. The
+   kit never sizes a window.
+
+Handlers have the shape `Fn(&T, &mut Window, &mut App)`, so `cx.listener(|this, value, window, cx| ..)` fits
+all of them.
+
+## The names
+
+### Setting up
+
+| Name | What |
+|---|---|
+| `Kit::install(cx, KitOptions { zoom, stopped_clock })` | Once. Loads the fonts. `zoom` draws everything larger; `stopped_clock` is for pictures of one moment |
+| `Kit::of(cx)` | The kit, anywhere |
+| `kit.frame(window)` | First line of the root view's `render` |
+| `root(window, cx)` | The outermost element of the window |
+| `z(v)`, `zoom()` | A length of the design as a GPUI length; the factor |
+| `Key`, `Key::new(&id)`, `key.part(n)`, `Key::from("name")` | What a part or a movement is known by |
+| `kit.advance(ms)` | Moves a stopped clock on, in 4 ms steps |
+
+### Text and colours
+
+| Name | What |
+|---|---|
+| `Type` | A text style: `HEADING` 26/32, `BODY` 15/22, `NAME` 15/22 medium, `BUTTON` 15/22 heavy, `SMALL` 13/22, `NOTE` 13/18, `NOTE_STRONG`, `NOTE_TIGHT` 13/16, `NOTE_TIGHT_STRONG`, `FIGURE` 60/58 narrow |
+| `ty.even()`, `ty.pressed(share)`, `ty.baseline()` | Figures of one width; the size under a press; where the baseline is |
+| `text(words, ty, colour)` | One line, never wraps |
+| `wrapped(words, ty, colour)` | Wraps in its parent's width, by GPUI's own rule |
+| `figure(words, ty, colour, spacing)` | The big figure with its letters closer together |
+| `kit.width(window, words, ty)` | Width of a line in px of the design |
+| `kit.wrap(window, words, ty, width)`, `wrap_words(..)` | Lines broken as the page broke explanations: no word alone on the last line |
+| `ARCHIVO_400` .. `ARCHIVO_650_NARROW` | The font families, should a screen need one directly |
+| `BASE`, `PANEL`, `FILL`, `WELL`, `INK`, `MID`, `LINE`, `GOLD`, `GOLD_UP`, `ON_GOLD`, `KNOB_OFF`, `WHITE`, `PRESSED`, `GREY` | The colours |
+| `col(hex)`, `col_a(hex, alpha)`, `mix(a, b, share)`, `thinned(colour, share)` | Colours for GPUI |
+| `Fade::new(share, behind)`, `Fade::none()`, `fade.solid(c)`, `fade.ink(c)` | **Group fade**: every part takes `.fade(fade)` and a whole group goes faint as one, without parts showing through each other |
+
+### Parts
+
+| Name | What it is | Size in the design |
+|---|---|---|
+| `SwitchRow::new(id, name)` | A row that is a switch: `.on()`, `.gain()`, `.note()`, `.after_name()`, `.explanation(lines, opened)`, `.hint()`, `.waiting()`, `.fade()`, `.on_flip()` | 504 x 42 |
+| `SwitchRow` with `.half()` | Two beside one another, `HALF_GAP` apart; notes go under the name | 236 x 48 |
+| `Switch::new(key)` | The switch alone | 34 x 20 |
+| `Note::plain(..)`, `Note::strong(..)` | "partly outdated", "New" |  |
+| `Plates::new(id)` | Choices on a plate that glides: `.choice()`, `.picked()`, `.recommended()`, `.in_game()`, `.on_pick()`. One Tab stop, arrows move | 32 high |
+| `Choice::new(label).small("+4%")` | One choice |  |
+| `ChoiceRow::new(id, name, plates)` | A name with choices at the right | 504 x 42 |
+| `Tabs::thick(id)` | The main tabs, 2 px line: `.tab()`, `.open()`, `.spread()`, `.on_pick()` | 48 high |
+| `Tabs::thin(id)` | The groups under them, 1 px line, `.rule(left, width)` for the grey line | 38 high |
+| `Tab::new(name).dot(Dot::Gold).tip("..")`, `Dot::{None, Ink, Gold}` | A tab, its dot, its tooltip |  |
+| `Link::new(id, words)` | A link on one line: `.ty()`, `.lit()`, `.quiet_line()`, `.min_width()`, `.hint()`, `.on_click()` | its line |
+| `LinkedText::new(id, width)` | Text that wraps with links inside: `.plain()`, `.link()`, `.lines(..)` | as many lines as it needs |
+| `FootLine::new(room)` | The line under the rows: the hint of what is pointed at, else the key of the marks (`.key(Mark::Bar, "Recommended")`) | `FootLine::room(..)` |
+| `Mark::{Bar, Dot, Box, Ball}`, `mark(mark, fade)` | The small signs the foot line explains |  |
+| `GentlePanel::new(id, height)` | **Something that opens and shuts gently**: `.open()`, `.behind()`, `.content(\|reveal\| ..)`; `GentlePanel::room(..)`, `::growth(..)` | its height when open |
+| `tip(words)` | A tooltip for GPUI's `.tooltip(..)` |  |
+| `Column::new().row(height, element)` | Rows under one another that do not drift |  |
+
+### For a part a screen makes itself
+
+| Name | What |
+|---|---|
+| `Touch::touch(key, cx)`, `.touch_with_hint(key, hint, cx)` | Makes an element report pointer over and pressed |
+| `kit.hovered(key)`, `kit.pressed(key)` | Ask for them |
+| `press_share(&kit, key)` | **Press to 97 %**: 0 to 1, for `Brush::pressed_box` and `Type::pressed` |
+| `stop(key, window, cx)` -> `Stop { handle, ring }`, `ring(radius, gap)` | A Tab stop, and the focus ring when it should show |
+| `kit.fade(key, to)`, `kit.fade_keys(key, to)`, `kit.tween(key, to, ms, curve, at_once)` | A value that goes to where it should be: 150 ms; the same but at once after a key; any time and curve |
+| `kit.strip(key, left, right)` | Two edges that travel elastically, as the plate and the lines do |
+| `kit.gentle(key, open)`, `kit.unroll(key, open, lines)` | The spring of one thing, and of rows that open one after another |
+| `kit.since_change(key, what)` | Milliseconds since a value changed, for rows that come in (`motion::arrived`) |
+| `kit.hint()`, `kit.set_hint(..)`, `kit.set_hint_now(..)`, `kit.clear_hint()` | What the foot line says |
+| `kit.keys()`, `kit.walking()`, `kit.moving()`, `kit.rolling()`, `kit.now()` | The state of keys and movement |
+| `painted(\|brush\| ..)`, `Brush` | An element drawn by hand: `rounded` (glides), `boxed`, `outline` (on whole screen pixels), `level_line`, `foot_of_box`, `pressed_box`, `whole` |
+| `rounded(..)`, `foot_of_box(..)`, `stroke(..)` | The same shapes as GPUI paths |
+| `row_light(..)`, `row_light_strength(..)`, `explanation(..)` | The light on a row under the pointer and the uncovered explanation, for a row that is neither of the two above |
+| `motion::*` | Curves, times, elastic edges, springs: `Bez`, `Tween`, `Elastic`, `Spring`, `Gentle`, `Unroll`, `reveal`, `arrived`, `FADE_MS`, `PRESS_MS` and the rest |
+
+## How the things on the list are done
+
+- **Explanations ("What they do")**: `let unroll = kit.unroll(key, told, rows)`; give each row
+  `.explanation(kit.wrap(..), unroll.p(i) as f32)` and add `unroll.room(&rooms)` to the height. The rows open
+  one after another, 16 ms apart.
+- **A preview that opens gently**: put a `GentlePanel` under the row and add `GentlePanel::room(..)` to the
+  height. It uses the same spring as the explanations and never jumps; turned round half way it goes on from
+  where it is. Its content is told how far it is open (`reveal.alpha`) and fades with it.
+- **Hints**: give rows and links `.hint(..)`. Put `FootLine` under the rows, and call `kit.clear_hint()` when
+  the pointer leaves the panel (`on_hover` of the panel). A foot line never changes its height while the
+  pointer moves: `FootLine::room` measures the longest hint once.
+- **A link in a row** (the eye that opens a picture): `.after_name(Link::new(..), width)`. A link keeps its
+  press to itself, the row does not flip.
+- **Rows that need another switch**: `.waiting(true)` dims a row in its place and takes its press away.
+- **Rows that come in** after a group change: `kit.since_change(key, group)` and `motion::arrived` give a
+  share; pass `Fade::new(share, PANEL)` to the rows and shift them by `(1 - share) * ARRIVE_SLIDE`.
+
+## What to know
+
+- GPUI places every element on whole screen pixels and rounds a half down, where the page rounded it up. At
+  150 % and 187.5 % a still shape can therefore sit one screen pixel beside where the page had it. At 100 %
+  there is no difference.
+- GPUI cannot scale text smoothly. Under a press the box shrinks smoothly and the word in three steps.
+- GPUI has no soft mask. An explanation and a gentle panel are covered at their lower edge by the colour
+  behind them, fading in: tell a panel that is not on the panel grey its colour with `.behind(..)`.
+- A tooltip is placed by GPUI, beside the pointer.
+- Text widths are remembered for the life of the program; text that changes all the time (a counter) is
+  cheap only if its style has `even()` figures and its width is taken once.
+
+## Pictures and tests
+
+`cargo test` runs the kit's own tests; the movements are tested in `app/motion`.
+
+The gallery takes `--zoom 1.5`, `--at 0,0`, `--group 1..3`, `--told`, `--extras`, and for a picture of one
+moment `--virtual --play "what,adv:120"` (steps: `what`, `flip:N`, `pick:ROW:N`, `group:N`, `all`, `picture`,
+`dim`, `adv:MS`, `wait:MS`, `quit`). On Linux the display's scaling is set with `GPUI_X11_SCALE_FACTOR`.
