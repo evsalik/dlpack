@@ -107,6 +107,16 @@ impl Tabs {
             ..Self::thick(id)
         }
     }
+    /// The key of the `nth` tab of the tab line with this id, for [`Kit::focus_handle`]: the window puts the
+    /// keyboard back on a tab when its panel is shut by Escape.
+    pub fn key(id: impl Into<ElementId>, nth: usize) -> Key {
+        Self::nth(Key::new(&id.into()), nth)
+    }
+
+    fn nth(line: Key, nth: usize) -> Key {
+        line.part(nth as u64 + 16)
+    }
+
     pub fn tab(mut self, tab: impl Into<Tab>) -> Self {
         self.tabs.push(tab.into());
         self
@@ -190,7 +200,7 @@ impl RenderOnce for Tabs {
             .h(z(height))
             .child(lines);
         for (i, tab) in self.tabs.iter().enumerate() {
-            let k = key.part(i as u64 + 16);
+            let k = Self::nth(key, i);
             let is_open = open == Some(i);
             let lit = kit.fade(k, if kit.hovered(k) { 1.0 } else { 0.0 });
             let on = kit.fade(k.part(OPEN), if is_open { 1.0 } else { 0.0 });
