@@ -5,6 +5,7 @@
 //! [`Kit::frame`] first in its `render`, and write every length with [`z`].
 
 mod column;
+mod foot;
 mod link;
 mod paint;
 mod plates;
@@ -21,6 +22,7 @@ pub use dlpack_motion as motion;
 pub use gpui;
 
 pub use column::Column;
+pub use foot::{FootLine, Mark, mark};
 pub use link::{Link, LinkedText, press_share};
 pub use paint::{Brush, foot_of_box, painted, rounded, stroke};
 pub use plates::{Choice, ChoiceRow, Plates};
