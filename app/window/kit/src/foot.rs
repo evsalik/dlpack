@@ -3,6 +3,7 @@
 use gpui::{App, Div, IntoElement, RenderOnce, SharedString, Window, div, prelude::*};
 
 use crate::paint::painted;
+use crate::reader::words;
 use crate::scale::{Place, spot, z};
 use crate::state::Kit;
 use crate::text::{Type, text};
@@ -113,13 +114,17 @@ impl RenderOnce for FootLine {
         if let Some(hint) = kit.hint() {
             // at once, without a fade: it follows the pointer
             let lines = kit.wrap(window, &hint, Type::NOTE, self.width);
-            return foot.children(lines.iter().enumerate().map(|(n, line)| {
+            let lines = lines.iter().enumerate().map(|(n, line)| {
                 let top = 2.0 + n as f32 * Type::NOTE.line;
                 spot(0.0, top, text(line.clone(), Type::NOTE, colour))
-            }));
+            });
+            // read out as it changes, as on the page
+            return foot
+                .children(lines)
+                .child(words("foot-line", hint.clone()).told());
         }
         let mut x = 0.0;
-        for (marks, words) in self.key {
+        for (marks, meant) in self.key {
             for m in marks {
                 let (w, h) = m.size();
                 // marks stand a little above the middle of the line, as on the page
@@ -128,12 +133,12 @@ impl RenderOnce for FootLine {
                 x += w + 8.0;
             }
             foot = foot.child(
-                text(words.clone(), Type::NOTE, colour)
+                text(meant.clone(), Type::NOTE, colour)
                     .absolute()
                     .left(z(x))
                     .at(2.0),
             );
-            x += kit.width(window, &words, Type::NOTE) + 18.0;
+            x += kit.width(window, &meant, Type::NOTE) + 18.0;
         }
         foot
     }
