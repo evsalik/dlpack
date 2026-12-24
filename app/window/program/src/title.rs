@@ -24,6 +24,11 @@ pub const HEIGHT: f32 = 36.0;
 const PAD: f32 = 28.0;
 /// The text stands in the middle of the bar: at 150 % on a half pixel, which goes up as on the page.
 const TEXT_TOP: f32 = 7.0;
+/// The small arrow behind the version, which says that the words take a press: how wide and high it is,
+/// the room before it, and where its middle is from the bar's top.
+const ARROW: (f32, f32) = (7.0, 3.5);
+const ARROW_GAP: f32 = 6.0;
+const ARROW_MIDDLE: f32 = 19.0;
 /// A button of the bar, and where the three stand.
 const BUTTON: f32 = 42.0;
 const CHECK: f32 = 434.0;
@@ -127,11 +132,11 @@ pub fn about_key() -> Key {
     Key::new(&ElementId::from("title-about"))
 }
 
-/// How wide the name with its space is, and all of it with the version.
+/// How wide the name with its space is, and all of it with the version and its arrow.
 fn widths(version: &str, window: &Window, cx: &App) -> (f32, f32) {
     let wide = |words: &str| Kit::of(cx).width(window, words, Type::SMALL);
     let name = wide("Deadlock Pack ");
-    (name, name + 4.0 + wide(version))
+    (name, name + 4.0 + wide(version) + ARROW_GAP + ARROW.0)
 }
 
 /// "Deadlock Pack 2.0.0": opens the versions, or shuts them.
@@ -156,6 +161,7 @@ fn about(
     .to_string();
     let (name, width) = widths(&version, window, cx);
     let (send, ring) = (send.clone(), focus.ring);
+    let (arrow, open) = (number.colour(ink), title.open);
     div()
         .id("title-about")
         .occlude()
@@ -166,6 +172,17 @@ fn about(
         .h(z(HEIGHT))
         .track_focus(&focus.handle)
         .child(painted(move |b: &mut Brush| {
+            // down while the versions are shut, up while they are open
+            let (half, rise) = (ARROW.0 / 2.0, ARROW.1 / 2.0 * if open { -1.0 } else { 1.0 });
+            let at = |x: f32, y: f32| point(px(b.x + x * b.s), px(b.y + y * b.s));
+            let middle = width - half;
+            let mut line = stroke(1.5 * b.s);
+            line.move_to(at(middle - half, ARROW_MIDDLE - rise));
+            line.line_to(at(middle, ARROW_MIDDLE + rise));
+            line.line_to(at(middle + half, ARROW_MIDDLE - rise));
+            if let Ok(path) = line.build() {
+                b.window.paint_path(path, arrow);
+            }
             if ring {
                 b.outline([-8.0, 4.0, width + 8.0, HEIGHT - 4.0], 7.0, 2.0, col(INK));
             }
