@@ -11,7 +11,7 @@ use dlpack_kit::gpui::{
 use dlpack_kit::motion::Bez;
 use dlpack_kit::{
     Brush, FILL, INK, Key, Kit, Link, MID, PRESSED, Touch, Type, col, col_a, mix, painted, stop, stroke,
-    text, thinned, z, z_up,
+    text, thinned, tip, z, z_up,
 };
 use dlpack_model::Action;
 use dlpack_model::flow::text::{Piece, plain};
@@ -109,6 +109,7 @@ fn button(id: &'static str, left: f32, icon: Icon, window: &mut Window, cx: &mut
             }
             icon.draw(b, ink);
         }))
+        .cursor_pointer()
         // a press on a button never moves the window
         .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
         .touch(key, cx)
@@ -155,6 +156,7 @@ fn about(title: &TitleView, send: &Send, window: &mut Window, cx: &mut App) -> S
                 .top(z_up(TEXT_TOP))
                 .child(text(title.version.clone(), Type::SMALL, thinned(ink, 0.75))),
         )
+        .cursor_pointer()
         .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
         .on_click(move |_, window, cx| send(Action::Flow(Act::Link(Linked::About)), window, cx))
         .touch(key, cx)
@@ -246,6 +248,7 @@ pub fn bar(
         }
         let icon = Icon::Check(arrow::shape(&kept.turn, &title.up, title.share, cx));
         let check = button("title-check", CHECK, icon, window, cx)
+            .tooltip(tip("Check for updates"))
             .on_click(move |_, window, cx| send(Action::Flow(Act::Check), window, cx));
         bar = bar.child(check);
     }
