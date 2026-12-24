@@ -221,19 +221,36 @@ impl Session {
         if ctx.install_record.is_some() {
             // no figure where the pack gives none
             let estimate = prop(&self.pack.manifest, "estimate");
-            let share = |key: &str| estimate.and_then(|e| prop(e, key)).and_then(Value::as_f64);
+            let share = |key: &str| estimate.and_then(|e| prop(e, key)).and_then(percent);
             out.settings.push(("Settings".into(), share("base")));
             if ctx.user_gi.get("r_farz").is_some_and(|v| v == FAR) {
                 // one row moves both lines, so it has both figures
                 let both = [share("farz"), share("ext")];
                 let known = both.iter().any(Option::is_some);
                 let sum = both.into_iter().flatten().sum();
-                out.settings.push(("Draw distance".into(), known.then_some(sum)));
+                out.settings.push((DISTANCE.into(), known.then_some(sum)));
             }
+            let picks = keep::noted(ctx, self.found(ctx, false).1.picks);
+            // something is not as the pack has it, and nobody measured it
+            let mut unknown = picks.see.values().any(|v| v == "yours");
             for control in switches(&self.pack.manifest) {
                 if let Some(on) = position(control, "on").filter(|p| written(ctx, p)) {
-                    out.settings.push((quality::text(control, "name"), cost(on)));
+                    out.settings.push((quality::text(control, "name"), figure_of(on)));
                 }
+            }
+            let figures = row_figures(&self.pack.manifest);
+            for (row, name, pick) in with_figures(&picks) {
+                let figure = figures.get(row).and_then(|f| f.get(&pick));
+                unknown |= figure.is_none() && !packs_own(row, &pick);
+                if let Some(figure) = figure.filter(|f| f.fps != 0.0) {
+                    out.settings.push((name.into(), Some(figure.fps)));
+                }
+            }
+            // measured with the draw distance, and with nothing on that costs FPS
+            let distance = out.settings.iter().any(|s| s.0 == DISTANCE);
+            let rest = out.settings.iter().filter(|s| s.0 != DISTANCE).skip(1);
+            if distance && !unknown && rest.into_iter().all(|s| s.1 == Some(0.0)) {
+                out.settings_low = share("low");
             }
         }
         let state = self.state();
@@ -543,6 +560,10 @@ impl Session {
                 .filter(|e| e.is_object())
                 .cloned()
                 .unwrap_or_default(),
+            row_figures: row_figures(&self.pack.manifest),
+            measured: prop(&self.pack.manifest, "measured")
+                .map(|m| quality::text(m, "about"))
+                .filter(|line| !line.is_empty()),
             figures: gain::averages(&self.pack.manifest),
             whats_new: self.whats_new(),
             last_picks: None,
@@ -677,6 +698,8 @@ impl Session {
 const FPS_ROW: &str = "video|setting.fps_max";
 /// The pack's draw distance, r_farz.
 const FAR: &str = "6000";
+const DISTANCE: &str = "Draw distance";
+
 const MIP: [(&str, u64); 5] = [("min", 4), ("vlow", 3), ("low", 2), ("med", 1), ("high", 0)];
 
 /// The choices, under the names the page uses.
@@ -777,7 +800,8 @@ pub struct ChoiceMod {
 #[derive(Serialize, Debug, Clone, Default)]
 pub struct MapMod {
     pub name: String,
-    pub fps: String,
+    /// None when the pack has none.
+    pub fps: Option<String>,
     pub about: String,
     /// None when the pack doesn't say.
     pub recommended: Option<bool>,
@@ -798,8 +822,16 @@ pub struct Switch {
     /// What each of the two means right now.
     pub off: String,
     pub on: String,
-    /// What "on" costs, percent. None: nobody has measured it.
+    /// What "on" does to the FPS, percent. None: nobody has measured it.
     pub fps: Option<f64>,
+}
+
+/// What a choice does to the FPS, percent.
+#[derive(Serialize, Debug, Clone, PartialEq)]
+pub struct RowFigure {
+    pub fps: f64,
+    /// False for an estimate.
+    pub measured: bool,
 }
 
 #[derive(Serialize, Debug, Clone)]
@@ -867,6 +899,10 @@ pub struct Setup {
     pub rows: Value,
     /// The manifest's FPS estimate of the settings, or null.
     pub estimate: Value,
+    /// Row -> choice -> percent, for the rows of `with_figures`, under the page's names. A 0 is a figure too.
+    pub row_figures: BTreeMap<String, BTreeMap<String, RowFigure>>,
+    /// The pack's own line on who measured its figures, and on what. None: a pack from before there was one.
+    pub measured: Option<String>,
     /// The mods that have a measured figure, [name, percent], in the pack's order.
     pub figures: Vec<(String, f64)>,
     pub whats_new: Vec<News>,
@@ -947,12 +983,18 @@ fn tab_of(m: &ModEntry, default: &'static str) -> &'static str {
         .unwrap_or(default)
 }
 
-/// The gain as a row shows it: "" for none, "~" in front of an estimate.
+/// `fpsKind` of a mod or a position.
+fn is_measured(v: &Value) -> bool {
+    eq_ci(&quality::text(v, "fpsKind"), "measured")
+}
+
+/// The gain as a row shows it: "" for none, "0" for one that was measured as nothing, "~" in front of an estimate.
 fn fps_of(m: &ModEntry) -> String {
     let gain = str_of(prop(&m.raw, "fps"));
-    if gain.trim_start_matches('~').trim_matches(['+', '%']) == "0" || gain.is_empty() {
-        String::new()
-    } else if eq_ci(&str_of(prop(&m.raw, "fpsKind")), "measured") || gain.starts_with('~') {
+    let measured = is_measured(&m.raw);
+    if number(gain.trim_start_matches('~').trim_end_matches('%')) == Some(0.0) || gain.is_empty() {
+        (if measured && !gain.is_empty() { "0" } else { "" }).into()
+    } else if measured || gain.starts_with('~') {
         gain
     } else {
         format!("~{gain}")
@@ -962,7 +1004,7 @@ fn fps_of(m: &ModEntry) -> String {
 fn map_mods(manifest: &Value) -> MapMods {
     let of = |m: Option<ModEntry>| {
         m.map(|m| MapMod {
-            fps: fps_of(&m),
+            fps: prop(&m.raw, "fps").map(|_| fps_of(&m)),
             about: long_text(manifest, &m),
             recommended: recommended(&m),
             name: m.name,
@@ -1095,8 +1137,82 @@ fn position<'a>(control: &'a Value, id: &str) -> Option<&'a Value> {
         .find(|p| quality::text(p, "id") == id)
 }
 
-fn cost(position: &Value) -> Option<f64> {
-    number(&quality::text(position, "fps")).filter(|v| *v != 0.0)
+/// A percentage that can be multiplied with.
+fn percent(v: &Value) -> Option<f64> {
+    v.as_f64().filter(|v| v.is_finite() && *v > -100.0)
+}
+
+/// `fps` of a position. A 0 was measured too.
+fn figure_of(position: &Value) -> Option<f64> {
+    number(&quality::text(position, "fps")).filter(|v| *v > -100.0)
+}
+
+/// The rows whose choices can each have a figure, by their id, with the name on the page and what is picked.
+fn with_figures(c: &Choices) -> [(&'static str, &'static str, String); 6] {
+    // there is no snow to pick without the map it lies on
+    let snow = if c.low == "on" {
+        c.snow.clone()
+    } else {
+        String::new()
+    };
+    [
+        (
+            "textures",
+            "Texture resolution (mip bias)",
+            str_of(Some(&c.textures)),
+        ),
+        ("filter", "Filtering", c.filter.clone()),
+        ("shader", "Shader detail", c.shader.clone()),
+        ("snow", "Snow", snow),
+        ("hide", "Hideout fix", c.hide.clone()),
+        ("light", "Lighting", c.light.clone()),
+    ]
+}
+
+/// Whether the choice needs no figure: it is what the pack's own figures were measured with, or only leaves out a mod.
+fn packs_own(row: &str, pick: &str) -> bool {
+    matches!(
+        (row, pick),
+        ("textures", "4")
+            | ("filter", "bi")
+            | ("shader", "low")
+            | ("snow", "" | "ground")
+            | ("hide", "on")
+            | ("light", "brighter" | "game")
+    )
+}
+
+fn row_figures(manifest: &Value) -> BTreeMap<String, BTreeMap<String, RowFigure>> {
+    let mut out: BTreeMap<String, BTreeMap<String, RowFigure>> = BTreeMap::new();
+    let mut put = |row: &str, choice: String, figure: Option<f64>, measured: bool| {
+        if let Some(fps) = figure {
+            let figure = RowFigure { fps, measured };
+            out.entry(row.into()).or_default().insert(choice, figure);
+        }
+    };
+    for control in quality::controls(manifest) {
+        let id = quality::text(control, "id");
+        if !["textures", "filter", "shader"].contains(&id.as_str()) {
+            continue;
+        }
+        for p in quality::positions(control) {
+            let at = quality::text(p, "id");
+            let choice = match MIP.iter().find(|m| id == "textures" && m.0 == at) {
+                Some(mip) => mip.1.to_string(),
+                None => at,
+            };
+            put(&id, choice, figure_of(p), is_measured(p));
+        }
+    }
+    let rows = prop(manifest, "measured").and_then(|m| prop(m, "rows"));
+    for (row, choices) in quality::MEASURED_ROWS {
+        for choice in choices {
+            let figure = rows.and_then(|r| prop(r, row)).and_then(|r| prop(r, choice));
+            let figure = number(&str_of(figure)).filter(|v| *v > -100.0);
+            put(row, (*choice).into(), figure, true);
+        }
+    }
+    out
 }
 
 fn switch_rows(manifest: &Value) -> Vec<Switch> {
@@ -1110,7 +1226,7 @@ fn switch_rows(manifest: &Value) -> Vec<Switch> {
             tip: quality::text(c, "tip"),
             off: tip(c, "off"),
             on: tip(c, "on"),
-            fps: position(c, "on").and_then(cost),
+            fps: position(c, "on").and_then(figure_of),
         })
         .collect()
 }

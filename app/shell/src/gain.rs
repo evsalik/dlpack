@@ -1,7 +1,7 @@
-//! What the setup in the game gains against the plain game, and what an install changed. The mods' figures are
-//! the pack's (CompLock's tests) and the settings' figures are the pack's own estimate: none is measured on this
-//! PC, and what the pack has no figure for is named without one and counts nothing. The figures multiply. All of
-//! them are shares: 0.079 is 7.9%.
+//! What the setup in the game gains against the plain game, and what an install changed. All figures are the
+//! pack's: none is measured on this PC, and what the pack has no figure for is named without one and counts
+//! nothing. The figures multiply: each was measured against the same game without it. All of them are shares: 0.079
+//! is 7.9%.
 use dlpack_core::model::ModEntry;
 use dlpack_core::ps::prop;
 use serde::Serialize;
@@ -59,15 +59,20 @@ pub struct Loaded {
 /// What of the pack is in the game.
 #[derive(Debug, Clone, Default)]
 pub struct InGame {
-    /// The settings in gameinfo.gi with their share of the estimate, percent: "Settings" (the pack's own lines)
-    /// first, then the opt-ins that are on. Empty without the pack's lines.
+    /// The settings with their figure, percent: "Settings" (the pack's own lines) first, then the draw distance,
+    /// the switches that are on and the choices with a figure other than 0. Empty without the pack's lines.
     pub settings: Vec<(String, Option<f64>)>,
+    /// What the pack's settings give the 1% lows, percent. None as well when a setting is not as the pack has it:
+    /// that has only a figure for the average.
+    pub settings_low: Option<f64>,
     pub mods: Vec<Loaded>,
 }
 
 impl InGame {
+    /// What the settings gain together, percent.
     fn settings_total(&self) -> f64 {
-        self.settings.iter().filter_map(|s| s.1).sum()
+        let known = self.settings.iter().filter_map(|s| s.1);
+        100.0 * (known.fold(1.0, |f, x| f * (1.0 + x / 100.0)) - 1.0)
     }
 
     fn factor(&self) -> f64 {
@@ -75,6 +80,14 @@ impl InGame {
         mods.fold(1.0 + self.settings_total() / 100.0, |f, x| {
             f * (1.0 + x.average / 100.0)
         })
+    }
+
+    /// The same for the 1% lows. A mod with no such figure counts with its average.
+    fn low(&self) -> Option<f64> {
+        let mods = self.mods.iter().filter_map(|m| m.figure.as_ref());
+        Some(mods.fold(1.0 + self.settings_low? / 100.0, |f, x| {
+            f * (1.0 + x.low.unwrap_or(x.average) / 100.0)
+        }))
     }
 }
 
@@ -88,7 +101,7 @@ pub struct Gain {
     pub change: f64,
     /// What is in the game now against the plain game.
     pub total: f64,
-    /// The same two for the 1% lows: never known, as the settings have no such figure.
+    /// The same two for the 1% lows. The change is never known: single settings have no such figure.
     pub change_low: Option<f64>,
     pub total_low: Option<f64>,
     /// What is different from before, the largest first, those without a figure last.
@@ -134,15 +147,21 @@ pub fn between(before: &InGame, after: &InGame) -> Gain {
             .any(|s| s.1.is_some());
         row("Settings", "settings", known.then(|| step(was, is)));
     } else {
-        let has = |list: &InGame, name: &str| list.settings.iter().any(|s| s.0 == name);
+        let find = |list: &InGame, name: &str| list.settings.iter().find(|s| s.0 == name).map(|s| s.1);
         for (name, share) in &after.settings {
-            if !has(before, name) {
-                row(name, "settings", share.map(|x| x / (100.0 + was)));
+            match find(before, name) {
+                None => row(name, "settings", share.map(|b| step(0.0, b))),
+                // another choice of the same row
+                Some(old) if old != *share => {
+                    let new = step(old.unwrap_or_default(), share.unwrap_or_default());
+                    row(name, "settings", Some(new));
+                }
+                Some(_) => {}
             }
         }
         for (name, share) in &before.settings {
-            if !has(after, name) {
-                row(name, "settings", share.map(|x| -x / (100.0 + was)));
+            if find(after, name).is_none() {
+                row(name, "settings", share.map(|a| step(a, 0.0)));
             }
         }
     }
@@ -176,7 +195,7 @@ pub fn between(before: &InGame, after: &InGame) -> Gain {
         change: round(after.factor() / before.factor() - 1.0),
         total: round(after.factor() - 1.0),
         change_low: None,
-        total_low: None,
+        total_low: after.low().map(|f| round(f - 1.0)),
         rows,
     }
 }
