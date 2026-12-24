@@ -3,6 +3,7 @@
 
 pub mod args;
 mod frame;
+mod no_window;
 pub mod screen;
 pub mod screens;
 mod title;
@@ -12,14 +13,16 @@ use std::sync::Arc;
 
 use dlpack_engine::Engine;
 use dlpack_kit::gpui::{
-    self, App, Bounds, Entity, Pixels, Point, TitlebarOptions, WindowBackgroundAppearance, WindowBounds,
-    WindowOptions, point, prelude::*, px,
+    self, App, AppAccessError, Bounds, Entity, Pixels, Point, TitlebarOptions, WindowBackgroundAppearance,
+    WindowBounds, WindowOptions, point, prelude::*, px,
 };
 use dlpack_kit::{Kit, KitOptions};
 use dlpack_model::View;
 
 pub use args::Args;
 pub use frame::Frame;
+/// What the program ends with when its window cannot open.
+pub use no_window::EXIT as NO_WINDOW;
 
 /// The window is this wide, always, in px of the design.
 pub const WIDTH: f32 = 560.0;
@@ -33,8 +36,10 @@ fn application() -> gpui::Application {
     ));
 }
 
-/// Runs the app until its window is closed. `engine` None: the fixed `view` is drawn and nothing is read.
+/// Runs the app until its window is closed. When none can open, the player is told and the program ends here
+/// (`no_window.rs`). `engine` None: the fixed `view` is drawn and nothing is read.
 pub fn run(args: Args, engine: Option<Arc<Engine>>, view: View) {
+    no_window::watch(engine.clone());
     application().run(move |cx: &mut App| {
         let options = KitOptions {
             zoom: args.scale.unwrap_or(1.0),
@@ -93,6 +98,7 @@ fn open(frame: Entity<Frame>, at: Option<(i32, i32)>, cx: &mut App) {
             win::move_to(hwnd, x, y);
         }
         frame.update(cx, |frame, _| frame.opened(hwnd));
+        window.on_next_frame(|_, _| no_window::up());
         let weak = frame.downgrade();
         window.on_window_should_close(cx, move |_, cx| {
             // the desk decides: it keeps the picks first, and refuses while the game is written to
@@ -112,8 +118,14 @@ fn open(frame: Entity<Frame>, at: Option<(i32, i32)>, cx: &mut App) {
         frame
     });
     cx.spawn(async move |cx| {
-        let opened = opened.await.is_ok();
-        cx.update(|cx| if opened { cx.activate(true) } else { cx.quit() });
+        match opened.await {
+            Ok(_) => cx.update(|cx| cx.activate(true)),
+            Err(why) => match why.downcast_ref() {
+                // the app was on its way out: `--play quit` can be faster than the reading of this PC
+                Some(AppAccessError::Quitting | AppAccessError::Released) => {}
+                _ => no_window::tell(&format!("{why:#}")),
+            },
+        }
     })
     .detach();
 }
