@@ -116,6 +116,7 @@ all of them.
 | `NumberPair::new(first, second)` | Two boxes as one field, "1920 × 1080" | `NumberPair::width(window, cx)` x 32 |
 | `Tabs::thick(id)` | The main tabs, 2 px line: `.tab()`, `.open()`, `.spread()`, `.on_pick()` | 48 high |
 | `Tabs::thin(id)` | The groups under them, 1 px line, `.rule(left, width)` for the grey line | 38 high |
+| `Tabs::key(id, nth)` | The key of one tab, for `kit.focus_handle(..)`: the keyboard comes back to a tab |  |
 | `Tab::new(name).dot(Dot::Gold).tip("..")`, `Dot::{None, Ink, Gold}` | A tab, its dot, its tooltip |  |
 | `Link::new(id, words)` | A link on one line: `.ty()`, `.lit()`, `.quiet_line()`, `.min_width()`, `.coming()` for a number in it that counts on, `.hint()`, `.on_click()` | its line |
 | `LinkedText::new(id, width)` | Text that wraps with links inside: `.plain()`, `.link()`, `.lines(..)` | as many lines as it needs |

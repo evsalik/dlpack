@@ -111,8 +111,15 @@ simply there. `screens/lists.rs` hands it on as it is, `screens/settings.rs` as 
 ### Asks
 
 What only a window can do comes from the desk as `Ask`s. The window does `Copy`, `ReadClipboard`,
-`PickFolder` and `Close` itself. `Cue`, `Focus`, `FocusRow` and `FocusSize` go to every screen's
+`PickFolder` and `Close` itself, and `Focus(Tab(..))`: the keyboard goes back to a panel's tab, or to the
+name in the title bar for the versions. `Cue`, `Focus`, `FocusRow` and `FocusSize` go to every screen's
 `Screen::ask` before the next picture is drawn; a screen answers true for what was its own.
+
+### Keys
+
+Two keys are the window's own wherever the keyboard stands: Escape (`Act::Escape`, the model knows what it
+shuts) and Ctrl+V or Shift+Insert (`Act::Paste` with the clipboard's text). A box for typing comes first: it
+stops the keys it takes (`cx.stop_propagation()`).
 
 ### Rules
 
