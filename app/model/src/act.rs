@@ -159,6 +159,7 @@ pub(crate) fn apply(model: &mut Model, action: Action) -> Vec<Effect> {
             model.ui.fine = true;
             fx.push(Effect::FocusRow("textures".to_string()));
         }
+        Action::Less => model.ui.fine = false,
         Action::What => model.ui.telling = !model.ui.telling,
         Action::GroupAll => {
             let to = !model.group_on();

@@ -540,3 +540,18 @@ fn use_everything_recommended() {
     // what the pack recommends nothing for stays: the lighting, the resolution, a mod without advice
     assert!(s.is("light", "game") && s.is("res", "1440x1080") && s.has("Kill sounds"));
 }
+
+#[test]
+fn less_closes_fine_tune_again() {
+    let mut m = model(true, |_| {});
+    m.apply(Action::Toggle(Panel::Graphics));
+    let shown = |m: &Model, key: RowKey| rows(m).rows.iter().any(|r| r.key == key && r.shown);
+    let textures = || RowKey::Setting("textures".to_string());
+    assert!(shown(&m, RowKey::Fine) && !shown(&m, RowKey::Less) && !shown(&m, textures()));
+    m.apply(Action::Fine);
+    assert!(!shown(&m, RowKey::Fine) && shown(&m, RowKey::Less) && shown(&m, textures()));
+    m.apply(pick("textures", 2.0));
+    m.apply(Action::Less);
+    assert!(shown(&m, RowKey::Fine) && !shown(&m, RowKey::Less) && !shown(&m, textures()));
+    assert_eq!(m.s.get("textures"), Some(&2.into()), "what was picked stays");
+}

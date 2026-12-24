@@ -47,6 +47,8 @@ pub enum Action {
     Group(Group),
     /// "Fine-tune": the rows behind it are shown from now on.
     Fine,
+    /// "Less": they go again. What was picked in them stays.
+    Less,
     /// "What they do": every mod's line under its name, or away again.
     What,
     /// "All on" / "All off" for the kind of mod that is open.

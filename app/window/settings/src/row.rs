@@ -162,6 +162,7 @@ pub fn id(key: &RowKey) -> ElementId {
         RowKey::Skin(name) => format!("settings-skin-{name}"),
         RowKey::Own(id) => format!("settings-own-{id}"),
         RowKey::Fine => "settings-fine".into(),
+        RowKey::Less => "settings-less".into(),
         RowKey::SeeHead => "settings-more".into(),
         RowKey::SolNote => "settings-sol".into(),
     };
