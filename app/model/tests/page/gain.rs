@@ -149,20 +149,15 @@ fn five_changes(setup: Value) -> Page {
 #[test]
 fn full_list_starts_with_the_total() {
     let new = newer(setup(Who::Mine), "6.5.0-beta.9", 0..1);
-    for (mut p, all, part, head) in [
-        (Page::open(Who::First), "+52%", "+15%", true),
-        (five_changes(setup(Who::Mine)), "+32%", "+12%", true),
-        (five_changes(new), "+32%", "+12%", false),
-        (Page::open(Who::Same), "+52%", "+15%", true),
+    for (mut p, all, part) in [
+        (Page::open(Who::First), "+52%", "+15%"),
+        (five_changes(setup(Who::Mine)), "+32%", "+12%"),
+        (five_changes(new), "+32%", "+12%"),
+        (Page::open(Who::Same), "+52%", "+15%"),
     ] {
         let line = first_line(&mut p);
         assert_eq!(line, format!("FPS: {}", against(all)));
-        let under = if head {
-            format!("about {all} FPS")
-        } else {
-            String::new()
-        };
-        assert_eq!(total(&p), under);
+        assert_eq!(total(&p), format!("about {all} FPS"));
         assert_eq!(
             p.says("Config files"),
             Some(format!("About {part} FPS by themselves, part of the total above"))
@@ -227,9 +222,9 @@ fn the_finished_screen_says_the_same() {
 
 // ---- 5. beside "What's new"
 
-/// gain.js 5: beside "What's new" there is no room for it, so it is only in "Full list".
+/// gain.js 5: it stands beside "What's new", too: what the waiting pack brings.
 #[test]
-fn not_beside_whats_new() {
+fn beside_whats_new() {
     let all = changed();
     let mods = |news: Value| with(setup(Who::Yours), json!({"newer": true, "whatsNew": news}));
     for (name, setup) in [
@@ -244,7 +239,7 @@ fn not_beside_whats_new() {
             "{name}: {}",
             p.sub()
         );
-        assert_eq!(p.total(), None, "{name}");
+        assert_eq!(total(&p), "about +49% FPS", "{name}");
         assert_eq!(first_line(&mut p), format!("FPS: {}", against("+49%")), "{name}");
     }
 }

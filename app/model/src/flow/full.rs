@@ -158,12 +158,12 @@ impl Model {
         on + usize::from(s.is("low", "on")) + usize::from(s.is("light", "brighter")) + usize::from(quieter(s))
     }
 
-    /// Whether the line under the heading has room for that number. Beside "What's new" and a pack that is
-    /// switched off there is none.
+    /// Whether the number stands behind the line under the heading, on every tab. Beside a pack that is switched off
+    /// there is no room for it.
     pub fn counts(&self) -> bool {
         let taken = match self.first() {
             Some(first) => first.problem.is_some(),
-            None => self.newer() || self.dropped().is_some(),
+            None => self.dropped().is_some(),
         };
         self.flow.state == State::Ready && !taken && self.change().is_some()
     }

@@ -199,8 +199,9 @@ fn changes(model: &Model) -> usize {
     pack.changes(s).len() + pack.off(s).len() + pack.added(s).len() + say::kinds(&gone).len()
 }
 
-/// The line under the heading when Install is there. It stays one line: next to two other things, the FPS of it
-/// all among them, the changes are only counted.
+/// The line under the heading when Install is there. It stays one line: next to two other things, the FPS among them,
+/// the changes are only counted, and next to the FPS and two links they are left out. Words that are no link make room,
+/// too.
 fn subs(model: &Model) -> Vec<Piece> {
     let newer = model.first().is_none() && model.newer();
     let opens = |panel: Panel, act: Link, label: String| match Piece::link(act, label) {
@@ -222,7 +223,11 @@ fn subs(model: &Model) -> Vec<Piece> {
         let label = if short { "Drop last picks" } else { "Drop them" };
         out.push(Piece::link(Link::Forget, label));
     }
-    let short = out.len() > 1 || model.last && model.counts();
+    let figure = model.counts();
+    if figure && out.len() > 1 {
+        return out;
+    }
+    let short = out.len() > 1 || figure && !out.is_empty();
     let n = changes(model);
     if n > 0 || model.was_picked() {
         let more = if short { "" } else { " from recommended" };
