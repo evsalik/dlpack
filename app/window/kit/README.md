@@ -130,6 +130,7 @@ all of them.
 | `kit.strip(key, left, right)` | Two edges that travel elastically, as the plate and the lines do |
 | `kit.gentle(key, open)`, `kit.unroll(key, open, lines)` | The spring of one thing, and of rows that open one after another |
 | `kit.since_change(key, what)` | Milliseconds since a value changed, for rows that come in (`motion::arrived`) |
+| `kit.since_turn(key, turn)` | Milliseconds since something came for the `turn`th time, after a key as well: for what plays once |
 | `kit.hint()`, `kit.set_hint(..)`, `kit.set_hint_now(..)`, `kit.clear_hint()` | What the foot line says |
 | `kit.keys()`, `kit.walking()`, `kit.moving()`, `kit.rolling()`, `kit.now()` | The state of keys and movement |
 | `painted(\|brush\| ..)`, `Brush` | An element drawn by hand: `rounded` (glides), `boxed`, `outline` (on whole screen pixels), `level_line`, `foot_of_box`, `pressed_box`, `whole` |

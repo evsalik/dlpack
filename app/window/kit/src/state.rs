@@ -355,6 +355,22 @@ impl Kit {
         e.1.map(|at| now - at)
     }
 
+    /// Milliseconds since this key was first asked for with this `turn`, for something that plays once each time it
+    /// comes, whatever was pressed before: a figure that counts up at the end of an install. `None` for 0: it has
+    /// not come yet.
+    pub fn since_turn(&self, key: Key, turn: u64) -> Option<f64> {
+        if turn == 0 {
+            return None;
+        }
+        let mut s = self.0.borrow_mut();
+        let now = s.now();
+        let e = s.changes.entry(key).or_insert((turn, Some(now)));
+        if e.0 != turn {
+            *e = (turn, Some(now));
+        }
+        e.1.map(|at| now - at)
+    }
+
     // ---- pointer on things ----
 
     /// Whether the pointer is on the thing that [`crate::Touch::touch`] watches under this key.
