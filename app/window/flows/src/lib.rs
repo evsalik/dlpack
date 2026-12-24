@@ -6,9 +6,13 @@
 
 mod bar;
 mod button;
+mod facts;
 mod head;
 pub mod lines;
+mod panel;
+mod para;
 
 pub use bar::slice;
 pub use button::{BUTTON_HEIGHT, BUTTON_WIDTH, GO, Go, OnAction};
 pub use head::{Cues, Head, focus_key};
+pub use panel::FlowPanel;
