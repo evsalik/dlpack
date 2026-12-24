@@ -1,0 +1,10 @@
+[package]
+name = "dlpack-motion"
+version = "0.1.0"
+edition = "2024"
+description = "How things move in the Deadlock Pack window, as plain numbers without any window in it"
+publish = false
+
+[lib]
+name = "dlpack_motion"
+path = "src/lib.rs"

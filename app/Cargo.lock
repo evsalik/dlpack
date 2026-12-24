@@ -630,6 +630,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "dlpack-motion"
+version = "0.1.0"
+
+[[package]]
 name = "dlpack-setup-code"
 version = "0.1.0"
 dependencies = [
