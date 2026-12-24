@@ -15,6 +15,8 @@
 //! installs, the player gets the box, and the program ends with [`EXIT`]. When an older version started this one
 //! after an update there is no box: that version sees this one end, takes its place back at once and says so in
 //! its own window. A box would only keep it waiting.
+//!
+//! `DLP_NO_WINDOW` makes a healthy PC fail ([`Pretend`]).
 
 use std::panic::PanicHookInfo;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -143,6 +145,30 @@ fn clean(line: &str) -> &str {
     line.split('\0').next().unwrap_or_default()
 }
 
+/// `DLP_NO_WINDOW`, for trying this out on a PC where nothing is wrong. An environment variable and not a word of
+/// the command line, because an older version hands it on to the one it starts without knowing it.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Pretend {
+    /// `graphics`: a panic with GPUI's words, at the place where it starts Direct3D.
+    Graphics,
+    /// `session`: GPUI is told to open its windows on another desktop than this one, which it refuses itself.
+    Session,
+}
+
+impl Pretend {
+    pub fn asked() -> Option<Pretend> {
+        Pretend::read(std::env::var("DLP_NO_WINDOW").ok().as_deref())
+    }
+
+    fn read(value: Option<&str>) -> Option<Pretend> {
+        match value? {
+            "graphics" => Some(Pretend::Graphics),
+            "session" => Some(Pretend::Session),
+            _ => None,
+        }
+    }
+}
+
 #[cfg(windows)]
 mod imp {
     use std::path::PathBuf;
@@ -261,5 +287,13 @@ mod tests {
             clean("Not implemented. (0x80004001)"),
             "Not implemented. (0x80004001)"
         );
+    }
+
+    #[test]
+    fn a_failure_is_only_made_when_it_is_asked_for() {
+        assert_eq!(Pretend::read(None), None);
+        assert_eq!(Pretend::read(Some("")), None);
+        assert_eq!(Pretend::read(Some("graphics")), Some(Pretend::Graphics));
+        assert_eq!(Pretend::read(Some("session")), Some(Pretend::Session));
     }
 }

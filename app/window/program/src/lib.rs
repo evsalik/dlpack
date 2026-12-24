@@ -13,8 +13,8 @@ use std::sync::Arc;
 
 use dlpack_engine::Engine;
 use dlpack_kit::gpui::{
-    self, App, AppAccessError, Bounds, Entity, Pixels, Point, TitlebarOptions, WindowBackgroundAppearance,
-    WindowBounds, WindowOptions, point, prelude::*, px,
+    self, App, AppAccessError, Bounds, Entity, GraphicalEnvironment, Pixels, Point, TitlebarOptions,
+    WindowBackgroundAppearance, WindowBounds, WindowOptions, WindowingRequest, point, prelude::*, px,
 };
 use dlpack_kit::{Kit, KitOptions};
 use dlpack_model::View;
@@ -23,6 +23,7 @@ pub use args::Args;
 pub use frame::Frame;
 /// What the program ends with when its window cannot open.
 pub use no_window::EXIT as NO_WINDOW;
+use no_window::Pretend;
 
 /// The window is this wide, always, in px of the design.
 pub const WIDTH: f32 = 560.0;
@@ -36,11 +37,33 @@ fn application() -> gpui::Application {
     ));
 }
 
+/// A desktop that is not there, for [`Pretend::Session`].
+fn elsewhere() -> WindowingRequest {
+    #[cfg(windows)]
+    let desktop = GraphicalEnvironment {
+        session_id: Some(u32::MAX),
+    };
+    #[cfg(target_os = "linux")]
+    let desktop = GraphicalEnvironment {
+        x11_display: Some("nowhere".into()),
+        ..Default::default()
+    };
+    WindowingRequest::Windowed(desktop)
+}
+
 /// Runs the app until its window is closed. When none can open, the player is told and the program ends here
 /// (`no_window.rs`). `engine` None: the fixed `view` is drawn and nothing is read.
 pub fn run(args: Args, engine: Option<Arc<Engine>>, view: View) {
     no_window::watch(engine.clone());
-    application().run(move |cx: &mut App| {
+    let pretend = Pretend::asked();
+    let mut app = application();
+    if pretend == Some(Pretend::Session) {
+        app = app.with_windowing(elsewhere());
+    }
+    app.run(move |cx: &mut App| {
+        if pretend == Some(Pretend::Graphics) {
+            panic!("failed to initialize graphics: asked for with DLP_NO_WINDOW");
+        }
         let options = KitOptions {
             zoom: args.scale.unwrap_or(1.0),
             stopped_clock: args.stopped_clock,
