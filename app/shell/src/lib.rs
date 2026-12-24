@@ -28,6 +28,9 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, MutexGuard};
 use std::time::Duration;
 
+/// The app's version. Whatever draws the window says this one, not a number of its own.
+pub const VERSION: &str = env!("CARGO_PKG_VERSION");
+
 /// The folder for what the app downloads: the practice folder, else %LOCALAPPDATA%\DeadlockPack.
 pub fn store(sandbox: Option<&Path>) -> Option<update::Store> {
     let dir = match sandbox {
