@@ -123,10 +123,10 @@ const PANELS = {
       + (P.startMenu ? say('Start menu', `<span id="menu">${inMenu()}</span>`, link('menu', menuAct())) : '') + ways(),
   // once, on the first start after the app has updated itself: everything new since the version it came from
   news: () => `<p class="lead">The app is now ${esc(P.version)}${link('shut', 'Close')}</p>` + since(P.NEWS.app, P.updatedFrom).flatMap(x => x[1]).map(t => `<p class="item">${esc(t)}</p>`).join(''),
-  // the finished screen: what this install changed for the FPS, and what the pack gives in all
+  // the finished screen: what this install changed for the FPS, big, and what the pack gives in all, small
   done: () => { const k = Object.values(s.skins).filter(Boolean).length;
     return (P.gain ? gained(P.gain) : '')
-      + `<p class="facts"><span>${P.plan(s).count} mods in place</span>${k ? `<span>Your ${k} own mod${k > 1 ? 's' : ''} kept</span>` : ''}</p><p class="facts end"><span>${P.doneText || link('backup', 'Your old files are in the backup')}</span><span id="undone">${link('back', 'Undo this install')}</span>${link('again', 'Change something')}</p>`; },
+      + `<p class="facts"><span>${P.plan(s).count} mods in place</span>${k ? `<span>Your ${k} own mod${k > 1 ? 's' : ''} kept</span>` : ''}${P.gain ? against(P.gain) : ''}</p><p class="facts end"><span>${P.doneText || link('backup', 'Your old files are in the backup')}</span><span id="undone">${link('back', 'Undo this install')}</span>${link('again', 'Change something')}</p>`; },
   ask: () => ASK[ask.what][1](), went: () => wentPanel()
 };
 
@@ -166,22 +166,25 @@ function installs(t) {
 // P.gain comes from host.js after every install, all as fractions: { first, change, total, changeLow, totalLow, rows: [{ name, how: 'on' | 'off' | 'updated' | 'settings', avg }] }, the biggest first.
 // A changed setting stands there with its own name, the first install has one row for all of them.
 // The figures are the pack's, never a measurement of this PC: P.source says whose. A mod without a figure has avg null and gets no number.
-// Mustard is only what this install has added. A loss, and a total that stayed as it was, are white
+// The big figure is always what this install changed. Nothing changed: words in its place. The total against the plain game is a small line further down (against), and only on a first install the two are the same.
+// Mustard is only what this install has added. A loss, and the words for no change, are white
 const FLAT = .0005, pct = x => { const n = Math.abs(x) * 100; return [x < 0 ? '\u2212' : '+', n.toFixed(n < 9.95 ? 1 : 0).replace('.0', '')]; }, points = x => pct(x).join('') + '%';
+const still = g => Math.abs(g.change) < FLAT;
 function gained(g) {
   const more = turned ? [...turned.from.map(([n, a, b, id]) => [n, `from ${a} to ${b}`, HOST.rowMod(id)]), ...turned.on.map(n => [n, 'on']), ...turned.off.map(n => [n, 'off']), ...turned.fresh.map(n => [n, 'new']), ...turned.gone.map(n => [n, 'in the backup'])] : [];
-  const same = Math.abs(g.change) < FLAT, whole = g.first || same, [sign, n] = pct(whole ? g.total : g.change), low = whole ? g.totalLow : g.changeLow, what = brought ? 'update' : 'install';
+  const same = still(g), [sign, n] = pct(g.change), low = g.first ? g.totalLow : g.changeLow, what = brought ? 'update' : 'install';
   const parts = turned && turned.from.some(x => x[3] === 'preset') ? g.rows.filter(r => PARTS.some(id => r.name === P.by[id].name)) : [];   // the preset was changed, so it is one row
   const list = parts.length ? [...g.rows.filter(r => !parts.includes(r)), { name: P.by.preset.name, how: 'settings', avg: parts.reduce((f, r) => f * (1 + (r.avg || 0)), 1) - 1 }].sort((a, b) => Math.abs(b.avg || 0) - Math.abs(a.avg || 0)) : g.rows;
   const fps = list.filter(r => !g.first || r.avg).map(r => ({ ...r, word: r.how !== 'settings' ? r.how : Math.abs(r.avg || 0) >= FLAT ? '' : (more.find(x => x[0] === r.name) || ['', 'changed'])[1] })), rest = more.filter(x => !list.some(r => r.name === x[0] || r.name === x[2])).map(([name, word]) => ({ name, word }));
   // six lines at most. What has nothing to do with the FPS gets two of them, more when there is room
   const all = fps.length + rest.length, room = all > 6 ? 5 : 6, rows = [...fps.slice(0, Math.max(room - rest.length, room - 2)), ...rest].slice(0, room), most = Math.max(.15, ...fps.map(r => Math.abs(r.avg || 0)));
-  return `<div class="big${same ? ' same' : g.change < 0 ? ' less' : ''}"><b>${sign}<span>${n}</span>%</b><p>${whole ? 'About this much more FPS than the plain game' : `FPS from this ${what}`}${low ? `<br>1% low about ${points(low)}` : ''}</p>`
-    + `${same ? `<p><b>FPS is as before</b></p>` : whole ? '' : `<p><b>About ${points(g.total)}</b><br>against the plain game</p>`}</div>`
+  return `<div class="big${same ? ' same' : g.change < 0 ? ' less' : ''}">${same ? '<b>FPS is as before</b>' : `<b>${sign}<span>${n}</span>%</b><p>${g.first ? 'About this much more FPS than the plain game' : `FPS from this ${what}`}${low ? `<br>1% low about ${points(low)}` : ''}</p>`}</div>`
     + `<ul class="bars">${rows.map((r, i) => { const some = Math.abs(r.avg || 0) >= FLAT, word = g.first || !r.word ? '' : `<small>${esc(r.word)}</small>`;
       return `<li class="${r.avg < 0 ? 'less' : ''}"><span>${esc(r.name)}${word}</span>${some ? `<i style="--w:${Math.abs(r.avg) / most * 100}%;--n:${i}"></i><em>${r.how === 'settings' ? 'about ' : ''}${points(r.avg)}</em>` : ''}</li>`; }).join('')}`
     + `${all > rows.length ? `<li><span class="more">and ${all - rows.length} more</span></li>` : ''}<p>${esc(P.source)}</p></ul>`;
 }
+// what the pack gives in all. Not said where the big figure is that very number, nor where there is nothing to say
+const against = g => g.first && !still(g) || still(g) && flat(g.total) ? '' : `<span id="against">About ${flat(g.total) ? 'the same FPS as' : `${points(g.total)} FPS against`} the plain game${g.totalLow ? `, 1% low ${points(g.totalLow)}` : ''}</span>`;
 
 /* ---------- the FPS of what is picked right now, while choosing ---------- */
 // The sum gain.rs makes of what is in the game, made of what Install will put in: the finished screen then shows this very number. The figures come from host.js, [name, percent], those of a newer pack as soon as it is here.
