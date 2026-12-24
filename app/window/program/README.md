@@ -1,0 +1,125 @@
+# The program
+
+`DeadlockPack`, the app's window. It opens the window, owns the desk between the window and the installer
+(`dlpack-engine`) and draws the model's `View`. No logic is in here: what a click does is decided in
+`app/model`, what is written to the PC in `app/engine`.
+
+```
+cargo run -p dlpack-window -- --sandbox <a practice folder> --pack <the pack's folder>
+cargo run -p dlpack-window -- --view <a View as JSON>
+```
+
+`src/args.rs` lists the whole command line.
+
+## What draws what
+
+| Part | Where in the window (px of the design, 560 wide) | Drawn by |
+|---|---|---|
+| Title bar | 0 to 36 | the window (`src/frame.rs`) |
+| Head: heading, the line under it, FPS total, big button | from 36, as high as it says (70 with one line under the heading) | a screen |
+| Tabs | 14 under the head, 48 high, only while `view.main.tabs` | the window |
+| Panel | under the tabs; 24 under the head where there are no tabs. As high as it says | a screen for each of the fourteen `Panel`s |
+
+The window's height is the sum: with a panel open it ends where the panel ends, without one 8 under the
+tabs, without tabs 28 under the head. The window follows that height by itself, picture by picture.
+
+## Adding a screen
+
+A screen is **one file** in `src/screens/` and **one line** in `src/screens.rs`.
+
+The file holds a type with the trait `Screen` (`src/screen.rs`):
+
+```rust
+pub struct Mods;
+
+impl Screen for Mods {
+    fn draw(&mut self, view: &View, send: &Send, window: &mut Window, cx: &mut App) -> Drawn {
+        let rows = view.rows.as_ref().expect("the open panel has rows");
+        // ... draw `rows` with the kit ...
+        Drawn { height, element: panel.into_any_element() }
+    }
+}
+```
+
+The line, in `Screens::all`:
+
+```rust
+screens.panel(Panel::Mods, mods::Mods);
+```
+
+and for the head `Screens::new(head::Head)` in the same place. A screen that draws several panels gets a
+line for each. A panel without a line is drawn by the stand-in (`screens/standin.rs`), which names the panel
+and what the view holds for it.
+
+The file may hold the whole screen, or only hand on to a crate of its own in `app/window` (then that crate
+is added to the workspace's members and to this crate's dependencies).
+
+### Which part of the view
+
+- The head is drawn in every picture and reads `view.main`: `state`, `waits`, `back`, `heading`, `sub`,
+  `total`, `button`.
+- A panel is drawn while it is the open one. The five with settings (`Panel::TABS`) read `view.rows`, which
+  is then `Some` and has that panel's rows. The nine of text read `view.main.panel` (its `blocks`) and
+  `view.main.hint` for the foot line.
+- `screens::open_panel(view)` says which panel is open.
+
+### What it gives back
+
+`Drawn { height, element }`: the element is 560 px of the design wide and `height` high. The screen places
+its own content in it, the 28 px at both sides and a panel's 14 px at the top included; the window draws only
+the panel's grey behind it. The height may change picture by picture while something rolls (rule 6 of the
+kit). A screen never sizes the window.
+
+### How it sends an action
+
+`send` is `Rc<dyn Fn(Action, &mut Window, &mut App)>`. Clone it into a handler of the kit and call it:
+
+```rust
+let send = send.clone();
+SwitchRow::new(("mods-row", n), row.name.clone())
+    .on_flip(move |_, window, cx| send(Action::Mod(name.clone()), window, cx))
+```
+
+A link in a text is `Action::Flow(Act::Link(link))`, the big button `Action::Flow(Act::Go)`. The window hands
+the action to the desk and draws the new view; a screen keeps nothing of its own that the view holds.
+
+It is a plain type so that a screen's crate can name it without depending on this one.
+
+### Asks
+
+What only a window can do comes from the desk as `Ask`s. The window does `Copy`, `ReadClipboard`,
+`PickFolder` and `Close` itself. `Cue`, `Focus`, `FocusRow` and `FocusSize` go to every screen's
+`Screen::ask` before the next picture is drawn; a screen answers true for what was its own.
+
+### Rules
+
+The six rules of the kit hold (`kit/README.md`). Besides:
+
+- Element ids begin with the screen's name (`"mods-…"`): ids differ across the whole window.
+- A screen may keep what belongs to the window alone and is not in the view: the text in a box while it is
+  typed, how far a list is scrolled. Everything else comes from the view, every picture.
+
+## Trying a screen out
+
+- `--view <file>` draws one `View` from a JSON file, with no engine behind it. A press changes nothing; the
+  action is printed as JSON.
+- `--views <file>` writes every view the window draws into a file, a line of JSON each: run the program on a
+  practice folder, press what leads to the state, take the line.
+- `--play "act:{\"toggle\":\"mods\"};wait:300;quit"` presses by itself. With `--virtual` the clock stands
+  still and `adv:120` moves it, for a picture of one moment.
+- `--scale 1.5` draws everything larger.
+
+A practice folder holds `game/`, `steam/` and an empty file `.oracle-sandbox`; the engine's tests make one
+in `app/engine/tests/engine/pc.rs`. With this repository's `pack/` as `--pack` the rows and the texts are
+the real ones; an install ends with "Nothing was changed", because the mods themselves are not in the
+repository.
+
+## Not in it yet
+
+- The title bar has no buttons. The window is closed by Windows' own ways until they are there.
+- The window follows its height with GPUI's plain resize. The route that passed on Windows (the frame
+  stretched behind the window, no title buttons of Windows) is not in yet, nor the place rule.
+- The folder picker cannot start in the game's folder (`Ask::PickFolder` names it; GPUI's own picker takes
+  no start folder).
+- The app's manifest and icon. Without a manifest Windows stretches the picture at 150 %.
+- Nothing of this has been seen on Windows.

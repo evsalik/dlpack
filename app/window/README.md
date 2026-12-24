@@ -7,6 +7,7 @@ with 1.97, and GPUI's crates stay out of that line's `Cargo.lock`. `rust-toolcha
 | Crate | What |
 |---|---|
 | `kit` (`dlpack-kit`) | The parts every screen is drawn with. `cargo run --example gallery` shows them |
+| `program` (`dlpack-window`) | The app itself: opens the window, owns the desk, draws the model's view. `program/README.md` says how a screen is added |
 
 ## Which GPUI
 
