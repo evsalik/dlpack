@@ -7,6 +7,7 @@
 mod choice;
 mod fit;
 mod foot;
+mod mods;
 mod row;
 mod size;
 mod slide;
@@ -40,12 +41,19 @@ const TOP: f32 = 14.0;
 /// The panel `view` describes.
 pub fn panel(view: &RowsPanel, send: Send, window: &mut Window, cx: &mut App) -> Drawn {
     let kit = Kit::of(cx);
-    let mut draw = Draw::new(send, Fade::new(1.0, PANEL), window, cx);
-    let head = Column::new().space(TOP);
+    let mut draw = Draw::new(send.clone(), Fade::new(1.0, PANEL), window, cx);
+    let mut head = Column::new();
     let mut rows = Column::new();
-    for row in &view.rows {
-        if let Some((height, element)) = draw.row(row) {
-            rows = rows.row(height, element);
+    let mut slide = 0.0;
+    if let Some(groups) = &view.groups {
+        head = head.row(mods::BAR, mods::bar(groups, &send, &kit, draw.window));
+        (rows, slide) = draw.mods(groups, &view.rows);
+    } else {
+        head = head.space(TOP);
+        for row in &view.rows {
+            if let Some((height, element)) = draw.row(row) {
+                rows = rows.row(height, element);
+            }
         }
     }
     let (fade, cut) = (draw.fade, draw.cut);
@@ -54,7 +62,7 @@ pub fn panel(view: &RowsPanel, send: Send, window: &mut Window, cx: &mut App) ->
     let within = |left: f32| div().absolute().left(z(left)).top(z(0.0)).w(z(ROW));
     let all = Column::new()
         .row(head.height(), head)
-        .row(rows.height(), within(PAD).child(rows))
+        .row(rows.height(), within(PAD + slide).child(rows))
         .row(foot, within(PAD).child(foot::line(&view.foot, foot).fade(fade)));
     let element = div()
         .id("settings")

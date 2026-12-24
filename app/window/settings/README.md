@@ -20,15 +20,16 @@ dlpack_settings::focus(&effect, window, cx);
 
 `send` is `Rc<dyn Fn(Action, &mut Window, &mut App)>`. The height runs from the panel's top edge to the
 window's foot, with the 14 px above the first row and the foot line. The grey behind the panel is the window's.
-The height changes at once when rows come or go.
+The height changes at once when rows come or go, and picture by picture while "What they do" opens.
 
 ## Where what is
 
 | File | What |
 |---|---|
-| `lib.rs` | A panel put together: the rows and the foot line. `focus` |
+| `lib.rs` | A panel put together: what is above the rows, the rows, the foot line. `focus` |
 | `row.rs` | What all rows have in common: id, notes, hint, how a new row drops in |
 | `switch.rs`, `choice.rs`, `slide.rs`, `size.rs`, `words.rs` | One file for each kind of row: a switch; words to choose from; the voices and the field of view; the two boxes under "Custom" and why a number was refused; links, headings and notes |
+| `mods.rs` | The Mods panel: the bar with the three kinds, half rows side by side, "What they do" |
 | `foot.rs`, `fit.rs` | The foot line and its room; names too long for their row |
 
 A new row of the model needs nothing here as long as it is one of these kinds.

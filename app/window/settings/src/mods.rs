@@ -1,0 +1,186 @@
+//! The Mods panel: three kinds of mod, "What they do", and rows of which two can stand side by
+//! side.
+
+use std::rc::Rc;
+
+use dlpack_kit::gpui::{AnyElement, SharedString, Window, div, prelude::*};
+use dlpack_kit::motion::{ARRIVE_MS, ARRIVE_SLIDE, arrived};
+use dlpack_kit::{ChoiceRow, Column, Dot, Key, Kit, Link, SwitchRow, Tab, Tabs, Type, z};
+use dlpack_model::view::{Control, GroupTab, GroupsBar, LinkView, RowView};
+use dlpack_model::{Action, Group};
+
+use crate::row::{Draw, hint};
+use crate::{PAD, ROW, Send};
+
+/// The bar with the kinds of mod is this high, from the panel's top edge to the first row.
+pub const BAR: f32 = 52.0;
+const TABS_TOP: f32 = 6.0;
+const LINKS_TOP: f32 = 14.0;
+/// Between the two links at the right.
+const LINKS_GAP: f32 = 24.0;
+
+/// Which kind was open in the last picture, and from which side the rows of this one come: 1 from
+/// the right, -1 from the left.
+struct Side {
+    open: usize,
+    from: f32,
+}
+
+/// The bar above the rows, as wide as the window.
+pub fn bar(view: &GroupsBar, send: &Send, kit: &Kit, window: &Window) -> AnyElement {
+    let open = view.tabs.iter().position(|tab| tab.open);
+    let groups: Vec<Group> = view.tabs.iter().map(|tab| tab.group).collect();
+    let tabs = Tabs::thin("settings-groups")
+        .tabs(view.tabs.iter().map(tab))
+        .open(open)
+        .rule(-PAD, ROW + 2.0 * PAD)
+        .on_pick({
+            let send = send.clone();
+            move |n: &usize, window, cx| send(Action::Group(groups[*n]), window, cx)
+        });
+    let link = |name: &'static str, view: &LinkView, action: Action| {
+        let send = send.clone();
+        let link = Link::new(name, view.label.clone())
+            .on_click(move |_, window, cx| send(action.clone(), window, cx));
+        match hint(&view.hint) {
+            Some(hint) => link.hint(hint),
+            None => link,
+        }
+    };
+    let what = link("settings-what", &view.what, Action::What)
+        .lit(view.telling)
+        .quiet_line();
+    let all = link("settings-all", &view.all, Action::GroupAll);
+    // "All off" and "All on" end at the same place, and "What they do" does not move with them
+    let all_room = ["All off", "All on", &view.all.label]
+        .map(|words| kit.width(window, words, Type::SMALL))
+        .into_iter()
+        .fold(0.0, f32::max);
+    let right = PAD + ROW;
+    let place = |right_edge: f32, top: f32| {
+        div()
+            .absolute()
+            .right(z(2.0 * PAD + ROW - right_edge))
+            .top(z(top))
+    };
+    div()
+        .relative()
+        .size_full()
+        .child(div().absolute().left(z(PAD)).top(z(TABS_TOP)).child(tabs))
+        .child(place(right - all_room - LINKS_GAP, LINKS_TOP).child(what))
+        .child(place(right, LINKS_TOP).child(all))
+        .into_any_element()
+}
+
+fn tab(view: &GroupTab) -> Tab {
+    let tab = Tab::new(view.label.clone()).dot(if view.fresh { Dot::Gold } else { Dot::None });
+    if view.tip.is_empty() {
+        tab
+    } else {
+        tab.tip(view.tip.join("\n"))
+    }
+}
+
+/// One line of the list: a row, or two half ones beside one another.
+struct Line<'a> {
+    rows: Vec<(&'a RowView, Rc<[SharedString]>)>,
+}
+
+impl Line<'_> {
+    /// How much taller it is with the explanations open.
+    fn room(&self) -> f32 {
+        let lines = self.rows.iter().map(|(_, said)| said.len()).max();
+        SwitchRow::room(lines.unwrap_or(0))
+    }
+}
+
+impl Draw<'_> {
+    /// The rows of the open kind, and how far they stand beside their place while they come in.
+    pub fn mods(&mut self, view: &GroupsBar, rows: &[RowView]) -> (Column, f32) {
+        let open = view.tabs.iter().position(|tab| tab.open).unwrap_or(0);
+        let side = self
+            .window
+            .use_keyed_state("settings-side", self.cx, |_, _| Side { open, from: 1.0 });
+        let from = side.update(self.cx, |side, _| {
+            if side.open != open {
+                side.from = if open > side.open { 1.0 } else { -1.0 };
+                side.open = open;
+            }
+            side.from
+        });
+        let come = self
+            .kit
+            .since_change(Key::from("settings-group"), open as u64)
+            .map_or(1.0, |ms| arrived(ms, 0.0, ARRIVE_MS)) as f32;
+        self.fade.share *= come;
+
+        let lines = self.lines(rows);
+        // every kind has explanations of its own that open: another one is there at once
+        let told = Key::from("settings-told").part(open as u64);
+        let unroll = self.kit.unroll(told, view.telling, lines.len());
+        let mut column = Column::new();
+        for (n, line) in lines.into_iter().enumerate() {
+            let (height, element) = self.line(line, unroll.p(n) as f32);
+            column = column.row(height, element);
+        }
+        (column, from * (1.0 - come) * ARRIVE_SLIDE as f32)
+    }
+
+    fn lines<'v>(&mut self, rows: &'v [RowView]) -> Vec<Line<'v>> {
+        let mut lines: Vec<Line> = Vec::new();
+        for row in rows.iter().filter(|row| row.shown) {
+            let width = match (&row.control, row.half) {
+                (Control::Switch(_), true) => SwitchRow::text_width(SwitchRow::HALF_WIDTH),
+                (Control::Switch(_), false) => SwitchRow::text_width(SwitchRow::FULL_WIDTH),
+                _ => ROW,
+            };
+            let said = match &row.what {
+                Some(what) => self.kit.wrap(self.window, &what.text, Type::NOTE, width),
+                None => Rc::from([]),
+            };
+            match lines.last_mut() {
+                Some(line) if row.half && line.rows.len() == 1 && line.rows[0].0.half => {
+                    line.rows.push((row, said));
+                }
+                _ => lines.push(Line {
+                    rows: vec![(row, said)],
+                }),
+            }
+        }
+        lines
+    }
+
+    /// One line with its explanations opened by `p`, 0 to 1.
+    fn line(&mut self, line: Line, p: f32) -> (f32, AnyElement) {
+        let more = line.room() * p;
+        if !line.rows[0].0.half {
+            let (row, said) = &line.rows[0];
+            return match &row.control {
+                Control::Switch(view) => {
+                    let switch = self.switch_row(row, view).explanation(said.clone(), p);
+                    (SwitchRow::FULL_HEIGHT + more, switch.into_any_element())
+                }
+                Control::Choice(view) => {
+                    let choice = self.choice_row(row, view).explanation(said.clone(), p);
+                    (ChoiceRow::HEIGHT + more, choice.into_any_element())
+                }
+                _ => self.control(row),
+            };
+        }
+        let height = SwitchRow::HALF_HEIGHT + more;
+        let mut pair = div().relative().size_full();
+        for (n, (row, said)) in line.rows.iter().enumerate() {
+            let Control::Switch(view) = &row.control else {
+                continue;
+            };
+            let left = n as f32 * (SwitchRow::HALF_WIDTH + SwitchRow::HALF_GAP);
+            let switch = self
+                .switch_row(row, view)
+                .half()
+                .height(height)
+                .explanation(said.clone(), p);
+            pair = pair.child(div().absolute().left(z(left)).top(z(0.0)).child(switch));
+        }
+        (height, pair.into_any_element())
+    }
+}
