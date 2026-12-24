@@ -18,7 +18,8 @@ and the program answers beta.3's updater with that number.
 ## Build
 
 The program holds no mods: it downloads the files `../mods.json` lists into `%LOCALAPPDATA%\DeadlockPack`. During
-development, a `pack` folder next to the program is used instead.
+development, a `pack` folder next to the program is used instead. The app keeps its notes in the same `DeadlockPack` folder:
+`state.json` (the last install), `game-folder.txt` and `last-picks.json` (picks not installed yet).
 
 On Windows:
 

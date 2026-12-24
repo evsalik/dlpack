@@ -3,7 +3,7 @@
 A mod and config pack for Deadlock, and a small Windows app that installs it. The pack is a competitive setup for visual clarity and FPS. You pick what goes in, and your own skin mods can stay.
 
 <p>
-  <img src="docs/app-mods.png" width="49%" align="top" alt="The app before the first install, open at the Mods page with the mods that give more FPS">
+  <img src="docs/app-mods.png" width="49%" align="top" alt="The app before the first install, open at the Mods tab with the mods that give more FPS">
   <img src="docs/app-done.png" width="49%" align="top" alt="The finished screen: about 52% more FPS than the plain game, and what each part adds">
 </p>
 
@@ -13,7 +13,7 @@ A mod and config pack for Deadlock, and a small Windows app that installs it. Th
 2. Run it. There is nothing to set up. The first start downloads the mods (about 20 MB).
 3. Close Deadlock, pick what you want, and press Install.
 
-The app starts from what is in your game now. If it cannot find Deadlock, choose the folder yourself.
+The app starts from what is in your game now, and keeps picks you have not installed yet. If it cannot find Deadlock, choose the folder yourself. The app remembers it.
 
 ## Windows warnings
 
@@ -27,6 +27,8 @@ The app and the pack have version numbers of their own and are updated separatel
 
 - A new app version is downloaded and put in place by itself, then shows what changed. If you are already using the window, it asks you to restart.
 - New mods are downloaded by themselves, only the files that changed, but they only go into your game when you press Install.
+
+If a game update has switched the pack off, the app says so when you open it. Press Install to put it back.
 
 Without a connection the app works with the mods it already has. Only the first start, and the first install of Project Sol, need one.
 

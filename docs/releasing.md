@@ -21,7 +21,7 @@
 - A new mod, or a new choice for one: the same, then pick `n`, or `+` after the mod.
 - Edited configs (`gameinfo.gi`, `autoexec.cfg`, `video.txt`, `manifest.json`): save them in `pack/`, then double-click `dlp-ship.exe` and say which number the pack gets.
 
-What `manifest.json` says about recommendations and switches, read by app 1.2.1 and newer (older apps go by `default` alone, so such a pack needs `minApp` 1.2.1):
+What `manifest.json` says about recommendations and switches, read by app 1.2.1 and newer (older apps go by `default` alone, so such a pack needs the flag `--min-app 1.2.1`):
 
 | Where | Key | Meaning |
 |---|---|---|
@@ -34,7 +34,7 @@ What `manifest.json` says about recommendations and switches, read by app 1.2.1 
 | `sol` | `colorsAbout` | The line that explains the Sol colours row |
 | `sol.colors` | `earlier: [{"sha256": "..."}]` | The files these colours had before. The app knows a player's colours only by the file, so **whoever changes a colour's file adds the old file's SHA-256 here**, or an update puts these players back on Sol's own colours |
 
-It shows the pack's new number before you confirm. Then it checks the pack, commits it on a branch of its own, opens a pull request and waits for the checks, which usually take two to three minutes for a change to the pack ([why](#what-the-checks-run)). The pull request merges by itself when they pass, and the app sees the change within about five minutes. `dlp-ship --help` lists the flags for scripts.
+`dlp-ship` shows the pack's new number before you confirm. Then it checks the pack, commits it on a branch of its own, opens a pull request and waits for the checks, which usually take two to three minutes for a change to the pack ([why](#what-the-checks-run)). The pull request merges by itself when they pass, and the app sees the change within about five minutes. `dlp-ship --help` lists the flags for scripts.
 
 ### What the checks run
 
@@ -74,7 +74,7 @@ Only the 7.0.0-beta.3 app reads it, and only when it cannot update itself first:
 
 ## Releasing a new app
 
-1. Set the version in `app/shell/Cargo.toml` and add its entry at the top of `app/CHANGELOG.txt`.
+1. Set the version in `app/shell/Cargo.toml` and add its entry at the top of `app/CHANGELOG.txt`, with the day: `1.2.1 (24 Dec)`. Check that the README and its two pictures still match the app.
 2. Once that is on `main`, build `DeadlockPack.exe` from it (see [app/README.md](../app/README.md)).
 3. Run `dlp-ship --release <path to DeadlockPack.exe>`. It writes `release.json` and `app.json` with the file's size and SHA256, and commits nothing.
 4. Make the release with the tag `app-v<version>`, and upload the exe as `DeadlockPack.exe` with `DeadlockPack.exe.sha256` beside it. It is a full release marked "Latest", not a pre-release.
