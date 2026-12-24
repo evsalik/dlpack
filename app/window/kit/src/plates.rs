@@ -9,7 +9,7 @@ use gpui::{
 use crate::motion::{Bez, PRESS_MS, PRESSED_SCALE};
 use crate::paint::painted;
 use crate::root::{Touch, ring, stop};
-use crate::scale::z;
+use crate::scale::{dots, half_up, screen, z, z_up, zoom};
 use crate::state::{Key, Kit};
 use crate::switch::{Note, explanation, note_words, pointed_note, row_light, row_light_strength};
 use crate::text::{Type, text};
@@ -147,11 +147,40 @@ impl Plates {
             .and_then(|(_, c)| c.hint.clone())
     }
 
+    /// How high the group is, in px of the design: 32, and a little more where a choice carries
+    /// small words, as on the page.
+    pub fn tall(&self) -> f32 {
+        choices_height(&self.choices)
+    }
     /// The width the group will have, in px of the design.
     pub fn width(kit: &Kit, window: &Window, choices: &[Choice]) -> f32 {
         let widths: f32 = choices.iter().map(|c| choice_width(kit, window, c)).sum();
         widths + 2.0 * choices.len().saturating_sub(1) as f32
     }
+}
+
+/// How high choices are, in px of the design: 32, and where one carries small words what the page
+/// had, whose line grew by them (see [`Type::line_with`]): 33 at 100 %, 49 of the screen's pixels at
+/// 150 %.
+fn choices_height(choices: &[Choice]) -> f32 {
+    if choices.iter().all(|c| c.small.is_none()) {
+        return Plates::HEIGHT;
+    }
+    with_small_on_screen(zoom() * screen()) / (zoom() * screen())
+}
+
+/// The height of choices with small words in the screen's own pixels: 5 px of the design above and
+/// below the line the two sizes make together.
+fn with_small_on_screen(scale: f32) -> f32 {
+    10.0 * scale + Type::BODY.line_with(Type::SMALL, scale).0
+}
+
+/// How far under a choice's top its small words begin, in the screen's own pixels: on the baseline of
+/// the label, as on the page.
+fn small_top(scale: f32) -> f32 {
+    // the label's line begins 5 px down, a half pixel going down as GPUI rounds it
+    let label = (5.0 * scale - 0.5).ceil();
+    label + Type::BODY.baseline_on_screen(scale) - Type::SMALL.baseline_on_screen(scale)
 }
 
 fn choice_width(kit: &Kit, window: &Window, c: &Choice) -> f32 {
@@ -183,6 +212,7 @@ impl RenderOnce for Plates {
             x += w + 2.0;
         }
         let total = (x - 2.0).max(0.0);
+        let tall = choices_height(&self.choices);
         let picked = self.picked.filter(|p| *p < widths.len());
         // the one the keyboard is on
         let stands = picked.unwrap_or(0);
@@ -212,17 +242,17 @@ impl RenderOnce for Plates {
 
         let under = painted(move |b| {
             if let Some((l, r)) = place {
-                b.rounded(l, 0.0, r, 32.0, 8.0, plate);
+                b.rounded(l, 0.0, r, tall, 8.0, plate);
             }
             if let Some((x0, x1)) = game_box
                 && game_share > 0.001
             {
-                b.outline([x0, 0.0, x1, 32.0], 8.0, 1.0, outline);
+                b.outline([x0, 0.0, x1, tall], 8.0, 1.0, outline);
             }
         });
         let over = painted(move |b| {
             if let Some((x0, x1)) = rec_box {
-                b.foot_of_box(x0, x1, 32.0, 8.0, 2.0, gold);
+                b.foot_of_box(x0, x1, tall, 8.0, 2.0, gold);
             }
         });
 
@@ -241,7 +271,7 @@ impl RenderOnce for Plates {
             .relative()
             .flex_none()
             .w(z(total))
-            .h(z(Self::HEIGHT))
+            .h(z(tall))
             .child(under);
         for (i, choice) in self.choices.iter().enumerate() {
             let k = key.part(i as u64 + CHOICES);
@@ -264,7 +294,7 @@ impl RenderOnce for Plates {
                 .left(z(lefts[i]))
                 .top(z(0.0))
                 .w(z(widths[i]))
-                .h(z(Self::HEIGHT))
+                .h(z(tall))
                 .child(
                     text(choice.label.clone(), Type::BODY, colour)
                         .absolute()
@@ -277,7 +307,7 @@ impl RenderOnce for Plates {
                     text(small.clone(), Type::SMALL, colour)
                         .absolute()
                         .left(z(12.0 + lw + 5.0 - squeeze))
-                        .top(z(5.0)),
+                        .top(dots(small_top(zoom() * screen()))),
                 );
             }
             if !self.waiting {
@@ -304,7 +334,7 @@ impl RenderOnce for Plates {
                     .left(z(lefts[stands]))
                     .top(z(0.0))
                     .w(z(widths[stands]))
-                    .h(z(Self::HEIGHT))
+                    .h(z(tall))
                     .child(ring(8.0, 3.0)),
             );
         }
@@ -383,8 +413,15 @@ pub(crate) fn row_head(
     head
 }
 
+/// How far the name of a row stands lower when its choices are `more` px of the design higher than
+/// 32, in the screen's own pixels: the page kept it in the middle beside them, a half pixel going up.
+fn name_down(more: f32, scale: f32) -> f32 {
+    half_up((10.0 + more / 2.0) * scale) - half_up(10.0 * scale)
+}
+
 /// A row with a name on the left and choices on the right. Not a button itself: it only lights
-/// up under the pointer. 504 x 42, and taller by its explanation as `opened` goes to 1.
+/// up under the pointer. 504 x 42, and taller by its explanation as `opened` goes to 1. Choices
+/// with small words are higher, and their row with them: ask [`ChoiceRow::tall`].
 #[derive(IntoElement)]
 pub struct ChoiceRow {
     id: ElementId,
@@ -420,10 +457,20 @@ impl ChoiceRow {
             waiting: false,
         }
     }
+    /// How high the row is with its explanation closed, in px of the design: 42, and more by what
+    /// its choices are higher than 32.
+    pub fn tall(&self) -> f32 {
+        Self::HEIGHT + self.more()
+    }
+    fn more(&self) -> f32 {
+        self.plates.tall() - Plates::HEIGHT
+    }
     pub fn width(mut self, width: f32) -> Self {
         self.width = width;
         self
     }
+    /// The whole height, where something else stands in the row under the choices. It has to hold
+    /// [`ChoiceRow::tall`].
     pub fn height(mut self, height: f32) -> Self {
         self.height = Some(height);
         self
@@ -466,9 +513,10 @@ impl RenderOnce for ChoiceRow {
         let key = Key::new(&self.id);
         let (w, fade) = (self.width, self.fade);
         let opened = self.opened.clamp(0.0, 1.0);
+        let more = self.more();
         let h = self
             .height
-            .unwrap_or(Self::HEIGHT + 18.0 * self.explanation.len() as f32 * opened);
+            .unwrap_or(Self::HEIGHT + more + 18.0 * self.explanation.len() as f32 * opened);
         let mut plates = self.plates.waiting(self.waiting);
         if plates.hint.is_none() {
             plates.hint = self.hint.clone();
@@ -491,27 +539,76 @@ impl RenderOnce for ChoiceRow {
             .flex_none()
             .w(z(w))
             .h(z(h))
-            .child(row_light(light, 1.0, h - 2.0, w))
-            .children(row_head(
-                key,
-                self.name,
-                name_colour,
-                self.after_name,
-                &self.notes,
-                fade,
-                window,
-                cx,
-            ));
+            .child(row_light(light, 1.0, h - 2.0, w));
+        let head = row_head(
+            key,
+            self.name,
+            name_colour,
+            self.after_name,
+            &self.notes,
+            fade,
+            window,
+            cx,
+        );
+        let down = name_down(more, zoom() * screen());
+        row = if down > 0.0 {
+            row.child(
+                div()
+                    .absolute()
+                    .left(z(0.0))
+                    .top(dots(down))
+                    .w(z(w))
+                    .h(z(h))
+                    .children(head),
+            )
+        } else {
+            row.children(head)
+        };
         row = row.child(
             div()
                 .absolute()
                 .right(z(0.0))
-                .top(z(5.0))
+                .top(z_up(5.0))
                 .child(plates.fade(fade)),
         );
-        if let Some(explained) = explanation(&self.explanation, opened, 0.0, 32.0, w, fade) {
+        if let Some(explained) = explanation(&self.explanation, opened, 0.0, 32.0 + more, w, fade) {
             row = row.child(explained);
         }
         row.touch_with_hint(key, hint, cx)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // Chrome with the page's own style sheet, one row with "Brighter +2.1% FPS", at five scalings: how
+    // high the choice is, and by how many rows the gain's letters and the row's name stand lower than
+    // they would in a row of plain choices.
+    #[test]
+    fn choices_with_a_gain_are_as_high_as_the_page_had_them() {
+        let page = [(1.0, 33.0), (1.25, 40.0), (1.5, 49.0), (1.75, 57.0), (2.0, 65.0)];
+        for (scale, high) in page {
+            assert_eq!(with_small_on_screen(scale), high, "at {scale}");
+        }
+    }
+
+    #[test]
+    fn a_gain_stands_on_the_baseline_of_its_choice() {
+        // by itself the gain would stand one row higher at every scaling but 125 %
+        let page = [(1.0, 6.0), (1.25, 6.0), (1.5, 8.0), (1.75, 10.0), (2.0, 11.0)];
+        for (scale, top) in page {
+            assert_eq!(small_top(scale), top, "at {scale}");
+        }
+    }
+
+    #[test]
+    fn the_name_stays_in_the_middle_beside_higher_choices() {
+        let page = [(1.0, 1.0), (1.25, 0.0), (1.5, 1.0), (1.75, 0.0), (2.0, 1.0)];
+        for (scale, down) in page {
+            let more = with_small_on_screen(scale) / scale - Plates::HEIGHT;
+            assert_eq!(name_down(more, scale), down, "at {scale}");
+        }
+        assert_eq!(name_down(0.0, 1.5), 0.0);
     }
 }

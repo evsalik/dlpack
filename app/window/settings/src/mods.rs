@@ -5,7 +5,7 @@ use std::rc::Rc;
 
 use dlpack_kit::gpui::{AnyElement, SharedString, Window, div, prelude::*};
 use dlpack_kit::motion::{ARRIVE_MS, ARRIVE_SLIDE, arrived};
-use dlpack_kit::{ChoiceRow, Column, Dot, Key, Kit, Link, SwitchRow, Tab, Tabs, Type, z};
+use dlpack_kit::{Column, Dot, Key, Kit, Link, SwitchRow, Tab, Tabs, Type, z};
 use dlpack_model::view::{Control, GroupTab, GroupsBar, LinkView, RowView};
 use dlpack_model::{Action, Group};
 
@@ -173,7 +173,7 @@ impl Draw<'_> {
                 }
                 Control::Choice(view) => {
                     let choice = self.choice_row(row, view).explanation(said.clone(), p);
-                    (ChoiceRow::HEIGHT + more, choice.into_any_element())
+                    (choice.tall() + more, choice.into_any_element())
                 }
                 _ => self.control(row),
             };

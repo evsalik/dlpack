@@ -109,9 +109,9 @@ all of them.
 | `SwitchRow` with `.half()` | Two beside one another, `HALF_GAP` apart; notes go under the name | 236 x 48 |
 | `Switch::new(key)` | The switch alone | 34 x 20 |
 | `Note::plain(..)`, `Note::strong(..)` | "partly outdated", "New"; `.hint()` for a foot line of its own |  |
-| `Plates::new(id)` | Choices on a plate that glides: `.choice()`, `.picked()`, `.recommended()`, `.in_game()`, `.on_pick()`. `.picked(None)` has no plate. One Tab stop, arrows move | 32 high |
+| `Plates::new(id)` | Choices on a plate that glides: `.choice()`, `.picked()`, `.recommended()`, `.in_game()`, `.on_pick()`. `.picked(None)` has no plate. One Tab stop, arrows move | 32 high; with small words in a choice as high as the page's line of two sizes made it (33 at 100 %): `.tall()` |
 | `Choice::new(label).small("+4%")` | One choice; `.hint()` for a foot line of its own while it is pointed at |  |
-| `ChoiceRow::new(id, name, plates)` | A name with choices at the right | 504 x 42 |
+| `ChoiceRow::new(id, name, plates)` | A name with choices at the right | 504 x 42, higher with its choices: `.tall()` |
 | `Slider::new(id, places)` | A knob on a track: `.share(0.0..1.0)` or `.at(place)`, `.best(Some(Best::At(share)))` for a mustard dot or `Best::Range(from, to)` for a line under it, `.in_game(share)` for the ring, `.on_slide()` with the place, `.hint()`. One Tab stop; arrows, Page up and down, Home and End move it | 190 x 24 |
 | `SliderRow::new(id, name, slider)` | A name with a slider at the right: `.value("75%")` or `.end(element, width)` behind it, `.note()`, `.after_name()`, `.hint()` | 504 x 42 |
 | `NumberBox::new(id, text)` | A box one types into. It shows `text` until it is typed in, then what is typed: `.on_type()` with all of it at every change, `.on_done()` when it is left or Enter is pressed and it is another text. `.hint()`. To put the cursor into it: `kit.focus_handle(Key::new(&id), cx).focus(window, cx)`, which selects everything | 56 x 32 |
