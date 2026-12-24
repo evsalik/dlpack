@@ -1365,12 +1365,14 @@ name = "dlpack-window"
 version = "0.1.0"
 dependencies = [
  "async-channel",
+ "dlpack-core",
  "dlpack-engine",
  "dlpack-flows",
  "dlpack-kit",
  "dlpack-lists",
  "dlpack-model",
  "dlpack-settings",
+ "dlpack-shell",
  "dlpack-text",
  "gpui_platform",
  "gpui_platform_windows",

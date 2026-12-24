@@ -30,3 +30,8 @@ gpui_platform = { workspace = true, features = ["x11"] }
 # Without "windows-manifest": the app's own manifest is the only one in the exe.
 [target.'cfg(windows)'.dependencies]
 gpui_platform_windows = { workspace = true, features = ["d3d11"] }
+
+# for examples/practice.rs: a server and a game of its own
+[dev-dependencies]
+dlpack-core = { path = "../../core", features = ["http"] }
+dlpack-shell = { path = "../../shell", features = ["test-server"] }

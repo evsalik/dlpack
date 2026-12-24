@@ -89,6 +89,9 @@ struct State {
     unrolls: HashMap<Key, Unroll>,
     /// What last changed for a key, and when.
     changes: HashMap<Key, (u64, Option<f64>)>,
+    /// For what plays once each time it comes: which time this is, and when it began. Kept while it is not drawn,
+    /// or it would play again on coming back.
+    turns: HashMap<Key, (u64, f64)>,
     /// The movements that were asked for since the last [`Kit::frame`].
     asked: HashSet<Key>,
     /// The last place something had before it went, for as long as it fades.
@@ -120,6 +123,7 @@ impl State {
             gentles: HashMap::new(),
             unrolls: HashMap::new(),
             changes: HashMap::new(),
+            turns: HashMap::new(),
             asked: HashSet::new(),
             places: HashMap::new(),
             turning: false,
@@ -457,11 +461,11 @@ impl Kit {
         }
         let mut s = self.0.borrow_mut();
         let now = s.now();
-        let e = s.changes.entry(key).or_insert((turn, Some(now)));
+        let e = s.turns.entry(key).or_insert((turn, now));
         if e.0 != turn {
-            *e = (turn, Some(now));
+            *e = (turn, now);
         }
-        e.1.map(|at| now - at)
+        Some(now - e.1)
     }
 
     // ---- pointer on things ----
@@ -699,6 +703,27 @@ mod tests {
         assert!(kit.moving());
         kit.0.borrow_mut().forget_gone();
         assert!(!kit.moving());
+    }
+
+    #[test]
+    fn what_plays_once_goes_on_and_does_not_play_again() {
+        let kit = Kit(Rc::new(RefCell::new(State::new(Clock::Stopped(0.0)))));
+        let figure = Key::from("figure");
+        let at = |ms: f64| {
+            kit.0.borrow_mut().clock = Clock::Stopped(ms);
+            kit.0.borrow_mut().forget_gone();
+        };
+        assert_eq!(kit.since_turn(figure, 0), None);
+        assert_eq!(kit.since_turn(figure, 1), Some(0.0));
+        for ms in [16.0, 32.0, 48.0] {
+            at(ms);
+            assert_eq!(kit.since_turn(figure, 1), Some(ms));
+        }
+        // pictures without it, then it is back
+        at(500.0);
+        at(1000.0);
+        assert_eq!(kit.since_turn(figure, 1), Some(1000.0));
+        assert_eq!(kit.since_turn(figure, 2), Some(0.0));
     }
 
     #[test]
