@@ -2,7 +2,7 @@
 //! that the right one arrived.
 
 use dlpack_kit::gpui::{App, Window, div, prelude::*};
-use dlpack_kit::{Column, INK, MID, Type, col, text, z};
+use dlpack_kit::{Column, INK, MID, Place, Type, col, spot, text, z};
 use dlpack_model::View;
 use dlpack_model::view::RowsPanel;
 
@@ -50,12 +50,7 @@ impl Screen for Panel {
         for (n, line) in lines.into_iter().enumerate() {
             let (share, right, down) = self.coming.at(n);
             let colour = Fade::new(share, PANEL).ink(if n == 0 { col(INK) } else { col(MID) });
-            let line =
-                div()
-                    .absolute()
-                    .left(z(PAD + right))
-                    .top(z(down))
-                    .child(text(line, Type::BODY, colour));
+            let line = spot(PAD + right, down, text(line, Type::BODY, colour));
             column = column.row(Type::BODY.line, line);
         }
         let height = 14.0 + column.height() + 12.0;
@@ -65,7 +60,7 @@ impl Screen for Panel {
                 .relative()
                 .w(z(crate::WIDTH))
                 .h(z(height))
-                .child(div().absolute().left(z(0.0)).top(z(14.0)).child(column))
+                .child(div().absolute().left(z(0.0)).child(column).at(14.0))
                 .into_any_element(),
         }
     }

@@ -14,7 +14,9 @@ use dlpack_kit::gpui::{
     MouseMoveEvent, MouseUpEvent, PathPromptOptions, Render, ScrollDelta, ScrollEvent, Task, WeakEntity,
     Window, canvas, div, prelude::*, px, size,
 };
-use dlpack_kit::{BASE, Dot, Key, Kit, MID, PANEL, Tab, Tabs, Touch, col, rings_watched, root, z, zoom};
+use dlpack_kit::{
+    BASE, Dot, Key, Kit, MID, PANEL, Place, Tab, Tabs, Touch, col, rings_watched, root, tall, z, zoom,
+};
 use dlpack_lists::{PasteAnywhere, clipboard_text};
 use dlpack_model::action::{Cue, Focus};
 use dlpack_model::flow::Act;
@@ -607,9 +609,8 @@ impl Frame {
             .id("frame-panel-bar")
             .absolute()
             .left(z(WIDTH - BAR_WIDTH))
-            .top(z(top))
             .w(z(BAR_WIDTH))
-            .h(z(shown))
+            .h(tall(shown))
             .child(pointer.absolute().size_full())
             .child(handle)
             .on_mouse_down(
@@ -621,6 +622,7 @@ impl Frame {
                     cx.notify();
                 }),
             )
+            .at(top)
     }
 
     /// With a pipe: what this picture is drawn into, and a word on the pipe once it has been on the screen.
@@ -768,20 +770,19 @@ impl Render for Frame {
         let mut all = div()
             .absolute()
             .left(px(-(right as f32) / scale))
-            .top(px(-(down as f32) / scale))
             .w(z(WIDTH))
             .child(title)
-            .child(div().absolute().left(z(0.0)).top(z(TITLE)).child(head.element));
+            .child(div().absolute().left(z(0.0)).child(head.element).at(TITLE));
         if with_tabs {
             top += ABOVE_TABS;
             all = all.child(
                 div()
                     .absolute()
                     .left(z(0.0))
-                    .top(z(top))
                     .w(z(WIDTH))
-                    .h(z(TABS))
-                    .child(self.tabs()),
+                    .h(tall(TABS))
+                    .child(self.tabs())
+                    .at(top),
             );
             top += TABS;
         }
@@ -819,9 +820,8 @@ impl Render for Frame {
                 let mut place = div()
                     .absolute()
                     .left(z(0.0))
-                    .top(z(top))
                     .w(z(WIDTH))
-                    .h(z(shown))
+                    .h(tall(shown))
                     .bg(col(PANEL))
                     .overflow_hidden()
                     .child(rings_watched(whole));
@@ -829,7 +829,7 @@ impl Render for Frame {
                     place = place
                         .on_scroll(cx.listener(|frame, wheel: &ScrollEvent, _, cx| frame.wheel(wheel, cx)));
                 }
-                all = all.child(place);
+                all = all.child(place.at(top));
                 if let Some(handle) = self.scroll.handle(now) {
                     all = all.child(self.bar(top, shown, handle, cx));
                 }
@@ -853,7 +853,7 @@ impl Render for Frame {
             });
             let _ = desk;
         }
-        whole.child(all.h(z(height)))
+        whole.child(all.h(z(height)).at_corner(down as f32))
     }
 }
 
