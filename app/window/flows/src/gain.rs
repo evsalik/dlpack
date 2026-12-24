@@ -5,7 +5,9 @@ use std::rc::Rc;
 
 use dlpack_kit::gpui::{App, IntoElement, RenderOnce, Window, div, prelude::*};
 use dlpack_kit::motion::Bez;
-use dlpack_kit::{Fade, GOLD, INK, Key, Kit, MID, PANEL, Type, col, figure, painted, text, z};
+use dlpack_kit::{
+    Fade, GOLD, INK, Key, Kit, MID, PANEL, Place, Type, col, figure, painted, spot, tall, text, z,
+};
 use dlpack_model::flow::{BarView, GainView, Piece, Trend};
 
 use crate::para::Para;
@@ -207,7 +209,6 @@ impl RenderOnce for Gain {
         }
         let ms = since.unwrap_or(f64::INFINITY);
         let (ink, mid) = (col(INK), col(MID));
-        let place = |x: f32, y: f32| div().absolute().left(z(x)).top(z(y));
         let mut all = div().relative().flex_none().w(z(WIDTH)).h(z(at.height));
 
         if !gain.figure.is_empty() {
@@ -220,12 +221,11 @@ impl RenderOnce for Gain {
             let there = Bez::OUT.at((ms / RISE_MS).min(1.0)) as f32;
             let colour = if gain.trend == Trend::More { col(GOLD) } else { ink };
             let words = format!("{}{number}%", gain.sign);
-            all = all.child(place(0.0, TOP + (1.0 - there) * RISE).child(figure(
-                &words,
-                Type::FIGURE,
-                Fade::new(there, PANEL).ink(colour),
-                CLOSER,
-            )));
+            all = all.child(spot(
+                0.0,
+                TOP + (1.0 - there) * RISE,
+                figure(&words, Type::FIGURE, Fade::new(there, PANEL).ink(colour), CLOSER),
+            ));
         }
         for (y, para) in &at.words {
             all = all.children(para.draw(0.0, *y, mid, ink, None));
@@ -237,27 +237,29 @@ impl RenderOnce for Gain {
             let y = at.bars_top + line.top;
             all = all.children(line.name.draw(x, y, ink, ink, None));
             if let Some((word, (dx, dy))) = bar.word.as_ref().zip(line.word) {
-                all = all.child(place(x + dx, y + dy).child(text(word.clone(), LINE, mid)));
+                all = all.child(spot(x + dx, y + dy, text(word.clone(), LINE, mid)));
             }
             let Some(share) = bar.share else { continue };
             let long = room * share as f32 * grown(n, ms);
             let middle = y + line.height / 2.0;
             let colour = if bar.less { ink } else { col(GOLD) };
             all = all.child(
-                place(x + at.names + COLUMN_GAP, middle - BAR / 2.0)
+                div()
+                    .left(z(x + at.names + COLUMN_GAP))
                     .w(z(room.max(0.0)))
-                    .h(z(BAR))
-                    .child(painted(move |b| b.rounded(0.0, 0.0, long, BAR, BAR / 2.0, colour)).size_full()),
+                    .h(tall(BAR))
+                    .child(painted(move |b| b.rounded(0.0, 0.0, long, BAR, BAR / 2.0, colour)).size_full())
+                    .at(middle - BAR / 2.0),
             );
             if let Some(amount) = &bar.figure {
                 let w = kit.width(window, amount, AMOUNT);
-                let spot = place(x + BARS - w, middle - LINE.line / 2.0);
-                all = all.child(spot.child(text(amount.clone(), AMOUNT, ink)));
+                let amount = text(amount.clone(), AMOUNT, ink);
+                all = all.child(spot(x + BARS - w, middle - LINE.line / 2.0, amount));
             }
         }
         if let Some(more) = &gain.more {
             let y = at.bars_top + at.more;
-            all = all.child(place(x, y).child(text(more.clone(), LINE, mid)));
+            all = all.child(spot(x, y, text(more.clone(), LINE, mid)));
         }
         all.children(at.source.draw(x, at.bars_top + at.source_top, mid, ink, None))
     }

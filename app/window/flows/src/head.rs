@@ -8,7 +8,8 @@ use dlpack_kit::gpui::{
 };
 use dlpack_kit::motion::{Bez, WORD_MS, WORD_RISE};
 use dlpack_kit::{
-    BASE, Fade, GOLD, INK, Key, Kit, Link as KitLink, MID, Type, col, mix, text, thinned, tip, z,
+    BASE, Fade, GOLD, INK, Key, Kit, Link as KitLink, MID, Type, col, mix, screen, spot, text, thinned, tip,
+    z, zoom,
 };
 use dlpack_model::Action;
 use dlpack_model::action::{Cue, Focus};
@@ -348,7 +349,6 @@ impl RenderOnce for Head {
         let kit = Kit::of(cx);
         let main = self.main.clone();
         let at = Layout::of(&kit, window, &main);
-        let place = |x: f32, y: f32| div().absolute().left(z(x)).top(z(y));
         let mut head = div().relative().flex_none().w(z(WIDTH)).h(z(at.height));
 
         let (colour, down) = heading_now(&kit, window, &main, self.cues);
@@ -359,7 +359,7 @@ impl RenderOnce for Head {
                 // one line for every step, whatever it is called: nothing under it moves
                 line = line.w(z(at.left)).truncate();
             }
-            head = head.child(place(PAD, y).child(line));
+            head = head.child(spot(PAD, y, line));
         }
 
         let under = TOP + at.heading.len() as f32 * Type::HEADING.line + UNDER;
@@ -382,9 +382,9 @@ impl RenderOnce for Head {
         for (i, line) in at.sub.iter().enumerate() {
             for run in line {
                 let words: SharedString = run.text.clone().into();
-                let spot = place(PAD + run.x, under_now + i as f32 * ty.line);
+                let (x, y) = (PAD + run.x, under_now + i as f32 * ty.line);
                 let Part::Link(link) = &at.parts[run.part] else {
-                    head = head.child(spot.child(text(words, ty, plain)));
+                    head = head.child(spot(x, y, text(words, ty, plain)));
                     continue;
                 };
                 let act = link.act;
@@ -399,7 +399,7 @@ impl RenderOnce for Head {
                 if let Some(on) = self.on.clone() {
                     link = link.on_click(move |_, window, cx| on(&Action::Flow(Act::Link(act)), window, cx));
                 }
-                head = head.child(spot.child(link));
+                head = head.child(spot(x, y, link));
             }
         }
 
@@ -424,12 +424,12 @@ impl RenderOnce for Head {
             for (words, is_number) in total_pieces(&main) {
                 let (there, from) = if is_number { total } else { (1.0, 0.0) };
                 let colour = thinned(col(MID), there);
-                line = line.child(place(x, (1.0 - there) * from).child(text(words.clone(), TOTAL, colour)));
+                line = line.child(spot(x, (1.0 - there) * from, text(words.clone(), TOTAL, colour)));
                 x += kit.width(window, words, TOTAL);
             }
             // on the baseline of the line before it
-            let y = under + Type::BODY.baseline() - TOTAL.baseline();
-            head = head.child(place(PAD + at.left - width, y).child(line));
+            let y = under + Type::BODY.beside(TOTAL, zoom() * screen());
+            head = head.child(spot(PAD + at.left - width, y, line));
         }
 
         if at.button > 0.0 {
@@ -437,7 +437,7 @@ impl RenderOnce for Head {
             if let Some(on) = self.on {
                 go = go.on(on);
             }
-            head = head.child(place(WIDTH - PAD - at.button, BUTTON_TOP).child(go));
+            head = head.child(spot(WIDTH - PAD - at.button, BUTTON_TOP, go));
         }
         head
     }
