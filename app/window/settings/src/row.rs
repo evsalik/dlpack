@@ -54,6 +54,7 @@ impl<'a> Draw<'a> {
             Control::Switch(view) => self.switch(row, view),
             Control::Choice(view) => self.choice(row, view),
             Control::Slider(view) => self.slider(row, view),
+            Control::Fov(view) => self.fov(row, view),
             Control::Aside(words) => self.aside(words),
             // the other kinds of row are not drawn yet
             _ => (0.0, div().into_any_element()),
