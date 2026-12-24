@@ -69,6 +69,21 @@ impl Model {
         s
     }
 
+    /// Picks from an app before this one (the page's `seeing`): a switch it did not know stands as it is in the
+    /// game, its row for the map extents is gone, and whether the pack is switched off is the game's word when
+    /// the picks have none.
+    pub fn seeing(&self, x: &Picks) -> Picks {
+        let mut x = x.clone();
+        x.values.remove("ext");
+        if x.dropped.is_none() {
+            x.dropped = self.read.dropped.clone();
+        }
+        let mut see = self.read.see.clone();
+        see.extend(std::mem::take(&mut x.see));
+        x.see = see;
+        x
+    }
+
     /// Starts from the setup as read: `s` is it in full, `was` what the game has of the pack.
     pub fn take(&mut self, x: Picks) {
         self.s = self.full(&x);
@@ -114,18 +129,18 @@ impl Model {
 pub(crate) fn apply(model: &mut Model, action: Action) -> Vec<Effect> {
     let mut fx = Vec::new();
     match action {
-        Action::Load { setup, .. } => {
+        Action::Load { setup, picks } => {
+            // the app's version as the engine told it before the first setup; a setup names it too
             let about = &model.flow.world.about.version;
-            let version = if about.is_empty() {
-                &model.pack.version
-            } else {
-                about
-            };
-            let version = version.strip_suffix(" · Practice").unwrap_or(version).to_string();
-            let (pack, found) = Pack::read(&setup, &version);
+            let version = if about.is_empty() { &setup.version } else { about };
+            let (pack, found) = Pack::read(&setup, version);
             model.pack = pack;
             let x = found.unwrap_or_else(|| model.pack.empty());
             model.take(x);
+            // what was picked before the app restarted into this version stands instead of the game's
+            if let Some(kept) = picks {
+                model.s = model.full(&model.seeing(&kept));
+            }
         }
         Action::Pending(names) => model.ui.pending = names,
         Action::Toggle(panel) => {

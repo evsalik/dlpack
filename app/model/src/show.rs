@@ -507,7 +507,7 @@ impl Model {
             shown,
             group,
             half: false,
-            waits: !can,
+            waits: shown && !can,
             coming: self.awaited(&self.row_mod(d)),
             name: d.name.clone(),
             notes: explained(notes),

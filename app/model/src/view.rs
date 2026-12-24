@@ -153,7 +153,8 @@ pub struct RowView {
     pub group: Option<Group>,
     /// Half as wide: two of them stand side by side.
     pub half: bool,
-    /// Dimmed and not to be clicked, because the switch it needs is off. It keeps its place.
+    /// Dimmed and not to be clicked, because the switch it needs is off. It keeps its place. Never set on a row
+    /// that is not shown.
     pub waits: bool,
     /// A small ring behind the name: the mod is still being downloaded.
     pub coming: bool,
