@@ -1,0 +1,77 @@
+//! A made-up PC in a temp folder: a game folder and Steam's, and the practice marker, so that nothing outside of it
+//! is ever written. And what a window's thread would have: an engine for that PC.
+use dlpack_engine::Start;
+use dlpack_shell::setup::{MARKER, Options};
+use dlpack_shell::update::Store;
+use std::path::{Path, PathBuf};
+
+pub use crate::common::server::temp;
+
+const STOCK_GI: &str = "\"GameInfo\"\r\n{\r\n\tgame\t\t\"citadel\"\r\n\tFileSystem\r\n\t{\r\n\t\tSearchPaths\r\n\t\t{\r\n\t\t\tGame\t\t\t\tcitadel\r\n\t\t\tGame\t\t\t\tcore\r\n\t\t}\r\n\t}\r\n\tEngine2\r\n\t{\r\n\t\t\"UserSettingsPathID\"\t\t\"USRLOCAL\"\r\n\t}\r\n\tConVars\r\n\t{\r\n\t\t\"fps_max\"\t\t\"400\"\r\n\t}\r\n}\r\n";
+
+const VIDEO: [(&str, &str); 10] = [
+    ("Version", "20"),
+    ("setting.knowndevice", "1"),
+    ("setting.defaultres", "3840"),
+    ("setting.defaultresheight", "2160"),
+    ("setting.refreshrate_numerator", "144000"),
+    ("setting.refreshrate_denominator", "1001"),
+    ("setting.fullscreen", "1"),
+    ("setting.fps_max", "0"),
+    ("setting.r_texture_stream_mip_bias", "4"),
+    ("setting.r_citadel_shader_quality", "0"),
+];
+
+pub fn put(path: &Path, bytes: impl AsRef<[u8]>) {
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    std::fs::write(path, bytes).unwrap();
+}
+
+pub struct Pc {
+    pub root: PathBuf,
+}
+
+/// With a pack in it, a PC takes a few hundred MB.
+impl Drop for Pc {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.root);
+    }
+}
+
+impl Pc {
+    pub fn new(tag: &str) -> Pc {
+        let root = temp(tag);
+        put(&root.join(MARKER), "");
+        put(&root.join("game/game/citadel/gameinfo.gi"), STOCK_GI);
+        for dir in ["cfg", "addons"] {
+            std::fs::create_dir_all(root.join("game/game/citadel").join(dir)).unwrap();
+        }
+        let lines: String = VIDEO
+            .iter()
+            .map(|(k, v)| format!("\t\"{k}\"\t\t\"{v}\"\r\n"))
+            .collect();
+        let video = root.join("steam/userdata/1001/1422450/local/cfg/video.txt");
+        put(&video, format!("\"video.cfg\"\r\n{{\r\n{lines}}}\r\n"));
+        Pc { root }
+    }
+
+    fn options(&self) -> Options {
+        Options {
+            sandbox: Some(self.root.clone()),
+            ..Options::default()
+        }
+    }
+
+    /// The app as it starts with the mods it has downloaded, or without any.
+    pub fn start(&self) -> Start {
+        Start {
+            options: self.options(),
+            ..Start::default()
+        }
+    }
+
+    /// Where the app keeps its notes and downloads.
+    pub fn store(&self) -> Store {
+        Store::new(self.root.clone())
+    }
+}

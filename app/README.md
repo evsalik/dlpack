@@ -7,6 +7,7 @@ The Windows app that installs the pack: Rust, with a Tauri window.
 | `core/` | The installer itself: reading the PC, the plan, backup, install and restore |
 | `setup-code/` | The share code ("DLP1..."): a setup as one text and back. Its format never changes: such texts are in chats |
 | `shell/` | The window (`ui/`) and the program around the installer |
+| `engine/` | The window of 2.0 asks this for everything the installer does: plain calls, without a window or a page |
 | `cli/` | `dlp-ship`, which publishes changes to the pack, and `dlp-plan`, for testing the installer |
 
 The app's version is in `shell/Cargo.toml` and nowhere else. `CHANGELOG.txt` holds the app's changes; its top entry
