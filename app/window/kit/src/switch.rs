@@ -10,7 +10,7 @@ use gpui::{
 use crate::motion::reveal;
 use crate::paint::painted;
 use crate::root::{Touch, ring, stop};
-use crate::scale::z;
+use crate::scale::{z, z_up};
 use crate::state::{Key, Kit};
 use crate::text::{Type, text};
 use crate::theme::{
@@ -430,7 +430,7 @@ impl RenderOnce for SwitchRow {
                 div()
                     .absolute()
                     .left(z(w - Switch::WIDTH))
-                    .top(z(top + 6.0))
+                    .top(z_up(top + 6.0))
                     .child(Switch::new(key).on(self.on).held(pressed).fade(switch_fade)),
             );
 
