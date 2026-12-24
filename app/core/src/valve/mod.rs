@@ -12,7 +12,7 @@ pub const GAMEINFO: &[u8] = include_bytes!("gameinfo.gi");
 
 /// The versions in steam.inf that are known to ship this file. Only asked when Steam's list can't be read, so a game
 /// update that leaves the file alone needs no new app.
-pub const GAMEINFO_BUILDS: [&str; 3] = ["6950", "6953", "6954"];
+pub const GAMEINFO_BUILDS: [&str; 4] = ["6950", "6953", "6954", "6956"];
 
 /// Ends every line `with_addons` adds.
 const MARK: &str = "// added by Deadlock Pack so that your own mods load";

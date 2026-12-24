@@ -25,7 +25,7 @@ Windows 10 and 11 · [What's new in the pack](pack/CHANGELOG.txt) · [What's new
 | **Brighter lighting** | Brighter, flatter light on the map | +2.1% |
 | **Low detail map** | Simpler walls and roads, dark billboards | +1.4% |
 
-About **+76%** together: 374 FPS instead of 212 in the same 30 seconds of a recorded match, measured on one PC. The slowest moments (1% lows) gain about 54%. The figures of the single mods are CompLock's, the settings' share is worked out from the total. Yours will differ.
+About **+76%** together: 374 FPS instead of 212 in the same 30 seconds of a recorded match, measured on one PC. The slowest moments (1% lows) gain about 54%. The figures of the single mods are CompLock's, the settings' share is worked out from the total. "Full list" in the app says who measured what. Yours will differ.
 
 ### A HUD you can read at a glance
 
