@@ -12,13 +12,13 @@ use dlpack_kit::gpui::{
     self, App, ClipboardItem, ClipboardKind, Context, PathPromptOptions, Render, Task, WeakEntity, Window,
     div, prelude::*, px, size,
 };
-use dlpack_kit::{BASE, Dot, Kit, PANEL, Tab, Tabs, col, root, z, zoom};
+use dlpack_kit::{BASE, Dot, Key, Kit, PANEL, Tab, Tabs, col, root, z, zoom};
 use dlpack_model::flow::Act;
 use dlpack_model::view::{Panel, TabView};
 use dlpack_model::{Action, View};
 
 use crate::args::{Args, Step};
-use crate::screen::Send;
+use crate::screen::{Coming, Send};
 use crate::screens::{Screens, open_panel};
 use crate::{WIDTH, open, title};
 
@@ -49,6 +49,9 @@ pub struct Frame {
     at: Option<(i32, i32)>,
     opened: bool,
     touched: bool,
+    /// The panel of the last picture, and the side the one before it lay on if both have a tab.
+    shown: Option<Panel>,
+    side: Option<f32>,
 }
 
 impl Frame {
@@ -87,6 +90,8 @@ impl Frame {
             at: args.at,
             opened: false,
             touched: false,
+            shown: None,
+            side: None,
             desk,
         };
         if !args.play.is_empty() {
@@ -231,6 +236,28 @@ impl Frame {
         }
     }
 
+    /// How the open panel comes in at this picture, by the page's rule: between two that have a tab (the Full
+    /// list is the last of them) it slides from the newer one's side, otherwise its rows come from above.
+    fn coming(&mut self, open: Option<Panel>, cx: &App) -> Coming {
+        if open != self.shown {
+            let place = |panel: Option<Panel>| self.view.tabs.iter().position(|tab| Some(tab.panel) == panel);
+            self.side = match (place(self.shown), place(open)) {
+                (Some(was), Some(now)) => Some(if now > was { 1.0 } else { -1.0 }),
+                _ => None,
+            };
+            self.shown = open;
+        }
+        // the kit's clock, and none of it after a key
+        let since =
+            Kit::of(cx).since_change(Key::from("frame-panel"), open.map_or(0, |panel| panel as u64 + 1));
+        match (since, self.side) {
+            (Some(ms), _) if open.is_none() || ms >= Coming::LASTS => Coming::There,
+            (Some(ms), Some(side)) => Coming::Beside { ms, side },
+            (Some(ms), None) => Coming::Below { ms },
+            (None, _) => Coming::There,
+        }
+    }
+
     fn tabs(&self) -> impl IntoElement + use<> {
         let shown: Vec<&TabView> = self.view.tabs.iter().filter(|tab| !tab.hidden).collect();
         let panels: Vec<Panel> = shown.iter().map(|tab| tab.panel).collect();
@@ -303,7 +330,9 @@ impl Render for Frame {
         let (view, send) = (self.view.clone(), self.send.clone());
         let head = self.screens.draw_head(&view, &send, window, cx);
         let with_tabs = view.main.tabs;
-        let panel = open_panel(&view).map(|panel| self.screens.draw_panel(panel, &view, &send, window, cx));
+        let open = open_panel(&view);
+        let coming = self.coming(open, cx);
+        let panel = open.map(|panel| self.screens.draw_panel(panel, &view, coming, &send, window, cx));
 
         let frame = cx.entity().downgrade();
         let close = move |_: &mut Window, cx: &mut App| {

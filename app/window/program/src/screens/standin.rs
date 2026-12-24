@@ -6,13 +6,17 @@ use dlpack_kit::{Column, INK, MID, Type, col, text, z};
 use dlpack_model::View;
 use dlpack_model::view::RowsPanel;
 
-use crate::screen::{Drawn, Screen, Send};
+use crate::screen::{Coming, Drawn, Screen, Send};
 use crate::screens::open_panel;
+use dlpack_kit::{Fade, PANEL};
 
 const PAD: f32 = 28.0;
 
-/// A panel nobody has built yet: its name and what the view holds for it.
-pub struct Panel;
+/// A panel nobody has built yet: its name and what the view holds for it. Its lines come in as rows do.
+#[derive(Default)]
+pub struct Panel {
+    coming: Coming,
+}
 
 /// So many lines at most.
 const LINES: usize = 12;
@@ -28,6 +32,10 @@ fn rows_of(rows: &RowsPanel) -> Vec<String> {
 }
 
 impl Screen for Panel {
+    fn coming(&mut self, coming: Coming) {
+        self.coming = coming;
+    }
+
     fn draw(&mut self, view: &View, _send: &Send, _window: &mut Window, _cx: &mut App) -> Drawn {
         let name = open_panel(view)
             .map(|panel| format!("{panel:?}"))
@@ -40,12 +48,14 @@ impl Screen for Panel {
         }
         let mut column = Column::new();
         for (n, line) in lines.into_iter().enumerate() {
-            let colour = if n == 0 { col(INK) } else { col(MID) };
-            let line = div()
-                .absolute()
-                .left(z(PAD))
-                .top(z(0.0))
-                .child(text(line, Type::BODY, colour));
+            let (share, right, down) = self.coming.at(n);
+            let colour = Fade::new(share, PANEL).ink(if n == 0 { col(INK) } else { col(MID) });
+            let line =
+                div()
+                    .absolute()
+                    .left(z(PAD + right))
+                    .top(z(down))
+                    .child(text(line, Type::BODY, colour));
             column = column.row(Type::BODY.line, line);
         }
         let height = 14.0 + column.height() + 12.0;

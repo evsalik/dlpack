@@ -85,6 +85,29 @@ the action to the desk and draws the new view; a screen keeps nothing of its own
 
 It is a plain type so that a screen's crate can name it without depending on this one.
 
+### How a panel comes in
+
+The window knows which panel was open before and tells the open panel's screen before every picture, with
+`Screen::coming(Coming)`. Keep it and draw by it:
+
+```rust
+fn coming(&mut self, coming: Coming) {
+    self.coming = coming;
+}
+// in draw, for the nth row or block that is shown, from 0:
+let (share, right, down) = self.coming.at(n);   // Fade::new(share, PANEL), and that far off its place
+```
+
+- `Coming::Beside { ms, side }`: another tab was open, or the Full list. The whole panel slides in as one
+  piece from the side its tab lies on, 10 px in 200 ms.
+- `Coming::Below { ms }`: nothing of the tab line was open. The rows come down 4 px one after another, 20 ms
+  apart, the sixth and all after it with the fifth.
+- `Coming::There`: it is there. Also at once after a key, and 300 ms after it opened.
+
+The line at the foot is no row and does not come in. A row that appears later, under another one, is the
+screen's own (`kit.since_change`); the window says nothing about it. A screen that leaves `coming` out is
+simply there. `screens/standin.rs` shows it with plain lines.
+
 ### Asks
 
 What only a window can do comes from the desk as `Ask`s. The window does `Copy`, `ReadClipboard`,
