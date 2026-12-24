@@ -3,10 +3,12 @@ use crate::Args;
 use dlpack_core::download::{Downloader, HttpDownloader};
 use dlpack_shell::Mods;
 use dlpack_shell::back::{self, Cleaned, GoingBack};
+use dlpack_shell::details;
 use dlpack_shell::fetch::{self, Fetch};
 use dlpack_shell::pack;
 use dlpack_shell::run::{self, Reply, Step};
 use dlpack_shell::setup::{Choices, Session, Setup};
+use dlpack_shell::trouble::{self, Places};
 use dlpack_shell::update::{self, Store, SwapError, Update};
 use dlpack_shell::wait::{self, Waits};
 use dlpack_shell::window::{self, Moved, START_HEIGHT, Screen, WIDTH};
@@ -148,8 +150,9 @@ async fn check(
             app_updates: APP_UPDATES,
         };
         let asked = asked.unwrap_or(false);
+        let at = Places::downloads(Some(&store));
         update::check_with(&store, network().as_ref(), &have, asked, &mut |u| {
-            let _ = events.send(u);
+            let _ = events.send(trouble::update(u, &at));
         });
     })
     .await
@@ -163,8 +166,9 @@ async fn check(
 async fn fetch(shared: tauri::State<'_, Shared>, events: Channel<Fetch>) -> Result<(), String> {
     let mods = shared.mods.clone();
     tauri::async_runtime::spawn_blocking(move || {
+        let at = Places::downloads(mods.store.as_ref());
         mods.fetch(network().as_ref(), VERSION, Duration::ZERO, &mut |e| {
-            let _ = events.send(e);
+            let _ = events.send(trouble::fetch(e, &at));
         });
     })
     .await
@@ -175,7 +179,7 @@ async fn fetch(shared: tauri::State<'_, Shared>, events: Channel<Fetch>) -> Resu
 #[tauri::command]
 async fn use_pack(shared: tauri::State<'_, Shared>) -> Result<(), String> {
     let mods = shared.mods.clone();
-    tauri::async_runtime::spawn_blocking(move || mods.use_newer())
+    tauri::async_runtime::spawn_blocking(move || mods.use_newer().map_err(|e| trouble::unread(&mods, &e)))
         .await
         .map_err(|e| e.to_string())?
 }
@@ -221,7 +225,7 @@ async fn restart(
         Ok(()) => app.exit(0),
         Err(_) => shared.installing.store(false, Ordering::SeqCst),
     }
-    done
+    done.map_err(|e| trouble::update_text(&e, &Places::default()))
 }
 
 /// Before the window: a version downloaded last time takes over now. True when it did.
@@ -267,7 +271,17 @@ type StartState<'a> = tauri::State<'a, Arc<Start>>;
 /// Null on a PC that has nothing to read yet: the page then calls `fetch`.
 #[tauri::command]
 async fn setup(shared: tauri::State<'_, Shared>) -> Result<Option<Setup>, String> {
-    blocking(&shared, |s| s.setup(VERSION)).await
+    let read = blocking(&shared, |s| s.setup(VERSION)).await;
+    read.map_err(|e| trouble::unread(&shared.mods, &e))
+}
+
+/// What "Copy details" puts on the clipboard. `said` is what the window says.
+#[tauri::command]
+async fn details(shared: tauri::State<'_, Shared>, said: String) -> Result<String, String> {
+    let mods = shared.mods.clone();
+    tauri::async_runtime::spawn_blocking(move || details::text(&mods, &said))
+        .await
+        .map_err(|e| e.to_string())
 }
 
 /// The panel named on the command line, if any.
@@ -280,13 +294,17 @@ fn opening(start: StartState<'_>) -> Option<String> {
 async fn changing<T: Send + 'static>(
     shared: &Shared,
     work: impl FnOnce(&mut Session) -> T + Send + 'static,
+    crashed: impl FnOnce(&str) -> T,
 ) -> Result<T, String> {
     if shared.installing.swap(true, Ordering::SeqCst) {
         return Err("An install is already running.".into());
     }
     let done = blocking(shared, work).await;
     shared.installing.store(false, Ordering::SeqCst);
-    done?.ok_or_else(|| "The mods are not here yet.".to_string())
+    match done {
+        Ok(done) => done.ok_or_else(|| "The mods are not here yet.".to_string()),
+        Err(e) => Ok(crashed(&e)),
+    }
 }
 
 #[tauri::command]
@@ -300,7 +318,7 @@ async fn install(
             let _ = steps.send(step);
         })
     };
-    changing(&shared, work).await
+    changing(&shared, work, run::broke_off).await
 }
 
 /// What can be undone, taken out and cleaned up.
@@ -316,7 +334,7 @@ async fn undo(shared: tauri::State<'_, Shared>, steps: Channel<Step>) -> Result<
             let _ = steps.send(step);
         })
     };
-    changing(&shared, work).await
+    changing(&shared, work, run::broke_off).await
 }
 
 /// `own`: the player's own mods stay.
@@ -327,12 +345,13 @@ async fn remove(shared: tauri::State<'_, Shared>, own: bool, steps: Channel<Step
             let _ = steps.send(step);
         })
     };
-    changing(&shared, work).await
+    changing(&shared, work, run::broke_off).await
 }
 
 #[tauri::command]
 async fn clean_backups(shared: tauri::State<'_, Shared>, names: Vec<String>) -> Result<Cleaned, String> {
-    changing(&shared, move |s| back::clean(s, &names)).await
+    let left = names.len();
+    changing(&shared, move |s| back::clean(s, &names), |e| back::not_cleaned(left, e)).await
 }
 
 /// Only after the player has pressed the link for it.
@@ -903,6 +922,7 @@ pub fn run(args: Args, started: Instant) {
         })
         .invoke_handler(tauri::generate_handler![
             setup,
+            details,
             opening,
             about,
             seen,

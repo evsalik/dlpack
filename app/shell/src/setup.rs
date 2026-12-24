@@ -152,7 +152,7 @@ impl Session {
 
     /// The pack version in the game, or "" when this app can't know it: the install record names no version, so
     /// it counts only while the record is the one this app's last install left.
-    fn pack_in_game(&self, ctx: &Context) -> String {
+    pub(crate) fn pack_in_game(&self, ctx: &Context) -> String {
         let state = self.state();
         if ctx.first_install
             || !self.dropped(ctx).is_empty()

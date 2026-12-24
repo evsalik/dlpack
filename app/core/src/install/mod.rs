@@ -28,7 +28,8 @@ use backup::Record;
 use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
 
-pub(crate) use fsops::explain;
+pub use clock::log_time;
+pub use fsops::explain;
 pub use psjson::to_json;
 
 /// What is happening, for a window. Sent from the thread `install` runs on.

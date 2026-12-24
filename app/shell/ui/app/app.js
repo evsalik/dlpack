@@ -10,7 +10,7 @@ const byKey = document.documentElement.classList; for (const [n, on] of [['keydo
 for (const n of ['keydown', 'pointerdown']) addEventListener(n, e => { if (n === 'pointerdown') byKey.remove('walk'); else if (/^(Tab|Arrow|Home|End|Page)/.test(e.key)) byKey.add('walk'); }, true);
 const move = (e, from, ms = 180) => byKey.contains('keys') || e.animate([from, {}], { duration: ms, easing: 'cubic-bezier(.22,1,.36,1)' });
 const FINE = ['textures', 'filter', 'shader', 'cpu', 'farz'], isFine = id => FINE.includes(id) || !!P.by[id].see;   // behind "Fine-tune", with the switches for what the pack hides
-let s, was, aside = null, state, open = null, older = 0, fine = false, group = 'fps', led = false, why = '', ended = '', noLog = false, run = 0, raf = 0;
+let s, was, aside = null, state, open = null, older = 0, fine = false, group = 'fps', led = false, why = '', ended = '', noLog = false, fault = false, mixed = false, run = 0, raf = 0;
 // the first start, until the mods are on this PC: share of the download, the mods still coming, whether the setup can be read already, what went wrong
 const nothing = () => ({ view: false, share: 0, pending: [], size: 0, problem: null });
 // a typed number outside these is not taken. `refused` is the row that says so, until something is typed there again
@@ -72,6 +72,7 @@ const opt = (d, v) => d.opts.find(o => String(o.id) === String(v)), typed = (d, 
 const OLD = 'partly outdated', BEHIND = 'Deadlock has updated a few of these files since. It still works.';
 const gain = f => f ? `<em>${f.replace('~', 'about ')} FPS</em>` : '';
 const link = (act, t) => `<button class="link" data-act="${act}">${t}</button>`;
+const COPY = link('details', 'Copy details');   // not where nothing is wrong: no connection, another install running
 const row = (d, control) => `<div class="row${control.includes('class="flip"') ? '' : ' lit'}" data-row="${d.id}"${d.group && d.topic === 'mods' ? ` data-in="${d.group}"` : ''}>${control}</div>`;
 const head = d => `<span class="nm" id="n-${d.id}">${d.name}<i class="get"></i><small></small></span>`;
 const choice = (d, o) => { const [name, note] = String(o.label).split(/ (?=lowest$|highest$)/); return `<button role="radio"${d.rec !== undefined && P.good(d, o.id) ? ' class="rec"' : ''} data-id="${d.id}" data-v="${o.id}">${o.id === 'keep' ? esc(s.now) : name}${note ? `<em>${note}</em>` : ''}${gain(o.fps)}</button>`; };
@@ -285,16 +286,18 @@ function subs(n) {
   const l = [!first && newer() && link('changes', "What's new"), s.dropped && `<span>${DROPPED[s.dropped][1]}</span>`, last && link('forget', s.fresh || s.dropped || newer() ? 'Drop last picks' : 'Drop them')].filter(Boolean), full = setup(n);
   return l.join('') + (l.length > 1 ? full.replace(' from recommended', '').replace(/^<span>.*/, '') : s.dropped && full.startsWith('<span>') ? '' : full);
 }
+// what went wrong, under the heading, and what helps
+const failure = () => `${esc(why)} <span class="one">${mixed ? link('backup', 'Open backup') : noLog ? '' : link('log', 'Open log')}${fault ? COPY : ''}</span>`;
 function words() {
-  if (state === 'installing') return; const n = all().length, h = $('h1'), p = $('#sub'), bad = first && first.problem;
+  if (state === 'installing') return; const n = all().length, h = $('h1'), p = $('#sub'), bad = first && first.problem, what = bad && esc(bad.text) + (bad.fault ? ' ' + COPY : '');
   const [title, sub, act] = {
     getting: ['Getting the mods', `Only the first time${first && first.size ? `, about ${Math.max(1, Math.round(first.size / 1e6))} MB` : ''}.`, first && percent(first.share)],
-    nonet: [bad && bad.title, bad && esc(bad.text), trying ? 'Checking' : 'Try again'],
-    ready: bad ? [bad.title, esc(bad.text), trying ? 'Checking' : 'Try again'] : [s.fresh ? 'Ready to install' : s.dropped ? DROPPED[s.dropped][0] : (!first && newer() ? arrival().join(' ') + ' ready' : last ? 'Your last picks are back' : 'Your setup is ready'), subs(n), 'Install'],
+    nonet: [bad && bad.title, what, trying ? 'Checking' : 'Try again'],
+    ready: bad ? [bad.title, what, trying ? 'Checking' : 'Try again'] : [s.fresh ? 'Ready to install' : s.dropped ? DROPPED[s.dropped][0] : (!first && newer() ? arrival().join(' ') + ' ready' : last ? 'Your last picks are back' : 'Your setup is ready'), subs(n), 'Install'],
     done: [P.doneTitle || 'Ready to play', `Your game now has ${esc(brought || 'pack ' + P.pack)}`, 'Close'],
-    failed: [ended || 'Nothing was changed', `${esc(why)} ${noLog ? '' : link('log', 'Open log')}`, 'Try again'],
+    failed: [ended || 'Nothing was changed', failure(), 'Try again'],
     lost: ['Deadlock not found', esc(wrong) || 'Choose the folder named Deadlock.', 'Choose folder'],
-    ask: state === 'ask' && ASK[ask.what][0](), went: went && wentWords(), nope: [ended || 'Nothing was changed', `${esc(why)} ${link('log', 'Open log')}`, 'Try again']
+    ask: state === 'ask' && ASK[ask.what][0](), went: went && wentWords(), nope: [ended || 'Nothing was changed', failure(), 'Try again']
   }[state]; if (h.textContent !== title) h.textContent = title; const word = go.lastElementChild; if (word.textContent !== act) { if (word.textContent && state !== 'getting') move(word, { transform: 'translateY(6px)', opacity: 0 }); word.textContent = act; }
   if (p.is !== sub) { p.is = sub; p.innerHTML = sub; const t = p.querySelector('.tick'); if (t && counted !== null && counted !== n) move(t, { transform: `translateY(${n > counted ? 6 : -6}px)`, opacity: 0 }); } counted = state === 'ready' ? n : null;
   for (const t of ['plan', 'changes']) { const l = p.querySelector(`[data-act=${t}]`); if (l) l.setAttribute('aria-expanded', String(open === t)); }
@@ -403,9 +406,9 @@ function fetched(e) {
   }
   const left = trying ? 700 - performance.now() + trying : 0; if (left > 0) return setTimeout(fetched, left, e);   // an answer that comes at once would only flicker
   const [title, text] = (PROBLEMS[e.state] || PROBLEMS.failed)(e.why || '');
-  fetching = false; const again = trying; trying = 0; go.inert = false; if (!again) tries = 0; first.problem = { title, text }; onTheWay();
+  fetching = false; const again = trying; trying = 0; go.inert = false; if (!again) tries = 0; first.problem = { title, text, fault: e.state === 'failed' }; onTheWay();
   if (e.state === 'needsApp') HOST.check();
-  if (waits) { const w = waits; waits = null; return w.done({ ok: false, title, why: text }); }
+  if (waits) { const w = waits; waits = null; return w.done({ ok: false, title, why: text + ' Your game was not changed.', fault: first.problem.fault }); }
   if (state === 'getting') state = body.dataset.state = 'nonet';
   words(); if (again) move($('h1'), { opacity: 0, transform: 'translateY(4px)' }); marks(); fit();
 }
@@ -419,7 +422,7 @@ async function install() {
   if (first) {   // pressed before the mods are all here: it waits for them, then installs
     body.dataset.waits = ''; $('h1').textContent = 'Getting the last mods'; p.innerHTML = p.is = `The install then starts by itself. ${link('hold', 'Install later')}`; paint(first.share);
     const got = await new Promise(done => { waits = { done, from, paint }; fetchMods(); });
-    if (me !== run) return; calm(); if (!got.ok) { ended = got.title; why = got.why; noLog = true; return become('failed'); }   // nothing was installed: there is no log
+    if (me !== run) return; calm(); if (!got.ok) { ended = got.title; why = got.why; noLog = true; fault = !!got.fault; mixed = false; return become('failed'); }   // nothing was installed: there is no log
   }
   const quiet = P.busyText || 'Keep Deadlock closed.';
   // the headline names the step and moves only when another one begins, the number is on the button. A step that is over before it can be read is left out
@@ -441,7 +444,7 @@ async function install() {
       const tick = t => { const k = ms ? Math.min(1, Math.max(0, (t - t0) / ms)) : 1; paint(from + (share - from) * k); if (k < 1) raf = requestAnimationFrame(tick); }; raf = requestAnimationFrame(tick); });
   } while (me === run && r.running);
   if (later) { later = false; HOST.check(); }
-  if (me !== run) return; if (!r.ok) { ended = r.title || ''; why = r.why || ''; noLog = false; if (r.lost && !first) first = nothing(); return become('failed'); }
+  if (me !== run) return; if (!r.ok) { ended = r.title || ''; why = r.why || ''; noLog = !!r.nolog; fault = !!r.fault; mixed = !!r.mixed; if (r.lost && !first) first = nothing(); return become('failed'); }
   cancelAnimationFrame(raf); paint(1); await new Promise(r => setTimeout(r, 180)); if (me !== run) return; finish();
 }
 // "Install later": back to the settings, to the tab that was open. The download goes on, and the title bar says how far it is
@@ -545,7 +548,7 @@ const one = v => `<span class="one">${esc(v)}</span>`;   // a version never brea
 const share = u => Math.round((u.share || 0) * 100) + '%';
 // the line in the versions panel: the same in a full sentence
 const status = () => (({ checking: 'Checking now.', current: up.stale ? `GitHub gave an older answer. ${seen ? `Last checked at ${esc(seen)}` : 'Try again in five minutes'}.` : `Nothing newer than pack ${one(P.pack)}, checked at ${esc(up.at)}.`, downloading: `Downloading ${up.what === 'mods' ? 'mods' : up.what + ' ' + one(up.version)}, ${share(up)}.`, offline: `No connection at ${esc(up.at)}. The app works with the pack it has.`, closed: `The pack's page on GitHub is still private, so the app can't check yet. It works with the pack it has.`,
-  restart: `App ${one(up.version)} is downloaded and starts the next time you open the app. ${link('restart', 'Restart now')}`, pack: `${one(arrival()[0])} downloaded at ${esc(up.at)}.`, failed: `${esc(up.why)} ${link('check', 'Try again')}` }[up.state] || (first && fetching ? `Getting the mods, ${percent(first.share)}.` : 'Not checked yet.')) + (newer() ? P.pack !== P.packInGame ? ` Your game has pack ${one(P.packInGame)} until you press Install.` : ' Not in your game until you press Install.' : ''));
+  restart: `App ${one(up.version)} is downloaded and starts the next time you open the app. ${link('restart', 'Restart now')}`, pack: `${one(arrival()[0])} downloaded at ${esc(up.at)}.`, failed: `${esc(up.why)} <span class="one">${link('check', 'Try again')}${COPY}</span>` }[up.state] || (first && fetching ? `Getting the mods, ${percent(first.share)}.` : 'Not checked yet.')) + (newer() ? P.pack !== P.packInGame ? ` Your game has pack ${one(P.packInGame)} until you press Install.` : ' Not in your game until you press Install.' : ''));
 // the same in the title bar, in as few words as possible. Downloaded and installed are never mixed up
 const told = () => ({ checking: 'Checking', current: state === 'installing' ? '' : up.stale ? seen ? `Last checked at ${esc(seen)}` : 'Try again in 5 minutes' : !newer() && !s.dropped ? `You have the latest pack, ${esc(P.pack)}` : s.dropped || P.pack !== P.packInGame ? `Pack ${esc(P.pack)} is the latest` : 'The latest mods are downloaded',
   downloading: `${up.what === 'app' ? 'New app version' : up.what === 'mods' ? 'Mods' : up.version && up.version !== P.pack ? 'Pack ' + esc(up.version) : 'New mods'} <span aria-hidden="true">${share(up)}</span>`, restart: link('restart', 'Restart to update the app'),
@@ -584,16 +587,21 @@ function swapped(act, from) {
   const b = rows.querySelector(`[data-act=${act}]`); if (!b) return; if (byKey.contains('keys')) return b.focus();
   move(b, { opacity: 0, transform: 'translateY(6px)' }); $$('.kv b', b.parentNode).forEach(e => e.animate([{ color: from }, {}], 180));
 }
+// "Copy details", for somebody who helps. The answer stands in the link itself, which has room for the longest one, so nothing moves
+async function details(b) {
+  const ok = await HOST.details(b.closest('#upd') ? up.why : `${$('h1').textContent}. ${$('#sub').firstChild.textContent.trim()}`), say = t => { b.textContent = t; };
+  say(ok ? 'Copied' : 'Could not copy'); clearTimeout(b.back); b.back = setTimeout(say, ok ? 2000 : 4000, 'Copy details');
+}
 const ACTS = {
   plan: () => toggle('plan'), about: () => toggle('about'), changes: () => toggle('changes'), shut: () => toggle(open), older: allVersions, check: () => HOST.check(), restart: () => state !== 'installing' && HOST.restart(copy(s)), fine: () => { fine = true; sync(); rows.querySelector('[data-row=textures] [tabindex="0"]').focus({ focusVisible: false }); }, reset: useRecommended, undo: putBack, forget, again: () => become('ready'), hold,
   what: tell, group: () => { const to = !groupOn(); inGroup().forEach(m => { s.mods[m.name] = to; s.touched[m.name] = true; }); sync(); },
   back: () => question('undo'), out: () => question('remove'), tidy: () => question('clean'), stay, own: keepOwn, steam: steamCheck,
-  backup: () => HOST.open('backup'), log: () => HOST.open('log'), folder: async () => { const r = await HOST.chooseFolder(); if (!r) return; if (r === true) { met.clear(); take(HOST.read() || s); recall(); return become('ready'); }
+  details, backup: () => HOST.open('backup'), log: () => HOST.open('log'), folder: async () => { const r = await HOST.chooseFolder(); if (!r) return; if (r === true) { met.clear(); take(HOST.read() || s); recall(); return become('ready'); }
     wrong = r; words(); if (open === 'about') rows.innerHTML = PANELS.about(); fit(); move(state === 'lost' ? $('#sub') : rows.querySelector('[data-act=folder]').parentNode.querySelector('.line'), { opacity: 0, transform: 'translateY(4px)' }); }
 };
 document.addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return; const d = b.dataset;
-  if (b.id === 'check') return first ? !fetching && fetchMods() : up.state !== 'checking' && up.state !== 'downloading' && HOST.check(); if (d.win) return HOST[d.win](); if (d.t) return toggle(d.t); if (b.id === 'about') return toggle('about'); if (d.act) return ACTS[d.act]();
+  if (b.id === 'check') return first ? !fetching && fetchMods() : up.state !== 'checking' && up.state !== 'downloading' && HOST.check(); if (d.win) return HOST[d.win](); if (d.t) return toggle(d.t); if (b.id === 'about') return toggle('about'); if (d.act) return ACTS[d.act](b);
   if (b === go) { if (first && first.problem && state === 'ready') return fetchMods(); return { ready: install, failed: install, done: () => HOST.close(), lost: ACTS.folder, getting: () => {}, nonet: fetchMods, ask: goBack, went: () => HOST.close(), nope: () => question(ask.what), installing: () => {} }[state](); }
   if (d.group) { meet(); const l = Object.keys(P.groups), dir = Math.sign(l.indexOf(d.group) - l.indexOf(group)); group = d.group; unrolled(); hint.textContent = ''; aimed = false; sync(); return dir && enter(dir, () => $$('#rows>[data-in]:not([hidden])')); }
   if (d.id && d.id === refused) refused = '';
@@ -624,7 +632,7 @@ window.APP = { update, sync }; if (first) { $('#about span').textContent = P.ver
 /* ---------- for the preview page and the tests; the real app can drop the lines below ---------- */
 Object.assign(APP, { show: toggle, at(x) { P.updatedFrom = ''; Object.assign(P, x); clearTimeout(timer); timer = 0; idle = true; older = 0; fine = led = false; met.clear(); group = 'fps'; up = { state: '' }; seen = ''; body.dataset.up = ''; now.innerHTML = ''; first = HOST.empty ? nothing() : null; fetching = later = go.inert = false; waits = seenView = null; trying = tries = 0; brought = ''; delete body.dataset.waits; begin(); become(state); if (first) { $('#about span').textContent = P.version; fetchMods(); } else welcome(); } });
 Object.defineProperties(APP, Object.getOwnPropertyDescriptors({ get up() { return up; }, get s() { return s; }, get was() { return was; }, get open() { return open; }, get state() { return state; }, sync, go(who, what) {
-  if (who) { take(HOST.samples[who]()); fine = led = false; group = 'fps'; } if (what === 'done') { state = body.dataset.state = 'installing'; finish(); } else if (PANELS[what]) { become('ready'); toggle(what); } else if (what === 'installing') install(); else { ended = ''; why = 'Deadlock is running. Close it, then try again.'; become(what || 'ready'); } } }));
+  if (who) { take(HOST.samples[who]()); fine = led = false; group = 'fps'; } if (what === 'done') { state = body.dataset.state = 'installing'; finish(); } else if (PANELS[what]) { become('ready'); toggle(what); } else if (what === 'installing') install(); else { ended = ''; fault = mixed = noLog = false; why = 'Deadlock is running. Close it, then try again.'; become(what || 'ready'); } } }));
 const go2 = (who, what) => HOST.scenes[what] ? HOST.scenes[what]() : (HOST.scenes.none(), APP.go(who, what));
 addEventListener('message', e => { const m = e.data; if (m && m.dlp) go2(m.start, m.state); });
 const [who, what] = location.hash.slice(1).split('/'); if (HOST.scenes) go2(HOST.samples[who] ? who : 'yours', what || 'current');

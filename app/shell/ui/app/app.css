@@ -186,8 +186,8 @@ em{font-style:normal;font-size:13px}
 /* the same ring, small, behind the name of a mod that is still on its way. It keeps its place when it is done, so the notes beside it stay where they are */
 .get{display:none;width:11px;height:11px;margin-left:10px;vertical-align:-1px;border-radius:50%;border:1.3px solid #ffffff24;border-top-color:var(--mid);animation:turn 1.4s linear infinite;transition:opacity .3s ease}.get.on{display:inline-block}.get.here{opacity:0;animation-play-state:paused}
 .half .get{position:absolute;left:100%;top:50%;margin:-5px 0 0 8px}
-#sub>*+*{margin-left:18px}
-#upd .link{display:inline}.one{white-space:nowrap}.say>b i{display:block;font-style:normal;color:var(--ink)}
+#sub>*+*,:is(#sub,#upd) .link+.link{margin-left:18px}
+#upd .link{display:inline}:is(#sub,#upd) [data-act=details]{display:inline-block;min-width:6.9em}/* room for "Could not copy" */.one{white-space:nowrap}.say>b i{display:block;font-style:normal;color:var(--ink)}
 /* once, on the first start of a new version */
 .lead{flex:1 1 100%;display:flex;justify-content:space-between;font-weight:600;padding:5px 0 3px}.lead .link{font-weight:400}
 .item{flex:1 1 100%;padding:4px 0}

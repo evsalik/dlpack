@@ -8,12 +8,13 @@
 //! with test-server takes the game to run while the file named by DLP_GAME_RUNNING is there.
 use crate::Args;
 use dlpack_core::download::{Downloader, HttpDownloader, Response};
-use dlpack_shell::Mods;
 use dlpack_shell::back;
 use dlpack_shell::run::{self, Step};
 use dlpack_shell::setup::Choices;
+use dlpack_shell::trouble::{self, Places};
 use dlpack_shell::update::{self, Store, Update};
 use dlpack_shell::wait::{self, Waits};
+use dlpack_shell::{Mods, details};
 use serde_json::{Value, json};
 use std::io::{BufRead, Write};
 use std::path::PathBuf;
@@ -68,15 +69,16 @@ fn updates(mods: &Mods, store: &Store, request: &Value) -> Option<Result<Value, 
                     app_updates: true,
                 };
                 let asked = request["asked"].as_bool().unwrap_or(false);
+                let at = Places::downloads(Some(store));
                 update::check_with(store, &net, &have, asked, &mut |u: Update| {
-                    say(json!({ "update": u }));
+                    say(json!({ "update": trouble::update(u, &at) }));
                 });
             }
             Value::Null
         }
         "use_pack" => {
             if let Err(e) = mods.use_newer() {
-                return Some(Err(e));
+                return Some(Err(trouble::unread(mods, &e)));
             }
             Value::Null
         }
@@ -94,7 +96,14 @@ fn answer(mods: &Mods, request: &Value) -> Result<Value, String> {
     }
     let missing = || "The mods are not here yet.".to_string();
     match cmd {
-        "setup" => match mods.with(|s| s.setup(VERSION))? {
+        "details" => Ok(json!(details::text(
+            mods,
+            request["said"].as_str().unwrap_or_default()
+        ))),
+        "setup" => match mods
+            .with(|s| s.setup(VERSION))
+            .map_err(|e| trouble::unread(mods, &e))?
+        {
             Some(setup) => serde_json::to_value(setup).map_err(to_value),
             None => Ok(Value::Null),
         },
@@ -147,7 +156,8 @@ fn fetch(mods: &Mods) {
         .ok()
         .and_then(|v| v.parse().ok())
         .map_or(Duration::ZERO, Duration::from_millis);
-    let mut tell = |e| say(json!({ "fetch": e }));
+    let at = Places::downloads(mods.store.as_ref());
+    let mut tell = |e| say(json!({ "fetch": trouble::fetch(e, &at) }));
     match server() {
         Some(net) => mods.fetch(&net, VERSION, delay, &mut tell),
         None => mods.fetch(&Nowhere, VERSION, delay, &mut tell),

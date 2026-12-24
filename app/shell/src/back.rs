@@ -282,18 +282,21 @@ pub fn remove(session: &mut Session, own: bool, on: &mut dyn FnMut(Step)) -> Rep
     })
 }
 
+/// No clean-up at all: `left` backups are still there.
+pub fn not_cleaned(left: usize, why: &str) -> Cleaned {
+    Cleaned {
+        removed: 0,
+        freed: 0,
+        left,
+        why: why.into(),
+    }
+}
+
 /// Deletes the old backups the page has shown.
 pub fn clean(session: &Session, names: &[String]) -> Cleaned {
     let _lock = match ready(session) {
         Ok(lock) => lock,
-        Err(reply) => {
-            return Cleaned {
-                removed: 0,
-                freed: 0,
-                left: names.len(),
-                why: reply.why,
-            };
-        }
+        Err(reply) => return not_cleaned(names.len(), &reply.why),
     };
     let c = back::clean(session.ctx.as_ref(), &session.env, names);
     Cleaned {

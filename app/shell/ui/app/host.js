@@ -244,7 +244,7 @@
           try {
             if (!await load()) throw new Error('The downloaded mods could not be read.');
           } catch (e) {
-            ev = { state: 'failed', why: String(e) };
+            ev = { state: 'failed', why: String(e.message ?? e) };
           }
         }
         on(ev);
@@ -294,6 +294,15 @@
       try {
         await navigator.clipboard.writeText(text);
         return true;
+      } catch (e) {
+        console.error(e);
+        return false;
+      }
+    },
+    // what somebody who helps needs to know, without names. `said` is what the window says; Rust adds the rest
+    async details(said) {
+      try {
+        return await window.HOST.copy(await invoke('details', { said }));
       } catch (e) {
         console.error(e);
         return false;
@@ -387,7 +396,7 @@
     try {
       r = await invoke('install', { choices: choices(setup), steps: channel });
     } catch (e) {
-      return { ok: false, title: 'Nothing was changed', why: String(e) };
+      return { ok: false, title: 'Nothing was changed', why: String(e), fault: true };
     }
     if (!r.ok) {
       // the saved mods may have turned out damaged and been thrown away: then they are fetched again first
@@ -431,9 +440,16 @@
         P.NEWS = { app: about.appNews, pack: [] };
       }
     } catch (e) {
-      document.querySelector('h1').textContent = 'The pack could not be read';
-      document.querySelector('#sub').textContent = String(e);
+      const title = 'The pack could not be read', sub = document.querySelector('#sub'), copy = document.createElement('button');
+      document.querySelector('h1').textContent = title;
+      sub.textContent = `${e} `;
+      copy.className = 'link';
+      copy.textContent = 'Copy details';
+      copy.onclick = async () => { copy.textContent = await window.HOST.details(`${title}. ${e}`) ? 'Copied' : 'Could not copy'; };
+      sub.append(copy);
       document.querySelector('#go').hidden = true;
+      const main = document.querySelector('main');
+      height(main.offsetTop + main.offsetHeight + 28);
       document.querySelectorAll('[data-win]').forEach(b => b.addEventListener('click', () => window.HOST[b.dataset.win]()));
       return;
     }
