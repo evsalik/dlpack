@@ -8,6 +8,7 @@ mod choice;
 mod fit;
 mod foot;
 mod row;
+mod slide;
 mod switch;
 mod words;
 

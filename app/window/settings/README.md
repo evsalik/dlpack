@@ -25,7 +25,7 @@ The height changes at once when rows come or go.
 |---|---|
 | `lib.rs` | A panel put together: the rows and the foot line |
 | `row.rs` | What all rows have in common: id, notes, hint, how a new row drops in |
-| `switch.rs`, `choice.rs`, `words.rs` | One file for each kind of row: a switch; words to choose from; notes |
+| `switch.rs`, `choice.rs`, `slide.rs`, `words.rs` | One file for each kind of row: a switch; words to choose from; the voices; notes |
 | `foot.rs`, `fit.rs` | The foot line and its room; names too long for their row |
 
 A new row of the model needs nothing here as long as it is one of these kinds.
