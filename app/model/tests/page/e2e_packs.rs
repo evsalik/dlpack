@@ -1262,7 +1262,6 @@ fn a_switch_with_lines_of_ones_own() {
 /// host.js `choices()`: an install gets those values back under the engine's name for them, so they stay as
 /// they are.
 #[test]
-#[ignore = "waits for M2: the engine's word for a mip bias of one's own"]
 fn an_install_leaves_values_of_ones_own() {
     let mut p = Page::with(own_values(json!({"textures": "6"})));
     p.asked();

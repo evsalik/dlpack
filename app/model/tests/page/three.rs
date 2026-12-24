@@ -235,7 +235,6 @@ fn installs_only_what_is_new() {
 
 /// three.js 3: a setting, a switch, a mod and an own mod, each where it belongs.
 #[test]
-#[ignore = "waits for M2: own mods that went to the backup are named"]
 fn installs_a_bit_of_everything() {
     installs(
         |p| {
@@ -265,7 +264,6 @@ fn installs_a_bit_of_everything() {
 /// After parity, 13: an own mod that was switched off is named on the finished screen, though the engine no longer
 /// lists it when the setup is read again.
 #[test]
-#[ignore = "waits for M2: own mods that went to the backup are named"]
 fn after_parity_an_own_mod_in_the_backup_is_named() {
     let mut p = Page::open(Who::Yours);
     p.skin("Abrams skin");
@@ -409,7 +407,6 @@ fn the_full_list_names_very_many() {
 /// three.js 3: the finished screen stays short then: five lines and how many more there are. The three own
 /// mods that went count, too.
 #[test]
-#[ignore = "waits for M2: own mods that went to the backup are named"]
 fn the_finished_screen_stays_short() {
     let mut p = very_many();
     let mut rows = vec![

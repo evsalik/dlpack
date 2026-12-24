@@ -84,10 +84,16 @@ fn install_later_leads_back() {
             (Some(_), Some(group)) => p.mods(group),
             (Some(tab), None) => p.tab(tab),
         };
-        let (before, picks) = (p.view(), p.s().clone());
+        let (mut before, picks) = (p.view(), p.s().clone());
         install_with_the_game_open(&mut p);
         assert_waits(&p);
         p.press("Install later");
+        // the wait stood in the tab's place: what was new on it has been on the screen by now, so its dot is gone
+        // (the page's `meet`). The word "New" stays in the row
+        for tab in before.tabs.iter_mut().filter(|t| t.open) {
+            tab.fresh = false;
+            tab.tip.retain(|line| !line.starts_with("New: "));
+        }
         assert!(p.asked().contains(&Ask::StopWaiting));
         assert_eq!(p.state(), State::Ready);
         assert_eq!(p.button(), "Install");
