@@ -16,6 +16,11 @@ impl Engine {
             if let (Some(store), Ok(_lock)) = (store, run::lock()) {
                 fetch::tidy(store, self.mods.in_use().as_deref());
             }
+            // The window up to 1.3.x was a web page and kept a browser's profile here, tens of MB. It goes at the
+            // first start that is not an update's: until then the old version may still have it open, or come back
+            if let (Some(store), None) = (store, &self.drawn) {
+                let _ = std::fs::remove_dir_all(store.dir.join("webview"));
+            }
             // the program may have been moved since the last start
             if let Some(menu) = &self.menu {
                 let _ = menu.started(|| run::lock().ok());

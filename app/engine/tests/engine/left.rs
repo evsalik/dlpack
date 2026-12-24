@@ -151,10 +151,11 @@ fn this_pc_is_read() {
     let mut window = Window::started(app);
     same_picks(&window, &expect["page"]);
     assert_eq!(window.heading(), expect["page"]["main"]["heading"]);
-    // the window is up: what it tidies away is nothing that it needs
+    // the window is up: what only the old one had goes, the rest stays
     window.desk.painted();
     window.rest();
     let dir = folder(&root);
+    assert!(!dir.join("webview").exists(), "the old window's own folder");
     for kept in ["last-picks.json", "memory.json", "state.json", "sets"] {
         assert!(dir.join(kept).exists(), "{kept}");
     }
@@ -195,6 +196,10 @@ fn the_picks_come_along() {
         std::fs::read(&drawn).is_ok_and(|b| b == VERSION.as_bytes())
     });
     window.rest();
+    assert!(
+        dir.join("webview").exists(),
+        "the old window may still be there, or come back"
+    );
 }
 
 #[test]
