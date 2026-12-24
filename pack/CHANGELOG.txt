@@ -1,3 +1,6 @@
+6.6.1 (24 Dec)
+- 4:3 menu fixes updated for the new Deadlock build (6956): the Christmas Broker's description shows in Street Brawl's draft again
+
 6.6.0 (24 Dec)
 - Project Sol has a third colour, Richer: halfway between Sol's own and Vibrant
 - Project Sol no longer darkens the edges of the screen, in all three colours. Its maps are written once more for this, without a new download

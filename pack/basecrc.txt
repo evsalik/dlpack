@@ -1129,7 +1129,7 @@ pak05_dir.vpk	postprocessing/basepostprocess_deadlock.vpost_c	e878576a
 pak07_dir.vpk	panorama/styles/citadel_db_page_profile.vcss_c	0a0ccc3b
 pak07_dir.vpk	panorama/styles/citadel_db_page_watch.vcss_c	954bd6c5
 pak07_dir.vpk	panorama/styles/citadel_hud_hero_builds.vcss_c	7f74087c
-pak07_dir.vpk	panorama/styles/citadel_item_draft_panel.vcss_c	a7107afb
+pak07_dir.vpk	panorama/styles/citadel_item_draft_panel.vcss_c	dc98c33c
 pak07_dir.vpk	panorama/styles/citadel_ui_ability_order.vcss_c	4e73f231
 pak07_dir.vpk	panorama/styles/post_game/citadel_db_post_game_scoreboard_new.vcss_c	2bd6633d
 pak08_dir.vpk	scripts/generic_data.vdata_c	a2ad3c18
