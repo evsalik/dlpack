@@ -12,6 +12,7 @@ use crate::answer::answered;
 use crate::layout::BODY_LEFT;
 use crate::log::{LEFT, follow, log_list, scrolled};
 use crate::marks::{self, answers, marked, seen};
+use crate::read::read;
 use crate::run::Run;
 use crate::{Arrival, Ink, Laid, Measure, Swapped, WIDTH, lay_out};
 
@@ -135,8 +136,12 @@ impl RenderOnce for TextBlocks {
             .enumerate()
             .map(|(n, block)| answered(&kit, n, block))
             .collect();
-        for (run, mark) in runs.into_iter().zip(marked) {
+        let mut read = read(&runs).into_iter().peekable();
+        for (n, (run, mark)) in runs.into_iter().zip(marked).enumerate() {
             let (mut share, right, mut down) = self.arrival.at(run.block);
+            if let Some(piece) = read.next_if(|piece| piece.first == n) {
+                page = page.child(piece.place("text-read", right, down));
+            }
             let mut ink = colour(run.style.ink);
             if let Some((act, block)) = swap
                 && run.block == block

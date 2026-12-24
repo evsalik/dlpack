@@ -31,6 +31,7 @@ pub fn bar(view: &GroupsBar, send: &Send, kit: &Kit, window: &Window) -> AnyElem
     let open = view.tabs.iter().position(|tab| tab.open);
     let groups: Vec<Group> = view.tabs.iter().map(|tab| tab.group).collect();
     let tabs = Tabs::thin("settings-groups")
+        .called("Kind of mod")
         .tabs(view.tabs.iter().map(tab))
         .open(open)
         .rule(-PAD, ROW + 2.0 * PAD)
@@ -49,6 +50,7 @@ pub fn bar(view: &GroupsBar, send: &Send, kit: &Kit, window: &Window) -> AnyElem
     };
     let what = link("settings-what", &view.what, Action::What)
         .lit(view.telling)
+        .opens(Some(view.telling))
         .quiet_line();
     let all = link("settings-all", &view.all, Action::GroupAll);
     // "All off" and "All on" end at the same place, and "What they do" does not move with them

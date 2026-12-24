@@ -4,15 +4,17 @@ use std::ops::Range;
 use std::rc::Rc;
 use std::time::Duration;
 
+use gpui::accesskit::{Action, ActionData, Node, NodeId, TextDirection, TextPosition, TextSelection};
 use gpui::{
-    App, Bounds, ClipboardItem, ClipboardKind, ContentMask, Context, CursorStyle, DispatchPhase, ElementId,
-    ElementInputHandler, Entity, EntityInputHandler, FocusHandle, IntoElement, KeyDownEvent, MouseButton,
-    MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels, Point, RenderOnce, Rgba, ShapedLine, SharedString,
-    Subscription, Task, TextAlign, TextRun, UTF16Selection, UnderlineStyle, Window, canvas, div, fill, font,
-    point, prelude::*, px, size,
+    A11ySubtreeBuilder, App, Bounds, ClipboardItem, ClipboardKind, ContentMask, Context, CursorStyle,
+    DispatchPhase, ElementId, ElementInputHandler, Entity, EntityInputHandler, FocusHandle, IntoElement,
+    KeyDownEvent, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels, Point, RenderOnce, Rgba,
+    Role, ShapedLine, SharedString, Subscription, Task, TextAlign, TextRun, UTF16Selection, UnderlineStyle,
+    Window, canvas, div, fill, font, point, prelude::*, px, size,
 };
 
 use crate::edit::{Edit, scrolled};
+use crate::reader::{Reader, by_reader};
 use crate::root::{Touch, ring};
 use crate::scale::{Place, tall, z, zoom};
 use crate::state::{Key, Kit};
@@ -186,6 +188,61 @@ impl Typing {
         true
     }
 
+    /// A screen reader puts another number in, as if it was typed and Enter pressed.
+    fn put(&mut self, text: &str, window: &mut Window, cx: &mut Context<Self>) {
+        let typed_in = self.focus.is_focused(window);
+        self.begin(cx);
+        let Some((edit, _)) = &mut self.edit else {
+            return;
+        };
+        edit.settle();
+        edit.select_all();
+        let typed = edit.put(None, text.trim());
+        self.after(typed, window, cx);
+        if !typed_in {
+            self.end(window, cx);
+        }
+    }
+
+    /// A screen reader moves the caret or selects. Counted in letters.
+    fn choose(&mut self, from: usize, to: usize, window: &mut Window, cx: &mut Context<Self>) {
+        let Some((edit, _)) = &mut self.edit else {
+            return;
+        };
+        let at = |n: usize| {
+            edit.text()
+                .char_indices()
+                .nth(n)
+                .map_or(edit.text().len(), |(at, _)| at)
+        };
+        let (from, to) = (at(from), at(to));
+        edit.settle();
+        edit.go(from, false);
+        edit.go(to, true);
+        self.after(false, window, cx);
+    }
+
+    /// What a screen reader is told of the text: its letters, and while it is typed in the caret.
+    fn tell(&self) -> Told {
+        let Some((edit, _)) = &self.edit else {
+            return Told {
+                text: self.given.to_string(),
+                chosen: None,
+            };
+        };
+        let letters = |at: usize| edit.text()[..at].chars().count();
+        let chosen = edit.selected();
+        let (from, to) = if edit.reversed() {
+            (chosen.end, chosen.start)
+        } else {
+            (chosen.start, chosen.end)
+        };
+        Told {
+            text: edit.text().to_string(),
+            chosen: Some((letters(from), letters(to))),
+        }
+    }
+
     /// The place in the text nearest to a point of the window.
     fn at(&self, x: Pixels) -> usize {
         self.line
@@ -222,6 +279,53 @@ impl Typing {
             self.after(false, window, cx);
         }
     }
+}
+
+/// The text of a box for a screen reader. `chosen`: from which letter to which, the caret at the second.
+struct Told {
+    text: String,
+    chosen: Option<(usize, usize)>,
+}
+
+/// Which letter of the box the reader means.
+const LETTERS: &str = "letters";
+
+impl Told {
+    fn write(&self, builder: &mut A11ySubtreeBuilder<'_>) {
+        let id = builder.synthetic_node_id(LETTERS);
+        let mut run = Node::new(Role::TextRun);
+        run.set_value(self.text.as_str());
+        run.set_text_direction(TextDirection::LeftToRight);
+        run.set_character_lengths(self.text.chars().map(|c| c.len_utf8() as u8).collect::<Vec<_>>());
+        run.set_word_starts(word_starts(&self.text));
+        builder.push_child(id, run);
+        if let Some((from, to)) = self.chosen {
+            let at = |node: NodeId, character_index| TextPosition {
+                node,
+                character_index,
+            };
+            builder.parent_node().set_text_selection(TextSelection {
+                anchor: at(id, from),
+                focus: at(id, to),
+            });
+        }
+    }
+}
+
+/// The letters words begin at. A screen reader can count to 255 of them.
+fn word_starts(text: &str) -> Vec<u8> {
+    let mut before = ' ';
+    let mut starts = Vec::new();
+    for (n, c) in text.chars().enumerate() {
+        if before.is_whitespace()
+            && !c.is_whitespace()
+            && let Ok(n) = u8::try_from(n)
+        {
+            starts.push(n);
+        }
+        before = c;
+    }
+    starts
 }
 
 fn copy(edit: &Edit, cx: &App) {
@@ -346,6 +450,8 @@ impl EntityInputHandler for Typing {
 pub struct NumberBox {
     id: ElementId,
     text: SharedString,
+    called: SharedString,
+    described: Option<SharedString>,
     width: f32,
     bare: bool,
     hint: Option<SharedString>,
@@ -362,6 +468,8 @@ impl NumberBox {
         Self {
             id: id.into(),
             text: text.into(),
+            called: SharedString::default(),
+            described: None,
             width: Self::WIDTH,
             bare: false,
             hint: None,
@@ -369,6 +477,16 @@ impl NumberBox {
             on_type: None,
             on_done: None,
         }
+    }
+    /// What a screen reader calls it: "Width".
+    pub fn called(mut self, name: impl Into<SharedString>) -> Self {
+        self.called = name.into();
+        self
+    }
+    /// What a screen reader says about it after its name and number: "480 to 16384 only".
+    pub fn described(mut self, words: impl Into<SharedString>) -> Self {
+        self.described = Some(words.into());
+        self
     }
     /// What the foot line says while the box is typed in.
     pub fn hint(mut self, hint: impl Into<SharedString>) -> Self {
@@ -403,6 +521,7 @@ impl RenderOnce for NumberBox {
         let key = Key::new(&self.id);
         let focus = kit.focus_handle(key, cx);
         let focused = focus.is_focused(window);
+        kit.stop_drawn(key, focused);
         let typing = window.use_keyed_state(self.id.clone(), cx, {
             let (focus, given) = (focus.clone(), self.text.clone());
             move |window, cx| Typing::new(focus, given, window, cx)
@@ -416,8 +535,35 @@ impl RenderOnce for NumberBox {
             kit.set_hint_now(key, hint, window);
         }
         let (fade, bare) = (self.fade, self.bare);
+        let told = typing.read(cx).tell();
         let mut field = div()
             .id(self.id)
+            .role(Role::TextInput)
+            .aria_label(self.called)
+            .aria_value(told.text.clone())
+            .reached(&focus)
+            .on_a11y_action(Action::SetValue, {
+                let typing = typing.clone();
+                move |data, window, cx| {
+                    let text = match data {
+                        Some(ActionData::Value(text)) => text.to_string(),
+                        Some(ActionData::NumericValue(number)) => number.to_string(),
+                        _ => return,
+                    };
+                    by_reader(window, cx);
+                    typing.update(cx, |s, cx| s.put(&text, window, cx));
+                }
+            })
+            .on_a11y_action(Action::SetTextSelection, {
+                let typing = typing.clone();
+                move |data, window, cx| {
+                    if let Some(ActionData::SetTextSelection(to)) = data {
+                        let (from, to) = (to.anchor.character_index, to.focus.character_index);
+                        typing.update(cx, |s, cx| s.choose(from, to, window, cx));
+                    }
+                }
+            })
+            .a11y_synthetic_children(move |builder| told.write(builder))
             .relative()
             .flex_none()
             .w(z(self.width))
@@ -432,6 +578,9 @@ impl RenderOnce for NumberBox {
                     }
                 }
             });
+        if let Some(described) = self.described {
+            field = field.aria_description(described);
+        }
         if !bare {
             field = field.rounded(z(RADIUS)).bg(fade.solid(col(WELL)));
         }

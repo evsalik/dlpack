@@ -6,13 +6,13 @@ use std::rc::Rc;
 use dlpack_kit::gpui::{App, IntoElement, RenderOnce, Window, div, prelude::*};
 use dlpack_kit::motion::Bez;
 use dlpack_kit::{
-    ARCHIVO_650_NARROW, Fade, GOLD, INK, Key, Kit, MID, PANEL, Place, Type, col, figure, painted, spot, tall,
-    text, z,
+    ARCHIVO_650_NARROW, Fade, GOLD, INK, Key, Kit, MID, PANEL, Place, Type, col, figure, painted, said, spot,
+    tall, text, words as read, z,
 };
 use dlpack_model::flow::text::plain;
 use dlpack_model::flow::{BarView, GainView, Piece, Trend};
 
-use crate::para::Para;
+use crate::para::{Para, over};
 
 const WIDTH: f32 = 504.0;
 /// The column of the figure, and the bars beside it.
@@ -235,6 +235,13 @@ impl RenderOnce for Gain {
         let there = Bez::OUT.at((ms / RISE_MS).min(1.0)) as f32;
         let top = TOP + (1.0 - there) * RISE;
         let rising = Fade::new(there, PANEL);
+        // the number it counts to, not every one on the way
+        let (whole, high) = if gain.figure.is_empty() {
+            (plain(&gain.beside), at.statement.height())
+        } else {
+            (format!("{}{}%", gain.sign, gain.figure), Type::FIGURE.line)
+        };
+        all = all.child(over((0.0, TOP), (LEFT, high), read("gain-figure", whole)));
         if gain.figure.is_empty() {
             all = all.children(
                 at.statement
@@ -248,12 +255,21 @@ impl RenderOnce for Gain {
             all = all.child(spot(0.0, top, number));
         }
         let (y, words) = &at.words;
-        all = all.children(words.draw(0.0, *y, mid, ink, None));
+        all = all
+            .children(words.read(0, 0.0, *y))
+            .children(words.draw(0.0, *y, mid, ink, None));
 
         let x = LEFT + BESIDE;
         let room = BARS - at.names - at.amounts - 2.0 * COLUMN_GAP;
         for (n, (bar, line)) in gain.bars.iter().zip(&at.lines).enumerate() {
             let y = at.bars_top + line.top;
+            let whole = said([
+                bar.name.as_str(),
+                bar.word.as_deref().unwrap_or_default(),
+                bar.figure.as_deref().unwrap_or_default(),
+            ]);
+            let whole = read(("gain-bar", n), whole);
+            all = all.child(over((x, y), (BARS, line.height), whole));
             all = all.children(line.name.draw(x, y, ink, ink, None));
             if let Some((word, (dx, dy))) = bar.word.as_ref().zip(line.word) {
                 all = all.child(spot(x + dx, y + dy, text(word.clone(), LINE, mid)));
@@ -278,9 +294,13 @@ impl RenderOnce for Gain {
         }
         if let Some(more) = &gain.more {
             let y = at.bars_top + at.more;
+            let whole = read("gain-more", more.clone());
+            all = all.child(over((x, y), (BARS, LINE.line), whole));
             all = all.child(spot(x, y, text(more.clone(), LINE, mid)));
         }
-        all.children(at.source.draw(x, at.bars_top + at.source_top, mid, ink, None))
+        let source_top = at.bars_top + at.source_top;
+        all = all.children(at.source.read(1, x, source_top));
+        all.children(at.source.draw(x, source_top, mid, ink, None))
     }
 }
 

@@ -37,10 +37,10 @@ pub fn root(window: &mut Window, cx: &mut App) -> Stateful<Div> {
     // What had the focus may be gone from the window, a link of a panel that was shut: GPUI then hands
     // the keys to nothing. It is looked at once this picture is there, because what gets the focus while
     // a picture is drawn is not in the picture before it.
-    let whole = focus.clone();
+    let (whole, at_rest) = (focus.clone(), focus.clone());
     window.on_next_frame(move |window, cx| {
-        if !whole.contains_focused(window, cx) {
-            whole.focus(window, cx);
+        if !at_rest.contains_focused(window, cx) {
+            at_rest.focus(window, cx);
         }
     });
     div()
@@ -86,11 +86,17 @@ pub fn root(window: &mut Window, cx: &mut App) -> Stateful<Div> {
             .absolute()
             .size_0(),
         )
-        .on_key_down(|ev: &KeyDownEvent, window, cx| {
+        .on_key_down(move |ev: &KeyDownEvent, window, cx| {
             if ev.keystroke.key == "tab" {
                 // what the focus leaves no longer speaks; what it reaches says its own
-                Kit::of(cx).clear_hint();
-                if ev.keystroke.modifiers.shift {
+                let (kit, back) = (Kit::of(cx), ev.keystroke.modifiers.shift);
+                kit.clear_hint();
+                if whole.is_focused(window)
+                    && let Some(from) = kit.walk_from(back, cx)
+                {
+                    from.focus(window, cx);
+                }
+                if back {
                     window.focus_prev(cx);
                 } else {
                     window.focus_next(cx);
@@ -155,7 +161,9 @@ pub struct Stop {
 pub fn stop(key: Key, window: &Window, cx: &mut App) -> Stop {
     let kit = Kit::of(cx);
     let handle = kit.focus_handle(key, cx);
-    let ring = kit.walking() && handle.is_focused(window);
+    let focused = handle.is_focused(window);
+    kit.stop_drawn(key, focused);
+    let ring = kit.walking() && focused;
     if ring {
         kit.ring_stop(key);
     }

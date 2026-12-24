@@ -3,12 +3,13 @@
 use std::rc::Rc;
 
 use gpui::{
-    AnyElement, App, Div, ElementId, IntoElement, RenderOnce, Rgba, SharedString, Stateful, Window, div,
-    linear_color_stop, linear_gradient, prelude::*,
+    AnyElement, App, Div, ElementId, IntoElement, RenderOnce, Rgba, Role, SharedString, Stateful, Toggled,
+    Window, div, linear_color_stop, linear_gradient, prelude::*,
 };
 
 use crate::motion::reveal;
 use crate::paint::painted;
+use crate::reader::{Reader, said};
 use crate::root::{Touch, ring, stop};
 use crate::scale::{Place, Placed, spot, tall, z};
 use crate::state::{Key, Kit};
@@ -170,6 +171,7 @@ type Flip = Rc<dyn Fn(&bool, &mut Window, &mut App)>;
 pub struct SwitchRow {
     id: ElementId,
     name: SharedString,
+    called: Option<SharedString>,
     on: bool,
     half: bool,
     width: Option<f32>,
@@ -199,6 +201,7 @@ impl SwitchRow {
         Self {
             id: id.into(),
             name: name.into(),
+            called: None,
             on: false,
             half: false,
             width: None,
@@ -216,6 +219,11 @@ impl SwitchRow {
     }
     pub fn on(mut self, on: bool) -> Self {
         self.on = on;
+        self
+    }
+    /// The whole name for a screen reader, where the one on the screen was cut.
+    pub fn called(mut self, name: impl Into<SharedString>) -> Self {
+        self.called = Some(name.into());
         self
     }
     /// A half row: 236 wide, 48 high, its notes under the name.
@@ -407,8 +415,21 @@ impl RenderOnce for SwitchRow {
         } else {
             fade
         };
+        // as on the page: the notes and the gain are part of what the switch is called
+        let notes = self.notes.iter().map(|note| &*note.text);
+        let gain = self.gain.as_deref().filter(|_| !half);
+        let called = said(
+            [&**self.called.as_ref().unwrap_or(&self.name)]
+                .into_iter()
+                .chain(notes)
+                .chain(gain),
+        );
         let mut row = div()
             .id(self.id)
+            .role(Role::Switch)
+            .aria_label(called)
+            .aria_toggled(Toggled::from(self.on))
+            .aria_disabled(waiting)
             .relative()
             .flex_none()
             .w(z(w))
@@ -464,7 +485,7 @@ impl RenderOnce for SwitchRow {
         }
         let text_top = if half { 35.0 } else { 32.0 };
         if let Some(explained) = explanation(&lines, opened, 0.0, text_top, Self::text_width(w), fade) {
-            row = row.child(explained);
+            row = row.child(explained).aria_description(lines.join(" "));
         }
         if focus.ring {
             // around the button, which is 32 high when shut
@@ -484,7 +505,14 @@ impl RenderOnce for SwitchRow {
         let hint = pointed_note(&kit, key, &self.notes).or(self.hint);
         let on = self.on;
         let on_flip = self.on_flip;
+        let by_reader = on_flip.clone();
         row.track_focus(&focus.handle)
+            .reached(&focus.handle)
+            .pressed_by_reader(move |window, cx| {
+                if let Some(f) = &by_reader {
+                    f(&!on, window, cx);
+                }
+            })
             .cursor_pointer()
             .touch_with_hint(key, hint, cx)
             .on_click(move |_, window, cx| {

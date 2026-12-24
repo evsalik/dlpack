@@ -270,6 +270,12 @@ impl Frame {
         self.after(cx);
     }
 
+    /// Draws this view from the next picture on.
+    #[cfg(test)]
+    pub(crate) fn shows(&mut self, view: View) {
+        self.view = Rc::new(view);
+    }
+
     /// The window is open: from now on it is fitted by Windows' own calls where there are any.
     pub fn opened(&mut self, hwnd: win::Handle) {
         self.hwnd = hwnd;
@@ -664,6 +670,7 @@ impl Frame {
         let send = self.send.clone();
         div().absolute().left(z(PAD)).top(z(0.0)).child(
             Tabs::thick(TABS_ID)
+                .called("Settings")
                 .tabs(tabs)
                 .open(shown.iter().position(|tab| tab.open))
                 .spread(WIDTH - 2.0 * PAD)

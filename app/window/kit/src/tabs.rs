@@ -3,10 +3,11 @@
 
 use std::rc::Rc;
 
-use gpui::{App, ElementId, IntoElement, RenderOnce, SharedString, Window, div, prelude::*};
+use gpui::{App, ElementId, IntoElement, RenderOnce, Role, SharedString, Window, div, prelude::*};
 
 use crate::motion::{Bez, DOT_MS, DOT_SMALL, GROUP_DOT_MS};
 use crate::paint::painted;
+use crate::reader::Reader;
 use crate::root::{Touch, ring, stop};
 use crate::scale::{Place, z};
 use crate::state::{Key, Kit};
@@ -71,12 +72,15 @@ type Pick = Rc<dyn Fn(&usize, &mut Window, &mut App)>;
 
 /// A row of tabs with its sliding line.
 ///
-/// Thick: the main tabs. 48 high, names in the heavier face 26 apart, a 2 px line at the foot.
-/// Thin: the groups under them. 38 high, plain names 22 apart, a 1 px line.
+/// Thick: the main tabs. 48 high, names in the heavier face 26 apart, a 2 px line at the foot. Each is a
+/// button that opens and shuts its panel, and a stop for the Tab key.
+/// Thin: the groups under them. 38 high, plain names 22 apart, a 1 px line. One of them is always open: they
+/// are one stop, and the arrow keys go round them.
 #[derive(IntoElement)]
 pub struct Tabs {
     id: ElementId,
     kind: Kind,
+    called: SharedString,
     tabs: Vec<Tab>,
     open: Option<usize>,
     spread: Option<f32>,
@@ -93,6 +97,7 @@ impl Tabs {
         Self {
             id: id.into(),
             kind: Kind::Thick,
+            called: SharedString::default(),
             tabs: Vec::new(),
             open: None,
             spread: None,
@@ -117,6 +122,11 @@ impl Tabs {
         line.part(nth as u64 + 16)
     }
 
+    /// What a screen reader calls all of them together: "Settings".
+    pub fn called(mut self, name: impl Into<SharedString>) -> Self {
+        self.called = name.into();
+        self
+    }
     pub fn tab(mut self, tab: impl Into<Tab>) -> Self {
         self.tabs.push(tab.into());
         self
@@ -191,9 +201,12 @@ impl RenderOnce for Tabs {
             }
         });
 
+        let n = widths.len();
         let dot_ms = if thick { DOT_MS } else { GROUP_DOT_MS };
         let mut row = div()
             .id(self.id)
+            .role(if thick { Role::Navigation } else { Role::TabList })
+            .aria_label(self.called)
             .relative()
             .flex_none()
             .w(z(total))
@@ -206,14 +219,18 @@ impl RenderOnce for Tabs {
             let on = kit.fade(k.part(OPEN), if is_open { 1.0 } else { 0.0 });
             let colour = mix(col(MID), col(INK), lit.max(on));
             let focus = stop(k, window, cx);
+            // of the thin ones Tab only comes to the open one
+            let walked_to = thick || open.map_or(i == 0, |open| open == i);
             let mut one = div()
                 .id(("tab", i))
+                .role(if thick { Role::Button } else { Role::Tab })
+                .aria_label(tab.name.clone())
                 .absolute()
                 .left(z(lefts[i]))
                 .top(z(0.0))
                 .w(z(widths[i]))
                 .h(z(height))
-                .track_focus(&focus.handle)
+                .track_focus(&focus.handle.clone().tab_stop(walked_to))
                 .child(
                     text(tab.name.clone(), ty, colour)
                         .absolute()
@@ -251,14 +268,51 @@ impl RenderOnce for Tabs {
                 one = one.child(ring(6.0, if thick { 3.0 } else { 1.0 }));
             }
             if let Some(tip) = &tab.tip {
-                one = one.tooltip(crate::tip::tip(tip.clone()));
+                one = one
+                    .tooltip(crate::tip::tip(tip.clone()))
+                    .aria_description(tip.replace('\n', ", "));
             }
+            let by_reader = self.on_pick.clone();
+            let press = move |window: &mut Window, cx: &mut App| {
+                if let Some(f) = &by_reader {
+                    f(&i, window, cx);
+                }
+            };
+            one = one.reached(&focus.handle);
+            // a main tab is a button that opens its panel, a kind of mod is one of a few
+            one = if thick {
+                one.opened_by_reader(Some(is_open), press)
+            } else {
+                one.aria_selected(is_open)
+                    .aria_position_in_set(i + 1)
+                    .pressed_by_reader(press)
+            };
             let on_pick = self.on_pick.clone();
             one = one.cursor_pointer().touch(k, cx).on_click(move |_, window, cx| {
                 if let Some(f) = &on_pick {
                     f(&i, window, cx);
                 }
             });
+            if !thick {
+                let on_pick = self.on_pick.clone();
+                one = one.on_key_down(move |ev, window, cx| {
+                    let to = match ev.keystroke.key.as_str() {
+                        "left" | "up" => (i + n - 1) % n,
+                        "right" | "down" => (i + 1) % n,
+                        "home" => 0,
+                        "end" => n - 1,
+                        _ => return,
+                    };
+                    cx.stop_propagation();
+                    let to_tab = Kit::of(cx).focus_handle(Self::nth(key, to), cx);
+                    to_tab.focus(window, cx);
+                    if Some(to) != open
+                        && let Some(f) = &on_pick
+                    {
+                        f(&to, window, cx);
+                    }
+                });
+            }
             row = row.child(one);
         }
         row

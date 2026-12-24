@@ -105,7 +105,10 @@ impl RenderOnce for Facts {
         let at = Layout::of(&kit, window, &self.parts, self.end);
         let on = self.on.as_ref();
         let parts = at.parts.iter();
-        let parts = parts.flat_map(|((x, y), para)| para.draw(*x, *y, col(MID), col(INK), on));
+        let parts = parts.enumerate().flat_map(|(n, ((x, y), para))| {
+            para.read(n, *x, *y)
+                .chain(para.draw(*x, *y, col(MID), col(INK), on))
+        });
         div()
             .relative()
             .flex_none()

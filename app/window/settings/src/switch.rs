@@ -24,6 +24,7 @@ impl Draw<'_> {
         let room = beside_switch(row, view, &self.measure());
         let (name, hint) = self.name(row, behind_room, room);
         let mut switch = SwitchRow::new(id, name)
+            .called(row.name.clone())
             .on(view.on)
             .waiting(row.waits)
             .fade(self.fade);

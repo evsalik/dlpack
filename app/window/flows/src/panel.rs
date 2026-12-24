@@ -3,7 +3,7 @@
 
 use std::rc::Rc;
 
-use dlpack_kit::gpui::{App, Div, IntoElement, RenderOnce, Window, div, prelude::*};
+use dlpack_kit::gpui::{App, Div, IntoElement, RenderOnce, Stateful, Window, div, prelude::*};
 use dlpack_kit::motion::arrive_wait;
 use dlpack_kit::{Column, Key, Kit, Note, PANEL, Place, SwitchRow, col, z};
 use dlpack_model::Action;
@@ -106,8 +106,9 @@ impl RenderOnce for FlowPanel {
                 other => other,
             };
             before += run.len();
-            let place = div().left(z(SIDE));
-            let ours = |what: Div| what.left(z(SIDE + right)).opacity(share).at(down);
+            // the texts of two blocks count from 0 both: their ids stand under this one
+            let place = div().id(("flow-part", before)).left(z(SIDE));
+            let ours = |what: Stateful<Div>| what.left(z(SIDE + right)).opacity(share).at(down);
             let place = match run {
                 [Block::Gain(gain)] => {
                     ours(place.child(Gain::new(Rc::new(gain.clone())).finished(self.cues.finished)))

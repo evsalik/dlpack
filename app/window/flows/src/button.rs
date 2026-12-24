@@ -3,13 +3,13 @@
 use std::rc::Rc;
 
 use dlpack_kit::gpui::{
-    App, Background, ElementId, IntoElement, RenderOnce, Rgba, Window, div, linear_color_stop,
+    App, Background, ElementId, IntoElement, RenderOnce, Rgba, Role, Window, div, linear_color_stop,
     linear_gradient, prelude::*,
 };
 use dlpack_kit::motion::{Bez, FADE_MS, WORD_MS, WORD_RISE, arrived};
 use dlpack_kit::{
-    Brush, FILL, GOLD, GOLD_UP, INK, Key, Kit, ON_GOLD, Place, Touch, Type, WHITE, col, col_a, mix, painted,
-    press_share, ring, stop, text, thinned, z,
+    Brush, FILL, GOLD, GOLD_UP, INK, Key, Kit, ON_GOLD, Place, Reader, Touch, Type, WHITE, col, col_a, mix,
+    painted, press_share, ring, stop, text, thinned, z,
 };
 use dlpack_model::Action;
 use dlpack_model::flow::{Act, ButtonView, MainView, State};
@@ -186,6 +186,12 @@ impl RenderOnce for Go {
         let top = 11.0 + (Type::BUTTON.size - ty.size) * 11.0 / 15.0 + ((1.0 - here) * WORD_RISE) as f32;
         let mut button = div()
             .id(GO)
+            .role(if bar {
+                Role::ProgressIndicator
+            } else {
+                Role::Button
+            })
+            .aria_label(self.button.label.clone())
             .relative()
             .flex_none()
             .w(z(w))
@@ -210,16 +216,31 @@ impl RenderOnce for Go {
             button = button.child(ring(RADIUS, 3.0));
         }
         // also while it is the bar it knows whether the pointer is on it: afterwards it is a button again
-        let button = button.track_focus(&focus.handle).touch(key, cx);
+        let button = button
+            .track_focus(&focus.handle)
+            .reached(&focus.handle)
+            .touch(key, cx);
+        if bar {
+            // where it is going, not every step of the way there
+            return button
+                .aria_min_numeric_value(0.0)
+                .aria_max_numeric_value(100.0)
+                .aria_numeric_value(f64::from((to * 100.0).round()));
+        }
         if rests {
-            return button;
+            return button.aria_disabled(true);
         }
         let on = self.on;
-        button.cursor_pointer().on_click(move |_, window, cx| {
+        let go = move |window: &mut Window, cx: &mut App| {
             if let Some(on) = &on {
                 on(&Action::Flow(Act::Go), window, cx);
             }
-        })
+        };
+        let by_reader = go.clone();
+        button
+            .pressed_by_reader(by_reader)
+            .cursor_pointer()
+            .on_click(move |_, window, cx| go(window, cx))
     }
 }
 

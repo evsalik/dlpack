@@ -1,14 +1,15 @@
 //! The list of all versions, scrolling in the room that the newest two had.
 
-use dlpack_kit::{Fade, Key, Kit, MID, PANEL, Touch, col, col_a, ring, stop, z, zoom};
+use dlpack_kit::{Fade, Key, Kit, MID, PANEL, Reader, Touch, col, col_a, ring, stop, z, zoom};
 use gpui::{
     AnyElement, App, Bounds, ElementId, Entity, KeyDownEvent, MouseButton, MouseDownEvent, MouseMoveEvent,
-    MouseUpEvent, Pixels, ScrollDelta, ScrollEvent, Window, canvas, div, linear_color_stop, linear_gradient,
-    prelude::*,
+    MouseUpEvent, Pixels, Role, ScrollDelta, ScrollEvent, Window, canvas, div, linear_color_stop,
+    linear_gradient, prelude::*,
 };
 
 use crate::WIDTH;
 use crate::layout::LogAt;
+use crate::read::read;
 use crate::scroll::{Scroll, dragged, key, thumb};
 use crate::view::{colour, words_at};
 
@@ -94,7 +95,10 @@ pub fn log_list(
     let id = log_id();
     let focus = stop(Key::new(&id), window, cx);
 
-    let mut words = div().absolute().left(z(LEFT)).top(z(-at));
+    // a screen reader has all of them, wherever the list is scrolled to
+    let read = read(&log.runs);
+    let read = read.into_iter().map(|piece| piece.place("log-read", 0.0, 0.0));
+    let mut words = div().absolute().left(z(LEFT)).top(z(-at)).children(read);
     for (run, mark) in log.runs.into_iter().zip(marks) {
         let seen = run.y + run.style.ty.line > at && run.y < at + height;
         if seen {
@@ -104,10 +108,13 @@ pub fn log_list(
     }
     let list = div()
         .id(id)
+        .role(Role::Region)
+        .aria_label("All versions")
         .absolute()
         .size_full()
         .overflow_hidden()
         .track_focus(&focus.handle)
+        .reached(&focus.handle)
         .child(words)
         .on_mouse_down(MouseButton::Left, {
             let (state, handle) = (state.clone(), focus.handle.clone());
