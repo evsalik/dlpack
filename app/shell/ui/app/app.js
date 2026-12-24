@@ -545,7 +545,7 @@ async function question(what) {
 }
 function stay() {
   if (ask.busy) return; if (ask.at === 'failed') broke(ask.said); become(ask.from === 'about' ? 'ready' : ask.at, ask.from); move($('h1'), { opacity: 0, transform: 'translateY(4px)' });
-  if (byKey.contains('keys')) { const b = rows.querySelector(`[data-act=${{ undo: 'back', remove: 'out', clean: 'tidy' }[ask.what]}]`); if (b) b.focus(); }
+  if (byKey.contains('keys')) { const b = $(ask.at === 'failed' && ask.from === null ? '#sub [data-act=back]' : `#rows [data-act=${{ undo: 'back', remove: 'out', clean: 'tidy' }[ask.what]}]`); if (b) b.focus(); }
 }
 function keepOwn() { ask.own = !ask.own; check(rows.querySelector('[data-act=own]'), ask.own); $('#mods').textContent = ownText(); }
 async function goBack() {
@@ -591,8 +591,8 @@ const status = () => (({ checking: 'Checking now.', current: up.stale ? `GitHub 
   restart: `App ${one(up.version)} is downloaded and starts the next time you open the app. ${link('restart', 'Restart now')}`, pack: `${one(arrival()[0])} downloaded at ${esc(up.at)}.`, failed: `${esc(up.why)} <span class="one">${link('check', 'Try again')}${COPY}</span>` }[up.state] || (first && fetching ? `Getting the mods, ${percent(first.share)}.` : 'Not checked yet.')) + (newer() ? P.pack !== P.packInGame ? ` Your game has pack ${one(P.packInGame)} until you press Install.` : ' Not in your game until you press Install.' : ''));
 // the same in the title bar, in as few words as possible. Downloaded and installed are never mixed up
 const told = () => ({ checking: 'Checking', current: state === 'installing' ? '' : up.stale ? seen ? `Last checked at ${esc(seen)}` : 'Try again in 5 minutes' : !newer() && !s.dropped ? `You have the latest pack, ${esc(P.pack)}` : s.dropped || P.pack !== P.packInGame ? `Pack ${esc(P.pack)} is the latest` : 'The latest mods are downloaded',
-  downloading: `${up.what === 'app' ? 'New app version' : up.what === 'mods' ? 'Mods' : up.version && up.version !== P.pack ? 'Pack ' + esc(up.version) : 'New mods'} <span aria-hidden="true">${share(up)}</span>`, restart: state === 'installing' ? 'New app version downloaded' : link('restart', 'Restart to update the app'),
-  pack: /ready|installing/.test(state) ? `${esc(arrival()[0])} downloaded` : newer() ? link('again', esc(arrival().join(' ')) + ' ready') : '', offline: 'No connection', failed: link('about', 'Update failed'), closed: 'Updates are off' }[up.state] || '');
+  downloading: `${up.what === 'app' ? 'New app version' : up.what === 'mods' ? 'Mods' : up.version && up.version !== P.pack ? 'Pack ' + esc(up.version) : 'New mods'} <span aria-hidden="true">${share(up)}</span>`, restart: link('restart', 'Restart to update the app'),
+  pack: state === 'ready' ? `${esc(arrival()[0])} downloaded` : newer() ? link('again', esc(arrival().join(' ')) + ' ready') : '', offline: 'No connection', failed: link('about', 'Update failed'), closed: 'Updates are off' }[up.state] || '');
 // beside a long version number (a beta, a practice copy) "You have the latest pack" doesn't fit: then it says the same in fewer words. Every other line keeps its link and its share
 function bar(t) { now.innerHTML = t; if (t.startsWith('You have the latest pack,') && now.scrollWidth > now.clientWidth) now.textContent = now.textContent.replace('You have the latest', 'Latest'); }
 // a pack has been downloaded while the window is open, also one that takes the place of another that was waiting: the heading comes up in mustard and cools down
@@ -710,7 +710,6 @@ document.addEventListener('keydown', e => {
   if (e.key === 'Escape' && open && /ready|lost|getting|nonet/.test(state)) { const b = nav.querySelector(`[data-t="${open}"]`); toggle(open); return b && b.focus(); }
   if (e.key === 'Enter' && e.target.matches('.box')) return e.target.blur();
   if (e.key === 'Escape' && state === 'ask') return stay();
-  if (e.key === 'Escape' && waits) return hold();
   const r = e.target.closest('[role=radio],[role=tab]'); if (!r || !/^Arrow/.test(e.key)) return; e.preventDefault();
   const l = $$('[role=radio],[role=tab]', r.parentNode), n = l[(l.indexOf(r) + (/Right|Down/.test(e.key) ? 1 : l.length - 1)) % l.length]; n.focus(); if (n.dataset.v !== 'custom') return n.click(); s.res = 'custom'; sync(); tip(n);
 });
