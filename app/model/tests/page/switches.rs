@@ -141,7 +141,7 @@ fn a_figure_only_where_it_was_measured() {
     let mut p = Page::open(Who::Same);
     fine(&mut p);
     let gains = IDS.map(|id| switch(&p.row(id)).gain);
-    assert_eq!(gains, [Some("-6% FPS".into()), None, None, None]);
+    assert_eq!(gains, [Some("−6% FPS".into()), None, None, None]);
 }
 
 // ---- 2. switched on, and back

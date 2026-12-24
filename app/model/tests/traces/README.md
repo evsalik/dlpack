@@ -46,9 +46,8 @@ everything", the clean-up of old backups. `smoke`: the window as it comes up.
 - The page counted the 600 ms a step's name stays from the moment it was loaded, so a step within the first 600 ms
   kept the heading of the state before. The model names the first step at once. The runs press Install later
   than that.
-- The page eased the bar to its place, waited 180 ms before the finished screen and counted the big figure up.
-  The runs have the bar and the figure where they end, and the finished screen at once: how things move is the
-  window's.
+- The page eased the bar to its place and counted the big figure up. The runs have the bar and the figure where
+  they end: how things move is the window's.
 - Nine things the window says better than the page did. Where a run showed the page's words, the run was changed
   by hand, sentence by sentence (the runs named in brackets); the others have a test of their own:
   1. A newer pack that arrives on the finished screen does not change the pack that screen names
@@ -56,7 +55,7 @@ everything", the clean-up of old backups. `smoke`: the window as it comes up.
   2. "Drop them" while a shared setup is in use ends "Picked. Now press Install" and "Put mine back"
      (`tests/start.rs`).
   3. A first install of a pack without any figure, and not a measured one, says "FPS is as before" without "+0%"
-     (`src/flow/full/tests.rs`).
+     (`src/flow/full/tests.rs`). The page of 1.3.3 says so, too.
   4. No "Updated: Pack ..." when the pack is the one in the game and the only mod it changed is switched off
      (`full-updated-off`).
   5. A downloaded pack that was installed is no longer said to be downloaded (`tests/start.rs`).

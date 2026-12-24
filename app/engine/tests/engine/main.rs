@@ -5,6 +5,7 @@ mod change;
 #[path = "../../../shell/tests/common/mod.rs"]
 mod common;
 mod desk;
+mod figures;
 mod flows;
 mod keep;
 mod mods;

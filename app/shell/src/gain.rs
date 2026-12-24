@@ -83,6 +83,16 @@ impl InGame {
         })
     }
 
+    /// What it gains against the plain game, not rounded: `between` measures the next install against this very
+    /// figure. None when nothing of the pack is in the game.
+    pub fn share(&self) -> Option<f64> {
+        (!self.is_empty()).then(|| self.factor() - 1.0)
+    }
+
+    fn is_empty(&self) -> bool {
+        self.settings.is_empty() && self.mods.is_empty()
+    }
+
     /// The same for the 1% lows. A mod with no such figure counts with its average.
     fn low(&self) -> Option<f64> {
         let mods = self.mods.iter().filter_map(|m| m.figure.as_ref());
@@ -192,7 +202,7 @@ pub fn between(before: &InGame, after: &InGame) -> Gain {
     });
 
     Gain {
-        first: before.settings.is_empty() && before.mods.is_empty(),
+        first: before.is_empty(),
         change: round(after.factor() / before.factor() - 1.0),
         total: round(after.factor() - 1.0),
         change_low: None,

@@ -82,7 +82,14 @@ fn run(name: &str) {
     let setup: Setup = serde_json::from_value(trace["world"]["setup"].clone()).expect("a setup");
     read(&mut model, &setup);
     model.take(setup.choices.clone().expect("the game's setup"));
+    let mut gone = None;
     for (n, step) in trace["steps"].as_array().expect("steps").iter().enumerate() {
+        // the bar has stood full since the step before
+        if let Some(gone) = gone.take() {
+            let mut fx = Vec::new();
+            finish(&mut model, gone, &mut fx);
+            assert!(fx.contains(&Effect::Cue(Cue::Finished)), "{name}: {fx:?}");
+        }
         for act in step["acts"].as_array().expect("acts") {
             if act == "go" {
                 let update = model.newer() && model.pack.pack == model.pack.pack_in_game;
@@ -100,12 +107,8 @@ fn run(name: &str) {
                 "installed" => {
                     let reply = serde_json::from_value(x["reply"].clone()).expect("a reply");
                     let setup = serde_json::from_value(x["setup"].clone()).expect("a setup");
-                    let gone = model.skins_off(&model.s);
+                    gone = Some(model.skins_off(&model.s));
                     installed(&mut model, reply, setup);
-                    // the window has waited for the bar to fill by now
-                    let mut fx = Vec::new();
-                    finish(&mut model, gone, &mut fx);
-                    assert!(fx.contains(&Effect::Cue(Cue::Finished)), "{name}: {fx:?}");
                 }
                 "link" | "copied" => {
                     let act: Act = serde_json::from_value(act.clone()).expect("an act");
@@ -366,35 +369,63 @@ fn a_changed_preset_is_one_row() {
     assert!(!names.contains(&"Preset".to_string()));
 }
 
-/// A measured pack can say that nothing is gained, where one without any figure says no number at all.
+/// The big figure is what the install changed. With no change there is none, on a first install as on any other: words
+/// stand in its place.
 #[test]
-fn a_measured_pack_may_gain_nothing() {
-    let mut m = Model::new();
-    m.pack.measured = true;
-    let first = crate::flow::Gain {
-        first: true,
-        ..Default::default()
-    };
-    let g = gained(&mut m, first);
-    assert_eq!((g.sign.as_str(), g.figure.as_str()), ("+", "0"));
-    assert_eq!(
-        g.words,
-        [Piece::text("About this much more FPS than the plain game")]
-    );
-    assert_eq!(g.beside, [Piece::strong("FPS is as before")]);
+fn no_change_has_no_number() {
+    for (first, measured) in [(true, false), (true, true), (false, true)] {
+        let mut m = Model::new();
+        m.pack.measured = measured;
+        let gain = crate::flow::Gain {
+            first,
+            total: if first { 0.0 } else { 0.5 },
+            total_low: Some(0.3),
+            ..Default::default()
+        };
+        let gain = gained(&mut m, gain);
+        assert_eq!((gain.sign.as_str(), gain.figure.as_str()), ("", ""));
+        assert_eq!(gain.words, []);
+        assert_eq!(gain.beside, [Piece::strong("FPS is as before")]);
+    }
 }
 
-/// A first install of a pack without any figure: nothing is known of the FPS, so no number is said. The page said
-/// "+0%" and "About this much more FPS than the plain game".
+/// What the pack gives in all is said once: not under the figure that is this very number, and not when nothing was
+/// and is gained.
 #[test]
-fn a_first_install_without_figures_has_no_number() {
-    let mut m = Model::new();
-    let first = crate::flow::Gain {
-        first: true,
-        ..Default::default()
-    };
-    let gain = gained(&mut m, first);
-    assert_eq!((gain.sign.as_str(), gain.figure.as_str()), ("", ""));
-    assert_eq!(gain.words, []);
-    assert_eq!(gain.beside, [Piece::strong("FPS is as before")]);
+fn the_total_is_said_once() {
+    for (first, change, total, low, said) in [
+        (true, 0.76, 0.76, Some(0.54), None),
+        (true, 0.0, 0.0, None, None),
+        (false, 0.0, 0.0002, None, None),
+        (
+            false,
+            0.184,
+            0.7618,
+            Some(0.5412),
+            Some("About +76% FPS against the plain game, 1% low +54%"),
+        ),
+        (
+            false,
+            0.0,
+            0.5,
+            None,
+            Some("About +50% FPS against the plain game"),
+        ),
+        (
+            false,
+            -0.07,
+            0.0,
+            Some(0.0),
+            Some("About the same FPS as the plain game"),
+        ),
+    ] {
+        let gain = crate::flow::Gain {
+            first,
+            change,
+            total,
+            total_low: low,
+            ..Default::default()
+        };
+        assert_eq!(gain::against(&gain).as_deref(), said, "{change} {total}");
+    }
 }

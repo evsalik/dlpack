@@ -6,9 +6,10 @@ mod install;
 mod words;
 
 pub(crate) use first::{fetch_mods, fetched};
-pub(crate) use install::{game_closed, game_runs, hold, installed, step, still, title_due};
+pub(crate) use install::{full_due, game_closed, game_runs, hold, installed, step, still, title_due};
 pub(crate) use words::words;
 
+use super::engine::Reply;
 use super::{ButtonView, Piece, State, back, memory, update};
 use crate::action::Effect;
 use crate::model::Model;
@@ -103,6 +104,8 @@ pub struct Start {
     /// The panel that was open when Install was pressed.
     pub from: Option<Panel>,
     pub bar: Bar,
+    /// An install that worked, while its full bar stands: the engine's answer and the game as it is now.
+    pub done: Option<(Reply, Option<Box<Setup>>)>,
     /// The numbers of the newest timers: one that was overtaken does nothing. They go on counting from one
     /// install to the next, so that a timer of the last one is never taken for one of this.
     pub title_timer: u64,

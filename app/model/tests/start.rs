@@ -2,7 +2,7 @@
 //! says something better than the page did.
 
 use dlpack_model::action::Effect;
-use dlpack_model::flow::{Act, Copied, Fetch, Link, Piece, Reply};
+use dlpack_model::flow::{Act, Copied, Fetch, Link, Piece, Reply, Timer};
 use dlpack_model::{Action, Model, Panel, Picks, Setup, State};
 
 fn act(model: &mut Model, act: Act) -> Vec<Effect> {
@@ -213,6 +213,11 @@ fn an_installed_pack_is_no_longer_announced() {
     });
     let setup = Some(after);
     act(&mut m, Act::Installed { run, reply, setup });
+    // the full bar is seen first
+    assert_eq!(m.view().main.button.label, "100%");
+    act(&mut m, Act::Timer(Timer::Full(run - 1)));
+    assert_eq!(m.flow.state, State::Installing, "the timer of another install");
+    act(&mut m, Act::Timer(Timer::Full(run)));
     assert_eq!(m.flow.state, State::Done);
     act(&mut m, Act::Link(Link::Again));
     assert_eq!(m.flow.state, State::Ready);
