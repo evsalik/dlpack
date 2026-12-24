@@ -3,7 +3,7 @@
 
   ci.py plan             what this change needs, and the names of the caches (written to $GITHUB_OUTPUT)
   ci.py build            compiles the test programs and dlp-ship and puts them in app/target/ci-programs
-  ci.py run [--package]  runs those test programs side by side
+  ci.py run [--package]  runs those test programs, side by side but for one
   ci.py lists            checks release.json and app.json against the program on the release page
 """
 import argparse
@@ -34,6 +34,8 @@ PACK = re.compile(r'pack/|pack\.json$|mods\.json$|\.secrets\.baseline$')
 PARTS = {'session': 3}
 # Started first: they take longest.
 SLOW = ['session', 'step', 'ship', 'fetch']
+# Run by itself, before all others: it starts a stand-in for the game, and every program on the PC can see that.
+ALONE = 'wait'
 
 
 def git(*args):
@@ -140,6 +142,11 @@ def jobs_of(program):
 def one(program, label, arguments, expected, temp):
     temp.mkdir()
     env = dict(os.environ, TMP=str(temp), TEMP=str(temp), TMPDIR=str(temp))
+    # The app looks for this file, which nobody makes, and not for the game itself. So a game or a stand-in that runs
+    # on this PC changes no result. Only ALONE is there to look for the real thing.
+    env['DLP_GAME_RUNNING'] = str(temp / 'the-game-runs')
+    if program['name'] == ALONE:
+        del env['DLP_GAME_RUNNING']
     started = time.monotonic()
     done = subprocess.run([str(PROGRAMS / program['file']), *arguments], cwd=APP / program['package'], env=env,
                           stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
@@ -158,19 +165,27 @@ def run(args):
     if not chosen:
         sys.exit('no test programs to run')
     chosen.sort(key=lambda p: SLOW.index(p['name']) if p['name'] in SLOW else len(SLOW))
+    chosen.sort(key=lambda p: p['name'] != ALONE)
     jobs = [(p, *job) for p in chosen for job in jobs_of(p)]
     failed = []
     started = time.monotonic()
+
+    def report(label, ok, code, seconds, said):
+        print(f'::group::{"ok    " if ok else "FAILED"} {label} ({seconds:.0f} s)')
+        print(said.rstrip())
+        print('::endgroup::', flush=True)
+        if not ok:
+            failed.append((label, code, said))
+
     with tempfile.TemporaryDirectory(prefix='dlp-ci-', ignore_cleanup_errors=True) as base:
+        places = [(*job, Path(base) / str(i)) for i, job in enumerate(jobs)]
+        for job in places:
+            if job[0]['name'] == ALONE:
+                report(*one(*job))
         with concurrent.futures.ThreadPoolExecutor(max_workers=os.cpu_count() or 4) as pool:
-            waiting = [pool.submit(one, *job, Path(base) / str(i)) for i, job in enumerate(jobs)]
+            waiting = [pool.submit(one, *job) for job in places if job[0]['name'] != ALONE]
             for finished in concurrent.futures.as_completed(waiting):
-                label, ok, code, seconds, said = finished.result()
-                print(f'::group::{"ok    " if ok else "FAILED"} {label} ({seconds:.0f} s)')
-                print(said.rstrip())
-                print('::endgroup::', flush=True)
-                if not ok:
-                    failed.append((label, code, said))
+                report(*finished.result())
     # outside the folded groups, where it is seen
     for label, code, said in failed:
         print(f'\n===== FAILED: {label} (exit {code})')
