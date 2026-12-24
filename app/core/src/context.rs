@@ -301,6 +301,7 @@ pub fn read(game: &Path, manifest: &Value, env: &Env) -> Context {
     for c in quality::controls(manifest) {
         gi_names.extend(quality::names(&quality::positions(c), "gameinfo"));
     }
+    gi_names.extend(quality::names(&quality::config_gains(manifest), "was"));
     let install_record: Option<Value> =
         ps::read_text(&citadel.join("deadlockpack_install.json")).and_then(|t| serde_json::from_str(&t).ok());
     // A game update also leaves Valve's gameinfo.gi: the pack's marks show this PC has had the pack before.

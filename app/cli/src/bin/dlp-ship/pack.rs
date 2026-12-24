@@ -2,7 +2,7 @@
 //! list of contents on its own (the start of the VPK), so the app can tell what is in the game before the
 //! whole file has arrived.
 use dlpack_core::model::ModEntry;
-use dlpack_core::{context, ps, quality, vpk};
+use dlpack_core::{context, gameinfo, ps, quality, vpk};
 use flate2::{Compression, GzBuilder, read::GzDecoder};
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
@@ -540,6 +540,8 @@ fn check_in(dir: &Path, pack: &Pack) -> Result<Value, String> {
     check_rows(&manifest, &mut problems);
     check_switches(&manifest, &mut problems);
     check_figures(&manifest, &mut problems);
+    let gameinfo = pack.get("gameinfo.gi").map(|f| String::from_utf8_lossy(&f.bytes));
+    check_config_gains(&manifest, &gameinfo.unwrap_or_default(), &mut problems);
     if let Some(sol) = manifest.get("sol") {
         if let Some(path) = sol.get("lowDetail").and_then(Value::as_str) {
             need(path.to_string(), "Project Sol", &mut problems);
@@ -557,6 +559,51 @@ fn check_in(dir: &Path, pack: &Pack) -> Result<Value, String> {
         Ok(manifest)
     } else {
         Err(problems.join("\n"))
+    }
+}
+
+/// `configGains`: what an update of the pack's own config gained. The app shows it to everybody whose game still has
+/// the old lines, so an install has to take them out for sure.
+fn check_config_gains(manifest: &Value, gameinfo: &str, problems: &mut Vec<String>) {
+    let Some(gains) = manifest.get("configGains") else {
+        return;
+    };
+    let mut kept: Vec<String> = list(manifest, "gameinfoPersonal")
+        .into_iter()
+        .filter_map(|v| Some(v.as_str()?.to_string()))
+        .collect();
+    kept.extend(["r_farz", "r_mapextents"].map(String::from));
+    for c in quality::controls(manifest) {
+        kept.extend(quality::names(&quality::positions(c), "gameinfo"));
+    }
+    let Some(gains) = gains.as_array() else {
+        problems.push("manifest.json: \"configGains\" is a list.".into());
+        return;
+    };
+    for gain in gains {
+        let was = gain.get("was").and_then(Value::as_object);
+        let lines = was.filter(|w| !w.is_empty() && w.values().all(Value::is_string));
+        let Some(lines) =
+            lines.filter(|_| !text(gain, "name").is_empty() && gain.get("fps").is_some_and(is_fps))
+        else {
+            problems.push("manifest.json: each of \"configGains\" needs a \"name\", \"fps\" (a number in quotes) and \"was\", the old lines of gameinfo.gi with their old values in quotes.".into());
+            continue;
+        };
+        let names: Vec<String> = lines.keys().cloned().collect();
+        let now = gameinfo::values(Some(gameinfo), &names);
+        let name = text(gain, "name");
+        if let Some(line) = names.iter().find(|n| kept.iter().any(|k| ps::eq_ci(k, n))) {
+            problems.push(format!(
+                "configGains, {name}: a player's own {line} can stay after an install, so nobody knows whether it gained anything."
+            ));
+        } else if lines.iter().all(|(n, v)| {
+            now.get(n)
+                .is_some_and(|x| ps::same_value(x, v.as_str().unwrap_or_default()))
+        }) {
+            problems.push(format!(
+                "configGains, {name}: pack/gameinfo.gi still has the old values."
+            ));
+        }
     }
 }
 
@@ -603,6 +650,52 @@ mod tests {
             json!({"rows": {"fov": {"recommended": true}}}),
             json!({"rows": {"fov": {"recommended": [2.5, 1.9]}}}),
             json!({"rows": {"fov": {"recommended": [1.9]}}}),
+        ] {
+            assert_eq!(wrong(bad.clone()), 1, "{bad}");
+        }
+    }
+
+    #[test]
+    fn a_gain_of_the_config_names_the_line_that_went_out() {
+        use serde_json::json;
+        let gi = "GameInfo\r\n{\r\n\tConVars\r\n\t{\r\n\t\tlimit \"0\"\r\n\t\tfar \"1\"\r\n\t}\r\n}\r\n";
+        let wrong = |v: Value| {
+            let mut problems = Vec::new();
+            check_config_gains(&v, gi, &mut problems);
+            problems.len()
+        };
+        let gains = |name: Value, fps: Value, was: Value| json!({"configGains": [{"name": name, "fps": fps, "was": was}]});
+        let name = || json!("No limit");
+        for good in [
+            json!({}),
+            json!({"configGains": []}),
+            gains(name(), json!("18.7"), json!({"limit": "800"})),
+            gains(name(), json!("18.7"), json!({"limit": "800", "gone": "1"})),
+        ] {
+            assert_eq!(wrong(good.clone()), 0, "{good}");
+        }
+        let kept = |more: Value| {
+            let mut v = gains(name(), json!("18.7"), json!({"limit": "800"}));
+            v.as_object_mut()
+                .unwrap()
+                .extend(more.as_object().unwrap().clone());
+            v
+        };
+        for bad in [
+            json!({"configGains": {}}),
+            json!({"configGains": ["No limit"]}),
+            gains(json!(""), json!("18.7"), json!({"limit": "800"})),
+            gains(name(), json!(18.7), json!({"limit": "800"})),
+            gains(name(), json!("18.7"), json!({})),
+            gains(name(), json!("18.7"), json!({"limit": 800})),
+            // still in the pack
+            gains(name(), json!("18.7"), json!({"limit": "0"})),
+            // lines a player's own value can stay in
+            gains(name(), json!("18.7"), json!({"r_farz": "9000"})),
+            kept(json!({"gameinfoPersonal": ["limit"]})),
+            kept(
+                json!({"quality": {"controls": [{"id": "x", "positions": [{"id": "on", "gameinfo": {"limit": "1"}}]}]}}),
+            ),
         ] {
             assert_eq!(wrong(bad.clone()), 1, "{bad}");
         }

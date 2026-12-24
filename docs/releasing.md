@@ -45,6 +45,17 @@ Every FPS figure the app shows comes from `manifest.json` too. This is for app 1
 | `measured` | `about` | One line on who measured, and on what. It stands under the total. Without it the app names CompLock's tests |
 | `measured` | `rows: {"snow": {"off": "2"}}` | Measured figures for `snow` (`off`, `ground`, `falling`), `hide` (the Hideout fix: `on`, `off`) and `light` (`game`, `sol`). `snow` and `hide` are against the pack's own choice, `light` is against the game's own lighting: with Project Sol the app takes "Brighter lighting" and its gain out by itself |
 
+When the pack's own config gets faster, say so in `configGains`, or an update tells players "FPS is as before". From app 1.3.2 on, whoever still has the old line sees the gain with a row of its own; older apps ignore it:
+
+```json
+"configGains": [{ "name": "No particle limit", "fps": "18.4", "was": { "cl_particle_max_count": "800" } }]
+```
+
+- `was` has the lines of `gameinfo.gi` as the pack before had them. The app looks for them in the player's game, not for a version: with any other value it promises nothing. `dlp-ship` refuses an entry whose old value is still in the pack, and lines of which a player's own value can stay.
+- The gain is a part of `estimate.base`, never on top of it: the total stays the pack's.
+- A new test that only corrects a figure is no gain and does not belong here.
+- An entry can go once hardly anybody comes from a pack that old.
+
 `dlp-ship` shows the pack's new number before you confirm. Then it checks the pack, commits it on a branch of its own, opens a pull request and waits for the checks, which usually take two to three minutes for a change to the pack ([why](#what-the-checks-run)). The pull request merges by itself when they pass, and the app sees the change within about five minutes. `dlp-ship --help` lists the flags for scripts.
 
 ### What the checks run

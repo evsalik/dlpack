@@ -222,7 +222,22 @@ impl Session {
             // no figure where the pack gives none
             let estimate = prop(&self.pack.manifest, "estimate");
             let share = |key: &str| estimate.and_then(|e| prop(e, key)).and_then(percent);
-            out.settings.push(("Settings".into(), share("base")));
+            // What a config of the pack gained is a part of its settings, which this game may not have yet
+            let base = share("base");
+            let gains = quality::config_gains(&self.pack.manifest)
+                .into_iter()
+                .filter_map(|g| Some((g, base.and(figure_of(g))?)));
+            let (mut own, mut behind) = (base, false);
+            let mut parts = Vec::new();
+            for (gain, percent) in gains {
+                own = own.map(|b| 100.0 * ((100.0 + b) / (100.0 + percent) - 1.0));
+                if stand(ctx, prop(gain, "was")) {
+                    behind = true;
+                } else {
+                    parts.push((quality::text(gain, "name"), Some(percent)));
+                }
+            }
+            out.settings.push(("Settings".into(), own));
             if ctx.user_gi.get("r_farz").is_some_and(|v| v == FAR) {
                 // one row moves both lines, so it has both figures
                 let both = [share("farz"), share("ext")];
@@ -247,11 +262,12 @@ impl Session {
                 }
             }
             // measured with the draw distance, and with nothing on that costs FPS
-            let distance = out.settings.iter().any(|s| s.0 == DISTANCE);
+            let distance = !behind && out.settings.iter().any(|s| s.0 == DISTANCE);
             let rest = out.settings.iter().filter(|s| s.0 != DISTANCE).skip(1);
             if distance && !unknown && rest.into_iter().all(|s| s.1 == Some(0.0)) {
                 out.settings_low = share("low");
             }
+            out.settings.extend(parts);
         }
         let state = self.state();
         let noted = noted && str_of(prop(&state, "record")) == record_id(ctx);
@@ -1233,8 +1249,12 @@ fn switch_rows(manifest: &Value) -> Vec<Switch> {
 
 /// Whether gameinfo.gi in the game has every line of this position.
 fn written(ctx: &Context, position: &Value) -> bool {
-    let lines = prop(position, "gameinfo").and_then(Value::as_object);
-    lines.is_some_and(|lines| {
+    stand(ctx, prop(position, "gameinfo"))
+}
+
+/// Whether gameinfo.gi in the game has all these lines. null: it must not have the line.
+fn stand(ctx: &Context, lines: Option<&Value>) -> bool {
+    lines.and_then(Value::as_object).is_some_and(|lines| {
         !lines.is_empty()
             && lines.iter().all(|(name, value)| {
                 let there = ctx.user_gi.get(name);
