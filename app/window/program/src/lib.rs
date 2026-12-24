@@ -9,6 +9,7 @@ pub mod pipe;
 pub mod screen;
 pub mod screens;
 mod scroll;
+mod timing;
 mod title;
 mod win;
 
