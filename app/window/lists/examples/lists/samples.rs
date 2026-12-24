@@ -23,6 +23,7 @@ samples! {
     "plan" "plan-mine" "plan-reset"
     "paste" "paste-used" "paste-none" "paste-broken" "paste-same" "full-after-paste"
     "changes" "changes-one" "changes-new"
+    "news"
 }
 
 pub fn read(name: &str) -> Option<(&'static str, Sample)> {
@@ -47,6 +48,7 @@ pub fn after(shown: &str, link: Link) -> Option<(&'static str, bool)> {
         ("paste", Link::Use) => ("paste-used", true),
         ("paste-used" | "full-after-paste", Link::Mine) => ("paste", true),
         ("paste" | "paste-used", Link::Leave) => ("full-changes", false),
+        ("news", Link::Shut) => ("full-same", false),
         _ => return None,
     })
 }
