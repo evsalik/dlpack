@@ -1,3 +1,6 @@
+6.6.2 (24 Dec)
+- The limit on particle effects is gone. It cost FPS whenever a fight reached it: without it about 18% more FPS in fights on the PC it was measured on, and effects are no longer left out because of it
+
 6.6.1 (24 Dec)
 - 4:3 menu fixes updated for the new Deadlock build (6956): the Christmas Broker's description shows in Street Brawl's draft again
 

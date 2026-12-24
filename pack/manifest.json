@@ -1,6 +1,6 @@
 {
   "title": "Deadlock Pack",
-  "version": "6.6.1 (2026-12-24)",
+  "version": "6.6.2 (2026-12-24)",
   "categories": [
     {
       "id": "qol",
@@ -985,10 +985,9 @@
         "default": "off",
         "switch": true,
         "needsCard": true,
-        "tip": "Effects run at the game's own speed and stay complete in big fights.",
+        "tip": "Effects run at the game's own speed and keep their full version in big fights.",
         "match": [
           "r_particle_timescale",
-          "cl_particle_max_count",
           "cl_particle_sim_fallback_threshold_ms",
           "cl_particle_sim_fallback_base_multiplier"
         ],
@@ -1003,7 +1002,6 @@
             },
             "gameinfo": {
               "r_particle_timescale": "1.1",
-              "cl_particle_max_count": "800",
               "cl_particle_sim_fallback_threshold_ms": "0.001",
               "cl_particle_sim_fallback_base_multiplier": "40",
               "cl_particle_fallback_base": "10",
@@ -1024,7 +1022,6 @@
             },
             "gameinfo": {
               "r_particle_timescale": "1",
-              "cl_particle_max_count": "0",
               "cl_particle_sim_fallback_threshold_ms": "6",
               "cl_particle_sim_fallback_base_multiplier": "5",
               "cl_particle_fallback_base": "0",
