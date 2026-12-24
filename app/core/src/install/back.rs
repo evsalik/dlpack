@@ -1,6 +1,6 @@
 //! Going back: undoing the last install, taking everything of the pack out of the game, and which backups can go.
 //! Both ways work from the backups, without Steam, and change all files as one step (see `swap`).
-use super::journal::{self, Cleaned, FileNote, Journal, Kind};
+use super::journal::{self, Cleaned, FileNote, FirstCopy, Journal, Kind};
 use super::mapback::{self, MapNote, Places};
 use super::swap::{self, Broken, Change, Want};
 use super::{Event, Options, backup, digest, fsops, log_error, log_line};
@@ -115,6 +115,8 @@ struct Undo {
     way: UndoWay,
     dir: PathBuf,
     changes: Vec<Change<'static>>,
+    /// The files that change, as they were looked at.
+    seen: Vec<(PathBuf, Option<String>)>,
     /// Copied first: they have changed since.
     save: Vec<PathBuf>,
     made: Vec<PathBuf>,
@@ -126,6 +128,8 @@ fn was_sha(f: &FileNote) -> Option<&String> {
     f.was.as_ref().map(|(_, sha)| sha)
 }
 
+/// Said when the game starts while files are being made.
+const RUNNING: &str = "Deadlock is running.";
 const KEYS_STAY: &str = "Keybinds you have changed since then stay.";
 
 /// What undoing this install would do. `None`: there is nothing left to undo.
@@ -140,7 +144,7 @@ fn undo_of(ctx: &Context, manifest: &Value, env: &Env, dir: PathBuf, note: Journ
         blocked: String::new(),
         backup: dir.clone(),
     };
-    let (mut changes, mut save) = (Vec::new(), Vec::new());
+    let (mut changes, mut save, mut seen) = (Vec::new(), Vec::new(), Vec::new());
     // the maps and the two notes about them only make sense together
     let notes = [
         maps::map_record_path(&ctx.citadel),
@@ -177,6 +181,20 @@ fn undo_of(ctx: &Context, manifest: &Value, env: &Env, dir: PathBuf, note: Journ
             false
         }
     };
+    let steam = env.steam_path.as_deref().map(|s| pj(s, "userdata"));
+    let ours = |p: &Path| {
+        !p.components().any(|c| c == std::path::Component::ParentDir)
+            && (swap::below(p, &ctx.citadel) || steam.as_ref().is_some_and(|s| swap::below(p, s)))
+    };
+    if !note
+        .files
+        .iter()
+        .map(|f| &f.path)
+        .chain(note.maps.iter().map(|m| &m.path))
+        .all(|p| ours(p))
+    {
+        way.blocked = "The note about it in the backup is damaged.".into();
+    }
     for f in &note.files {
         if !maps_back && about_maps(f) {
             continue;
@@ -233,6 +251,7 @@ fn undo_of(ctx: &Context, manifest: &Value, env: &Env, dir: PathBuf, note: Journ
             path: f.path.clone(),
             want,
         });
+        seen.push((f.path.clone(), now));
     }
     if changes.is_empty() && way.blocked.is_empty() {
         if maps_back {
@@ -245,6 +264,7 @@ fn undo_of(ctx: &Context, manifest: &Value, env: &Env, dir: PathBuf, note: Journ
         way,
         dir,
         changes,
+        seen,
         save,
         made: note.made,
         map_bytes,
@@ -256,6 +276,16 @@ fn next_undo(ctx: &Context, manifest: &Value, env: &Env) -> Option<Undo> {
     journal::chain(&env.backup_root, &ctx.game_path)
         .into_iter()
         .find_map(|(dir, note)| undo_of(ctx, manifest, env, dir, note))
+}
+
+/// Those after `dir` have nothing left to undo: undone but not noted, or cut off and put back. Once the one in `dir`
+/// is undone the files differ from their notes again, and they would be offered as if they had just been made.
+fn close_after(ctx: &Context, env: &Env, dir: &Path) -> Result<(), String> {
+    let chain = journal::chain(&env.backup_root, &ctx.game_path);
+    chain
+        .iter()
+        .take_while(|(d, _)| d != dir)
+        .try_for_each(|(d, _)| journal::close(d))
 }
 
 struct Removal {
@@ -352,9 +382,25 @@ fn removal(ctx: &Context, manifest: &Value, env: &Env, keep_own: bool) -> Option
         if !path.is_file() {
             continue;
         }
-        let want = match copy(path).and_then(|c| std::fs::read(c).ok()) {
-            Some(bytes) => Want::Bytes(this_card(ctx, manifest, path, bytes)),
-            None => {
+        let theirs = before
+            .as_ref()
+            .map(|d| journal::first_copy(&env.backup_root, d, path, &place_of(ctx, path)));
+        // a Steam account that is new since the last install: the pack has never written there
+        if theirs == Some(FirstCopy::Never) {
+            continue;
+        }
+        let want = match theirs {
+            Some(FirstCopy::At(c)) => {
+                // (a file that OneDrive keeps online only, with no connection)
+                let Ok(bytes) = std::fs::read(&c) else {
+                    notes.push(
+                        "video.txt stays as it is: the copy of yours in the backup can't be read.".into(),
+                    );
+                    continue;
+                };
+                Want::Bytes(this_card(ctx, manifest, path, bytes))
+            }
+            _ => {
                 fresh |= *path != ctx.video_path;
                 Want::Gone
             }
@@ -543,7 +589,8 @@ impl Bar<'_> {
 fn drop_empty(dirs: &[PathBuf]) {
     let mut dirs: Vec<&PathBuf> = dirs.iter().collect();
     dirs.sort_by_key(|d| std::cmp::Reverse(d.components().count()));
-    for d in dirs {
+    // (Windows deletes a junction whatever is behind it: a player's addons folder can be one)
+    for d in dirs.into_iter().filter(|d| !journal::is_link(d)) {
         // (fails for one that is not empty)
         let _ = std::fs::remove_dir(d);
     }
@@ -561,6 +608,7 @@ fn answer(what: &str, options: &Options, result: Result<Went, Failed>) -> Went {
             }
             went
         }
+        Err(e) if e.untouched && e.why == RUNNING => running(),
         Err(e) => {
             log_error(options, what, &e.why);
             Went {
@@ -576,9 +624,26 @@ fn running() -> Went {
     Went {
         running: true,
         untouched: true,
-        why: "Deadlock is running.".into(),
+        why: RUNNING.into(),
         ..Default::default()
     }
+}
+
+/// Asked right before the first file moves, which can be minutes after the start: the game is still closed, and the
+/// files are still those that were looked at.
+fn as_seen(options: &Options, seen: &[(PathBuf, Option<String>)]) -> Result<(), String> {
+    if (options.game_running)() {
+        return Err(RUNNING.into());
+    }
+    for (path, sha) in seen {
+        if journal::sha(path)? != *sha {
+            return Err(format!(
+                "The file {} has changed just now. Try again.",
+                leaf(path)
+            ));
+        }
+    }
+    Ok(())
 }
 
 /// Puts the game back to how it was before the last install (or removal) that was not undone yet. `ctx` must be
@@ -603,6 +668,7 @@ pub fn undo(
             return Err(u.way.blocked.into());
         }
         let root = &env.backup_root;
+        close_after(ctx, env, &u.dir)?;
         let mut saved = None;
         if !u.save.is_empty() {
             bar.at("Saving your files", 5.0);
@@ -626,7 +692,14 @@ pub fn undo(
         }
         bar.at("Putting your files back", 15.0);
         bar.total = u.map_bytes;
-        if let Err(e) = swap::apply(root, &u.changes, &mut |path, n| bar.wrote(path, n)) {
+        let still = || as_seen(options, &u.seen);
+        if let Err(e) = swap::apply(
+            root,
+            &u.changes,
+            &mut |path, n| bar.wrote(path, n),
+            &still,
+            Some((&leaf(&u.dir), true)),
+        ) {
             let failed = Failed::from(e);
             if let Some(dir) = saved.filter(|_| failed.untouched) {
                 let _ = journal::delete_folder(&dir);
@@ -684,6 +757,7 @@ pub fn remove(
         }
         bar.at("Saving your files", 5.0);
         let (dir, prev) = journal::new_folder(root)?;
+        let mut seen = Vec::new();
         let mut save = || -> Result<(), String> {
             let mut note = Journal {
                 game: ps::show(&ctx.game_path),
@@ -698,6 +772,7 @@ pub fn remove(
             let copies = copy_first(ctx, &dir, &files)?;
             let mut put = Vec::new();
             for (c, (copy, sha)) in r.files.iter().zip(copies) {
+                seen.push((c.path.clone(), Some(sha.clone())));
                 note.files.push(FileNote {
                     path: c.path.clone(),
                     kind: kind_of(ctx, &c.path),
@@ -733,7 +808,8 @@ pub fn remove(
             return Err(e.into());
         }
         bar.at("Taking the pack out", 60.0);
-        if let Err(e) = swap::apply(root, &r.files, &mut |_, _| {}) {
+        let still = || as_seen(options, &seen);
+        if let Err(e) = swap::apply(root, &r.files, &mut |_, _| {}, &still, Some((&leaf(&dir), false))) {
             let failed = Failed::from(e);
             if failed.untouched {
                 let _ = journal::delete_folder(&dir);

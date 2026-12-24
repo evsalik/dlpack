@@ -60,7 +60,7 @@ struct Pc {
     root: PathBuf,
     manifest: Value,
     env: Env,
-    game_runs: Cell<bool>,
+    game_runs: Rc<Cell<bool>>,
 }
 
 impl Drop for Pc {
@@ -151,7 +151,7 @@ impl Pc {
             root,
             manifest,
             env,
-            game_runs: Cell::new(false),
+            game_runs: Default::default(),
         };
         put(&pc.citadel("gameinfo.gi"), valve::GAMEINFO);
         pc.update("6950");
@@ -193,26 +193,26 @@ impl Pc {
     fn ctx(&self) -> Context {
         context::read(&self.root.join("game"), &self.manifest, &self.env)
     }
-    /// Every file and empty folder of the game and Steam.
+    /// Every file and empty folder of the game and Steam, named with / on Windows too.
     fn files(&self) -> Files {
-        fn walk(root: &Path, dir: &Path, out: &mut Files) {
+        let name = |p: &Path| ps::show(p.strip_prefix(&self.root).unwrap()).replace('\\', "/");
+        fn walk(name: &dyn Fn(&Path) -> String, dir: &Path, out: &mut Files) {
             let mut empty = true;
             for e in std::fs::read_dir(dir).into_iter().flatten().flatten() {
                 empty = false;
                 if e.path().is_dir() {
-                    walk(root, &e.path(), out);
+                    walk(name, &e.path(), out);
                 } else {
-                    let name = ps::show(e.path().strip_prefix(root).unwrap());
-                    out.insert(name, std::fs::read(e.path()).unwrap());
+                    out.insert(name(&e.path()), std::fs::read(e.path()).unwrap());
                 }
             }
             if empty {
-                out.insert(ps::show(dir.strip_prefix(root).unwrap()) + "/", Vec::new());
+                out.insert(name(dir) + "/", Vec::new());
             }
         }
         let mut out = Files::new();
-        walk(&self.root, &self.root.join("game"), &mut out);
-        walk(&self.root, &self.root.join("steam"), &mut out);
+        walk(&name, &self.root.join("game"), &mut out);
+        walk(&name, &self.root.join("steam"), &mut out);
         out
     }
     fn with<T>(&self, run: impl FnOnce(&Options) -> T) -> T {
@@ -931,7 +931,7 @@ fn project_sols_maps_come_back() {
 }
 
 fn key(pc: &Pc) -> String {
-    ps::show(pc.map().strip_prefix(&pc.root).unwrap())
+    ps::show(pc.map().strip_prefix(&pc.root).unwrap()).replace('\\', "/")
 }
 
 #[test]
@@ -1231,4 +1231,444 @@ fn steams_list_tells_which_gameinfo_is_the_right_one() {
     // one list is missing: the version decides
     std::fs::remove_file(pc.root.join("steam/depotcache/2_20.manifest")).unwrap();
     assert!(!ok(pc.remove(false)).check);
+}
+
+/// A player who loaded own mods before the pack: their gameinfo.gi has the addons line.
+fn modder(tag: &str) -> Pc {
+    let pc = Pc::new(tag);
+    let gi = valve::with_addons(&ps::decode(valve::GAMEINFO)).unwrap();
+    put(
+        &pc.citadel("gameinfo.gi"),
+        gi.replace("// added by Deadlock Pack so that your own mods load", ""),
+    );
+    pc
+}
+
+#[test]
+fn a_player_with_own_mods_gets_their_settings_back_at_a_removal() {
+    let pc = modder("modder");
+    assert!(!pc.ctx().gameinfo_is_stock);
+    pc.install(|_| {});
+    let dir = pc.env.backup_root.join(&pc.backups()[0]);
+    assert_eq!(
+        std::fs::read_to_string(dir.join("userdata/1001/video.txt")).unwrap(),
+        VIDEO
+    );
+    let went = ok(pc.remove(true));
+    assert_eq!(
+        std::fs::read_to_string(pc.video()).ok().as_deref(),
+        Some(VIDEO),
+        "{:?}",
+        went.notes
+    );
+    assert_eq!(
+        std::fs::read_to_string(pc.citadel("cfg/autoexec.cfg")).unwrap(),
+        AUTOEXEC
+    );
+}
+
+#[test]
+fn the_same_after_a_first_install_by_an_older_app() {
+    let pc = modder("older");
+    pc.install(|_| {});
+    std::fs::remove_file(pc.env.backup_root.join(&pc.backups()[0]).join(journal::UNDO)).unwrap();
+    pc.install(|w| w.ticked = Default::default());
+    let went = ok(pc.remove(true));
+    assert_eq!(
+        std::fs::read_to_string(pc.video()).ok().as_deref(),
+        Some(VIDEO),
+        "{:?}",
+        went.notes
+    );
+}
+
+/// The pack made the second account's video.txt: no backup holds one of the player's.
+#[test]
+fn a_video_txt_that_the_pack_made_goes() {
+    let pc = Pc::new("made");
+    std::fs::create_dir_all(second(&pc).parent().unwrap()).unwrap();
+    pc.install(|_| {});
+    assert!(second(&pc).is_file());
+    pc.install(|w| w.ticked = Default::default());
+    ok(pc.remove(true));
+    assert!(!second(&pc).exists());
+}
+
+fn second(pc: &Pc) -> PathBuf {
+    pc.root.join("steam/userdata/2002/1422450/local/cfg/video.txt")
+}
+
+#[test]
+fn an_account_that_came_after_the_first_install_gets_its_own_back() {
+    let pc = Pc::new("second");
+    pc.install(|_| {});
+    let theirs = VIDEO.replace("1440", "1080");
+    put(&second(&pc), &theirs);
+    pc.install(|w| w.ticked = Default::default());
+    let went = ok(pc.remove(true));
+    assert_eq!(
+        std::fs::read_to_string(second(&pc)).ok(),
+        Some(theirs),
+        "{:?}",
+        went.notes
+    );
+}
+
+#[test]
+fn an_account_the_pack_never_wrote_to_is_left_alone() {
+    let pc = Pc::new("never");
+    pc.install(|_| {});
+    let theirs = VIDEO.replace("1440", "1080");
+    put(&second(&pc), &theirs);
+    let went = ok(pc.remove(true));
+    assert_eq!(
+        std::fs::read_to_string(second(&pc)).ok(),
+        Some(theirs),
+        "{:?}",
+        went.notes
+    );
+}
+
+/// The first look at the files can be minutes before the first one moves.
+#[test]
+fn what_is_written_while_the_maps_are_made_is_not_lost() {
+    for undo in [true, false] {
+        let pc = Pc::new("between");
+        pc.install(sol("red"));
+        let video = pc.video();
+        hooks::set(move |what, _| {
+            if what == "list" {
+                std::fs::write(&video, "new picks").unwrap();
+            }
+            Ok(())
+        });
+        let went = if undo { pc.undo() } else { pc.remove(true) };
+        hooks::clear();
+        assert!(!went.ok && went.untouched && !went.running);
+        assert_eq!(went.why, "The file video.txt has changed just now. Try again.");
+        assert_eq!(std::fs::read_to_string(pc.video()).unwrap(), "new picks");
+        ok(if undo { pc.undo() } else { pc.remove(true) });
+    }
+}
+
+#[test]
+fn the_game_can_start_while_the_maps_are_made() {
+    for undo in [true, false] {
+        let pc = Pc::new("starts");
+        pc.install(sol("red"));
+        let before = pc.files();
+        let runs = pc.game_runs.clone();
+        hooks::set(move |what, _| {
+            runs.set(runs.get() || what == "list");
+            Ok(())
+        });
+        let went = if undo { pc.undo() } else { pc.remove(true) };
+        hooks::clear();
+        assert!(!went.ok && went.untouched && went.running);
+        same(&pc.files(), &before);
+    }
+}
+
+#[test]
+fn clean_up_leaves_the_first_video_txt_of_every_account() {
+    let pc = Pc::new("accounts");
+    pc.install(|_| {});
+    pc.install(|w| w.ticked = Default::default());
+    put(&second(&pc), VIDEO.replace("1440", "1080"));
+    for i in 0..8 {
+        pc.install(|w| {
+            if i % 2 == 0 {
+                w.ticked = Default::default()
+            }
+        });
+    }
+    let (all, old) = (pc.backups(), pc.ways().backups.old.unwrap().names);
+    assert_eq!(old, [&all[1..2], &all[3..all.len() - 5]].concat());
+}
+
+#[test]
+fn an_undo_note_cannot_name_a_file_outside_the_game() {
+    let pc = Pc::new("outside");
+    pc.install(|_| {});
+    let mine = pc.root.join("private/thesis.txt");
+    put(&mine, "mine");
+    let file = pc.env.backup_root.join(&pc.backups()[0]).join(journal::UNDO);
+    let mut v: Value = serde_json::from_str(&std::fs::read_to_string(&file).unwrap()).unwrap();
+    v["files"]
+        .as_array_mut()
+        .unwrap()
+        .push(json!({"path": ps::show(&mine), "kind": "note", "was": null, "now": "00"}));
+    put(&file, v.to_string());
+    let went = pc.undo();
+    assert!(mine.is_file(), "undo ok {}: deleted", went.ok);
+}
+
+/// The content of everything that lies anywhere below `dir`.
+fn blobs(dir: &Path, out: &mut std::collections::HashSet<Vec<u8>>) {
+    for e in std::fs::read_dir(dir).into_iter().flatten().flatten() {
+        if e.path().is_dir() {
+            blobs(&e.path(), out)
+        } else {
+            out.insert(std::fs::read(e.path()).unwrap());
+        }
+    }
+}
+
+/// Installs, undos, removals, edits and game updates in any order, some failing or cut off at any step.
+#[test]
+fn nothing_of_the_players_is_ever_lost() {
+    // (for more: DLP_RUNS=1000 DLP_FROM=5000)
+    let number = |name: &str| std::env::var(name).ok().and_then(|v| v.parse::<u64>().ok());
+    let (runs, from) = (number("DLP_RUNS").unwrap_or(15), number("DLP_FROM").unwrap_or(0));
+    for seed in from..from + runs {
+        let mut x = seed.wrapping_mul(0x9E3779B97F4A7C15) ^ 0xD1B54A32D192ED03;
+        let mut rnd = move |n: u64| {
+            x ^= x << 13;
+            x ^= x >> 7;
+            x ^= x << 17;
+            (x >> 11) % n
+        };
+        let pc = if rnd(2) == 0 {
+            Pc::new("any")
+        } else {
+            modder("any")
+        };
+        let mut log: Vec<String> = Vec::new();
+        // (what was there before each install or removal, whether anything was edited since)
+        let mut stack: Vec<(Files, bool)> = Vec::new();
+        let mut theirs: BTreeMap<String, Vec<u8>> = BTreeMap::new();
+        for step in 0..14 {
+            let before = pc.files();
+            let tag = format!("{seed}-{step}");
+            let op = rnd(12);
+            let fail = rnd(4);
+            let at = rnd(60) as usize + 1;
+            let end = rnd(2) == 0 && op != 0 && op != 1 && op != 2;
+            // the player's things that are in the game right now
+            let mine: Vec<Vec<u8>> = theirs
+                .values()
+                .filter(|b| before.values().any(|v| v == *b))
+                .cloned()
+                .collect();
+            if op <= 7 && fail == 0 {
+                let n = Cell::new(0);
+                hooks::set(move |what, p| {
+                    n.set(n.get() + 1);
+                    if n.get() != at {
+                        return Ok(());
+                    }
+                    assert!(!end, "the program ends");
+                    Err(format!("{what} {}", p.display()))
+                });
+            }
+            let edited = |stack: &mut Vec<(Files, bool)>| stack.iter_mut().for_each(|s| s.1 = true);
+            match op {
+                0..=2 => {
+                    let k = rnd(4);
+                    let r = pc.try_install(|w| match k {
+                        0 => w.ticked = Default::default(),
+                        1 => sol("red")(w),
+                        2 => sol("today")(w),
+                        _ => {}
+                    });
+                    hooks::clear();
+                    match r {
+                        Outcome::Finished(f) if !f.failed => {
+                            log.push(format!("install {k}"));
+                            if pc.files() != before {
+                                stack.push((before.clone(), false));
+                            }
+                        }
+                        Outcome::Finished(f) if f.restored => {
+                            log.push("install failed".into());
+                            assert!(
+                                differ(&pc.files(), &before).iter().all(|p| p.ends_with('/')),
+                                "{log:#?}"
+                            );
+                        }
+                        Outcome::Finished(f) => {
+                            log.push("install mixed".into());
+                            if f.undo {
+                                stack.push((before.clone(), false));
+                            } else {
+                                stack.clear();
+                            }
+                        }
+                        _ => {
+                            // (no video.txt at all: the plan is refused)
+                            log.push("install stopped".into());
+                            assert!(
+                                differ(&pc.files(), &before).iter().all(|p| p.ends_with('/')),
+                                "{log:#?}"
+                            );
+                        }
+                    }
+                }
+                3..=7 => {
+                    let undo = op <= 5;
+                    let way = if undo { pc.ways().undo } else { None };
+                    let own = rnd(2) == 0;
+                    let went = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                        if undo { pc.undo() } else { pc.remove(own) }
+                    }));
+                    hooks::clear();
+                    let whole = back::recover(&pc.env, None).unwrap();
+                    let name = if undo { "undo" } else { "remove" };
+                    let mut now = pc.files();
+                    now.retain(|p, _| !p.ends_with(".dlp_new"));
+                    let strip = |f: &Files| {
+                        let mut f = f.clone();
+                        f.retain(|p, _| !p.ends_with('/') && !p.contains(".dlp_"));
+                        f
+                    };
+                    let changed = strip(&now) != strip(&before);
+                    log.push(format!(
+                        "{name} own {own} {:?} recovered {whole} changed {changed}",
+                        went.as_ref().map(|w| (w.ok, w.why.clone(), w.notes.clone())).ok()
+                    ));
+                    match &went {
+                        Ok(w) if !w.ok => {
+                            assert!(w.untouched && !changed, "{log:#?}");
+                        }
+                        _ => {}
+                    }
+                    let done = went.as_ref().map_or(changed, |w| w.ok);
+                    if done && undo {
+                        if let (Some((was, edited)), Some(way)) = (stack.pop(), way)
+                            && !edited
+                            && way.stays.is_empty()
+                        {
+                            assert_eq!(
+                                differ(&strip(&now), &strip(&was)),
+                                Vec::<String>::new(),
+                                "{log:#?}"
+                            );
+                        }
+                    } else if done {
+                        stack.push((before.clone(), false));
+                    }
+                }
+                // a mod of their own
+                8 => {
+                    let slot = [1, 2, 3, 40, 41][rnd(5) as usize];
+                    let p = pc.citadel(&format!("addons/pak{slot:02}_dir.vpk"));
+                    if p.is_file() && !mine.contains(&std::fs::read(&p).unwrap()) && rnd(2) == 0 {
+                        continue;
+                    }
+                    let b = skin(&format!("hero{tag}"));
+                    put(&p, &b);
+                    theirs.insert(tag.clone(), b);
+                    log.push(format!("own mod {slot}"));
+                    edited(&mut stack);
+                    continue;
+                }
+                9 => {
+                    let b = VIDEO.replace("2560", &format!("9{step}{seed}")).into_bytes();
+                    put(&pc.video(), &b);
+                    theirs.insert(tag.clone(), b);
+                    log.push("video".into());
+                    edited(&mut stack);
+                    continue;
+                }
+                10 => {
+                    let b = format!(
+                        "{}\r\nmine{tag} 1\r\n",
+                        std::fs::read_to_string(pc.citadel("cfg/autoexec.cfg")).unwrap_or_default()
+                    )
+                    .into_bytes();
+                    put(&pc.citadel("cfg/autoexec.cfg"), &b);
+                    theirs.insert(tag.clone(), b);
+                    log.push("autoexec".into());
+                    edited(&mut stack);
+                    continue;
+                }
+                _ => {
+                    let b = format!("{}// {tag}\r\n", ps::decode(valve::GAMEINFO)).into_bytes();
+                    pc.update(&format!("{}", 7000 + step));
+                    put(&pc.citadel("gameinfo.gi"), &b);
+                    log.push("game update".into());
+                    edited(&mut stack);
+                    continue;
+                }
+            }
+            let mut all = Default::default();
+            blobs(&pc.root, &mut all);
+            for b in &mine {
+                assert!(all.contains(b), "lost {}\n{log:#?}", String::from_utf8_lossy(b));
+            }
+            let left: Vec<String> = pc
+                .files()
+                .into_keys()
+                .filter(|p| p.ends_with(".dlp_old"))
+                .collect();
+            assert!(
+                op <= 2 || left.is_empty() || before.keys().any(|p| p.ends_with(".dlp_old")),
+                "{left:?} {log:#?}"
+            );
+        }
+    }
+}
+
+/// Cut off and put right again: such a removal never happened, also not later on.
+#[test]
+fn a_removal_that_was_rolled_back_does_not_come_alive_later() {
+    let pc = Pc::new("alive");
+    let plain = pc.files();
+    pc.install(|w| w.ticked = Default::default());
+    let first = pc.files();
+    pc.install(|_| {});
+    let second = pc.files();
+    hooks::set(|what, p| {
+        assert!(what != "move" || !p.ends_with("gameinfo.gi"), "the program ends");
+        Ok(())
+    });
+    let cut = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| pc.remove(true)));
+    hooks::clear();
+    assert!(cut.is_err() && back::recover(&pc.env, None).unwrap());
+    let mut now = pc.files();
+    now.retain(|p, _| !p.ends_with(".dlp_new"));
+    same(&now, &second);
+    ok(pc.undo());
+    same(&pc.files(), &first);
+    assert_eq!(pc.undo_way().what, "install");
+    ok(pc.undo());
+    same(&pc.files(), &plain);
+}
+
+/// The undo worked but its note could not be closed (held, or the power went): it is not offered again later.
+#[test]
+fn an_undone_install_that_was_not_closed_does_not_come_alive_later() {
+    let pc = Pc::new("close");
+    let plain = pc.files();
+    pc.install(|w| w.ticked = Default::default());
+    pc.install(|_| {});
+    hooks::set(|what, _| {
+        if what == "close" {
+            Err("held".into())
+        } else {
+            Ok(())
+        }
+    });
+    ok(pc.undo());
+    hooks::clear();
+    ok(pc.undo());
+    same(&pc.files(), &plain);
+    assert!(pc.ways().undo.is_none(), "{:?}", pc.ways().undo);
+}
+
+/// The same with one ordinary change after it: the game writes its video.txt when it closes.
+#[test]
+fn a_removal_that_was_rolled_back_is_never_offered() {
+    let pc = Pc::new("offered");
+    pc.install(|_| {});
+    hooks::set(|what, p| {
+        assert!(what != "move" || !p.ends_with("gameinfo.gi"), "the program ends");
+        Ok(())
+    });
+    let cut = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| pc.remove(true)));
+    hooks::clear();
+    assert!(cut.is_err() && back::recover(&pc.env, None).unwrap());
+    assert_eq!(pc.undo_way().what, "install");
+    put(&pc.video(), VIDEO.replace("1440", "1200"));
+    assert_eq!(pc.undo_way().what, "install");
 }

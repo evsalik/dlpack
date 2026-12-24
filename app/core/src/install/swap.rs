@@ -21,6 +21,9 @@ pub enum Want<'a> {
     Make(Make<'a>),
 }
 
+/// The name of the backup folder whose undo.json is about this run, and whether the run undoes it (else it makes it).
+pub type Run<'a> = (&'a str, bool);
+
 pub struct Change<'a> {
     pub path: PathBuf,
     pub want: Want<'a>,
@@ -69,7 +72,8 @@ fn rename(from: &Path, to: &Path) -> Result<(), String> {
     std::fs::rename(from, to).map_err(|e| fsops::explain(from, e))
 }
 
-fn note(root: &Path, done: bool, changes: &[Change]) -> Result<(), String> {
+/// The inner error: the list is there, but nobody knows whether it is on the disk already.
+fn note(root: &Path, done: bool, changes: &[Change], run: Option<Run>) -> Result<Result<(), String>, String> {
     let files: Vec<Value> = changes
         .iter()
         .map(|c| {
@@ -83,11 +87,11 @@ fn note(root: &Path, done: bool, changes: &[Change]) -> Result<(), String> {
     let temp = beside(&list, NEW);
     fsops::make_dir(root)?;
     fsops::step("list", &list)?;
-    std::fs::write(&temp, json!({ "done": done, "files": files }).to_string())
+    std::fs::write(&temp, json!({ "done": done, "files": files, "backup": run.map(|r| r.0), "undoes": run.is_some_and(|r| r.1) }).to_string())
         .map_err(|e| fsops::explain(&temp, e))?;
     settle(&temp)?;
     std::fs::rename(&temp, &list).map_err(|e| fsops::explain(&list, e))?;
-    settle(&list)
+    Ok(fsops::step("listed", &list).and_then(|()| settle(&list)))
 }
 
 fn stage(change: &Change, on: &mut dyn FnMut(u64)) -> Result<(), String> {
@@ -130,7 +134,14 @@ fn stage(change: &Change, on: &mut dyn FnMut(u64)) -> Result<(), String> {
 
 /// Every file to the content that is wanted for it. `root` is the backup folder, where the list of an unfinished run
 /// lies. `on` hears how many bytes of a `Make` are written.
-pub fn apply(root: &Path, changes: &[Change], on: &mut dyn FnMut(&Path, u64)) -> Result<(), Broken> {
+/// `still` is asked right before the first file moves: an error stops it there, with nothing changed.
+pub fn apply(
+    root: &Path,
+    changes: &[Change],
+    on: &mut dyn FnMut(&Path, u64),
+    still: &dyn Fn() -> Result<(), String>,
+    run: Option<Run>,
+) -> Result<(), Broken> {
     // of the files that have changed places, or were about to: whether nothing was there before
     let mut fresh = Vec::new();
     let result = (|| {
@@ -141,7 +152,8 @@ pub fn apply(root: &Path, changes: &[Change], on: &mut dyn FnMut(&Path, u64)) ->
             }
             stage(c, &mut |n| on(&c.path, n))?;
         }
-        note(root, false, changes)?;
+        note(root, false, changes, run)??;
+        still()?;
         for c in changes {
             fresh.push(!c.path.is_file());
             if c.path.is_file() {
@@ -160,9 +172,9 @@ pub fn apply(root: &Path, changes: &[Change], on: &mut dyn FnMut(&Path, u64)) ->
                 c.path.clone()
             })?;
         }
-        note(root, true, changes)
+        note(root, true, changes, run)
     })();
-    if let Err(why) = result {
+    if let Err(why) = &result {
         let mut problems = Vec::new();
         for (i, c) in changes.iter().enumerate().rev() {
             let back = fresh.get(i).map_or(Ok(()), |fresh| put_back(&c.path, *fresh));
@@ -174,9 +186,16 @@ pub fn apply(root: &Path, changes: &[Change], on: &mut dyn FnMut(&Path, u64)) ->
         if problems.is_empty() {
             let _ = delete(&list_in(root));
         }
-        return Err(Broken { why, problems });
+        return Err(Broken {
+            why: why.clone(),
+            problems,
+        });
     }
-    if changes.iter().all(|c| delete(&beside(&c.path, OLD)).is_ok()) {
+    // every file has changed places and the list says so. If that is not surely on the disk, the old files wait for
+    // `recover`
+    if result.is_ok_and(|flushed| flushed.is_ok())
+        && changes.iter().all(|c| delete(&beside(&c.path, OLD)).is_ok())
+    {
         let _ = delete(&list_in(root));
     }
     Ok(())
@@ -216,7 +235,7 @@ fn set_aside(root: &Path, path: &Path) -> Result<(), String> {
     delete(path)
 }
 
-fn below(path: &Path, dir: &Path) -> bool {
+pub fn below(path: &Path, dir: &Path) -> bool {
     let (path, dir) = (ps::show(path).to_lowercase(), ps::show(dir).to_lowercase());
     path.strip_prefix(&dir)
         .is_some_and(|p| p.starts_with(['\\', '/']))
@@ -270,6 +289,14 @@ pub fn recover(root: &Path, game: Option<&Path>) -> Result<bool, String> {
         }
         delete(&new)?;
         delete(&old)?;
+    }
+    // a removal that was taken back never happened, and an undo that was finished is done: neither can be undone
+    let backup = ps::str_of(ps::prop(&note, "backup"));
+    if ps::truthy(ps::prop(&note, "undoes")) == done && journal::is_backup(&backup) {
+        let dir = root.join(backup);
+        if dir.join(journal::UNDO).is_file() {
+            journal::close(&dir)?;
+        }
     }
     delete(&list)?;
     Ok(true)
@@ -346,7 +373,13 @@ mod tests {
             ]
         }
         fn run(&self) -> Result<(), Broken> {
-            apply(&self.root.join("backup"), &self.changes(), &mut |_, _| {})
+            apply(
+                &self.root.join("backup"),
+                &self.changes(),
+                &mut |_, _| {},
+                &|| Ok(()),
+                None,
+            )
         }
         fn after(&self) -> Files {
             [("a", "new a"), ("sub/c", "new c"), ("d", "new d")]
@@ -513,12 +546,35 @@ mod tests {
     }
 
     #[test]
+    fn the_list_and_putting_back_both_fail() {
+        let t = Try::new("both");
+        let before = files(&t.game());
+        // the list says "done" but could not be flushed; then b, which was to go, cannot be put back
+        let lists = Cell::new(0);
+        hooks::set(move |what, p| {
+            if what == "listed" {
+                lists.set(lists.get() + 1);
+            }
+            if lists.get() == 2 && (what == "listed" || (what == "move" && p.ends_with("b.dlp_old"))) {
+                return Err("no".into());
+            }
+            Ok(())
+        });
+        let result = t.run();
+        hooks::clear();
+        assert!(result.is_ok());
+        assert!(recover(&t.root.join("backup"), None).unwrap());
+        let now = files(&t.game());
+        assert!(now == before || now == t.after(), "{:?}", now.keys());
+    }
+
+    #[test]
     fn a_damaged_copy_changes_nothing() {
         let t = Try::new("damaged");
         let before = files(&t.game());
         let changes = t.changes();
         std::fs::write(t.root.join("copy"), "NEW a").unwrap();
-        let broken = apply(&t.root.join("backup"), &changes, &mut |_, _| {}).unwrap_err();
+        let broken = apply(&t.root.join("backup"), &changes, &mut |_, _| {}, &|| Ok(()), None).unwrap_err();
         assert!(broken.why.ends_with("is damaged."), "{}", broken.why);
         assert_eq!(files(&t.game()), before);
     }

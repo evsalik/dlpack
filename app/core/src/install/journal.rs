@@ -214,7 +214,7 @@ fn stamp_of(name: &str) -> Option<(&str, u32)> {
     shape.then_some((stamp, n))
 }
 
-fn is_link(path: &Path) -> bool {
+pub fn is_link(path: &Path) -> bool {
     path.symlink_metadata().is_ok_and(|m| m.file_type().is_symlink())
 }
 
@@ -291,6 +291,10 @@ pub fn close(dir: &Path) -> Result<(), String> {
     std::fs::rename(&from, &to).map_err(|e| fsops::explain(&from, e))
 }
 
+pub fn is_backup(name: &str) -> bool {
+    stamp_of(name).is_some()
+}
+
 fn is_own(dir: &Path) -> bool {
     let Ok(items) = std::fs::read_dir(dir) else {
         return false;
@@ -331,8 +335,52 @@ pub fn build_now(root: &Path, prev: &str, citadel: &Path) -> String {
     }
 }
 
+/// The player's own file from before the pack first wrote to it.
+#[derive(Debug, PartialEq)]
+pub enum FirstCopy {
+    At(PathBuf),
+    /// It was not there.
+    None,
+    /// No install has written to it.
+    Never,
+}
+
+/// The first backup from `from` on that knows of the file at `path`, whose copy is at `place`. HOW TO RESTORE.txt
+/// names every file an install writes to, also those that were not there.
+pub fn first_copy(root: &Path, from: &Path, path: &Path, place: &str) -> FirstCopy {
+    for dir in folders(root)
+        .into_iter()
+        .map(|n| root.join(n))
+        .skip_while(|d| d != from)
+    {
+        let copy = pj(&dir, place);
+        if copy.is_file() {
+            return FirstCopy::At(copy);
+        }
+        let named = ps::read_text(&dir.join(HOW_TO)).is_some_and(|t| {
+            t.to_lowercase()
+                .contains(&path.display().to_string().to_lowercase())
+        });
+        if named {
+            return FirstCopy::None;
+        }
+    }
+    FirstCopy::Never
+}
+
 /// The newest backup from before the pack was in the game: the player's own video.txt and autoexec.cfg are in it.
+/// An app before 1.3.0 wrote no note: then a gameinfo.gi of Valve's tells it, or for a player who had mods already
+/// (theirs loads the addons folder) the oldest backup without the pack's lines in autoexec.cfg.
 pub fn before_pack(root: &Path, game: &Path) -> Option<PathBuf> {
+    marked_before(root, game).or_else(|| {
+        folders(root).iter().map(|n| root.join(n)).find(|dir| {
+            let block = ps::read_text(&pj(dir, AUTOEXEC)).is_some_and(|t| crate::autoexec::has_block(&t));
+            Journal::of(dir).is_none() && !block && pj(dir, GAMEINFO).is_file()
+        })
+    })
+}
+
+fn marked_before(root: &Path, game: &Path) -> Option<PathBuf> {
     folders(root).iter().rev().map(|n| root.join(n)).find(|dir| {
         let note = Journal::of(dir);
         let marked = ps::read_text(&pj(dir, AUTOEXEC)).is_some_and(|t| crate::autoexec::has_block(&t));
@@ -378,28 +426,56 @@ pub struct Backups {
     pub old: Option<Old>,
 }
 
-/// The backups there are. Only folders that are named and filled as this app does it count, whatever else lies there. The first one, the newest five, the last one from before the pack, the last one with
-/// Valve's gameinfo.gi and the one that the next undo needs stay. Without a game nobody can say which those are.
+/// Those from `from` on that are the first with a video.txt of a Steam account: it can be the account's own.
+fn first_videos(root: &Path, all: &[String], from: &Path) -> Vec<String> {
+    let mut seen: Vec<String> = Vec::new();
+    let mut out = Vec::new();
+    for name in all.iter().skip_while(|n| !from.ends_with(n)) {
+        let accounts = std::fs::read_dir(root.join(name).join("userdata"))
+            .into_iter()
+            .flatten()
+            .flatten();
+        let with: Vec<String> = accounts
+            .filter(|a| a.path().join("video.txt").is_file())
+            .map(|a| a.file_name().to_string_lossy().into_owned())
+            .filter(|a| !seen.contains(a))
+            .collect();
+        if !with.is_empty() {
+            out.push(name.clone());
+            seen.extend(with);
+        }
+    }
+    out
+}
+
+/// The backups there are. Only folders that are named and filled as this app does it count, whatever else lies there.
+/// The first one, the newest five, the last one from before the pack, the first with each Steam account's video.txt,
+/// the last one with Valve's gameinfo.gi and the one that the next undo needs stay. Without a game nobody can say
+/// which those are.
 pub fn backups(root: &Path, game: Option<&Path>) -> Backups {
-    let own: Vec<(String, u64)> = folders(root)
-        .into_iter()
+    let all = folders(root);
+    let own: Vec<(String, u64)> = all
+        .iter()
         .filter(|n| is_own(&root.join(n)))
-        .filter_map(|n| bytes_in(&root.join(&n)).ok().map(|b| (n, b)))
+        .filter_map(|n| bytes_in(&root.join(n)).ok().map(|b| (n.clone(), b)))
         .collect();
     let names = || own.iter().rev().map(|(n, _)| n.clone());
     let mut keep: Vec<String> = names().take(NEWEST).collect();
     keep.extend(own.first().map(|(n, _)| n.clone()));
     keep.extend(names().find(|n| valves(&root.join(n)).is_some()));
-    keep.extend(
-        game.and_then(|g| before_pack(root, g))
-            .and_then(|d| Some(d.file_name()?.to_string_lossy().into_owned())),
-    );
+    if let Some(from) = game.and_then(|g| before_pack(root, g)) {
+        keep.extend(from.file_name().map(|n| n.to_string_lossy().into_owned()));
+        keep.extend(first_videos(root, &all, &from));
+    }
     // the next undo, and every folder after it: they are how it is found
     let undo = game.map(|g| chain(root, g).into_iter().next());
-    let undo = undo.map(|u| u.and_then(|(dir, _)| own.iter().position(|(n, _)| dir.ends_with(n))));
+    let until = undo.map_or(0, |u| {
+        u.and_then(|(dir, _)| all.iter().position(|n| dir.ends_with(n)))
+            .unwrap_or(all.len())
+    });
     let old: Vec<&(String, u64)> = own
         .iter()
-        .take(undo.map_or(0, |at| at.unwrap_or(own.len())))
+        .filter(|(n, _)| all[..until].contains(n))
         .filter(|(n, _)| !keep.contains(n))
         .collect();
     Backups {
