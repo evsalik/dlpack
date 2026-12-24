@@ -389,7 +389,7 @@ function build(t) {
   unrolled(); rows.classList.toggle('told', telling && t === 'mods'); rows.innerHTML = t ? PANELS[t]() : ''; sync(true); enter(dir, () => $$('#rows>:not([hidden])')); if (t === 'about') look(); else tidied = '';
 }
 function toggle(t) { if (state === 'installing') return; older = 0; if (!['lost', 'getting', 'nonet'].includes(state)) state = body.dataset.state = 'ready'; build(open === t ? null : t); }   // the title opens "about" at any time, but never interrupts an install
-function become(n, to = n === 'done' ? 'done' : null) { state = body.dataset.state = n; if (n === 'installing') back = undefined; bar(told()); run++; cancelAnimationFrame(raf); go.firstElementChild.style.removeProperty('--p'); build(to); }
+function become(n, to = n === 'done' ? 'done' : null) { state = body.dataset.state = n; if (n === 'installing') { back = undefined; looks++; }/* a look that is still under way saw the files from before */ bar(told()); run++; cancelAnimationFrame(raf); go.firstElementChild.style.removeProperty('--p'); build(to); }
 
 /* ---------- the first start: the mods are downloaded while the window is already there ---------- */
 const percent = v => Math.round(v * 100) + '%';
