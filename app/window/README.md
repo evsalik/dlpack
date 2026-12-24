@@ -1,0 +1,78 @@
+# The window of app 2.0
+
+App 2.0 draws its window with [GPUI](https://github.com/zed-industries/gpui) instead of WebView2. This folder
+is a Rust workspace of its own, beside the one in `app/`: GPUI needs Rust 1.100, the 1.3.x line is released
+with 1.97, and GPUI's crates stay out of that line's `Cargo.lock`. `rust-toolchain.toml` here picks the Rust.
+
+| Crate | What |
+|---|---|
+| `kit` (`dlpack-kit`) | The parts every screen is drawn with. `cargo run --example gallery` shows them |
+
+## Which GPUI
+
+| | |
+|---|---|
+| Source | `https://github.com/zed-industries/gpui`, branch `main` |
+| Commit | `cdd4e3f8a47e338e8a0f0142f8072668e9612cc6` (24 Dec 2026) |
+| Says it is version | 0.3.0 (the published 0.3.0 of 9 Dec 2026 is older and is **not** this) |
+| Rust | 1.100.1 |
+| Where it is written | three lines in `Cargo.toml` here, and `Cargo.lock` |
+
+**Why a commit of main and not the published 0.3.0.** Both were measured on Windows 11 at 150 % and 187.5 %
+scaling with the same test window. The published 0.3.0 redraws at every screen refresh while nothing moves:
+3 % of a processor core at rest, against 0.3 % for this commit, which is what app 1.3.0 needs. This commit
+also has the fixes for an empty first picture, a window that opens a few pixels off, Windows 11's border over
+the top edge, and missing kerning.
+
+**It is a commit, never a branch name.** GPUI is young and renames things between versions; a build must not
+change because GPUI's main moved.
+
+### The kept copy
+
+The source of that commit is kept as `gpui-cdd4e3f8.tar.gz` with the project's build notes, outside this
+repository (8 MB; it is not part of the app).
+
+```
+sha256  d96fba254ba749f9ae4795e3d09778d88b2b39b3e91b6984db24fe0b4607eb44
+made by git archive --format=tar --prefix=gpui-cdd4e3f8/ cdd4e3f8a47e338e8a0f0142f8072668e9612cc6 | gzip -n -9
+```
+
+To build from the copy when GitHub no longer has the commit, unpack it and add to `Cargo.toml` here:
+
+```toml
+[patch."https://github.com/zed-industries/gpui"]
+gpui = { path = "<unpacked>/crates/gpui" }
+gpui_platform = { path = "<unpacked>/crates/gpui_platform" }
+gpui_platform_windows = { path = "<unpacked>/crates/gpui_platform_windows" }
+```
+
+Every other crate is named with its checksum in `Cargo.lock`. Three of them are not from crates.io but from
+forks on GitHub, also pinned by commit there: `async-task`, `font-kit`, `xim-rs`.
+
+### Moving to another GPUI
+
+1. Read `release_notes/breaking/` of GPUI between the two commits.
+2. Change the commit in the three lines of `Cargo.toml`, then `cargo update -p gpui`.
+3. Make the Windows shaders again: they belong to one GPUI commit, and a release build with the wrong ones
+   is refused.
+4. `cargo test`, the gallery's pictures, and the window test on a real Windows PC (text, the window's edge
+   while it grows, processor use at rest) before any release.
+5. Keep a copy of the new source, and write commit, date and checksum into the table above.
+
+## Build
+
+Linux needs `libxcb1-dev libxkbcommon-dev libxkbcommon-x11-dev libfontconfig-dev libwayland-dev` and, to open
+a window without a graphics card, `mesa-vulkan-drivers`.
+
+```
+cargo build
+cargo test
+cargo run -p dlpack-kit --example gallery
+```
+
+The Windows exe is built on Linux for `x86_64-pc-windows-gnu`. A release build needs GPUI's compiled shaders
+in a folder named by `GPUI_SHADERS_DIR`; a debug build for Windows compiles with empty ones and cannot draw.
+
+On Windows a program takes `gpui_platform_windows` without its `windows-manifest` feature, never
+`gpui_platform`: that one brings GPUI's own manifest into the exe as a second one, and the app's long paths
+setting is lost.
