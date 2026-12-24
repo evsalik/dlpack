@@ -5,6 +5,7 @@
 //! [`Kit::frame`] first in its `render`, and write every length with [`z`].
 
 mod scale;
+mod state;
 mod text;
 mod theme;
 
@@ -12,6 +13,7 @@ pub use dlpack_motion as motion;
 pub use gpui;
 
 pub use scale::{z, zoom};
+pub use state::{Key, Kit, KitOptions, wrap_words};
 pub use text::{
     ARCHIVO_400, ARCHIVO_500, ARCHIVO_600, ARCHIVO_650, ARCHIVO_650_NARROW, Type, figure, text, wrapped,
 };

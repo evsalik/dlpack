@@ -1,0 +1,564 @@
+//! What the kit remembers between two pictures: the clock, every running movement, whether
+//! the last input was a key, what the pointer is on.
+
+use std::cell::RefCell;
+use std::collections::{HashMap, HashSet};
+use std::hash::{Hash, Hasher};
+use std::rc::Rc;
+use std::time::Instant;
+
+use dlpack_motion::{Bez, Elastic, FADE_MS, Gentle, Tween, Unroll};
+use gpui::{App, ElementId, FocusHandle, Global, SharedString, TextRun, Window, black, font};
+
+use crate::scale::{set_zoom, z, zoom};
+use crate::text::Type;
+
+/// What a part of the kit is known by between two pictures. Made from the element id a screen
+/// gives the part; ids must differ across the whole window.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct Key(u64);
+
+impl Key {
+    pub fn new(id: &ElementId) -> Self {
+        let mut h = std::collections::hash_map::DefaultHasher::new();
+        id.hash(&mut h);
+        Self(h.finish())
+    }
+
+    /// Another key that belongs to this one: the nth choice of a group, the hover of a row.
+    pub fn part(self, n: u64) -> Self {
+        let mut h = std::collections::hash_map::DefaultHasher::new();
+        (self.0, n).hash(&mut h);
+        Self(h.finish())
+    }
+}
+
+/// A key of a screen's own, for a movement it asks the kit for itself. Never the key of an
+/// element, whatever its id: `Key::from("dim")` and a link with the id `"dim"` do not meet.
+impl From<&'static str> for Key {
+    fn from(name: &'static str) -> Self {
+        let mut h = std::collections::hash_map::DefaultHasher::new();
+        ("a screen's own", name).hash(&mut h);
+        Self(h.finish())
+    }
+}
+
+/// How the kit is set up at the start of the program.
+#[derive(Clone, Copy, Debug)]
+pub struct KitOptions {
+    /// Draws everything by this factor, beside the display's own scaling (`--scale`).
+    pub zoom: f32,
+    /// The clock stands still and only [`Kit::advance`] moves it: for pictures of a moment.
+    pub stopped_clock: bool,
+}
+
+impl Default for KitOptions {
+    fn default() -> Self {
+        Self {
+            zoom: 1.0,
+            stopped_clock: false,
+        }
+    }
+}
+
+const HOVER: u64 = 0x0f01;
+const PRESS: u64 = 0x0f02;
+
+enum Clock {
+    Running(Instant),
+    Stopped(f64),
+}
+
+struct State {
+    clock: Clock,
+    /// The last input was a key: changes then happen at once.
+    keys: bool,
+    /// The player walks through the window by keys: the focus ring shows.
+    walk: bool,
+    /// When the player last did something; a movement that follows starts then, not a picture later.
+    acted_at: f64,
+    tweens: HashMap<Key, Tween>,
+    strips: HashMap<Key, Elastic>,
+    gentles: HashMap<Key, Gentle>,
+    unrolls: HashMap<Key, Unroll>,
+    /// What last changed for a key, and when.
+    changes: HashMap<Key, (u64, Option<f64>)>,
+    flags: HashSet<Key>,
+    hint: Option<(Key, SharedString)>,
+    widths: HashMap<(SharedString, &'static str, u32), f32>,
+    wraps: HashMap<(SharedString, &'static str, u32, u32), Rc<[SharedString]>>,
+    focus: HashMap<Key, FocusHandle>,
+    root_focus: Option<FocusHandle>,
+}
+
+impl State {
+    fn now(&self) -> f64 {
+        match self.clock {
+            Clock::Running(t0) => t0.elapsed().as_secs_f64() * 1000.0,
+            Clock::Stopped(t) => t,
+        }
+    }
+
+    /// When a movement that is noticed now began: at the player's last input if that was a
+    /// moment ago, so that it does not start one picture late.
+    fn start(&self, now: f64) -> f64 {
+        if now - self.acted_at <= 100.0 {
+            self.acted_at.min(now)
+        } else {
+            now
+        }
+    }
+
+    fn step(&mut self, now: f64) {
+        for g in self.gentles.values_mut() {
+            g.step(now);
+        }
+        for u in self.unrolls.values_mut() {
+            u.step(now);
+        }
+    }
+
+    fn rolling(&self) -> bool {
+        self.gentles.values().any(Gentle::moving) || self.unrolls.values().any(Unroll::moving)
+    }
+
+    fn moving(&self, now: f64) -> bool {
+        self.rolling()
+            || self.tweens.values().any(|t| t.moving(now))
+            || self.strips.values().any(|e| e.moving(now))
+            || self
+                .changes
+                .values()
+                .any(|(_, at)| at.is_some_and(|at| now - at < 400.0))
+    }
+}
+
+/// The kit's memory. One for the program; every part finds it by itself.
+///
+/// A screen needs it for three things: [`Kit::frame`] first in its `render`, the clock and the
+/// keys flag for movements of its own, and measuring text.
+#[derive(Clone)]
+pub struct Kit(Rc<RefCell<State>>);
+
+impl Global for Kit {}
+
+impl Kit {
+    /// Once, before the first window: loads the fonts and sets the kit up.
+    pub fn install(cx: &mut App, options: KitOptions) -> gpui::Result<()> {
+        crate::text::add_fonts(cx)?;
+        set_zoom(options.zoom);
+        let clock = if options.stopped_clock {
+            Clock::Stopped(0.0)
+        } else {
+            Clock::Running(Instant::now())
+        };
+        cx.set_global(Kit(Rc::new(RefCell::new(State {
+            clock,
+            keys: false,
+            walk: false,
+            acted_at: -1000.0,
+            tweens: HashMap::new(),
+            strips: HashMap::new(),
+            gentles: HashMap::new(),
+            unrolls: HashMap::new(),
+            changes: HashMap::new(),
+            flags: HashSet::new(),
+            hint: None,
+            widths: HashMap::new(),
+            wraps: HashMap::new(),
+            focus: HashMap::new(),
+            root_focus: None,
+        }))));
+        Ok(())
+    }
+
+    /// The kit of this program. Panics before [`Kit::install`].
+    pub fn of(cx: &App) -> Kit {
+        cx.global::<Kit>().clone()
+    }
+
+    // ---- the clock ----
+
+    /// Milliseconds on the kit's clock.
+    pub fn now(&self) -> f64 {
+        self.0.borrow().now()
+    }
+
+    /// First thing in the root view's `render`: moves the springs on and asks for the next
+    /// picture while anything moves. Without it nothing animates.
+    pub fn frame(&self, window: &mut Window) {
+        let mut s = self.0.borrow_mut();
+        let now = s.now();
+        if matches!(s.clock, Clock::Running(_)) {
+            s.step(now);
+        }
+        if s.moving(now) {
+            window.request_animation_frame();
+        }
+    }
+
+    /// Moves a stopped clock on by `ms`, in the 4 ms frames the 1.3.x page was measured with.
+    /// Does nothing on a running clock.
+    pub fn advance(&self, ms: f64) {
+        let mut s = self.0.borrow_mut();
+        let Clock::Stopped(mut t) = s.clock else { return };
+        let mut left = ms;
+        while left > 1e-9 {
+            let d = left.min(4.0);
+            left -= d;
+            t += d;
+            s.clock = Clock::Stopped(t);
+            s.step(t);
+        }
+    }
+
+    /// Whether anything of the kit is moving.
+    pub fn moving(&self) -> bool {
+        let s = self.0.borrow();
+        s.moving(s.now())
+    }
+
+    /// Whether something is opening or shutting. The light on rows is off meanwhile.
+    pub fn rolling(&self) -> bool {
+        self.0.borrow().rolling()
+    }
+
+    // ---- keys and pointer ----
+
+    /// True after a key and until the next press of a pointer: changes then happen at once,
+    /// without motion.
+    pub fn keys(&self) -> bool {
+        self.0.borrow().keys
+    }
+
+    /// True while the player walks through the window by Tab or the arrow keys: only then the
+    /// focus ring shows.
+    pub fn walking(&self) -> bool {
+        self.0.borrow().walk
+    }
+
+    /// A key went down. True if that changed [`Kit::keys`] or [`Kit::walking`].
+    pub fn key_down(&self, key: &str) -> bool {
+        let mut s = self.0.borrow_mut();
+        let walks = matches!(
+            key,
+            "tab" | "up" | "down" | "left" | "right" | "home" | "end" | "pageup" | "pagedown"
+        );
+        let changed = !s.keys || (walks && !s.walk);
+        s.keys = true;
+        s.walk |= walks;
+        s.acted_at = s.now();
+        changed
+    }
+
+    /// A pointer was pressed. True if that changed [`Kit::keys`] or [`Kit::walking`].
+    pub fn pointer_down(&self) -> bool {
+        let mut s = self.0.borrow_mut();
+        let changed = s.keys || s.walk;
+        s.keys = false;
+        s.walk = false;
+        s.acted_at = s.now();
+        changed
+    }
+
+    // ---- movements, said as "this is where it should be now" ----
+
+    /// A number that follows `to` with the fade every colour and opacity has (150 ms). Seen
+    /// for the first time it is there at once: a panel opens with everything in place.
+    pub fn fade(&self, key: Key, to: f32) -> f32 {
+        self.tween(key, to, FADE_MS, Bez::EASE, false)
+    }
+
+    /// [`Kit::fade`] for what changes at once after a key: a switch's gold, a dot, a choice.
+    pub fn fade_keys(&self, key: Key, to: f32) -> f32 {
+        let keys = self.keys();
+        self.tween(key, to, FADE_MS, Bez::EASE, keys)
+    }
+
+    /// A number that follows `to` in `ms` along `bez`, by the rules of a CSS transition.
+    pub fn tween(&self, key: Key, to: f32, ms: f64, bez: Bez, at_once: bool) -> f32 {
+        let mut s = self.0.borrow_mut();
+        let now = s.now();
+        let start = s.start(now);
+        let t = s.tweens.entry(key).or_insert_with(|| Tween::at_rest(to as f64));
+        t.go_or_set(start, to as f64, ms, bez, at_once);
+        t.value(now) as f32
+    }
+
+    /// A strip from `left` to `right` that follows elastically: a plate, a line under a tab.
+    /// At once after a key. Returns where its edges are now.
+    pub fn strip(&self, key: Key, left: f32, right: f32) -> (f32, f32) {
+        self.with_strip(key, (left, right), false, |e, start, at_once| {
+            e.travel_or_set(start, left as f64, right as f64, at_once);
+        })
+    }
+
+    pub(crate) fn with_strip(
+        &self,
+        key: Key,
+        first: (f32, f32),
+        always_full_give: bool,
+        f: impl FnOnce(&mut Elastic, f64, bool),
+    ) -> (f32, f32) {
+        let mut s = self.0.borrow_mut();
+        let now = s.now();
+        let start = s.start(now);
+        let keys = s.keys;
+        let e = s
+            .strips
+            .entry(key)
+            .or_insert_with(|| Elastic::placed(first.0 as f64, first.1 as f64, always_full_give));
+        f(e, start, keys);
+        let (l, r) = e.at(now);
+        (l as f32, r as f32)
+    }
+
+    /// One thing that opens and shuts gently, as it stands now. At once after a key.
+    pub fn gentle(&self, key: Key, open: bool) -> Gentle {
+        let mut s = self.0.borrow_mut();
+        let now = s.now();
+        let start = s.start(now);
+        let keys = s.keys;
+        let g = s.gentles.entry(key).or_insert_with(|| Gentle::new(open));
+        g.set_open(start, open, keys);
+        *g
+    }
+
+    /// `lines` lines that open and shut together, one after another, as they stand now.
+    /// Another number of lines means other rows: those are at rest.
+    pub fn unroll(&self, key: Key, open: bool, lines: usize) -> Unroll {
+        let mut s = self.0.borrow_mut();
+        let now = s.now();
+        let start = s.start(now);
+        let keys = s.keys;
+        let u = s.unrolls.entry(key).or_insert_with(|| Unroll::new(lines, open));
+        if u.len() != lines {
+            *u = Unroll::new(lines, open);
+        } else if u.is_open() != open {
+            u.set_open(start, open, keys);
+        }
+        u.clone()
+    }
+
+    /// Milliseconds since `what` last changed for this key: for rows and words that come in
+    /// with `dlpack_motion::arrived`. `None` while nothing has changed since it was first
+    /// seen, and after a key: then it is simply there.
+    pub fn since_change(&self, key: Key, what: u64) -> Option<f64> {
+        let mut s = self.0.borrow_mut();
+        let now = s.now();
+        let start = s.start(now);
+        let keys = s.keys;
+        let e = s.changes.entry(key).or_insert((what, None));
+        if e.0 != what {
+            *e = (what, if keys { None } else { Some(start) });
+        }
+        e.1.map(|at| now - at)
+    }
+
+    // ---- pointer on things ----
+
+    /// Whether the pointer is on the thing that [`crate::Touch::touch`] watches under this key.
+    pub fn hovered(&self, key: Key) -> bool {
+        self.0.borrow().flags.contains(&key.part(HOVER))
+    }
+
+    /// Whether the pointer is held down on it.
+    pub fn pressed(&self, key: Key) -> bool {
+        self.0.borrow().flags.contains(&key.part(PRESS))
+    }
+
+    pub(crate) fn set_hovered(&self, key: Key, on: bool) -> bool {
+        self.set_flag(key.part(HOVER), on)
+    }
+
+    pub(crate) fn set_pressed(&self, key: Key, on: bool) -> bool {
+        self.set_flag(key.part(PRESS), on)
+    }
+
+    /// True if that changed anything.
+    fn set_flag(&self, key: Key, on: bool) -> bool {
+        let mut s = self.0.borrow_mut();
+        s.acted_at = s.now();
+        if on {
+            s.flags.insert(key)
+        } else {
+            s.flags.remove(&key)
+        }
+    }
+
+    /// What the foot line says about the thing the pointer or the focus is on.
+    pub fn hint(&self) -> Option<SharedString> {
+        self.0.borrow().hint.as_ref().map(|(_, text)| text.clone())
+    }
+
+    /// Says it. It stays until [`Kit::clear_hint`], as the page kept it while the pointer was
+    /// between two rows.
+    pub fn set_hint(&self, key: Key, text: SharedString) {
+        self.0.borrow_mut().hint = Some((key, text));
+    }
+
+    /// Says it from inside a `render`, for the thing that has the focus. The foot line may
+    /// have been built already, so the window is drawn once more if this is news.
+    pub fn set_hint_now(&self, key: Key, text: &SharedString, window: &mut Window) {
+        let mut s = self.0.borrow_mut();
+        if s.hint.as_ref().is_some_and(|(k, t)| *k == key && t == text) {
+            return;
+        }
+        s.hint = Some((key, text.clone()));
+        window.request_animation_frame();
+    }
+
+    /// The pointer left the rows.
+    pub fn clear_hint(&self) {
+        self.0.borrow_mut().hint = None;
+    }
+
+    // ---- text ----
+
+    /// The width of one line of text in px of the design.
+    pub fn width(&self, window: &Window, text: &str, ty: Type) -> f32 {
+        let key = (SharedString::from(text.to_string()), ty.family, ty.size.to_bits());
+        if let Some(w) = self.0.borrow().widths.get(&key) {
+            return *w;
+        }
+        let mut f = font(ty.family);
+        if ty.even_figures {
+            f.features = crate::text::even_figures();
+        }
+        let run = TextRun {
+            len: text.len(),
+            font: f,
+            color: black(),
+            background_color: None,
+            underline: None,
+            strikethrough: None,
+        };
+        let line = window
+            .text_system()
+            .shape_line(key.0.clone(), z(ty.size), &[run], None);
+        let w = f32::from(line.width()) / zoom();
+        self.0.borrow_mut().widths.insert(key, w);
+        w
+    }
+
+    /// The text broken into lines no wider than `width` px of the design, the way the 1.3.x
+    /// page broke its explanations: as many words on a line as fit, but a last line never
+    /// holds one word alone if the line above can spare one.
+    pub fn wrap(&self, window: &Window, text: &str, ty: Type, width: f32) -> Rc<[SharedString]> {
+        let key = (
+            SharedString::from(text.to_string()),
+            ty.family,
+            ty.size.to_bits(),
+            width.to_bits(),
+        );
+        if let Some(lines) = self.0.borrow().wraps.get(&key) {
+            return lines.clone();
+        }
+        let lines: Rc<[SharedString]> = wrap_words(text, width, |s| self.width(window, s, ty))
+            .into_iter()
+            .map(SharedString::from)
+            .collect();
+        self.0.borrow_mut().wraps.insert(key, lines.clone());
+        lines
+    }
+
+    // ---- focus ----
+
+    /// The focus handle of a part: a stop for the Tab key.
+    pub fn focus_handle(&self, key: Key, cx: &mut App) -> FocusHandle {
+        let mut s = self.0.borrow_mut();
+        s.focus
+            .entry(key)
+            .or_insert_with(|| cx.focus_handle().tab_index(0).tab_stop(true))
+            .clone()
+    }
+
+    pub(crate) fn root_focus(&self, cx: &mut App) -> FocusHandle {
+        let mut s = self.0.borrow_mut();
+        s.root_focus.get_or_insert_with(|| cx.focus_handle()).clone()
+    }
+}
+
+/// Breaks `text` into lines, see [`Kit::wrap`]. `width_of` measures one line.
+pub fn wrap_words(text: &str, width: f32, width_of: impl Fn(&str) -> f32) -> Vec<String> {
+    let mut lines: Vec<Vec<&str>> = Vec::new();
+    for para in text.split('\n') {
+        let mut line: Vec<&str> = Vec::new();
+        for word in para.split_whitespace() {
+            if !line.is_empty() {
+                let mut tried = line.join(" ");
+                tried.push(' ');
+                tried.push_str(word);
+                if width_of(&tried) > width {
+                    lines.push(std::mem::take(&mut line));
+                }
+            }
+            line.push(word);
+        }
+        let n = lines.len();
+        if line.len() == 1 && n > 0 && lines[n - 1].len() > 2 {
+            // one word alone on the last line: the line above gives it company
+            let company = lines[n - 1].pop().expect("more than two words");
+            if width_of(&format!("{company} {}", line[0])) <= width {
+                line.insert(0, company);
+            } else {
+                lines[n - 1].push(company);
+            }
+        }
+        lines.push(line);
+    }
+    lines.into_iter().map(|l| l.join(" ")).collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Every character 6 px wide.
+    fn six(s: &str) -> f32 {
+        s.chars().count() as f32 * 6.0
+    }
+
+    #[test]
+    fn as_many_words_as_fit() {
+        assert_eq!(
+            wrap_words("one two three four", 60.0, six),
+            ["one two", "three four"]
+        );
+        assert_eq!(wrap_words("short", 60.0, six), ["short"]);
+        assert_eq!(wrap_words("", 60.0, six), [""]);
+        // a word wider than the line stands alone and is not cut
+        assert_eq!(
+            wrap_words("a incomprehensibilities b", 60.0, six),
+            ["a", "incomprehensibilities", "b"]
+        );
+    }
+
+    #[test]
+    fn a_last_word_is_not_left_alone() {
+        // 192 px at 6 px a character = 32 characters
+        let got = wrap_words("The glow stays visible at high FPS.", 192.0, six);
+        assert_eq!(got, ["The glow stays visible at", "high FPS."]);
+        // but two words above stay two words
+        assert_eq!(wrap_words("aaaa bbbb cc", 54.0, six), ["aaaa bbbb", "cc"]);
+        // and a line that is given by hand is kept
+        assert_eq!(
+            wrap_words("first line\nsecond", 600.0, six),
+            ["first line", "second"]
+        );
+    }
+
+    #[test]
+    fn keys_belong_together_and_differ() {
+        let a = Key::new(&ElementId::Name("row".into()));
+        assert_eq!(a, Key::new(&ElementId::Name("row".into())));
+        assert_ne!(a, Key::new(&ElementId::Name("other".into())));
+        assert_ne!(a.part(1), a.part(2));
+        assert_eq!(a.part(1), a.part(1));
+        assert_ne!(a.part(1), a);
+        assert_ne!(Key::new(&ElementId::NamedInteger("row".into(), 1)), a);
+        // a screen's own key is never an element's
+        assert_eq!(Key::from("row"), Key::from("row"));
+        assert_ne!(Key::from("row"), a);
+    }
+}
