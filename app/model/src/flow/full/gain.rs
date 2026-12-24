@@ -1,7 +1,7 @@
 //! The finished screen's figure and bars (the page's `gained`).
 //!
-//! The figures are CompLock's tests and the pack's own estimate for its settings, never a measurement of this PC.
-//! A mod without a figure gets no number. Mustard is only what this install has added: a loss, and a total that
+//! The figures are the pack's, never a measurement of this PC: the pack also says whose they are. A mod without a
+//! figure gets no number. Mustard is only what this install has added: a loss, and a total that
 //! stayed as it was, are white.
 
 use super::row_mod;
@@ -10,15 +10,12 @@ use crate::flow::say::{FLAT, pct, points};
 use crate::flow::{BarView, GainView, Piece, Trend};
 use crate::model::Model;
 
-/// Where the figures come from, under the bars.
-const SOURCE: &str = "From CompLock's tests and our estimate for the settings, not measured on this PC";
-
 /// A line under the figure: a name, the word behind it, and its own part of the change.
 struct Row {
     name: String,
     word: String,
     avg: Option<f64>,
-    /// The engine's own estimate, not a test: "about".
+    /// Not a single mod's figure: "about".
     settings: bool,
 }
 
@@ -104,7 +101,7 @@ pub(super) fn gained(model: &Model, g: &Gain) -> GainView {
 
     // a first install of a pack without any figure: nothing is known, so no number is said (the page wrote "+0%"
     // and "About this much more FPS than the plain game")
-    let unknown = g.first && same;
+    let unknown = g.first && same && !model.pack.measured;
     let (sign, figure) = if unknown {
         ("", String::new())
     } else {
@@ -119,7 +116,7 @@ pub(super) fn gained(model: &Model, g: &Gain) -> GainView {
     };
     if let Some(low) = low {
         words.push(Piece::Break);
-        words.push(Piece::text(format!("1% low {}", points(low))));
+        words.push(Piece::text(format!("1% low about {}", points(low))));
     }
     let beside = if same {
         vec![Piece::strong("FPS is as before")]
@@ -160,6 +157,6 @@ pub(super) fn gained(model: &Model, g: &Gain) -> GainView {
         beside,
         bars,
         more: left,
-        source: SOURCE.to_string(),
+        source: model.pack.source.clone(),
     }
 }

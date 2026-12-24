@@ -125,7 +125,7 @@ fn an_update_with_a_figure() {
     assert_eq!(f.number, "+2.6%");
     assert_eq!(
         words(&f),
-        "FPS from this update 1% low +3.1% About +49% against the plain game"
+        "FPS from this update 1% low about +3.1% About +49% against the plain game"
     );
     assert_eq!(f.bars, [bar("HUD++", "updated", "+2.6%")]);
     assert!(p.figure_adds());
@@ -181,7 +181,7 @@ fn a_loss_is_said_as_it_is() {
     assert_eq!(f.number, "−7.3%");
     assert_eq!(
         words(&f),
-        "FPS from this install 1% low −7.5% About +38% against the plain game"
+        "FPS from this install 1% low about −7.5% About +38% against the plain game"
     );
     assert_eq!(f.bars, [bar("HUD++", "off", "−7.3%")]);
     assert!(!p.figure_adds());

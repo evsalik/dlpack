@@ -179,8 +179,7 @@ pub struct Mod {
     pub at: Vec<String>,
 }
 
-/// The pack's own estimate for its settings, percent: so much, plus so much for the draw distance (two lines in
-/// the game).
+/// The pack's figures for its settings, percent: so much, and so much for the draw distance (two lines in the game).
 #[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq)]
 pub struct Estimate {
     pub base: f64,
@@ -205,6 +204,10 @@ pub struct Pack {
     pub estimate: Estimate,
     /// The mods that have a measured figure, [name, percent].
     pub figures: Vec<(String, f64)>,
+    /// Who measured the figures, and on what: the line under a total.
+    pub source: String,
+    /// The pack was measured. Only then can the window say that a setup makes no difference.
+    pub measured: bool,
     /// The player's own mods.
     pub skins: Vec<Skin>,
     /// The mod behind the rows that are no mod's choice: low, light, voice.

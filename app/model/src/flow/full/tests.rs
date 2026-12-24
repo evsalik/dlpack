@@ -159,6 +159,9 @@ runs! {
     done_unread "full-done-unread"
     done_without_figures "full-done-plain"
     done_update "full-done-update"
+    done_measured "full-done-measured"
+    done_mix "full-done-mix"
+    measured_nothing "full-measured-nothing"
     done_new "full-done-new"
     done_many_rows "full-done-rows"
 }
@@ -251,22 +254,103 @@ fn choice_in_the_game() {
     assert!(m.is_new("HUD++") && !m.is_new("Particle Pruning") && !m.is_new("solv") && !m.is_new("preset"));
 }
 
+/// The finished screen's figure and bars after an install that changed so much.
+fn gained(m: &mut Model, gain: crate::flow::Gain) -> crate::flow::GainView {
+    m.flow.world.gain = Some(gain);
+    let gone = m.skins_off(&m.s);
+    finish(m, gone, &mut Vec::new());
+    let gain = done(m).into_iter().find_map(|b| match b {
+        Block::Gain(g) => Some(g),
+        _ => None,
+    });
+    gain.expect("the gain")
+}
+
+/// The rows of an engine's answer: name, how, and the row's own part.
+fn rows(list: &[(&str, &str, Option<f64>)]) -> Vec<crate::flow::GainRow> {
+    let row = |(name, how, avg): &(&str, &str, Option<f64>)| crate::flow::GainRow {
+        name: name.to_string(),
+        how: how.to_string(),
+        avg: *avg,
+    };
+    list.iter().map(row).collect()
+}
+
+/// The bars as they read: "Preset from competitive to balanced", "about -1%".
+fn bars(g: &crate::flow::GainView) -> Vec<(String, String)> {
+    let word = |b: &crate::flow::BarView| b.word.as_ref().map_or_else(String::new, |w| format!(" {w}"));
+    let bar = |b: &crate::flow::BarView| (b.name.clone() + &word(b), b.figure.clone().unwrap_or_default());
+    g.bars.iter().map(bar).collect()
+}
+
+/// The first install of the first measured pack, with what is recommended.
+#[test]
+fn the_first_install_of_a_measured_pack() {
+    let mut m = Model::new();
+    let setup: Setup =
+        serde_json::from_str(include_str!("../../../tests/setups/measured-1080.json")).unwrap();
+    read(&mut m, &setup);
+    let g = gained(
+        &mut m,
+        crate::flow::Gain {
+            first: true,
+            change: 0.7618,
+            total: 0.7618,
+            change_low: None,
+            total_low: Some(0.541),
+            rows: rows(&[
+                ("Settings", "settings", Some(0.3335)),
+                ("Sound update cap", "on", Some(0.097)),
+                ("HUD++", "on", Some(0.079)),
+                ("Flat HP bars", "on", None),
+            ]),
+        },
+    );
+    assert_eq!((g.sign.as_str(), g.figure.as_str()), ("+", "76"));
+    let words = [
+        Piece::text("About this much more FPS than the plain game"),
+        Piece::Break,
+        Piece::text("1% low about +54%"),
+    ];
+    assert_eq!(g.words, words);
+    let expected = [
+        ("Settings", "about +33%"),
+        ("Sound update cap", "+9.7%"),
+        ("HUD++", "+7.9%"),
+    ];
+    assert_eq!(bars(&g), expected.map(|(a, b)| (a.to_string(), b.to_string())));
+    assert_eq!(Some(&g.source), setup.measured.as_ref());
+    assert_ne!(g.source, Model::new().pack.source);
+}
+
+/// A measured pack can say that nothing is gained, where one without any figure says no number at all.
+#[test]
+fn a_measured_pack_may_gain_nothing() {
+    let mut m = Model::new();
+    m.pack.measured = true;
+    let first = crate::flow::Gain {
+        first: true,
+        ..Default::default()
+    };
+    let g = gained(&mut m, first);
+    assert_eq!((g.sign.as_str(), g.figure.as_str()), ("+", "0"));
+    assert_eq!(
+        g.words,
+        [Piece::text("About this much more FPS than the plain game")]
+    );
+    assert_eq!(g.beside, [Piece::strong("FPS is as before")]);
+}
+
 /// A first install of a pack without any figure: nothing is known of the FPS, so no number is said. The page said
 /// "+0%" and "About this much more FPS than the plain game".
 #[test]
 fn a_first_install_without_figures_has_no_number() {
     let mut m = Model::new();
-    m.flow.world.gain = Some(crate::flow::Gain {
+    let first = crate::flow::Gain {
         first: true,
         ..Default::default()
-    });
-    let gone = m.skins_off(&m.s);
-    finish(&mut m, gone, &mut Vec::new());
-    let gain = done(&m).into_iter().find_map(|b| match b {
-        Block::Gain(g) => Some(g),
-        _ => None,
-    });
-    let gain = gain.expect("the gain");
+    };
+    let gain = gained(&mut m, first);
     assert_eq!((gain.sign.as_str(), gain.figure.as_str()), ("", ""));
     assert_eq!(gain.words, []);
     assert_eq!(gain.beside, [Piece::strong("FPS is as before")]);

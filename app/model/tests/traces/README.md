@@ -1,6 +1,6 @@
 # The page's own runs
 
-Every line of the files here is one run of the window as it was a web page (app 1.3.0, `app/shell/ui/app`): the real `app.js`
+Every line of the files here is one run of the window as it was a web page (app 1.3.2, `app/shell/ui/app`): the real `app.js`
 with the real `host.js`, run under node with jsdom, a pretend engine behind `invoke` and a clock that only moves
 when the run says so. `tests/runs.rs` puts the same steps into the model and compares after every one. The model
 must show the same words and ask the engine for the same things at the same moment.
@@ -55,7 +55,7 @@ everything", the clean-up of old backups. `smoke`: the window as it comes up.
      (`update-done`, `update-pack-waits`).
   2. "Drop them" while a shared setup is in use ends "Picked. Now press Install" and "Put mine back"
      (`tests/start.rs`).
-  3. A first install of a pack without any figure says "FPS is as before" without "+0%"
+  3. A first install of a pack without any figure, and not a measured one, says "FPS is as before" without "+0%"
      (`src/flow/full/tests.rs`).
   4. No "Updated: Pack ..." when the pack is the one in the game and the only mod it changed is switched off
      (`full-updated-off`).

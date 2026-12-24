@@ -4,7 +4,7 @@
 //! beside each other. Left to the window's own tests: that every text fits and covers nothing (1 to 4, 7),
 //! that the button stays (1, 4), its colour (1), and the way with the keys (1, 3).
 
-use crate::page::{Ask, Hear, Page};
+use crate::page::{Ask, Hear, Page, against};
 use crate::pc::{Who, setup, with};
 use crate::share::code;
 use dlpack_model::{Action, Panel, State, View};
@@ -677,11 +677,7 @@ fn the_total_is_the_first_line_of_the_full_list() {
     for (t, pc, .., total, _) in scenes() {
         let mut p = Page::with(pc);
         p.click_tab(Panel::Full);
-        assert_eq!(
-            p.says("FPS"),
-            Some(format!("About {total} against the plain game")),
-            "{t}"
-        );
+        assert_eq!(p.says("FPS"), Some(against(total)), "{t}");
         assert!(p.lines()[0].starts_with("FPS"), "{t}: {}", p.lines()[0]);
     }
 }
@@ -701,7 +697,7 @@ fn drop_them_brings_the_words_back() {
     last["see"] = json!({"far": "on"});
     let mut p = Page::with(pc(Who::Mine, "", last, json!({})));
     assert_eq!(p.sub_links(), ["Drop them", "5 changes"]);
-    assert_eq!(p.total().as_deref(), Some("about +41% FPS"));
+    assert_eq!(p.total().as_deref(), Some("about +40% FPS"));
     p.press("Drop them");
     assert_eq!(p.sub(), "2 changes from recommended");
     assert_eq!(p.total().as_deref(), Some("about +49% FPS"));
@@ -713,13 +709,15 @@ fn drop_them_brings_the_words_back() {
 fn only_far_things_cost_a_known_part() {
     let mut p = Page::open(Who::Mine);
     p.tab(Panel::Graphics).act(Action::Fine);
-    let before = p.pack().config_fps(p.s());
+    let settings = |p: &Page| (p.pack().config_fps(p.s(), &[]) * 100.0).round() / 100.0;
+    assert_eq!(settings(&p), 15.36);
     p.flip("see-far");
-    assert_eq!(p.pack().config_fps(p.s()), before - 6.0);
+    // 1.1536 x 0.94
+    assert_eq!(settings(&p), 8.44);
     for id in ["see-heroes", "see-effects", "see-glow"] {
         p.flip(id);
         assert_eq!(p.val(id), "on");
-        assert_eq!(p.pack().config_fps(p.s()), before - 6.0, "{id} has no figure");
+        assert_eq!(settings(&p), 8.44, "{id} has no figure");
     }
 }
 
@@ -733,7 +731,7 @@ fn the_total_is_the_same_after_the_install() {
     assert_eq!(p.total().as_deref(), Some("about +49% FPS"));
     for id in ["see-far", "see-heroes", "see-effects", "see-glow"] {
         p.flip(id);
-        assert_eq!(p.total().as_deref(), Some("about +41% FPS"), "{id}");
+        assert_eq!(p.total().as_deref(), Some("about +40% FPS"), "{id}");
     }
     let mut after = base;
     after["choices"] = serde_json::to_value(p.s()).expect("the picks");
@@ -741,7 +739,7 @@ fn the_total_is_the_same_after_the_install() {
     assert_eq!(p.sub(), "6 changes from recommended");
     assert_eq!(
         p.total().as_deref(),
-        Some("about +41% FPS"),
+        Some("about +40% FPS"),
         "all four on, after the install"
     );
 }
@@ -784,7 +782,7 @@ fn a_shared_setup_is_used_and_taken_back() {
     p.paste(Some(code("last picks"))).asked();
     p.press("Use this setup");
     assert!(has_the_code(&p));
-    assert_eq!(p.total().as_deref(), Some("about +31% FPS"), "the total follows");
+    assert_eq!(p.total().as_deref(), Some("about +30% FPS"), "the total follows");
     let keeps = kept(&mut p).flatten().expect("kept for the next start");
     assert_eq!(keeps["voice"].as_f64(), Some(25.0));
     assert_eq!(keeps["see"], json!({"far": "on"}));
@@ -1060,8 +1058,5 @@ fn after_a_removal_the_window_starts_afresh() {
     );
     assert_eq!(kept(&mut p), Some(None), "nothing is kept");
     assert_eq!(p.total().as_deref(), Some("about +52% FPS"));
-    assert_eq!(
-        p.says("FPS").as_deref(),
-        Some("About +52% against the plain game")
-    );
+    assert_eq!(p.says("FPS"), Some(against("+52%")));
 }

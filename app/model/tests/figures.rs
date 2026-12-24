@@ -2,7 +2,7 @@
 //! pack 6.7.1, the first one with measured figures.
 
 use dlpack_model::view::{Control, RowKey};
-use dlpack_model::{Action, Group, Model, Panel};
+use dlpack_model::{Action, Group, Model, Panel, Val};
 use serde_json::{Value, json};
 
 fn model(change: impl Fn(&mut Value)) -> Model {
@@ -165,4 +165,111 @@ fn the_heading_says_costs_fps_while_all_of_them_do() {
     assert_eq!(of([json!(-6), Value::Null, Value::Null, Value::Null]), all);
     assert_eq!(of([json!(-6), json!(0), json!(-0.5), json!(-2)]), "Show more");
     assert_eq!(of([json!(-6), json!(0.7), json!(-0.5), json!(-2)]), "Show more");
+}
+
+/// The words of a text, whatever they look like.
+fn words(v: &Value) -> String {
+    match v {
+        Value::String(s) => s.clone(),
+        Value::Array(l) => l.iter().map(words).collect(),
+        Value::Object(o) => o.values().map(words).collect(),
+        _ => String::new(),
+    }
+}
+
+/// What the full list says at a name, line by line.
+fn listed(m: &mut Model, name: &str) -> Vec<String> {
+    m.apply(Action::Toggle(Panel::Full));
+    let panel = serde_json::to_value(m.view().main.panel).unwrap();
+    m.apply(Action::Toggle(Panel::Full));
+    let blocks = panel["blocks"].as_array().unwrap();
+    let say = blocks.iter().find(|b| b["say"]["name"] == name);
+    say.map_or_else(Vec::new, |b| {
+        b["say"]["body"].as_array().unwrap().iter().map(words).collect()
+    })
+}
+
+fn percent(m: &Model) -> Option<f64> {
+    m.total().map(|x| (x * 10000.0).round() / 100.0)
+}
+
+fn pick(m: &mut Model, id: &str, value: &str) {
+    let on = m.pack.by(id).is_some_and(|d| d.toggle);
+    m.apply(if on {
+        Action::Flip(id.to_string())
+    } else {
+        Action::Pick {
+            id: id.to_string(),
+            value: Val::text(value),
+        }
+    });
+}
+
+/// What is recommended, with the first measured pack: 1.296 for the settings, 1.03 for the draw distance, and the
+/// five mods with a figure, one times the other.
+#[test]
+fn all_figures_multiply() {
+    let mut m = model(|_| {});
+    assert_eq!(percent(&m), Some(76.18));
+    let source = "Measured on one PC, the mods by CompLock. Yours can differ.";
+    assert_eq!(
+        listed(&mut m, "FPS"),
+        ["About +76% against the plain game", source]
+    );
+    let own = "About +33% FPS by themselves, part of the total above";
+    assert_eq!(listed(&mut m, "Config files"), [own]);
+    // 1.7618 x 0.94, and not 76.18 less 6
+    pick(&mut m, "see-far", "on");
+    assert_eq!(percent(&m), Some(65.61));
+    // x 0.96
+    pick(&mut m, "shader", "high");
+    assert_eq!(percent(&m), Some(58.98));
+    // and / 1.03
+    pick(&mut m, "farz", "off");
+    assert_eq!(percent(&m), Some(54.35));
+}
+
+/// The rows of the map say their figures themselves, so "Config files" leaves them out. Snow lies on the simple map
+/// only.
+#[test]
+fn the_map_counts_but_not_as_config_files() {
+    let mut m = model(|s| {
+        s["rowFigures"] = json!({
+            "snow": {"off": {"fps": 10, "measured": true}},
+            "light": {"game": {"fps": -20, "measured": true}}
+        });
+    });
+    let own = listed(&mut m, "Config files");
+    pick(&mut m, "snow", "off");
+    assert_eq!(percent(&m), Some(93.79));
+    pick(&mut m, "light", "game");
+    // 1.938 x 0.8 / 1.021: the mod for the light is out
+    assert_eq!(percent(&m), Some(51.85));
+    assert_eq!(listed(&mut m, "Config files"), own);
+    pick(&mut m, "low", "off");
+    // 1.5185 / 1.1 / 1.014
+    assert_eq!(percent(&m), Some(36.14));
+}
+
+/// Without any figure there is no number. Only a pack that was measured can say that it makes no difference.
+#[test]
+fn only_a_measured_pack_makes_no_difference() {
+    let none = |s: &mut Value| {
+        bare(s);
+        s["estimate"] = json!({"base": 0, "farz": 0, "ext": 0});
+    };
+    let mut m = model(none);
+    assert_eq!(percent(&m), None);
+    assert!(listed(&mut m, "FPS").is_empty());
+    let mut m = model(|s| {
+        none(s);
+        s["measured"] = json!("On our PC.");
+    });
+    assert_eq!(percent(&m), Some(0.0));
+    let same = "About the same as the plain game";
+    assert_eq!(listed(&mut m, "FPS"), [same, "On our PC."]);
+    // a pack that was measured but does not say how
+    let mut m = model(|s| s["measured"] = json!(""));
+    let old = "From CompLock's tests and our estimate for the settings, not measured on this PC";
+    assert_eq!(listed(&mut m, "FPS")[1], old);
 }

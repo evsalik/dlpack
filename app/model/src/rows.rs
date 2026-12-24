@@ -564,6 +564,9 @@ pub(crate) fn row_mods() -> BTreeMap<String, String> {
     .collect()
 }
 
+/// Where the figures come from, for a pack that doesn't say.
+const SOURCE: &str = "From CompLock's tests and our estimate for the settings, not measured on this PC";
+
 impl Pack {
     /// The window's own rows and mods, with nothing known about any pack or PC.
     pub fn built_in() -> Pack {
@@ -576,6 +579,8 @@ impl Pack {
                 ext: 1.0,
             },
             figures: Vec::new(),
+            source: SOURCE.to_string(),
+            measured: false,
             skins: Vec::new(),
             row_mod: row_mods(),
             sol_colors: Vec::new(),

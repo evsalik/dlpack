@@ -7,7 +7,7 @@
 //! a folder is known at the next start (7), which backups may be deleted (9).
 
 use crate::e2e_packs::{first, in_game, picked};
-use crate::page::{Ask, Hear, Page, note, words};
+use crate::page::{Ask, Hear, Page, against, note, words};
 use crate::pc::with;
 use dlpack_model::view::{Control, NoteKind};
 use dlpack_model::{Action, Group, Panel, State};
@@ -132,7 +132,7 @@ fn full_list_before_a_first_install() {
         p.lines()
     );
     for (label, text) in [
-        ("FPS", "About +52% against the plain game"),
+        ("FPS", against("+52%").as_str()),
         (
             "More FPS",
             "HUD++, Flat HP bars, Particle Pruning, Sound update cap",

@@ -164,6 +164,10 @@ impl Pack {
             ext: figure("ext"),
         };
         self.figures = r.figures.clone();
+        self.measured = r.measured.is_some();
+        if let Some(source) = r.measured.as_ref().filter(|t| !t.is_empty()) {
+            self.source = source.clone();
+        }
         self.row_figures(r);
         if !low.name.is_empty() {
             self.row_mod.insert("low".to_string(), low.name.clone());

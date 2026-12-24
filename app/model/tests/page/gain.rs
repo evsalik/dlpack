@@ -6,7 +6,7 @@
 
 use crate::e2e_gain::all_mods_off;
 use crate::finished::{after_install, worked};
-use crate::page::{Hear, Page};
+use crate::page::{Hear, Page, SOURCE, against};
 use crate::pc::{Who, changed, newer, setup, with};
 use dlpack_model::{Action, Group, Pack, Panel, Setting, State};
 use serde_json::{Value, json};
@@ -36,11 +36,12 @@ fn what_the_settings_alone_give() {
     pack.settings.push(far);
     let mut s = pack.empty();
     s.see.insert("far".into(), "off".into());
-    assert_eq!(pack.config_fps(&s), 15.0);
+    assert_eq!(pack.config_fps(&s, &[]).round(), 15.0);
     pack.put(&mut s, "farz", "default".into());
-    assert_eq!(pack.config_fps(&s), 12.0);
+    assert_eq!(pack.config_fps(&s, &[]).round(), 12.0);
     pack.put(&mut s, "see-far", "on".into());
-    assert_eq!(pack.config_fps(&s), 6.0);
+    // 1.12 x 0.94, and not 12 less 6
+    assert_eq!((pack.config_fps(&s, &[]) * 100.0).round(), 528.0);
 }
 
 // ---- 1. it follows every switch
@@ -54,10 +55,10 @@ fn every_mod_with_a_figure_moves_it() {
     p.mods(Group::Fps);
     for (name, now) in [
         ("HUD++", "about +41% FPS"),
-        ("Sound update cap", "about +28% FPS"),
+        ("Sound update cap", "about +29% FPS"),
         ("Particle Pruning", "about +19% FPS"),
-        ("Particle Pruning", "about +28% FPS"),
-        ("HUD++", "about +38% FPS"),
+        ("Particle Pruning", "about +29% FPS"),
+        ("HUD++", "about +39% FPS"),
         ("Sound update cap", "about +52% FPS"),
     ] {
         p.switch(name);
@@ -121,12 +122,12 @@ fn settings_and_the_way_back_move_it() {
     p.tab(Panel::Graphics).act(Action::Fine).pick("farz", "default");
     assert_eq!(total(&p), "about +48% FPS");
     p.flip("see-far");
-    assert_eq!(total(&p), "about +40% FPS");
+    assert_eq!(total(&p), "about +39% FPS");
     p.press("2 changes from recommended")
         .press("Use everything recommended");
     assert_eq!(total(&p), "about +52% FPS");
     p.press("Put mine back");
-    assert_eq!(total(&p), "about +40% FPS");
+    assert_eq!(total(&p), "about +39% FPS");
 }
 
 // ---- 2. Full list
@@ -155,7 +156,7 @@ fn full_list_starts_with_the_total() {
         (Page::open(Who::Same), "+52%", "+15%", true),
     ] {
         let line = first_line(&mut p);
-        assert_eq!(line, format!("FPS: About {all} against the plain game"));
+        assert_eq!(line, format!("FPS: {}", against(all)));
         let under = if head {
             format!("about {all} FPS")
         } else {
@@ -201,8 +202,8 @@ fn the_finished_screen_says_the_same() {
                     p.flip(see);
                 }
             },
-            0.4386,
-            "+44%",
+            0.4309,
+            "+43%",
         ),
     ];
     for (change, share, number) in cases {
@@ -244,11 +245,7 @@ fn not_beside_whats_new() {
             p.sub()
         );
         assert_eq!(p.total(), None, "{name}");
-        assert_eq!(
-            first_line(&mut p),
-            "FPS: About +49% against the plain game",
-            "{name}"
-        );
+        assert_eq!(first_line(&mut p), format!("FPS: {}", against("+49%")), "{name}");
     }
 }
 
@@ -264,7 +261,7 @@ fn a_newer_packs_figures_count_at_once() {
         }
     }
     p.arrives(new, "12:41");
-    assert_eq!(first_line(&mut p), "FPS: About +65% against the plain game");
+    assert_eq!(first_line(&mut p), format!("FPS: {}", against("+66%")));
 }
 
 // ---- 6. only while choosing
@@ -362,28 +359,14 @@ fn one_figure_is_enough() {
 #[test]
 fn a_loss_and_a_zero_are_said() {
     for (hud, base, under, list) in [
-        (
-            -7.9,
-            0.0,
-            "about −7.9% FPS",
-            "FPS: About −7.9% against the plain game",
-        ),
-        (
-            0.01,
-            0.0,
-            "about the same FPS",
-            "FPS: About the same as the plain game",
-        ),
-        (
-            -20.0,
-            25.0,
-            "about the same FPS",
-            "FPS: About the same as the plain game",
-        ),
+        (-7.9, 0.0, "about −7.9% FPS", "−7.9% against"),
+        (0.01, 0.0, "about the same FPS", "the same as"),
+        (-20.0, 25.0, "about the same FPS", "the same as"),
     ] {
         let mut p = figures(json!([["HUD++", hud]]), base, 0.0);
         assert_eq!(total(&p), under, "{hud} and {base}");
-        assert_eq!(first_line(&mut p), list, "{hud} and {base}");
+        let line = format!("FPS: About {list} the plain game | {SOURCE}");
+        assert_eq!(first_line(&mut p), line, "{hud} and {base}");
     }
 }
 
