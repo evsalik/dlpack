@@ -5,7 +5,7 @@
 use std::collections::HashMap;
 
 use dlpack_kit::{ARCHIVO_400, ARCHIVO_500, ARCHIVO_600, Type};
-use dlpack_model::flow::{Block, Piece, Say, TextPanel};
+use dlpack_model::flow::{Block, Piece, Say, SayKind, TextPanel};
 use dlpack_text::{Ink, Measure, lay_out};
 use harfrust::{FontRef, ShaperData, UnicodeBuffer};
 
@@ -122,6 +122,19 @@ fn a_line_that_just_fits() {
         assert_eq!(laid.runs[1].words, words);
         assert_eq!(laid.height, 28.0);
     }
+}
+
+/// After a removal the line under Steam's link is grey. The ways back have their colour.
+#[test]
+fn what_steams_check_does_is_grey() {
+    let line = || Piece::Line(vec![Piece::text("Steam puts changed game files back.")]);
+    let ink = |body: Vec<Piece>| {
+        let block = Block::Say(Say::new("Optional", body).kind(SayKind::Ways));
+        let laid = lay_out(&Fonts::new(), &[block]);
+        laid.runs.last().expect("the line").style.ink
+    };
+    assert_eq!(ink(vec![Piece::text("Steam is checking now."), line()]), Ink::Mid);
+    assert_eq!(ink(vec![line()]), Ink::Ink);
 }
 
 macro_rules! pages {
