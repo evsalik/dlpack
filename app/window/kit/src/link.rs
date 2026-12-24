@@ -65,6 +65,7 @@ pub struct Link {
     ty: Type,
     lit: bool,
     quiet_line: bool,
+    light: bool,
     min_width: f32,
     coming: Option<Coming>,
     hint: Option<SharedString>,
@@ -89,6 +90,7 @@ impl Link {
             ty: Type::SMALL,
             lit: false,
             quiet_line: false,
+            light: false,
             min_width: 0.0,
             coming: None,
             hint: None,
@@ -109,6 +111,11 @@ impl Link {
     /// The line under it stays faint while it is lit, as under "What they do".
     pub fn quiet_line(mut self) -> Self {
         self.quiet_line = true;
+        self
+    }
+    /// Its words are light at rest too and only the line under it answers the pointer, as in the title bar.
+    pub fn light(mut self) -> Self {
+        self.light = true;
         self
     }
     /// At least this wide, the words at its right end: "All off" keeps the room of "All on".
@@ -156,6 +163,7 @@ impl RenderOnce for Link {
         } else {
             hover.max(lit)
         };
+        let words_lit = if self.light { 1.0 } else { hover.max(lit) };
         let focus = stop(key, window, cx);
         if focus.ring
             && let Some(hint) = &self.hint
@@ -163,7 +171,7 @@ impl RenderOnce for Link {
             kit.set_hint_now(key, hint, window);
         }
         let one = |words: SharedString, width: f32, fade: Fade| {
-            piece(words, self.ty, width, hover.max(lit), line_lit, fade)
+            piece(words, self.ty, width, words_lit, line_lit, fade)
         };
         let coming = self.coming.filter(|c| c.share < 1.0);
         let pieces = match coming.and_then(|c| Some((c, self.words.split_at_checked(c.letters)?))) {
@@ -194,7 +202,7 @@ impl RenderOnce for Link {
             .track_focus(&focus.handle)
             .child(div().absolute().left(z(w - words_w)).top(z(0.0)).children(pieces));
         if focus.ring {
-            link = link.child(ring(6.0, 3.0));
+            link = link.child(ring(6.0, if self.light { 2.0 } else { 3.0 }));
         }
         let on_click = self.on_click;
         // a link inside a row is not the row: its press goes no further

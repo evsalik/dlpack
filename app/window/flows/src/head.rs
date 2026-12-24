@@ -280,7 +280,11 @@ fn count(id: &'static str, n: Option<f64>, window: &mut Window, cx: &mut App) ->
 /// comes in mustard, stands for a second and cools down.
 fn heading_now(kit: &Kit, window: &Window, main: &MainView, cues: Cues) -> (Rgba, f32) {
     let ink = col(INK);
-    if let Some(k) = coming(kit, window, Key::from("head-arrived"), cues.arrived, ARRIVED_MS) {
+    // a pack comes by itself: that shows whatever was pressed last, a key too
+    let arrived = kit.since_turn(Key::from("head-arrived"), cues.arrived);
+    if let Some(since) = arrived.filter(|since| *since < ARRIVED_MS) {
+        window.request_animation_frame();
+        let k = since / ARRIVED_MS;
         let there = Bez::OUT.at((k / 0.16).min(1.0)) as f32;
         let cool = ((k - 0.6) / 0.4).clamp(0.0, 1.0) as f32;
         let colour = thinned(mix(col(GOLD), ink, cool), there);

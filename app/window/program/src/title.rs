@@ -3,17 +3,19 @@
 //!
 //! 560 x 36 px of the design. Every size in here is measured on the page of app 1.3.x.
 
+mod arrow;
+mod line;
+mod version;
+
 use dlpack_kit::gpui::{
     App, Div, ElementId, MouseButton, Rgba, Stateful, Window, WindowControlArea, div, point, prelude::*, px,
 };
-use dlpack_kit::motion::Bez;
 use dlpack_kit::{
-    Brush, FILL, INK, Key, Kit, Link, MID, PRESSED, Touch, Type, col, col_a, mix, painted, stop, stroke,
-    text, thinned, z, z_up,
+    Brush, FILL, INK, Key, Kit, MID, PRESSED, Touch, Type, col, col_a, mix, painted, stop, stroke, text, tip,
+    z, z_up,
 };
 use dlpack_model::Action;
-use dlpack_model::flow::text::{Piece, plain};
-use dlpack_model::flow::{Act, Link as Linked, TitleView};
+use dlpack_model::flow::{Act, Link as Linked, MainView, State, TitleView};
 
 use crate::WIDTH;
 use crate::screen::Send;
@@ -27,13 +29,33 @@ const BUTTON: f32 = 42.0;
 const CHECK: f32 = 434.0;
 const MINIMISE: f32 = 476.0;
 const CLOSE: f32 = 518.0;
-/// The line that fades when it has been read, ms.
-const BYE_MS: f64 = 300.0;
+
+/// What the title bar keeps between two pictures.
+#[derive(Default)]
+pub struct Title {
+    turn: arrow::Turn,
+    said: line::Said,
+    before: version::Before,
+}
+
+impl Title {
+    /// The model says this now.
+    pub fn heard(&mut self, main: &MainView, cx: &App) {
+        let kit = Kit::of(cx);
+        self.turn.heard(&main.title.up, kit.now());
+        self.said.heard(main, kit.now(), kit.keys());
+    }
+
+    /// This is the first start after an update: `before` was the version until now.
+    pub fn updated(&mut self, before: &str) {
+        self.before.told(before);
+    }
+}
 
 #[derive(Clone, Copy)]
 enum Icon {
-    /// The round arrow.
-    Check,
+    /// The round arrow, or the ring it is while something is downloaded.
+    Check(arrow::Shape),
     Minimise,
     Close,
 }
@@ -42,35 +64,17 @@ impl Icon {
     /// Its lines, in px of the design. The page drew each icon in a small box of its own in the middle of the
     /// button, and put that box on whole screen pixels, a half going up: so does this.
     fn draw(self, b: &mut Brush, colour: Rgba) {
-        // the box's left top in the button, and screen px of the design per unit of the drawing
-        let (left, top, unit) = match self {
-            Icon::Check => (13.5, 10.5, 15.0 / 14.0),
-            Icon::Minimise | Icon::Close => (16.0, 13.0, 1.0),
+        let lines: &[[(f32, f32); 2]] = match self {
+            Icon::Check(shape) => return shape.draw(b, colour),
+            Icon::Minimise => &[[(1.0, 5.0), (9.0, 5.0)]],
+            Icon::Close => &[[(1.5, 1.5), (8.5, 8.5)], [(8.5, 1.5), (1.5, 8.5)]],
         };
-        let whole = |v: f32| (v * b.f + 0.5).floor() / b.f;
-        let (x, y, s) = (whole(b.x + left * b.s), whole(b.y + top * b.s), b.s * unit);
-        let at = |ux: f32, uy: f32| point(px(x + ux * s), px(y + uy * s));
-        let lines: Vec<Vec<(f32, f32)>> = match self {
-            Icon::Minimise => vec![vec![(1.0, 5.0), (9.0, 5.0)]],
-            Icon::Close => vec![vec![(1.5, 1.5), (8.5, 8.5)], vec![(8.5, 1.5), (1.5, 8.5)]],
-            Icon::Check => {
-                // 82 % of a circle, begun 25 degrees past three o'clock, and the arrow's head
-                let arc = (0..=40).map(|n| {
-                    let angle = (25.0 + 360.0 * 0.82 * n as f32 / 40.0).to_radians();
-                    (7.0 + 4.6 * angle.cos(), 7.0 + 4.6 * angle.sin())
-                });
-                vec![arc.collect(), vec![(11.3, 2.1), (11.3, 4.9), (8.5, 4.9)]]
-            }
-        };
-        for line in lines {
-            let mut path = stroke(1.2 * s);
-            for (n, (ux, uy)) in line.into_iter().enumerate() {
-                if n == 0 {
-                    path.move_to(at(ux, uy));
-                } else {
-                    path.line_to(at(ux, uy));
-                }
-            }
+        let (x, y) = (b.whole(b.x + 16.0 * b.s), b.whole(b.y + 13.0 * b.s));
+        let at = |(ux, uy): (f32, f32)| point(px(x + ux * b.s), px(y + uy * b.s));
+        for [from, to] in lines {
+            let mut path = stroke(1.2 * b.s);
+            path.move_to(at(*from));
+            path.line_to(at(*to));
             if let Ok(path) = path.build() {
                 b.window.paint_path(path, colour);
             }
@@ -87,7 +91,13 @@ fn button(id: &'static str, left: f32, icon: Icon, window: &mut Window, cx: &mut
     let focus = stop(key, window, cx);
     let lit = hover.max(press);
     let plate = mix(col_a(FILL, lit), col_a(PRESSED, lit), press);
-    let ink = mix(col(MID), col(INK), if focus.ring { 1.0 } else { hover });
+    // the ring is light whatever the pointer does
+    let ring = if let Icon::Check(shape) = icon {
+        shape.ring
+    } else {
+        0.0
+    };
+    let ink = mix(col(MID), col(INK), if focus.ring { 1.0 } else { hover.max(ring) });
     let ring = focus.ring;
     div()
         .id(id)
@@ -106,6 +116,7 @@ fn button(id: &'static str, left: f32, icon: Icon, window: &mut Window, cx: &mut
             }
             icon.draw(b, ink);
         }))
+        .cursor_pointer()
         // a press on a button never moves the window
         .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
         .touch(key, cx)
@@ -116,15 +127,34 @@ pub fn about_key() -> Key {
     Key::new(&ElementId::from("title-about"))
 }
 
+/// How wide the name with its space is, and all of it with the version.
+fn widths(version: &str, window: &Window, cx: &App) -> (f32, f32) {
+    let wide = |words: &str| Kit::of(cx).width(window, words, Type::SMALL);
+    let name = wide("Deadlock Pack ");
+    (name, name + 4.0 + wide(version))
+}
+
 /// "Deadlock Pack 2.0.0": opens the versions, or shuts them.
-fn about(title: &TitleView, send: &Send, window: &mut Window, cx: &mut App) -> Stateful<Div> {
+fn about(
+    before: &version::Before,
+    title: &TitleView,
+    send: &Send,
+    window: &mut Window,
+    cx: &mut App,
+) -> Stateful<Div> {
     let kit = Kit::of(cx);
     let key = about_key();
     let focus = stop(key, window, cx);
     let lit = title.open || kit.hovered(key) || focus.ring;
     let ink = mix(col(MID), col(INK), kit.fade(key, if lit { 1.0 } else { 0.0 }));
-    let name = kit.width(window, "Deadlock Pack ", Type::SMALL);
-    let width = name + 4.0 + kit.width(window, &title.version, Type::SMALL);
+    let number = before.now(window, cx);
+    let version = if number.old {
+        before.version()
+    } else {
+        &title.version
+    }
+    .to_string();
+    let (name, width) = widths(&version, window, cx);
     let (send, ring) = (send.clone(), focus.ring);
     div()
         .id("title-about")
@@ -149,76 +179,25 @@ fn about(title: &TitleView, send: &Send, window: &mut Window, cx: &mut App) -> S
             div()
                 .absolute()
                 .left(z(name + 4.0))
-                .top(z_up(TEXT_TOP))
-                .child(text(title.version.clone(), Type::SMALL, thinned(ink, 0.75))),
+                .top(z_up(TEXT_TOP + number.down))
+                .child(text(version, Type::SMALL, number.colour(ink))),
         )
+        .cursor_pointer()
         .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
         .on_click(move |_, window, cx| send(Action::Flow(Act::Link(Linked::About)), window, cx))
         .touch(key, cx)
 }
 
-/// What is said about updates, at the left of the round arrow. It goes faint once it has been read.
-fn line(title: &TitleView, send: &Send, window: &mut Window, cx: &mut App) -> Option<Stateful<Div>> {
-    if title.hidden || title.line.is_empty() {
-        return None;
-    }
-    let kit = Kit::of(cx);
-    let there = kit.tween(
-        Key::from("title-line"),
-        if title.bye { 0.0 } else { 1.0 },
-        BYE_MS,
-        Bez::EASE,
-        false,
-    );
-    let mut pieces: Vec<&Piece> = Vec::new();
-    flat(&title.line, &mut pieces);
-    // from the right: the line ends 4 px before the arrow's button
-    let mut right = CHECK - 4.0;
-    let mut row = div()
-        .id("title-line")
-        .occlude()
-        .absolute()
-        .left(z(0.0))
-        .top(z_up(TEXT_TOP));
-    for (n, piece) in pieces.into_iter().enumerate().rev() {
-        let words = plain(std::slice::from_ref(piece));
-        let width = kit.width(window, &words, Type::SMALL);
-        right -= width;
-        let place = div().absolute().left(z(right)).top(z(0.0));
-        row = row.child(match piece {
-            Piece::Link(link) => {
-                let (send, act) = (send.clone(), link.act);
-                place.child(
-                    Link::new(("title-link", n), words)
-                        .on_click(move |_, window, cx| send(Action::Flow(Act::Link(act)), window, cx)),
-                )
-            }
-            Piece::Soft(_) => place.child(text(words, Type::SMALL, thinned(col(MID), 0.75 * there))),
-            _ => place.child(text(words, Type::SMALL, thinned(col(MID), there))),
-        });
-    }
-    Some(row)
-}
-
-/// The pieces of a line one after the other, those inside others too.
-fn flat<'a>(pieces: &'a [Piece], out: &mut Vec<&'a Piece>) {
-    for piece in pieces {
-        match piece {
-            Piece::One(inner) | Piece::Line(inner) => flat(inner, out),
-            Piece::Chip(chip) => flat(&chip.pieces, out),
-            other => out.push(other),
-        }
-    }
-}
-
 /// The whole bar. `close`: the player wants the window shut.
 pub fn bar(
-    title: &TitleView,
+    kept: &Title,
+    main: &MainView,
     send: &Send,
     close: impl Fn(&mut Window, &mut App) + 'static,
     window: &mut Window,
     cx: &mut App,
 ) -> Stateful<Div> {
+    let title = &main.title;
     let mut bar = div()
         .id("title-bar")
         .absolute()
@@ -229,13 +208,20 @@ pub fn bar(
         // Windows moves the window by this itself; elsewhere the press does
         .window_control_area(WindowControlArea::Drag)
         .on_mouse_down(MouseButton::Left, |_, window, _| window.start_window_move())
-        .child(about(title, send, window, cx));
-    if let Some(line) = line(title, send, window, cx) {
+        .child(about(&kept.before, title, send, window, cx));
+    let end = PAD + widths(&title.version, window, cx).1;
+    if let Some(line) = line::line(&kept.said, main, end, send, window, cx) {
         bar = bar.child(line);
     }
-    if !title.hidden {
+    // with no connection at the first start the line goes and the arrow stays: it tries again
+    if !title.hidden || main.state == State::Nonet {
         let send = send.clone();
-        let check = button("title-check", CHECK, Icon::Check, window, cx)
+        if kept.turn.turning() {
+            window.request_animation_frame();
+        }
+        let icon = Icon::Check(arrow::shape(&kept.turn, &title.up, title.share, cx));
+        let check = button("title-check", CHECK, icon, window, cx)
+            .tooltip(tip("Check for updates"))
             .on_click(move |_, window, cx| send(Action::Flow(Act::Check), window, cx));
         bar = bar.child(check);
     }
