@@ -181,4 +181,6 @@ pages! {
     versions_after_a_damaged_download "about-failed";
     versions_with_a_new_app "about-app";
     versions_nothing_newer "about-current";
+    versions_with_the_ways_back "about-back";
+    versions_out_of_the_start_menu "about-out";
 }

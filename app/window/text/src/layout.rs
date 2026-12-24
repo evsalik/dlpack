@@ -11,7 +11,7 @@ pub const WIDTH: f32 = 504.0;
 /// The column of the labels, and the room between it and the lists.
 pub const LABEL_WIDTH: f32 = 104.0;
 const LABEL_GAP: f32 = 16.0;
-const BODY_LEFT: f32 = LABEL_WIDTH + LABEL_GAP;
+pub(crate) const BODY_LEFT: f32 = LABEL_WIDTH + LABEL_GAP;
 const BODY_WIDTH: f32 = WIDTH - BODY_LEFT;
 
 /// The lists' text.

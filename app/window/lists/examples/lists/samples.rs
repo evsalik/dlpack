@@ -25,6 +25,7 @@ samples! {
     "changes" "changes-one" "changes-new"
     "news"
     "about" "about-long" "about-older" "about-failed" "about-app" "about-current"
+    "about-back" "about-out"
 }
 
 pub fn read(name: &str) -> Option<(&'static str, Sample)> {
@@ -50,6 +51,8 @@ pub fn after(shown: &str, link: Link) -> Option<(&'static str, bool)> {
         ("paste-used" | "full-after-paste", Link::Mine) => ("paste", true),
         ("paste" | "paste-used", Link::Leave) => ("full-changes", false),
         ("about-long", Link::Older) => ("about-older", false),
+        ("about-back", Link::Menu) => ("about-out", false),
+        ("about-out", Link::Menu) => ("about-back", false),
         ("news", Link::Shut) => ("full-same", false),
         _ => return None,
     })

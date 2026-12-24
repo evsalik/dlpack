@@ -9,6 +9,7 @@
 //! [`lay_out`] says where every piece of text stands. It knows no window, so tests hold it against the places
 //! measured on the 1.3.x page. A block of a kind that is not drawn here takes no room.
 
+mod answer;
 mod arrival;
 mod flow;
 mod keys;

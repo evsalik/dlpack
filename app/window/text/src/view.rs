@@ -6,6 +6,8 @@ use dlpack_kit::{Fade, GOLD, INK, Key, Kit, MID, PANEL, Type, col, mix, text, z}
 use dlpack_model::flow::{Block, Link};
 use gpui::{App, ElementId, IntoElement, RenderOnce, Rgba, Window, div, prelude::*};
 
+use crate::answer::answered;
+use crate::layout::BODY_LEFT;
 use crate::log::{LEFT, follow, log_list};
 use crate::{Arrival, Ink, Laid, Measure, Swapped, WIDTH, lay_out};
 
@@ -101,6 +103,12 @@ impl RenderOnce for TextBlocks {
             let act = links[r.style.link?].act;
             Swapped::link(act).then_some((act, r.block))
         });
+        let answered: Vec<f32> = self
+            .blocks
+            .iter()
+            .enumerate()
+            .map(|(n, block)| answered(&kit, n, block))
+            .collect();
         for run in runs {
             let (mut share, right, mut down) = self.arrival.at(run.block);
             let mut ink = colour(run.style.ink);
@@ -114,6 +122,9 @@ impl RenderOnce for TextBlocks {
                 } else if let Some((from, way)) = self.swapped.value(act, run.style.ink) {
                     ink = mix(colour(from), ink, way);
                 }
+            }
+            if run.x >= BODY_LEFT {
+                share *= answered[run.block];
             }
             let fade = Fade::new(share, PANEL);
             let place = div().absolute().left(z(run.x + right)).top(z(run.y + down));
