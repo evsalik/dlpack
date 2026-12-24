@@ -931,10 +931,15 @@ dependencies = [
 name = "dlpack-kit"
 version = "0.1.0"
 dependencies = [
+ "dlpack-motion",
  "gpui",
  "gpui_platform",
  "gpui_platform_windows",
 ]
+
+[[package]]
+name = "dlpack-motion"
+version = "0.1.0"
 
 [[package]]
 name = "document-features"

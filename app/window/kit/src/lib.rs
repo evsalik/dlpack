@@ -1,6 +1,14 @@
 //! The parts every screen of the Deadlock Pack window is drawn with.
 //!
-//! Empty so far: this crate is here first so that the pinned GPUI compiles and its
-//! Cargo.lock exists. The parts follow one by one.
+//! `README.md` beside this crate lists them and shows how a screen uses them. In short: call
+//! [`Kit::install`] once, make the window's outermost element with [`root`], call
+//! [`Kit::frame`] first in its `render`, and write every length with [`z`].
 
+mod scale;
+mod theme;
+
+pub use dlpack_motion as motion;
 pub use gpui;
+
+pub use scale::{z, zoom};
+pub use theme::*;

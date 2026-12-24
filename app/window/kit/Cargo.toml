@@ -10,6 +10,7 @@ name = "dlpack_kit"
 path = "src/lib.rs"
 
 [dependencies]
+dlpack-motion = { path = "../../motion" }
 gpui.workspace = true
 
 # The gallery (examples/gallery.rs) opens a real window, so it needs a platform.
