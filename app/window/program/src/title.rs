@@ -9,7 +9,7 @@ use dlpack_kit::gpui::{
 use dlpack_kit::motion::Bez;
 use dlpack_kit::{
     Brush, FILL, INK, Key, Kit, Link, MID, PRESSED, Touch, Type, col, col_a, mix, painted, stop, stroke,
-    text, thinned, z,
+    text, thinned, z, z_up,
 };
 use dlpack_model::Action;
 use dlpack_model::flow::text::{Piece, plain};
@@ -20,6 +20,8 @@ use crate::screen::Send;
 
 pub const HEIGHT: f32 = 36.0;
 const PAD: f32 = 28.0;
+/// The text stands in the middle of the bar: at 150 % on a half pixel, which goes up as on the page.
+const TEXT_TOP: f32 = 7.0;
 /// A button of the bar, and where the three stand.
 const BUTTON: f32 = 42.0;
 const CHECK: f32 = 434.0;
@@ -138,18 +140,18 @@ fn about(title: &TitleView, send: &Send, window: &mut Window, cx: &mut App) -> S
                 b.outline([-8.0, 4.0, width + 8.0, HEIGHT - 4.0], 7.0, 2.0, col(INK));
             }
         }))
+        .child(div().absolute().left(z(0.0)).top(z_up(TEXT_TOP)).child(text(
+            "Deadlock Pack",
+            Type::SMALL,
+            ink,
+        )))
         .child(
             div()
                 .absolute()
-                .left(z(0.0))
-                .top(z(7.0))
-                .child(text("Deadlock Pack", Type::SMALL, ink)),
+                .left(z(name + 4.0))
+                .top(z_up(TEXT_TOP))
+                .child(text(title.version.clone(), Type::SMALL, thinned(ink, 0.75))),
         )
-        .child(div().absolute().left(z(name + 4.0)).top(z(7.0)).child(text(
-            title.version.clone(),
-            Type::SMALL,
-            thinned(ink, 0.75),
-        )))
         .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
         .on_click(move |_, window, cx| send(Action::Flow(Act::Link(Linked::About)), window, cx))
         .touch(key, cx)
@@ -177,7 +179,7 @@ fn line(title: &TitleView, send: &Send, window: &mut Window, cx: &mut App) -> Op
         .occlude()
         .absolute()
         .left(z(0.0))
-        .top(z(7.0));
+        .top(z_up(TEXT_TOP));
     for (n, piece) in pieces.into_iter().enumerate().rev() {
         let words = plain(std::slice::from_ref(piece));
         let width = kit.width(window, &words, Type::SMALL);
