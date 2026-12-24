@@ -5,7 +5,7 @@
 use std::collections::HashMap;
 
 use dlpack_kit::{ARCHIVO_400, ARCHIVO_500, ARCHIVO_600, Type};
-use dlpack_model::flow::TextPanel;
+use dlpack_model::flow::{Block, Piece, Say, TextPanel};
 use dlpack_text::{Ink, Measure, lay_out};
 use harfrust::{FontRef, ShaperData, UnicodeBuffer};
 
@@ -108,6 +108,20 @@ fn check(name: &str, json: &str) {
         letters,
         "{name}: every letter once"
     );
+}
+
+/// Said after an undo, held together as one piece or not. The page has it on one line of 384 px: it is 383.97 px as
+/// one text, but 384.42 px when its words are added up. GPUI on Linux measures 384.42 px for the whole line, since
+/// it moves no letter closer to a space, so pictures made there have a second line.
+#[test]
+fn a_line_that_just_fits() {
+    let words = "Deadlock was updated since, so the game's own gameinfo.gi stays.";
+    for piece in [Piece::text(words), Piece::One(vec![Piece::text(words)])] {
+        let block = Block::Say(Say::new("Stays", vec![piece]));
+        let laid = lay_out(&Fonts::new(), &[block]);
+        assert_eq!(laid.runs[1].words, words);
+        assert_eq!(laid.height, 28.0);
+    }
 }
 
 macro_rules! pages {
