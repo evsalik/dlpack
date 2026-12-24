@@ -1,12 +1,83 @@
-//! Why a typed number was not taken.
+//! The two boxes for a picture size of one's own, under "Custom", and why a typed number was not
+//! taken.
 
 use dlpack_kit::gpui::{AnyElement, SharedString, div, prelude::*};
-use dlpack_kit::motion::{WORD_MS, arrived};
-use dlpack_kit::{Fade, INK, Key, Type, col, text, z};
+use dlpack_kit::motion::{ARRIVE_DROP, WORD_MS, arrived};
+use dlpack_kit::{ChoiceRow, Fade, INK, Key, NumberBox, NumberPair, Type, col, text, z};
+use dlpack_model::view::{ChoiceView, RowView, SizeView};
+use dlpack_model::{Action, Side};
 
-use crate::row::Draw;
+use crate::row::{Draw, hint, part};
+
+/// The boxes are this far below the row's top, and the row is this much taller with them.
+const TOP: f32 = 46.0;
+const ROOM: f32 = 44.0;
+/// Between the boxes and the words on their left.
+const GAP: f32 = 12.0;
+
+/// The element id of the box for the width.
+pub fn width_id(row: &dlpack_model::view::RowKey) -> dlpack_kit::gpui::ElementId {
+    part(row, "width")
+}
 
 impl Draw<'_> {
+    pub fn choice_and_size(
+        &mut self,
+        row: &RowView,
+        view: &ChoiceView,
+        size: &SizeView,
+    ) -> (f32, AnyElement) {
+        let come = self.come(Key::new(&part(&row.key, "size")), size.shown);
+        // asked for while the boxes are away, too: see `come`
+        let key = Key::new(&part(&row.key, "refused"));
+        let words = self.refusal(key, size.refused.as_deref());
+        if !size.shown {
+            let choice = self.choice_row(row, view);
+            return (ChoiceRow::HEIGHT, choice.into_any_element());
+        }
+        let height = ChoiceRow::HEIGHT + ROOM;
+        let choice = self.choice_row(row, view).height(height);
+        let fade = Fade {
+            share: self.fade.share * come,
+            ..self.fade
+        };
+        let boxes = NumberPair::new(
+            self.side(row, Side::Width, &size.width),
+            self.side(row, Side::Height, &size.height),
+        )
+        .fade(fade);
+        let width = NumberPair::width(self.window, self.cx);
+        let top = TOP - (1.0 - come) * ARRIVE_DROP as f32;
+        let mut all = div()
+            .relative()
+            .size_full()
+            .child(choice)
+            .child(div().absolute().right(z(0.0)).top(z(top)).child(boxes));
+        if let Some((words, _)) = words {
+            let place = div().absolute().right(z(width + GAP)).top(z(top + 5.0));
+            all = all.child(place.child(words));
+        }
+        (height, all.into_any_element())
+    }
+
+    fn side(&self, row: &RowView, side: Side, given: &str) -> NumberBox {
+        let id = match side {
+            Side::Width => width_id(&row.key),
+            Side::Height => part(&row.key, "height"),
+        };
+        let (typing, done) = (self.send.clone(), self.send.clone());
+        let number = NumberBox::new(id, given.to_string())
+            .on_type(move |text, window, cx| {
+                let text = text.to_string();
+                typing(Action::Size { side, text }, window, cx);
+            })
+            .on_done(move |_, window, cx| done(Action::SizeDone(side), window, cx));
+        match hint(&row.hint) {
+            Some(hint) => number.hint(hint),
+            None => number,
+        }
+    }
+
     /// "480 to 16384 only", with its width. It comes in from the left when a number was refused.
     /// Ask for it in every picture, also without words.
     pub fn refusal(&mut self, key: Key, words: Option<&str>) -> Option<(AnyElement, f32)> {

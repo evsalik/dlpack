@@ -52,7 +52,10 @@ impl<'a> Draw<'a> {
     pub fn control(&mut self, row: &RowView) -> (f32, AnyElement) {
         match &row.control {
             Control::Switch(view) => self.switch(row, view),
-            Control::Choice(view) => self.choice(row, view),
+            Control::Choice(view) => match &view.size {
+                Some(size) => self.choice_and_size(row, view, size),
+                None => self.choice(row, view),
+            },
             Control::Slider(view) => self.slider(row, view),
             Control::Fov(view) => self.fov(row, view),
             Control::Aside(words) => self.aside(words),
