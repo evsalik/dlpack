@@ -6,6 +6,7 @@ use dlpack_core::download::{Downloader, HttpDownloader, Response};
 use dlpack_core::install::{self, Outcome, explain};
 use dlpack_core::maps::{self, map_signature};
 use dlpack_core::{addons, vpk};
+use dlpack_shell::back;
 use dlpack_shell::fetch::{self, Fetch};
 use dlpack_shell::run::{self, Reply};
 use dlpack_shell::setup::{Choices, MARKER, Options, Session};
@@ -263,7 +264,7 @@ fn a_file_in_the_place_of_the_addons_folder() {
 #[test]
 fn what_could_not_be_put_back_leads_to_the_backup() {
     let raw = "Error: x\nNot restored: y";
-    let text = trouble::mixed(raw, Path::new("/srv/ann/backup/2026-12-24_10-00-00"));
+    let text = trouble::mixed(raw, Some(Path::new("/srv/ann/backup/2026-12-24_10-00-00")));
     readable(&text);
     assert_eq!(
         text,
@@ -273,6 +274,17 @@ fn what_could_not_be_put_back_leads_to_the_backup() {
     let reply = run::broke_off("task 3 panicked");
     readable(&reply.why);
     assert!(reply.fault && reply.mixed && reply.title == "The install stopped early");
+    for text in [
+        trouble::mixed(raw, None),
+        trouble::halfway(raw),
+        trouble::back_broke_off(raw, true),
+        trouble::back_broke_off(raw, false),
+        trouble::clean_broke_off(raw),
+        trouble::no_steam_check(raw),
+    ] {
+        readable(&text);
+        assert_eq!(trouble::reason(&text).as_deref(), Some(raw));
+    }
     readable(&trouble::not_as_written(
         Path::new("/x/addons/pak01_dir.vpk"),
         "Check failed: y",
@@ -1038,4 +1050,233 @@ fn the_details_hold_the_versions_the_reason_and_the_last_install_only() {
     let text = details::text(&mods, &reply.why);
     assert!(text.lines().count() <= 40, "{}", text.lines().count());
     assert!(sha(text.as_bytes()).len() == 64 && !text.ends_with('\n'));
+}
+
+/// An install whose check fails, and then a folder is in the way of a file that has to come back.
+fn install_that_cannot_put_back(session: &mut Session, pc: &Pc) -> Reply {
+    let c = picks(session, "game");
+    let gameinfo = pc.citadel("gameinfo.gi");
+    let reply = run::install(session, &c, &mut |step| match step.name.as_str() {
+        "Checking the installed files" => put(&pc.citadel("cfg/autoexec.cfg"), "not as written"),
+        "Putting your files back" if gameinfo.is_file() => {
+            std::fs::remove_file(&gameinfo).unwrap();
+            std::fs::create_dir(&gameinfo).unwrap();
+        }
+        _ => {}
+    });
+    std::fs::remove_dir_all(&gameinfo).unwrap();
+    reply
+}
+
+/// Every file of the game and Steam.
+fn files(pc: &Pc) -> BTreeMap<PathBuf, Vec<u8>> {
+    let mut out = BTreeMap::new();
+    let mut dirs = vec![pc.root.join("game"), pc.root.join("steam")];
+    while let Some(dir) = dirs.pop() {
+        for e in std::fs::read_dir(dir).unwrap() {
+            let path = e.unwrap().path();
+            if path.is_dir() {
+                dirs.push(path);
+            } else {
+                out.insert(path.clone(), std::fs::read(path).unwrap());
+            }
+        }
+    }
+    out
+}
+
+#[test]
+fn a_failed_install_that_left_files_changed_offers_its_undo() {
+    let _turn = turn();
+    let pc = Pc::new("undoable");
+    let mods = Mods::new(pc.options(), Some(pc.pack()));
+    let state = pc.root.join("state.json");
+    assert!(mods.with(|s| install_with(s, "game")).unwrap().unwrap().ok);
+    let (before, noted) = (files(&pc), std::fs::read(&state).unwrap());
+    let reply = mods
+        .with(|s| install_that_cannot_put_back(s, &pc))
+        .unwrap()
+        .unwrap();
+    readable(&reply.why);
+    assert_eq!(
+        (reply.title.as_str(), reply.why.as_str()),
+        (
+            "Not all files were put back",
+            "Some of your game's files are changed now. Close Deadlock and Steam, then undo this install."
+        )
+    );
+    assert!(reply.undo && reply.mixed && reply.fault && !reply.ok && !reply.nolog);
+    assert_eq!(serde_json::to_value(&reply).unwrap()["undo"], json!(true));
+    let dir = reply.backup.unwrap();
+    assert!(dir.join("app.json").is_file() && dir.join("HOW TO RESTORE.txt").is_file());
+    assert_ne!(files(&pc), before);
+    let way = mods.with(back::going_back).unwrap().unwrap().undo.unwrap();
+    assert!(dir.ends_with(&way.when));
+    assert_eq!((way.what.as_str(), way.to.as_str()), ("install", "9.1.0"));
+    let undone = mods.with(|s| back::undo(s, &mut |_| {})).unwrap().unwrap();
+    assert!(undone.ok, "{undone:?}");
+    assert_eq!(files(&pc), before);
+    assert_eq!(std::fs::read(&state).unwrap(), noted);
+    // the details have the undo now, and only that
+    let text = details::text(&mods, "");
+    assert!(text.contains("The last undo in the log:\n"), "{text}");
+    assert!(
+        text.contains("Undo started. App ") && !text.contains("Install started."),
+        "{text}"
+    );
+    // the install before it can still be undone
+    let undone = mods.with(|s| back::undo(s, &mut |_| {})).unwrap().unwrap();
+    assert!(undone.ok, "{undone:?}");
+    // nothing is left of the pack
+    let reply = mods.with(|s| back::undo(s, &mut |_| {})).unwrap().unwrap();
+    assert_eq!(reply.why, "There is nothing to undo.");
+    let reply = mods
+        .with(|s| back::remove(s, true, &mut |_| {}))
+        .unwrap()
+        .unwrap();
+    assert_eq!(
+        (reply.title.as_str(), reply.why.as_str(), reply.fault, reply.nolog),
+        (
+            "Nothing was changed",
+            "Nothing of the pack is in the game.",
+            true,
+            false
+        )
+    );
+    let text = details::text(&mods, &reply.why);
+    assert!(text.contains("The last removal in the log:\n"), "{text}");
+}
+
+#[test]
+fn an_undo_that_cannot_change_a_file_says_so() {
+    let _turn = turn();
+    let pc = Pc::new("undo-denied");
+    let mut session = pc.session();
+    assert!(install_with(&mut session, "game").ok);
+    let now = files(&pc);
+    // in the way of the new file
+    let beside = pc.citadel("gameinfo.gi.dlp_new");
+    std::fs::create_dir_all(beside.join("x")).unwrap();
+    let undone = back::undo(&mut session, &mut |_| {});
+    let raw = fails(
+        &undone,
+        "Windows did not let the app open gameinfo.gi in the game folder. Close Deadlock and Steam, then try again. If that does not help, restart the PC.",
+    );
+    assert!(raw.contains("gameinfo.gi.dlp_new"), "{raw}");
+    std::fs::remove_dir_all(beside).unwrap();
+    assert!(files(&pc) == now);
+}
+
+/// Every reason of install/back.rs, swap.rs, mapback.rs and journal.rs that no other test here makes.
+#[test]
+fn going_back_has_words_for_every_reason() {
+    let at = Places {
+        backup: Some(r"B:\Backups\DeadlockPack backup".into()),
+        game: Some(r"A:\Games\Deadlock".into()),
+        ..Places::default()
+    };
+    let same = "The app has it in these words already";
+    let sol = "What the app has saved of Project Sol's maps is damaged. A new install with another lighting still works.";
+    for (raw, text) in [
+        ("There is nothing to undo.", same),
+        ("Nothing of the pack is in the game.", same),
+        (
+            "pak02_dir.vpk was changed by something else since then, so this can't be undone.",
+            same,
+        ),
+        (
+            "The backup from then is incomplete: pak02_dir.vpk is missing.",
+            same,
+        ),
+        (
+            "Project Sol's maps stay as they are. They have changed since then.",
+            same,
+        ),
+        (
+            "Project Sol's maps don't come back. Their download is not saved any more.",
+            same,
+        ),
+        (
+            "Project Sol's maps don't come back. A game update has changed these maps since then.",
+            same,
+        ),
+        (
+            "Project Sol's maps don't come back. Their copy is missing in the backup.",
+            same,
+        ),
+        (
+            "Project Sol's maps don't come back. The backup is incomplete.",
+            same,
+        ),
+        (
+            "Project Sol's maps don't come back. They need 3.1 GB of free space.",
+            same,
+        ),
+        ("Keybinds you have changed since then stay.", same),
+        (
+            "A game update has put Valve's own gameinfo.gi back. It stays.",
+            same,
+        ),
+        (
+            "Your own mods stay in the addons folder, but the game does not load them now.",
+            same,
+        ),
+        (
+            "The game picks its graphics settings anew at the next start: there was no backup of yours from before the pack.",
+            same,
+        ),
+        (
+            r"A map of another mod stays in addons\maps.",
+            "A map of another mod stays in the game folder.",
+        ),
+        (
+            "There is not enough free space for the backup.",
+            "Drive B: is full. Make some room on it, then try again.",
+        ),
+        (
+            r"The copy of A:\Games\Deadlock\game\citadel\gameinfo.gi is not the same as the file.",
+            "The copy of gameinfo.gi in the backup did not come out right. Check that the drive has room, then try again.",
+        ),
+        (
+            r"B:\Backups\DeadlockPack backup\2026-12-24_10-00-00\game\citadel\gameinfo.gi is damaged.",
+            "The copy of gameinfo.gi in the backup is damaged, so this can't be undone. A new install still works.",
+        ),
+        (
+            r"No new folder could be made in B:\Backups\DeadlockPack backup.",
+            "The app could not make a new folder for its backup. Wait a moment, then try again.",
+        ),
+        (
+            r"A:\Games\Deadlock\game\citadel\gameinfo.gi can't be reached.",
+            "An undo or a removal was cut off, and the game folder is out of reach now. Connect its drive, then try again.",
+        ),
+        (
+            r"B:\Backups\DeadlockPack backup\unfinished PC.json can't be read.",
+            "The app can't read its note about an undo or a removal that was cut off. Restart the PC, then try again. If it comes back, copy the details for a friend who can help.",
+        ),
+        (
+            r"B:\Backups\DeadlockPack backup\2026-12-24_10-00-00\game is a link.",
+            "One of the old backups has a link to another folder in it. The app leaves such a backup alone.",
+        ),
+        (r#"The map record holds "0", which is not a list of bytes."#, sol),
+        ("Project Sol's dl_midtown is damaged.", sol),
+        (
+            r"B:\Backups\DeadlockPack backup\2026-12-24_10-00-00\maps\dl_midtown.tail is damaged.",
+            sol,
+        ),
+        (r"A:\cache\Project.Sol.zip: it has no Sol/files/m.vpk", sol),
+        (
+            r"A:\cache\Project.Sol.zip: invalid Zip archive: Could not find EOCD",
+            sol,
+        ),
+    ] {
+        let want = if text == same { raw } else { text };
+        assert_eq!(trouble::say(raw, &at), want, "{raw}");
+        readable(want);
+    }
+    let raw =
+        r#"Project Sol's maps don't come back. The map record holds "0", which is not a list of bytes."#;
+    assert_eq!(
+        trouble::say(raw, &at),
+        format!("Project Sol's maps don't come back. {sol}")
+    );
 }

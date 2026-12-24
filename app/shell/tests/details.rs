@@ -1,5 +1,5 @@
 //! "Copy details" must not name anybody. Names and paths as Windows PCs really have them.
-use dlpack_shell::details::{Names, last_install, windows_name};
+use dlpack_shell::details::{Names, last_run, windows_name};
 
 /// The samples are made up, and none is written as a real folder of somebody: `A:\People` stands for the folder of
 /// all users on drive C, and `B:` for drive D. This gives the place as Windows has it.
@@ -262,14 +262,48 @@ fn windows_11_is_not_called_10() {
 }
 
 #[test]
-fn the_last_install_starts_at_its_own_line() {
+fn the_last_run_starts_at_its_own_line() {
     let log =
         "1  old\r\n2  Install started. App 1\r\n3  a\r\n4  Install started. App 2\r\n5  b\r\n\r\n6  c\r\n";
     assert_eq!(
-        last_install(log, 25),
-        ["4  Install started. App 2", "5  b", "6  c"]
+        last_run(log, 25),
+        ("Install", vec!["4  Install started. App 2", "5  b", "6  c"])
     );
-    assert_eq!(last_install(log, 2), ["5  b", "6  c"]);
-    assert_eq!(last_install("1  a\n2  b", 25), ["1  a", "2  b"]);
-    assert!(last_install("", 25).is_empty());
+    assert_eq!(last_run(log, 2), ("Install", vec!["5  b", "6  c"]));
+    assert_eq!(last_run("1  a\n2  b", 25), ("Install", vec!["1  a", "2  b"]));
+    assert!(last_run("", 25).1.is_empty());
+    for what in ["Undo", "Removal"] {
+        let line = format!("7  {what} started. App 2");
+        assert_eq!(
+            last_run(&format!("{log}{line}\r\n8  d"), 25),
+            (what, vec![line.as_str(), "8  d"])
+        );
+    }
+}
+
+#[test]
+fn the_name_in_the_list_of_an_undo_goes_too() {
+    // also a name too short to look for anywhere, and another PC's
+    let who = Names {
+        profile: real(r"A:\People\Ann"),
+        user: "Ann".into(),
+        computer: "PC".into(),
+    };
+    for (raw, clean) in [
+        (
+            r"B:\backup\unfinished PC.json can't be read.",
+            r"B:\backup\unfinished <computer>.json can't be read.",
+        ),
+        (
+            r"Access to the path 'B:\b\unfinished Ben's laptop.json.dlp_new' is denied.",
+            r"Access to the path 'B:\b\unfinished <computer>.json.dlp_new' is denied.",
+        ),
+        (
+            r"A:\People\Ann\Documents\DeadlockPack backup\unfinished ANN-PC.json: x (os error 5)",
+            r"%USERPROFILE%\Documents\DeadlockPack backup\unfinished <computer>.json: x (os error 5)",
+        ),
+        ("It was unfinished then.", "It was unfinished then."),
+    ] {
+        assert_eq!(who.scrub(&real(raw)), real(clean));
+    }
 }

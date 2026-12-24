@@ -91,7 +91,7 @@ impl Session {
         if search {
             session.game = session.find_game();
         }
-        crate::back::at_start(&session);
+        crate::back::at_start(&session, &crate::wait::game_running);
         session.reload();
         Ok(session)
     }

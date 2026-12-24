@@ -2,7 +2,7 @@
 //! the guards around it: one install at a time (also across two copies of the app), the PC read again right
 //! before, and a crash that still ends in a message naming the backup.
 use crate::back;
-use crate::details::{self, STARTED};
+use crate::details;
 use crate::fetch::{self, NotReady};
 use crate::gain::{self, Gain};
 use crate::setup::{Choices, Session};
@@ -12,6 +12,7 @@ use dlpack_core::download::HttpDownloader;
 use dlpack_core::env::Env;
 use dlpack_core::install::{self, Event, Options, Outcome};
 use serde::Serialize;
+use std::any::Any;
 use std::cell::Cell;
 use std::fs::File;
 use std::io::Write;
@@ -56,7 +57,10 @@ pub struct Reply {
     /// There is no log to open.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub nolog: bool,
-    /// The backup of an install that worked.
+    /// An install that failed and left files changed can be undone: the page offers that.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub undo: bool,
+    /// The backup of an install that worked, or that can be undone.
     #[serde(skip)]
     pub backup: Option<PathBuf>,
 }
@@ -75,7 +79,7 @@ pub(crate) fn refuse(title: &str, why: impl Into<String>) -> Reply {
 }
 
 /// Like `refuse`, for what the player may need help with. `why` comes from trouble.rs, which keeps the reason.
-fn trouble(title: &str, why: String) -> Reply {
+pub(crate) fn trouble(title: &str, why: String) -> Reply {
     Reply {
         fault: true,
         ..refuse(title, why)
@@ -91,7 +95,7 @@ pub fn broke_off(raw: &str) -> Reply {
 }
 
 /// A line in the install log, beside the library's.
-fn note(log: &Path, text: &str) {
+pub(crate) fn note(log: &Path, text: &str) {
     let line = format!("{}  {text}\r\n", install::log_time());
     let _ = File::options()
         .append(true)
@@ -124,8 +128,31 @@ pub fn lock() -> Result<File, Reply> {
     Ok(file)
 }
 
+/// The line everything that changes the game starts with in the log. `what`: one of those in details.rs.
+pub(crate) fn note_start(session: &Session, what: &str) {
+    let _ = std::fs::create_dir_all(&session.env.backup_root);
+    note(
+        &session.env.backup_root.join(LOG_NAME),
+        &format!(
+            "{what} started. App {}, pack {}, in the game: {}",
+            env!("CARGO_PKG_VERSION"),
+            session.pack.version,
+            details::in_game(session)
+        ),
+    );
+}
+
+/// What a crash said, also for the log.
+pub(crate) fn crash(log: &Path, cause: Box<dyn Any + Send>) -> String {
+    let text = cause.downcast_ref::<String>().map(String::as_str);
+    let text = text.or_else(|| cause.downcast_ref::<&str>().copied());
+    let raw = format!("The app crashed: {}", text.unwrap_or("no reason given"));
+    note(log, &raw);
+    raw
+}
+
 /// There was no install before this one, or the backup folder is out of reach.
-fn no_log(session: &Session) -> bool {
+pub(crate) fn no_log(session: &Session) -> bool {
     !session.env.backup_root.join(LOG_NAME).is_file()
 }
 
@@ -140,7 +167,7 @@ pub fn install_with(
     running: &dyn Fn() -> bool,
     on: &mut dyn FnMut(Step),
 ) -> Reply {
-    let _lock = match back::ready(session) {
+    let _lock = match back::ready(session, running) {
         Ok(file) => file,
         Err(reply) => {
             return Reply {
@@ -175,10 +202,10 @@ pub fn install_with(
     let pack = back::noted_pack(session, &state);
     let mut reply = attempt(session, choices, running, on);
     session.reload();
+    if let Some(dir) = &reply.backup {
+        back::keep_notes(dir, &pack, &state);
+    }
     if reply.ok {
-        if let Some(dir) = &reply.backup {
-            back::keep_notes(dir, &pack, &state);
-        }
         reply.gain = Some(Box::new(gain::between(&before, &session.in_game(false))));
         session.remember();
     } else {
@@ -227,16 +254,7 @@ fn attempt(
     };
     let env = &session.env;
     let log: PathBuf = env.backup_root.join(LOG_NAME);
-    let _ = std::fs::create_dir_all(&env.backup_root);
-    note(
-        &log,
-        &format!(
-            "{STARTED} App {}, pack {}, in the game: {}",
-            env!("CARGO_PKG_VERSION"),
-            session.pack.version,
-            details::in_game(session)
-        ),
-    );
+    note_start(session, details::INSTALL);
     let at = Places::of(session);
     let not_begun = |errors: &[String]| {
         for e in errors {
@@ -262,13 +280,7 @@ fn attempt(
     });
     let outcome = match std::panic::catch_unwind(run) {
         Ok(outcome) => outcome,
-        Err(cause) => {
-            let text = cause.downcast_ref::<String>().map(String::as_str);
-            let text = text.or_else(|| cause.downcast_ref::<&str>().copied());
-            let raw = format!("The app crashed: {}", text.unwrap_or("no reason given"));
-            note(&log, &raw);
-            return broke_off(&raw);
-        }
+        Err(cause) => return broke_off(&crash(&log, cause)),
     };
     match outcome {
         Outcome::Refused(errors) => not_begun(&errors),
@@ -287,9 +299,12 @@ fn attempt(
                 .collect();
             let raw = bad.join("\n");
             if !f.restored {
+                let folder = (!f.undo).then_some(f.backup_dir.as_path());
                 return Reply {
                     mixed: true,
-                    ..trouble("Not all files were put back", trouble::mixed(&raw, &f.backup_dir))
+                    undo: f.undo,
+                    backup: f.undo.then(|| f.backup_dir.clone()),
+                    ..trouble("Not all files were put back", trouble::mixed(&raw, folder))
                 };
             }
             let why = match (&f.error, f.checks.iter().find(|c| !c.ok)) {

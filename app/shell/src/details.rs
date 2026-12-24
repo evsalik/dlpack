@@ -1,5 +1,6 @@
 //! "Copy details": what somebody needs who helps with a problem, as a short text for a chat. The versions, what the
-//! window said, the reason behind it and the log of the last install. Who the player is stays out of it: see `Names`.
+//! window said, the reason behind it and the log of the last install, undo or removal. Who the player is stays out of
+//! it: see `Names`.
 use crate::Mods;
 use crate::run::LOG_NAME;
 use crate::setup::Session;
@@ -7,8 +8,10 @@ use crate::trouble;
 use dlpack_core::{install, ps};
 
 const VERSION: &str = env!("CARGO_PKG_VERSION");
-/// The line an install starts with in the log, after the time.
-pub const STARTED: &str = "Install started.";
+/// What changes the game. In the log each begins with a line of its own: "Install started.", after the time.
+pub const INSTALL: &str = "Install";
+pub const UNDO: &str = "Undo";
+pub const REMOVAL: &str = "Removal";
 const LOG_LINES: usize = 25;
 const REASON_LINES: usize = 6;
 const LONGEST: usize = 400;
@@ -229,6 +232,13 @@ impl Names {
                 && text.get(i..end)?.iter().all(char::is_ascii_digit))
             .then_some((i, end))
         });
+        // the PC's name in the name of the list of an undo that was cut off, however short it is
+        pieces = replace(pieces, "<computer>", |text, i| {
+            let (start, end) = name_after(text, i, "unfinished ")?;
+            let json: Vec<char> = ".json".chars().collect();
+            let end = (start..end).find(|&e| at(text, e, &json).is_some())?;
+            Some((start, end))
+        });
         // a company's name is a part of its OneDrive folder's
         pieces = replace(pieces, "<name>", |text, i| name_after(text, i, r"\OneDrive - "));
         // the longest first: a computer is often named after its user
@@ -290,13 +300,19 @@ pub fn windows() -> String {
     "Windows version unknown".into()
 }
 
-/// The log's lines of the last install, at most `most` of them. A log from before the installs were marked with a
-/// line of their own gives its last lines.
-pub fn last_install(log: &str, most: usize) -> Vec<&str> {
+/// The log's lines of the last install, undo or removal, at most `most` of them, and which of the three it was. A log
+/// from before they were marked with a line of their own gives its last lines.
+pub fn last_run(log: &str, most: usize) -> (&'static str, Vec<&str>) {
     let lines: Vec<&str> = log.lines().filter(|l| !l.trim().is_empty()).collect();
-    let start = lines.iter().rposition(|l| l.contains(STARTED)).unwrap_or(0);
+    let started = |line: &str| {
+        [INSTALL, UNDO, REMOVAL]
+            .into_iter()
+            .find(|what| line.contains(&format!("{what} started.")))
+    };
+    let start = lines.iter().rposition(|l| started(l).is_some()).unwrap_or(0);
     let last = &lines[start..];
-    last[last.len().saturating_sub(most)..].to_vec()
+    let what = last.first().and_then(|l| started(l)).unwrap_or(INSTALL);
+    (what, last[last.len().saturating_sub(most)..].to_vec())
 }
 
 fn cut(line: &str) -> String {
@@ -364,9 +380,12 @@ pub fn text(mods: &Mods, said: &str) -> String {
         out.extend(lines.take(REASON_LINES).map(clean));
     }
     // some way under 40 lines, whatever the reason was
-    let lines = last_install(&log, LOG_LINES.min(38 - out.len()));
+    let (what, lines) = last_run(&log, LOG_LINES.min(38 - out.len()));
     if !lines.is_empty() {
-        out.extend([String::new(), "The last install in the log:".into()]);
+        out.extend([
+            String::new(),
+            format!("The last {} in the log:", what.to_lowercase()),
+        ]);
         out.extend(lines.into_iter().map(clean));
     }
     out.join("\n")

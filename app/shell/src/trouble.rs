@@ -456,6 +456,77 @@ fn pack_text(raw: &str) -> Option<String> {
     })
 }
 
+/// What undoing, taking out and cleaning up say: see install/back.rs, swap.rs, mapback.rs and journal.rs.
+fn back_text(raw: &str, at: &Places) -> Option<String> {
+    // the reason behind these is one of the library's too
+    for head in [
+        "Project Sol's maps stay as they are. ",
+        "Project Sol's maps don't come back. ",
+    ] {
+        if let Some(why) = raw.strip_prefix(head) {
+            return Some(format!("{head}{}", translate(why, at)));
+        }
+    }
+    // these name a mod's file, and are the player's words already
+    if raw.ends_with(" was changed by something else since then, so this can't be undone.")
+        || raw.starts_with("The backup from then is incomplete: ")
+    {
+        return Some(raw.into());
+    }
+    if raw == "There is not enough free space for the backup." {
+        return Some(file_text(
+            Fault::Full,
+            at.backup.as_deref().map(ps::show).as_deref(),
+            at,
+        ));
+    }
+    if raw == "A map of another mod stays in addons\\maps." {
+        return Some("A map of another mod stays in the game folder.".into());
+    }
+    if let Some(path) = between(raw, "The copy of ", " is not the same as the file.") {
+        return Some(format!(
+            "The copy of {} in the backup did not come out right. Check that the drive has room, then try again.",
+            leaf(path)
+        ));
+    }
+    if raw.starts_with("No new folder could be made in ") {
+        return Some(
+            "The app could not make a new folder for its backup. Wait a moment, then try again.".into(),
+        );
+    }
+    if raw.ends_with(" can't be reached.") {
+        return Some(
+            "An undo or a removal was cut off, and the game folder is out of reach now. Connect its drive, then try again."
+                .into(),
+        );
+    }
+    if raw.ends_with(" can't be read.") {
+        return Some("The app can't read its note about an undo or a removal that was cut off. Restart the PC, then try again. If it comes back, copy the details for a friend who can help.".into());
+    }
+    if raw.ends_with(" is a link.") {
+        return Some(
+            "One of the old backups has a link to another folder in it. The app leaves such a backup alone."
+                .into(),
+        );
+    }
+    // Sol's maps are made again from the saved download and from the notes
+    if raw.starts_with("The map record holds ")
+        || raw.contains(": it has no ")
+        || (raw.starts_with("Project Sol's ") && raw.ends_with(" is damaged."))
+        || raw.ends_with(".tail is damaged.")
+        || raw.contains(".zip: ")
+    {
+        return Some("What the app has saved of Project Sol's maps is damaged. A new install with another lighting still works.".into());
+    }
+    let path = raw
+        .strip_suffix(" is damaged.")
+        .filter(|p| p.contains(['\\', '/']))?;
+    Some(format!(
+        "The copy of {} in the backup is damaged, so this can't be undone. A new install still works.",
+        leaf(path)
+    ))
+}
+
 /// A sentence that was written for the player already: whole, and with nothing technical in it.
 fn plain(raw: &str) -> bool {
     raw.len() <= 200
@@ -472,6 +543,7 @@ fn translate(raw: &str, at: &Places) -> String {
         .or_else(|| net_text(raw))
         .or_else(|| file_fault(raw).map(|(fault, path)| file_text(fault, path, at)))
         .or_else(|| pack_text(raw))
+        .or_else(|| back_text(raw, at))
         .unwrap_or_else(|| if plain(raw) { raw } else { UNKNOWN }.to_string())
 }
 
@@ -512,9 +584,14 @@ pub fn refused(errors: &[String], at: &Places) -> String {
     keep(translate(first, at), errors.join("\n"))
 }
 
-/// An install that stopped with some files changed. The files from before are in `folder`.
-pub fn mixed(raw: &str, folder: &Path) -> String {
-    let folder = ps::show(folder);
+/// An install that stopped with some files changed. The files from before are in `folder`. Without one the install can
+/// be undone, and the page puts the link for that behind this.
+pub fn mixed(raw: &str, folder: Option<&Path>) -> String {
+    let Some(folder) = folder.map(ps::show) else {
+        let text =
+            "Some of your game's files are changed now. Close Deadlock and Steam, then undo this install.";
+        return keep(text.into(), raw);
+    };
     let text = format!(
         "Some of your game's files are changed now. Close Deadlock and Steam, open the backup folder {} and follow HOW TO RESTORE.txt.",
         leaf(&folder)
@@ -525,6 +602,34 @@ pub fn mixed(raw: &str, folder: &Path) -> String {
 /// An install that ended in a crash of the app.
 pub fn broke_off(raw: &str) -> String {
     let text = "Some of your game's files may be changed. Close Deadlock, open the newest folder in the backup and follow HOW TO RESTORE.txt.";
+    keep(text.into(), raw)
+}
+
+/// An undo or a removal that stopped with some files changed. The app finishes it before it does anything else.
+pub fn halfway(raw: &str) -> String {
+    let text = "Some of your game's files are changed now. Close Deadlock and Steam, then try again. The app puts your files back first.";
+    keep(text.into(), raw)
+}
+
+/// An undo or a removal that ended in a crash of the app. `whole`: what it left was put right at once.
+pub fn back_broke_off(raw: &str, whole: bool) -> String {
+    let text = if whole {
+        "The app had a problem of its own and stopped. None of your files is half changed. Try again."
+    } else {
+        "Some of your game's files may be changed. Close Deadlock and Steam, then start the app again. It puts your files back first."
+    };
+    keep(text.into(), raw)
+}
+
+/// A clean-up of the backups that ended in a crash of the app.
+pub fn clean_broke_off(raw: &str) -> String {
+    let text = "The app had a problem of its own while it deleted old backups. Your game was not changed. Try again.";
+    keep(text.into(), raw)
+}
+
+/// Steam could not be asked to check the game's files.
+pub fn no_steam_check(raw: &str) -> String {
+    let text = "Windows did not let the app ask Steam. In your Steam library, open the properties of Deadlock and have its files verified there.";
     keep(text.into(), raw)
 }
 

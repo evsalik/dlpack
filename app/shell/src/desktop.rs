@@ -342,7 +342,7 @@ async fn undo(shared: tauri::State<'_, Shared>, steps: Channel<Step>) -> Result<
             let _ = steps.send(step);
         })
     };
-    changing(&shared, work, run::broke_off).await
+    changing(&shared, work, back::broke_off).await
 }
 
 /// `own`: the player's own mods stay.
@@ -353,13 +353,18 @@ async fn remove(shared: tauri::State<'_, Shared>, own: bool, steps: Channel<Step
             let _ = steps.send(step);
         })
     };
-    changing(&shared, work, run::broke_off).await
+    changing(&shared, work, back::broke_off).await
 }
 
 #[tauri::command]
 async fn clean_backups(shared: tauri::State<'_, Shared>, names: Vec<String>) -> Result<Cleaned, String> {
     let left = names.len();
-    changing(&shared, move |s| back::clean(s, &names), |e| back::not_cleaned(left, e)).await
+    changing(
+        &shared,
+        move |s| back::clean(s, &names),
+        |e| back::not_cleaned(left, trouble::clean_broke_off(e)),
+    )
+    .await
 }
 
 /// Only after the player has pressed the link for it.
