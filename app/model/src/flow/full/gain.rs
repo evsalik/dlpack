@@ -4,8 +4,8 @@
 //! figure gets no number. Mustard is only what this install has added: a loss, and a total that
 //! stayed as it was, are white.
 
-use super::row_mod;
-use crate::flow::engine::Gain;
+use super::{PARTS, row_mod};
+use crate::flow::engine::{Gain, GainRow};
 use crate::flow::say::{FLAT, pct, points};
 use crate::flow::{BarView, GainView, Piece, Trend};
 use crate::model::Model;
@@ -22,6 +22,31 @@ struct Row {
 /// A figure that is there and not 0.
 fn some(x: Option<f64>) -> Option<f64> {
     x.filter(|x| *x != 0.0 && !x.is_nan())
+}
+
+/// The lines of the change. The engine tells the parts of a preset apart; when the preset was changed, they are one
+/// line.
+fn parts(model: &Model, g: &Gain) -> Vec<GainRow> {
+    let turned = model.flow.full.turned.as_ref();
+    let name = |id: &str| model.pack.by(id).map(|d| d.name.as_str());
+    let Some(preset) =
+        name("preset").filter(|_| turned.is_some_and(|t| t.from.iter().any(|x| x.3 == "preset")))
+    else {
+        return g.rows.clone();
+    };
+    let part = |r: &&GainRow| PARTS.iter().any(|id| name(id) == Some(r.name.as_str()));
+    let (own, mut rows): (Vec<_>, Vec<_>) = g.rows.iter().cloned().partition(|r| part(&r));
+    if own.is_empty() {
+        return rows;
+    }
+    let size = |r: &GainRow| r.avg.unwrap_or(0.0);
+    rows.push(GainRow {
+        name: preset.to_string(),
+        how: "settings".to_string(),
+        avg: Some(own.iter().fold(1.0, |f, r| f * (1.0 + size(r))) - 1.0),
+    });
+    rows.sort_by(|a, b| size(b).abs().total_cmp(&size(a).abs()));
+    rows
 }
 
 pub(super) fn gained(model: &Model, g: &Gain) -> GainView {
@@ -53,8 +78,8 @@ pub(super) fn gained(model: &Model, g: &Gain) -> GainView {
     };
 
     // the lines with a figure. A changed setting whose figure is too small to show says what it changed to
-    let fps: Vec<Row> = g
-        .rows
+    let list = parts(model, g);
+    let fps: Vec<Row> = list
         .iter()
         .filter(|r| !g.first || some(r.avg).is_some())
         .map(|r| {
@@ -77,11 +102,7 @@ pub(super) fn gained(model: &Model, g: &Gain) -> GainView {
         .collect();
     let rest: Vec<Row> = more
         .iter()
-        .filter(|x| {
-            !g.rows
-                .iter()
-                .any(|r| r.name == x.0 || Some(r.name.as_str()) == x.2)
-        })
+        .filter(|x| !list.iter().any(|r| r.name == x.0 || Some(r.name.as_str()) == x.2))
         .map(|(name, word, _)| Row {
             name: name.clone(),
             word: word.clone(),

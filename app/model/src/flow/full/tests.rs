@@ -160,6 +160,7 @@ runs! {
     done_without_figures "full-done-plain"
     done_update "full-done-update"
     done_measured "full-done-measured"
+    done_preset "full-done-preset"
     done_mix "full-done-mix"
     measured_nothing "full-measured-nothing"
     done_new "full-done-new"
@@ -321,6 +322,48 @@ fn the_first_install_of_a_measured_pack() {
     assert_eq!(bars(&g), expected.map(|(a, b)| (a.to_string(), b.to_string())));
     assert_eq!(Some(&g.source), setup.measured.as_ref());
     assert_ne!(g.source, Model::new().pack.source);
+}
+
+/// A preset is one row, though the engine tells its three parts apart.
+#[test]
+fn a_changed_preset_is_one_row() {
+    let of = |own: bool| {
+        let mut m = Model::new();
+        let mut was = m.s.clone();
+        was.fresh = false;
+        m.take(was);
+        let Model { pack, s, .. } = &mut m;
+        pack.put(s, "preset", Val::text("qual"));
+        if own {
+            pack.put(s, "filter", Val::text("a8"));
+        }
+        gained(
+            &mut m,
+            crate::flow::Gain {
+                change: -0.0785,
+                total: 0.5,
+                rows: rows(&[
+                    ("Shader detail", "settings", Some(-0.06)),
+                    ("HUD++", "on", Some(0.03)),
+                    ("Texture resolution (mip bias)", "settings", Some(-0.02)),
+                    ("Filtering", "settings", None),
+                ]),
+                ..Default::default()
+            },
+        )
+    };
+    let g = of(false);
+    let expected = [("Preset", "about \u{2212}7.9%"), ("HUD++ on", "+3%")];
+    assert_eq!(bars(&g), expected.map(|(a, b)| (a.to_string(), b.to_string())));
+    // the longest bar is the preset's
+    assert_eq!(
+        g.bars[0].share.map(|x| (x * 1e6).round()),
+        Some((0.0788f64 / 0.15 * 1e6).round())
+    );
+    // somebody's own mix is no preset: every part has its row
+    let names: Vec<String> = of(true).bars.into_iter().map(|b| b.name).collect();
+    assert_eq!(names[..2], ["Shader detail", "HUD++"]);
+    assert!(!names.contains(&"Preset".to_string()));
 }
 
 /// A measured pack can say that nothing is gained, where one without any figure says no number at all.

@@ -114,6 +114,7 @@ mod full {
         done_loss "full-done-loss"
         done_measured "full-done-measured"
         done_mix "full-done-mix"
+        done_preset "full-done-preset"
         done_rows "full-done-rows"
         done_same_rows "full-done-same-rows"
         done_unread "full-done-unread"
