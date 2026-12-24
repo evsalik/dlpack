@@ -348,7 +348,7 @@
     // starts Steam's own check. '' or why it did not
     steamCheck: () => invoke('steam_check').then(() => '', String),
     // Resolves to true once Deadlock is closed, at once when it isn't running, or to false when the wait was called off.
-    // `on` is called if there is something to wait for. `seen`: an install has just found the game running.
+    // `on` is called if there is something to wait for. `seen`: an install, an undo or a removal has just found the game running.
     async gameClosed(on, seen) {
       const turn = ++waits;
       try {
@@ -393,7 +393,7 @@
       }
       return r;
     } catch (e) {
-      return { ok: false, title: 'Nothing was changed', why: String(e) };
+      return { ok: false, title: 'Nothing was changed', why: String(e), fault: true };
     } finally {
       installing = false;
       if (waiting) { const u = waiting; waiting = null; setTimeout(takePack, 900, u); }
