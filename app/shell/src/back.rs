@@ -44,6 +44,9 @@ pub struct Remove {
     pub sol: u64,
     pub sol_back: bool,
     pub size: u64,
+    /// The autoexec.cfg from before the pack comes back, after a first install that started clean.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub autoexec_back: bool,
 }
 
 #[derive(Serialize, Debug, PartialEq)]
@@ -190,6 +193,7 @@ pub fn going_back(session: &mut Session) -> GoingBack {
             sol: r.sol,
             sol_back: r.sol_back,
             size: r.size,
+            autoexec_back: r.autoexec_back,
         }),
         backups: Backups {
             count: ways.backups.count,

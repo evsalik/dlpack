@@ -85,6 +85,19 @@ pub fn without_pack(text: &str, before: Option<&str>) -> String {
     own.join("\r\n") + "\r\n"
 }
 
+/// The file from before the pack, whole, and below it the lines added since.
+pub fn before_and_since(before: &str, since: &str) -> String {
+    if since.is_empty() {
+        return before.to_string();
+    }
+    let end = if before.is_empty() || before.ends_with('\n') {
+        ""
+    } else {
+        "\r\n"
+    };
+    format!("{before}{end}{since}")
+}
+
 pub struct Merged {
     pub text: String,
     pub own_count: usize,

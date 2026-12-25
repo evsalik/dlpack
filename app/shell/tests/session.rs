@@ -195,6 +195,14 @@ fn choices(s: &Setup) -> Choices {
     serde_json::from_value(s.choices.clone()).unwrap()
 }
 
+/// The setup with "Start clean" off: the player's own config is read, as it is where the switch does not show.
+fn kept(s: Setup) -> Setup {
+    match &s.clean {
+        Some(c) if c.on => (*c.other).clone(),
+        _ => s,
+    }
+}
+
 /// What Auto writes on the PC running the test: the pick for its processor, else the pack's own value.
 fn auto_value(session: &Session) -> String {
     let ctx = session.ctx.as_ref().unwrap();
@@ -296,7 +304,7 @@ fn a_config_from_elsewhere_is_still_a_first_install() {
     let theirs = theirs.replace(cap, &format!("{cap}\t\t\"r_farz\"\t\t\"9000\"\r\n"));
     put(&pc.citadel().join("gameinfo.gi"), theirs);
     put(&pc.citadel().join("cfg/autoexec.cfg"), "fps_max 300\r\n");
-    let s = pc.session().setup("test");
+    let s = kept(pc.session().setup("test"));
     assert_eq!(s.choices["fresh"], json!(true), "{}", s.choices);
     let c = choices(&s);
     let start = |id: &str| row(&s, id).rec.as_str().unwrap().to_string();
@@ -838,7 +846,7 @@ mod installs {
                 put(&pc.citadel().join("cfg/autoexec.cfg"), auto);
             }
             let mut session = pc.session();
-            let mut c = choices(&session.setup("test"));
+            let mut c = choices(&kept(session.setup("test")));
             assert_eq!(c.fov, shown, "{what}");
             c.fov = 1.9;
             installed(&mut session, &c);
@@ -873,7 +881,7 @@ mod installs {
             put(&pc.citadel().join("gameinfo.gi"), gi);
             let mut session = pc.session();
             for time in ["first install", "second install"] {
-                let mut c = choices(&session.setup("test"));
+                let mut c = choices(&kept(session.setup("test")));
                 c.fov = 1.9;
                 installed(&mut session, &c);
                 let text = std::fs::read_to_string(pc.citadel().join("gameinfo.gi")).unwrap();
@@ -2951,5 +2959,243 @@ mod going_back {
             (1, 3, 0, "")
         );
         assert_eq!(ways(&mut session).backups.count, 7);
+    }
+}
+
+/// "Start clean" on the first install: what is written is what a plain game would get, and everything comes back.
+#[cfg(not(feature = "practice-only"))]
+mod start_clean {
+    use super::*;
+    use dlpack_shell::back;
+
+    const THEIRS_AUTOEXEC: &str = "// theirs\r\nfps_max 300\r\nbind \"k\" \"+jump\"\r\nxx_their_own 1\r\n";
+
+    /// A config from somewhere else: an addons line of their own, values the app reads and one it does not know.
+    fn theirs(tag: &str) -> Pc {
+        let pc = Pc::new(tag);
+        let core = "Game\t\t\t\tcore\r\n";
+        let gi = STOCK_GI.replace(core, &format!("{core}\t\t\tGame\t\t\t\tcitadel/addons\r\n"));
+        let cap = "\"fps_max\"\t\t\"400\"\r\n";
+        let own = [
+            "r_farz\"\t\t\"9000",
+            "r_aspectratio\"\t\t\"2.1",
+            "xx_their_own\"\t\t\"1",
+        ];
+        let own: String = own.iter().map(|l| format!("\t\t\"{l}\"\r\n")).collect();
+        put(
+            &gameinfo(&pc),
+            gi.replace(cap, &format!("\"fps_max\"\t\t\"300\"\r\n{own}")),
+        );
+        put(&autoexec(&pc), THEIRS_AUTOEXEC);
+        pc
+    }
+
+    fn gameinfo(pc: &Pc) -> PathBuf {
+        pc.citadel().join("gameinfo.gi")
+    }
+    fn autoexec(pc: &Pc) -> PathBuf {
+        pc.citadel().join("cfg/autoexec.cfg")
+    }
+
+    /// What an install writes, as it is on the disk.
+    fn written(pc: &Pc) -> [Vec<u8>; 3] {
+        [gameinfo(pc), autoexec(pc), pc.video()].map(|p| std::fs::read(p).unwrap())
+    }
+
+    fn with_clean(s: &Setup, clean: &str) -> Choices {
+        Choices {
+            clean: clean.into(),
+            ..choices(s)
+        }
+    }
+
+    fn record(pc: &Pc) -> Value {
+        let text = std::fs::read_to_string(pc.citadel().join("deadlockpack_install.json")).unwrap();
+        serde_json::from_str(&text).unwrap()
+    }
+
+    /// The setup with the switch on, however it starts.
+    fn switched_on(s: &Setup) -> Setup {
+        let clean = s.clean.as_ref().expect("the switch shows");
+        if clean.on {
+            s.clone()
+        } else {
+            (*clean.other).clone()
+        }
+    }
+
+    fn take_out(session: &mut Session) {
+        let reply = back::remove(session, true, &mut |_| {});
+        assert!(reply.ok, "{}: {}", reply.title, reply.why);
+    }
+
+    #[test]
+    fn a_clean_start_writes_what_a_plain_game_gets_to_the_byte() {
+        need_pack!();
+        let _t = turn();
+        for fov in [None, Some(2.2)] {
+            let plain = Pc::new("plain-twin");
+            let other = theirs("theirs");
+            for (pc, clean) in [(&plain, ""), (&other, "on")] {
+                let mut session = pc.session();
+                let s = session.setup("test");
+                let s = if clean.is_empty() { s } else { switched_on(&s) };
+                let mut c = choices(&s);
+                assert_eq!(c.clean, clean);
+                c.fov = fov.unwrap_or(c.fov);
+                installed(&mut session, &c);
+            }
+            assert_eq!(written(&other), written(&plain), "field of view {fov:?}");
+        }
+    }
+
+    #[test]
+    fn keys_video_lines_and_own_mods_stay_and_undo_gives_everything_back() {
+        need_pack!();
+        let _t = turn();
+        let pc = theirs("clean-undo");
+        let skin = hero("abrams", 1);
+        put(&pc.addon("pak60_dir.vpk"), &skin);
+        let keys = pc
+            .root
+            .join("steam/userdata/1001/1422450/local/cfg/user_keys_0_slot0.vcfg");
+        put(&keys, "keys of theirs");
+        let before = pc.files();
+        let mut session = pc.session();
+        let s = session.setup("test");
+        assert!(!s.clean.as_ref().unwrap().on, "off with mods of their own");
+        let c = with_clean(&s, "on");
+        installed(&mut session, &c);
+        assert_eq!(std::fs::read(&keys).unwrap(), b"keys of theirs");
+        assert_eq!(std::fs::read(pc.addon("pak60_dir.vpk")).unwrap(), skin);
+        for (key, value) in VIDEO
+            .iter()
+            .filter(|(k, _)| k.contains("res") || k.ends_with("ID"))
+        {
+            let text = std::fs::read_to_string(pc.video()).unwrap();
+            assert!(
+                text.contains(&format!("\"{key}\"\t\t\"{value}\"")),
+                "{key}: {text}"
+            );
+        }
+        assert_eq!(record(&pc)["cleanStart"], json!(true));
+        let reply = back::undo(&mut session, &mut |_| {});
+        assert!(reply.ok, "{}: {}", reply.title, reply.why);
+        assert_eq!(pc.files(), before);
+        // a later install still says that the first one started clean
+        let c = choices(&switched_on(&session.setup("test")));
+        installed(&mut session, &c);
+        let s = session.setup("test");
+        assert!(s.clean.is_none(), "no switch once the pack is in the game");
+        let mut c = choices(&s);
+        c.voice = 50;
+        installed(&mut session, &c);
+        assert_eq!(record(&pc)["cleanStart"], json!(true));
+    }
+
+    #[test]
+    fn switched_off_it_is_todays_install_and_an_update_never_cleans() {
+        need_pack!();
+        let _t = turn();
+        let (today, off) = (theirs("today"), theirs("off"));
+        for (pc, clean) in [(&today, ""), (&off, "off")] {
+            let mut session = pc.session();
+            let s = session.setup("test");
+            let off_setup = match &s.clean {
+                Some(c) if c.on => (*c.other).clone(),
+                _ => s.clone(),
+            };
+            let mut c = choices(&off_setup);
+            c.clean = clean.into();
+            installed(&mut session, &c);
+        }
+        assert_eq!(written(&off), written(&today));
+        let text = std::fs::read_to_string(autoexec(&off)).unwrap();
+        assert!(text.contains("xx_their_own 1"), "{text}");
+        assert_eq!(record(&off).get("cleanStart"), None);
+        // on a PC with the pack, "on" changes nothing
+        let after = written(&off);
+        let mut session = off.session();
+        let s = session.setup("test");
+        installed(&mut session, &with_clean(&s, "on"));
+        assert_eq!(written(&off), after);
+        assert_eq!(record(&off).get("cleanStart"), None);
+    }
+
+    #[test]
+    fn removing_brings_the_old_autoexec_back_whole() {
+        need_pack!();
+        let _t = turn();
+        for added in ["", "mine_since 1\r\n"] {
+            let pc = theirs("clean-remove");
+            let mut session = pc.session();
+            let c = choices(&switched_on(&session.setup("test")));
+            installed(&mut session, &c);
+            let text = std::fs::read_to_string(autoexec(&pc)).unwrap();
+            put(&autoexec(&pc), format!("{text}{added}"));
+            session.reload();
+            assert!(back::going_back(&mut session).remove.unwrap().autoexec_back);
+            take_out(&mut session);
+            let back = std::fs::read_to_string(autoexec(&pc)).unwrap();
+            assert_eq!(back, format!("{THEIRS_AUTOEXEC}{added}"));
+        }
+    }
+
+    #[test]
+    fn removing_without_the_old_copy_keeps_only_what_was_added_since() {
+        need_pack!();
+        let _t = turn();
+        let pc = theirs("clean-no-copy");
+        let mut session = pc.session();
+        let c = choices(&switched_on(&session.setup("test")));
+        installed(&mut session, &c);
+        let text = std::fs::read_to_string(autoexec(&pc)).unwrap();
+        put(&autoexec(&pc), format!("{text}mine_since 1\r\n"));
+        // the copy from before the pack is gone
+        fn drop_copies(dir: &Path, game: &Path) {
+            for e in std::fs::read_dir(dir).into_iter().flatten().flatten() {
+                let p = e.path();
+                if p.is_dir() {
+                    drop_copies(&p, game);
+                } else if p.file_name().is_some_and(|n| n == "autoexec.cfg") && !p.starts_with(game) {
+                    std::fs::remove_file(p).unwrap();
+                }
+            }
+        }
+        drop_copies(&pc.root, &pc.root.join("game"));
+        session.reload();
+        assert!(!back::going_back(&mut session).remove.unwrap().autoexec_back);
+        take_out(&mut session);
+        assert_eq!(
+            std::fs::read_to_string(autoexec(&pc)).unwrap(),
+            "mine_since 1\r\n"
+        );
+    }
+
+    #[test]
+    fn the_switch_shows_where_it_makes_a_difference() {
+        need_pack!();
+        let _t = turn();
+        let shown = |pc: &Pc| pc.session().setup("test").clean.map(|c| c.on);
+        assert_eq!(shown(&Pc::new("row-plain")), None);
+        let pc = theirs("row-theirs");
+        let s = pc.session().setup("test");
+        assert_eq!(shown(&pc), Some(true));
+        assert_eq!(s.choices["clean"], json!("on"));
+        let other = s.clean.unwrap().other;
+        assert_eq!(
+            (other.choices["clean"].clone(), other.clean.is_none()),
+            (json!("off"), true)
+        );
+        // the other way their own values are theirs still
+        assert_eq!(other.choices["farz"], json!("keep"));
+        assert_eq!(s.choices["farz"], json!("6000"));
+        put(&pc.addon("pak60_dir.vpk"), hero("abrams", 1));
+        assert_eq!(shown(&pc), Some(false));
+        // and not once the pack is in the game
+        let mut session = pc.session();
+        let c = choices(&session.setup("test"));
+        installed(&mut session, &c);
+        assert_eq!(shown(&pc), None);
     }
 }

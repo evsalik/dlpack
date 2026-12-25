@@ -15,6 +15,7 @@ use dlpack_core::{maps, quality, variants};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
+use std::borrow::Cow;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
@@ -591,7 +592,7 @@ impl Session {
         let mods = mod_list(&self.pack.manifest);
         let choice_mods = choice_mods(&self.pack.manifest);
         let changelog = self.pack.changelog.iter().take(4).cloned().collect();
-        let mut setup = Setup {
+        let setup = Setup {
             found: false,
             practice: self.options.sandbox.is_some(),
             path: String::new(),
@@ -646,10 +647,28 @@ impl Session {
             whats_new: self.whats_new(),
             last_picks: None,
             renamed: self.renames(),
+            clean: None,
         };
         let Some(ctx) = &self.ctx else { return setup };
+        let Some(on) = self.start_clean(ctx) else {
+            return self.read_into(setup, ctx, "");
+        };
+        let clean = self.read_into(setup.clone(), &ctx.clean(), "on");
+        let kept = self.read_into(setup, ctx, "off");
+        let (mut start, other) = if on { (clean, kept) } else { (kept, clean) };
+        start.clean = Some(CleanStart {
+            on,
+            other: Box::new(other),
+        });
+        start
+    }
+
+    /// Fills in what is read from the PC, as `ctx` has it. `clean`: what the "Start clean" switch says there, "" where
+    /// there is none.
+    fn read_into(&self, mut setup: Setup, ctx: &Context, clean: &str) -> Setup {
         let manifest = &self.pack.manifest;
-        let (w, c) = self.found(ctx, true);
+        let (w, mut c) = self.found(ctx, true);
+        c.picks.clean = clean.into();
         setup.found = true;
         setup.pack_in_game = self.pack_in_game(ctx);
         setup.newer = self.newer(ctx);
@@ -779,11 +798,41 @@ impl Session {
 
     /// What an install of these picks would write, built from the PC as it was last read.
     pub fn plan(&self, c: &Choices) -> Result<(Window, Plan), String> {
-        let ctx = self.ctx.as_ref().ok_or("Deadlock was not found.")?;
+        let ctx = self.context_for(c).ok_or("Deadlock was not found.")?;
+        self.plan_on(&ctx, c)
+    }
+
+    fn plan_on(&self, ctx: &Context, c: &Choices) -> Result<(Window, Plan), String> {
         let w = apply(ctx, &self.pack, &self.env, c);
         let picked = w.state(&self.pack.manifest)?;
         let plan = plan::build(ctx, &self.pack.manifest, &picked, &self.env);
         Ok((w, plan))
+    }
+
+    /// The PC as an install of these picks takes it: as read, or started clean. Only a first install can start clean,
+    /// so an update never does, whatever the picks say.
+    pub(crate) fn context_for(&self, c: &Choices) -> Option<Cow<'_, Context>> {
+        let ctx = self.ctx.as_ref()?;
+        Some(if c.clean == "on" && ctx.first_install {
+            Cow::Owned(ctx.clean())
+        } else {
+            Cow::Borrowed(ctx)
+        })
+    }
+
+    /// Whether the "Start clean" switch shows, and if so whether it starts on: not with mods of the player's own. It
+    /// shows where it makes a difference to what would be written.
+    fn start_clean(&self, ctx: &Context) -> Option<bool> {
+        if !ctx.first_install {
+            return None;
+        }
+        let written = |ctx: &Context| {
+            let picks = self.found(ctx, true).1.picks;
+            let plan = self.plan_on(ctx, &picks).ok()?.1;
+            Some([plan.gameinfo, plan.autoexec, plan.video])
+        };
+        let own_mods = ctx.scan.slots.iter().any(|s| s.kind == SlotKind::Foreign);
+        (written(ctx)? != written(&ctx.clean())?).then_some(!own_mods)
     }
 }
 
@@ -853,6 +902,10 @@ pub struct Choices {
     pub skins: BTreeMap<String, bool>,
     /// "fps": keep the player's own frame limit.
     pub own: BTreeMap<String, bool>,
+    /// "Start clean", "on" or "off", where the window shows that switch: on a PC the pack was never on. "" counts as
+    /// off, and every install but the first ignores it.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub clean: String,
 }
 
 #[derive(Default)]
@@ -1067,6 +1120,17 @@ pub struct Setup {
     pub last_picks: Option<Value>,
     /// Mods the pack has renamed, [the name before, the name now].
     pub renamed: Vec<(String, String)>,
+    /// The "Start clean" switch of the first start. None: there is none to show.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub clean: Option<CleanStart>,
+}
+
+/// The "Start clean" switch: the setup it stands in is as the switch starts, `other` is the same PC with the switch the
+/// other way.
+#[derive(Serialize, Debug, Clone)]
+pub struct CleanStart {
+    pub on: bool,
+    pub other: Box<Setup>,
 }
 
 /// The pack's mod list, as the page draws it.
