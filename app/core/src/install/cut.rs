@@ -208,13 +208,14 @@ pub(super) fn placing(root: &Path, temp: &Path, target: &Path) -> Result<(), Str
     write(root, &note)
 }
 
-/// What the install wrote is on the disk before a note says that it has ended.
-pub(super) fn settle_all(record: &Record) -> Result<(), String> {
-    for (path, _) in record.touched().iter().filter(|(p, _)| p.is_file()) {
-        fsops::step("settle", path)?;
-        settle(path)?;
-    }
-    Ok(())
+/// What the install wrote is on the disk before a note says that it has ended. One file that can't be is no reason to
+/// leave out the others: the answer is what went wrong.
+pub(super) fn settle_all(record: &Record) -> Vec<String> {
+    let touched = record.touched();
+    let files = touched.iter().map(|(p, _)| p).filter(|p| p.is_file());
+    files
+        .filter_map(|p| fsops::step("settle", p).and_then(|()| settle(p)).err())
+        .collect()
 }
 
 /// The install has ended, one way or the other.

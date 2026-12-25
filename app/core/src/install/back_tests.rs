@@ -2627,3 +2627,27 @@ fn the_list_of_a_game_that_has_moved_is_kept_under_another_name() {
         pc.log()
     );
 }
+
+// ---- what must not happen after that, and what one failing step leaves ----
+
+/// One file that can't be flushed must not leave the ones after it unflushed.
+#[test]
+fn one_file_that_cant_be_flushed_does_not_stop_the_others() {
+    let pc = Pc::new("cut2-settle");
+    let tried = Rc::new(Cell::new(0));
+    let count = tried.clone();
+    hooks::set(move |what, _| {
+        if what == "settle" {
+            count.set(count.get() + 1);
+            return if count.get() == 1 {
+                Err("no".into())
+            } else {
+                Ok(())
+            };
+        }
+        Ok(())
+    });
+    pc.install(|_| {});
+    hooks::clear();
+    assert!(tried.get() > 1, "only one file was tried");
+}

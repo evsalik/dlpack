@@ -631,7 +631,7 @@ impl Run<'_> {
 
     /// Only what is on the disk may be noted as done: the power can go right after it.
     fn settle(&self, record: &Record) {
-        if let Err(e) = cut::settle_all(record) {
+        for e in cut::settle_all(record) {
             self.log_error("Making sure that every file is on the disk", &e);
         }
     }
