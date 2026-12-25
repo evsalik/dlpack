@@ -886,7 +886,12 @@ pub fn clean(ctx: Option<&Context>, env: &Env, names: &[String]) -> Cleaned {
 
 /// Was an undo or a removal cut off?
 pub fn unfinished(env: &Env) -> bool {
-    swap::unfinished(&env.backup_root)
+    unfinished_in(&env.backup_root)
+}
+
+/// The same by the folder of the backups, before anything else of this PC is read.
+pub fn unfinished_in(backups: &Path) -> bool {
+    swap::unfinished(backups)
 }
 
 /// Finishes an undo or a removal that was cut off. Call it before the game is read, and never while one runs. True

@@ -114,6 +114,16 @@ impl Mods {
         Ok(held.session.as_mut().map(work))
     }
 
+    /// Makes the session before it is asked for, so that a program can read this PC while its window is being made.
+    /// It only reads: after a change that was cut off nothing is done here, because the first call of
+    /// [`Mods::with`] finishes that one. What goes wrong is met and told there, too.
+    pub fn read_ahead(&self) {
+        let backups = setup::backup_root(&self.options);
+        if backups.is_some_and(|root| !dlpack_core::install::back::unfinished_in(&root)) {
+            let _ = self.with(|_| ());
+        }
+    }
+
     /// Fetches the set for a PC that has none that works. Every step is passed to `on`; the session is switched
     /// before the page hears of the view or the finished set. A second call while one runs does nothing.
     pub fn fetch(

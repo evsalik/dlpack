@@ -27,6 +27,7 @@ use dlpack_shell::shortcut::{self, StartMenu};
 use dlpack_shell::wait::{EVERY, Waits, game_running};
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::PathBuf;
+use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
 use std::time::Duration;
 
@@ -99,6 +100,17 @@ impl Engine {
             pictures_may_come: AtomicBool::new(false),
             pictures_wait: AtomicBool::new(false),
         }
+    }
+
+    /// Reads this PC on a thread of its own, so that [`Desk`] has it sooner. The program asks for it before it
+    /// starts the window system, which takes a while. It only reads.
+    pub fn read_ahead(self: &Arc<Self>) {
+        let engine = self.clone();
+        std::thread::spawn(move || {
+            // whoever needs the answer asks again and hears of a crash there
+            let _ = caught(|| engine.mods.read_ahead());
+            marks::mark("read ahead: done");
+        });
     }
 
     /// The same engine with another way to GitHub: a server on this PC, for tests. Such an app also replaces itself.
