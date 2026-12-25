@@ -49,8 +49,15 @@ impl Record {
     }
 }
 
-/// `Copy-ToBackup` (L3682): copies one file into the backup folder and checks the copy.
+/// `Copy-ToBackup` (L3682): copies one file into the backup folder and checks the copy. It is on the disk then.
 pub fn copy_to_backup(source: &Path, dir: &Path, relative: &str) -> Result<PathBuf, String> {
+    let dst = copy_unsettled(source, dir, relative)?;
+    fsops::settle(&dst)?;
+    Ok(dst)
+}
+
+/// `copy_to_backup` for several files: the copies are still to be settled, all together.
+pub fn copy_unsettled(source: &Path, dir: &Path, relative: &str) -> Result<PathBuf, String> {
     let dst = pj(dir, relative);
     if let Some(parent) = dst.parent() {
         fsops::make_dir(parent)?;
@@ -62,7 +69,6 @@ pub fn copy_to_backup(source: &Path, dir: &Path, relative: &str) -> Result<PathB
             source.display()
         ));
     }
-    fsops::settle(&dst)?;
     Ok(dst)
 }
 
@@ -139,7 +145,7 @@ fn copy_all(run: &Run, record: &mut Record) -> Result<(), String> {
         if !src.is_file() {
             continue;
         }
-        let copy = copy_to_backup(&src, &dir, &format!("game\\citadel\\addons\\{}", leaf(&src)))?;
+        let copy = copy_unsettled(&src, &dir, &format!("game\\citadel\\addons\\{}", leaf(&src)))?;
         record.addon_files.push((src, copy));
         record.count += 1;
     }
@@ -184,10 +190,17 @@ fn copy_all(run: &Run, record: &mut Record) -> Result<(), String> {
             record.files.push((src, None));
             continue;
         }
-        let copy = copy_to_backup(&src, &dir, &relative)?;
+        let copy = copy_unsettled(&src, &dir, &relative)?;
         record.files.push((src, Some(copy)));
         record.count += 1;
     }
+
+    // `journal::copied` comes after this: by then every copy is on the disk
+    let copies = record.addon_files.iter().map(|(_, c)| c);
+    let copies: Vec<&PathBuf> = copies
+        .chain(record.files.iter().filter_map(|(_, c)| c.as_ref()))
+        .collect();
+    fsops::settle_all(&copies)?;
 
     if let Err(e) = how_to(run, record) {
         run.log_error("Writing HOW TO RESTORE.txt", &e);

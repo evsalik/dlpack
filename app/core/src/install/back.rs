@@ -195,12 +195,13 @@ fn undo_of(ctx: &Context, manifest: &Value, env: &Env, dir: PathBuf, note: Journ
     {
         way.blocked = "The note about it in the backup is damaged.".into();
     }
-    for f in &note.files {
+    let paths: Vec<&PathBuf> = note.files.iter().map(|f| &f.path).collect();
+    for (f, now) in note.files.iter().zip(journal::shas(&paths)) {
         if !maps_back && about_maps(f) {
             continue;
         }
         let name = leaf(&f.path);
-        let now = match journal::sha(&f.path) {
+        let now = match now {
             Ok(now) => now,
             Err(e) => {
                 way.blocked = e;
@@ -567,17 +568,27 @@ impl From<Broken> for Failed {
 
 /// Copies files into a backup folder and checks every copy by its hash.
 fn copy_first(ctx: &Context, dir: &Path, files: &[&Path]) -> Result<Vec<(PathBuf, String)>, String> {
-    let mut out = Vec::new();
+    let mut copies = Vec::new();
     for path in files {
-        let copy = backup::copy_to_backup(path, dir, &place_of(ctx, path))?;
-        let sha = journal::sha(&copy)?.unwrap_or_default();
-        if journal::sha(path)?.as_ref() != Some(&sha) {
+        copies.push(backup::copy_unsettled(path, dir, &place_of(ctx, path))?);
+    }
+    fsops::settle_all(&copies)?;
+    let both: Vec<&Path> = copies
+        .iter()
+        .zip(files)
+        .flat_map(|(copy, path)| [copy, *path])
+        .collect();
+    let mut shas = journal::shas(&both).into_iter();
+    let mut out = Vec::new();
+    for (path, copy) in files.iter().zip(&copies) {
+        let sha = shas.next().unwrap_or(Ok(None))?.unwrap_or_default();
+        if shas.next().unwrap_or(Ok(None))?.as_ref() != Some(&sha) {
             return Err(format!(
                 "The copy of {} is not the same as the file.",
                 path.display()
             ));
         }
-        out.push((copy, sha));
+        out.push((copy.clone(), sha));
     }
     Ok(out)
 }
@@ -672,8 +683,9 @@ fn as_seen(options: &Options, seen: &[(PathBuf, Option<String>)]) -> Result<(), 
     if (options.game_running)() {
         return Err(RUNNING.into());
     }
-    for (path, sha) in seen {
-        if journal::sha(path)? != *sha {
+    let paths: Vec<&PathBuf> = seen.iter().map(|(path, _)| path).collect();
+    for ((path, sha), now) in seen.iter().zip(journal::shas(&paths)) {
+        if now? != *sha {
             return Err(format!(
                 "The file {} has changed just now. Try again.",
                 leaf(path)

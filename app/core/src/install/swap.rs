@@ -50,13 +50,14 @@ fn list_in(root: &Path) -> PathBuf {
     })
 }
 
-/// To know a file again. Reading a map of 1 GB would take too long: its length has to do.
-fn mark(path: &Path) -> Option<String> {
+/// To know a file again. Reading a map of 1 GB would take too long: its length has to do. `known`: its SHA-256, when
+/// it was just read.
+fn mark(path: &Path, known: Option<String>) -> Option<String> {
     let long = fsops::length(path).ok().filter(|_| path.is_file())?;
     if long > 64 << 20 {
         return Some(format!("{long} bytes"));
     }
-    journal::sha(path).ok()?
+    known.or_else(|| journal::sha(path).ok()?)
 }
 
 fn delete(path: &Path) -> Result<(), String> {
@@ -73,13 +74,21 @@ fn rename(from: &Path, to: &Path) -> Result<(), String> {
 }
 
 /// The inner error: the list is there, but nobody knows whether it is on the disk already.
-fn note(root: &Path, done: bool, changes: &[Change], run: Option<Run>) -> Result<Result<(), String>, String> {
+/// `marks`: of the new files that wait beside their places, while there are any.
+fn note(
+    root: &Path,
+    done: bool,
+    changes: &[Change],
+    marks: &[Option<String>],
+    run: Option<Run>,
+) -> Result<Result<(), String>, String> {
     let files: Vec<Value> = changes
         .iter()
-        .map(|c| {
+        .enumerate()
+        .map(|(i, c)| {
             json!({
                 "path": ps::show(&c.path), "old": c.path.is_file() || beside(&c.path, OLD).is_file(),
-                "new": !matches!(c.want, Want::Gone), "mark": mark(&beside(&c.path, NEW)),
+                "new": !matches!(c.want, Want::Gone), "mark": marks.get(i),
             })
         })
         .collect();
@@ -109,24 +118,43 @@ fn stage(change: &Change, on: &mut dyn FnMut(u64)) -> Result<(), String> {
             fsops::step("write", &temp)?;
             std::fs::write(&temp, bytes).map_err(|e| fsops::explain(&temp, e))?;
         }
-        Want::Copy(from, sha) => {
+        Want::Copy(from, _) => {
             fsops::copy(from, &temp)?;
             // (the copy keeps the time and attributes)
             fsops::clear_read_only(&temp)?;
-            if !digest::hex(&digest::sha256(&temp)?).eq_ignore_ascii_case(sha) {
-                return Err(format!("{} is damaged.", from.display()));
-            }
         }
         Want::Make(make) => make(&temp, on)?,
     }
-    settle(&temp)?;
+    Ok(())
+}
+
+/// A copy is what it must be, and the new file is on the disk. The answer is its mark. `copy`: of which file it is
+/// one, and the SHA-256 it must have.
+fn check((temp, copy): &(PathBuf, Option<(&Path, &str)>)) -> Result<Option<String>, String> {
+    let mut known = None;
+    if let Some((from, sha)) = copy {
+        let is = digest::hex(&digest::sha256(temp)?);
+        if !is.eq_ignore_ascii_case(sha) {
+            return Err(format!("{} is damaged.", from.display()));
+        }
+        known = Some(is);
+    }
+    if temp.is_file() {
+        settle(temp)?;
+    }
+    Ok(mark(temp, known))
+}
+
+/// The new file is as write-protected as the one it is for.
+fn protect(change: &Change) -> Result<(), String> {
     // players write-protect their video.txt: it stays so
     let like = if let Want::Copy(from, _) = &change.want {
         from
     } else {
         &change.path
     };
-    if fsops::read_only(like) {
+    if !matches!(change.want, Want::Gone) && fsops::read_only(like) {
+        let temp = beside(&change.path, NEW);
         fsops::set_read_only(&temp, true).map_err(|e| fsops::explain(&temp, e))?;
     }
     Ok(())
@@ -152,7 +180,20 @@ pub fn apply(
             }
             stage(c, &mut |n| on(&c.path, n))?;
         }
-        note(root, false, changes, run)??;
+        let new: Vec<_> = changes
+            .iter()
+            .map(|c| match &c.want {
+                Want::Copy(from, sha) => (beside(&c.path, NEW), Some((from.as_path(), sha.as_str()))),
+                _ => (beside(&c.path, NEW), None),
+            })
+            .collect();
+        let marks = super::by_side(&new, check)
+            .into_iter()
+            .collect::<Result<Vec<_>, _>>()?;
+        for c in changes {
+            protect(c)?;
+        }
+        note(root, false, changes, &marks, run)??;
         still()?;
         for c in changes {
             fresh.push(!c.path.is_file());
@@ -164,15 +205,15 @@ pub fn apply(
             }
         }
         // the game can be on another disk than the list, which must not say more than is true there
-        for c in changes {
-            let gone = matches!(c.want, Want::Gone);
-            settle(&if gone {
-                beside(&c.path, OLD)
-            } else {
-                c.path.clone()
-            })?;
-        }
-        note(root, true, changes, run)
+        let moved: Vec<PathBuf> = changes
+            .iter()
+            .map(|c| match c.want {
+                Want::Gone => beside(&c.path, OLD),
+                _ => c.path.clone(),
+            })
+            .collect();
+        fsops::settle_all(&moved)?;
+        note(root, true, changes, &[], run)
     })();
     if let Err(why) = &result {
         let mut problems = Vec::new();
@@ -277,7 +318,7 @@ pub fn recover(root: &Path, game: Option<&Path>) -> Result<bool, String> {
         let (new, old) = (beside(path, NEW), beside(path, OLD));
         if !done && path.is_file() {
             let placed = is(f, "new") && !new.is_file();
-            let ours = placed && mark(path).as_deref() == Some(&ps::str_of(ps::prop(f, "mark")));
+            let ours = placed && mark(path, None).as_deref() == Some(&ps::str_of(ps::prop(f, "mark")));
             if old.is_file() && !ours {
                 set_aside(root, path)?;
             }
@@ -577,5 +618,54 @@ mod tests {
         let broken = apply(&t.root.join("backup"), &changes, &mut |_, _| {}, &|| Ok(()), None).unwrap_err();
         assert!(broken.why.ends_with("is damaged."), "{}", broken.why);
         assert_eq!(files(&t.game()), before);
+    }
+
+    /// Copies checked side by side: the first of the damaged ones is named, and a write-protected file stays so.
+    #[test]
+    fn many_copies_are_checked_and_each_keeps_its_place() {
+        let t = Try::new("many");
+        let from = |i: usize| t.root.join(format!("from {i}"));
+        let changes: Vec<Change> = (0..12)
+            .map(|i| {
+                std::fs::write(from(i), format!("new {i}")).unwrap();
+                let sha = digest::hex(&digest::sha256(&from(i)).unwrap());
+                fsops::set_read_only(&from(i), i % 3 == 0).unwrap();
+                Change {
+                    path: t.game().join(format!("many {i}")),
+                    want: Want::Copy(from(i), sha),
+                }
+            })
+            .collect();
+        let root = t.root.join("backup");
+        let go = |still: &dyn Fn() -> Result<(), String>| apply(&root, &changes, &mut |_, _| {}, still, None);
+        let before = files(&t.game());
+        for i in [4, 7] {
+            std::fs::write(from(i), "other").unwrap();
+        }
+        assert_eq!(
+            go(&|| Ok(())).unwrap_err().why,
+            format!("{} is damaged.", from(4).display())
+        );
+        assert_eq!(files(&t.game()), before);
+        for i in [4, 7] {
+            std::fs::write(from(i), format!("new {i}")).unwrap();
+        }
+        // when the first file is about to move, the list knows every new one by its hash
+        go(&|| {
+            let list: Value = serde_json::from_str(&ps::read_text(&list_in(&root)).unwrap()).unwrap();
+            let listed = ps::list(ps::prop(&list, "files"));
+            assert_eq!(listed.len(), changes.len());
+            for (c, f) in changes.iter().zip(listed) {
+                assert_eq!(ps::str_of(ps::prop(f, "path")), ps::show(&c.path));
+                let sha = digest::hex(&digest::sha256(&beside(&c.path, NEW)).unwrap());
+                assert_eq!(ps::str_of(ps::prop(f, "mark")), sha);
+            }
+            Ok(())
+        })
+        .unwrap();
+        for (i, c) in changes.iter().enumerate() {
+            assert_eq!(std::fs::read_to_string(&c.path).unwrap(), format!("new {i}"));
+            assert_eq!(fsops::read_only(&c.path), i % 3 == 0);
+        }
     }
 }

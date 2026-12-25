@@ -244,6 +244,18 @@ fn powershell7() -> bool {
 #[cfg(any(test, feature = "test-hooks"))]
 use hooks::powershell7;
 
+/// `side::by_side` for what must not call `fsops::step`: the tests count those on their own thread.
+fn by_side<T: Sync, R: Send>(items: &[T], work: impl Fn(&T) -> R + Sync) -> Vec<R> {
+    #[cfg(any(test, feature = "test-hooks"))]
+    let like = powershell7();
+    #[cfg(any(test, feature = "test-hooks"))]
+    let work = |item: &T| {
+        hooks::set_powershell7(like);
+        work(item)
+    };
+    crate::side::by_side(items, work)
+}
+
 #[derive(Clone, Copy)]
 enum Phase {
     Download = 0,
@@ -597,9 +609,7 @@ impl Run<'_> {
             made: record.made.clone(),
             ..journal::Journal::bare("install", record.prev.clone())
         };
-        for (path, copy) in record.touched() {
-            note.note(&record.dir, &path, back::kind_of(ctx, &path), copy.as_deref())?;
-        }
+        note.note(&record.dir, &record.touched(), |path| back::kind_of(ctx, path))?;
         if mixed && note.files.is_empty() {
             return Ok(false);
         }
