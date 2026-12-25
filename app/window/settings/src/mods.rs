@@ -14,13 +14,13 @@ use crate::{PAD, ROW, Send};
 
 /// The bar with the kinds of mod is this high, from the panel's top edge to the first row.
 pub const BAR: f32 = 52.0;
-const TABS_TOP: f32 = 6.0;
+pub const TABS_TOP: f32 = 6.0;
 const LINKS_TOP: f32 = 14.0;
 /// Between the two links at the right.
 const LINKS_GAP: f32 = 24.0;
 
-/// Which kind was open in the last picture, and from which side the rows of this one come: 1 from
-/// the right, -1 from the left.
+/// Which kind of mod or part of Graphics was open in the last picture, and from which side the rows
+/// of this one come: 1 from the right, -1 from the left.
 struct Side {
     open: usize,
     from: f32,
@@ -98,21 +98,7 @@ impl Draw<'_> {
     /// The rows of the open kind, and how far they stand beside their place while they come in.
     pub fn mods(&mut self, view: &GroupsBar, rows: &[RowView], at: crate::Arrive) -> (Column, f32) {
         let open = view.tabs.iter().position(|tab| tab.open).unwrap_or(0);
-        let side = self
-            .window
-            .use_keyed_state("settings-side", self.cx, |_, _| Side { open, from: 1.0 });
-        let from = side.update(self.cx, |side, _| {
-            if side.open != open {
-                side.from = if open > side.open { 1.0 } else { -1.0 };
-                side.open = open;
-            }
-            side.from
-        });
-        let come = self
-            .kit
-            .since_change(Key::from("settings-group"), open as u64)
-            .map_or(1.0, |ms| arrived(ms, 0.0, ARRIVE_MS)) as f32;
-        self.fade.share *= come;
+        let beside = self.come_from_side("settings-side", "settings-group", open);
 
         let lines = self.lines(rows);
         // every kind has explanations of its own that open: another one is there at once
@@ -139,7 +125,28 @@ impl Draw<'_> {
                 column = column.row(height, element);
             }
         }
-        (column, from * (1.0 - come) * ARRIVE_SLIDE as f32)
+        (column, beside)
+    }
+
+    /// The rows of another tab of the thin line come in from its side. Fades them in as far as they have
+    /// come and says how far beside their place they stand.
+    pub fn come_from_side(&mut self, side: &'static str, change: &'static str, open: usize) -> f32 {
+        let state = self
+            .window
+            .use_keyed_state(side, self.cx, |_, _| Side { open, from: 1.0 });
+        let from = state.update(self.cx, |side, _| {
+            if side.open != open {
+                side.from = if open > side.open { 1.0 } else { -1.0 };
+                side.open = open;
+            }
+            side.from
+        });
+        let come = self
+            .kit
+            .since_change(Key::from(change), open as u64)
+            .map_or(1.0, |ms| arrived(ms, 0.0, ARRIVE_MS)) as f32;
+        self.fade.share *= come;
+        from * (1.0 - come) * ARRIVE_SLIDE as f32
     }
 
     fn lines<'v>(&mut self, rows: &'v [RowView]) -> Vec<Line<'v>> {
