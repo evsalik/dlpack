@@ -213,7 +213,7 @@ fn settings() -> Vec<Setting> {
                 "Snow",
                 "How much snow there is on the map.",
                 vec![
-                    opt("off", "None", "No snow at all. Most FPS."),
+                    opt("off", "None", "No snow at all."),
                     opt(
                         "ground",
                         "On the ground",
