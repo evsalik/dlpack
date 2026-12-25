@@ -21,7 +21,9 @@ const LEFT: Left = Left {
     surroundings: |root, program| {
         program
             .env("TEMP", root.join("temp"))
-            .env("TMP", root.join("temp"));
+            .env("TMP", root.join("temp"))
+            // the files were written on a PC with such a processor, and "Auto" depends on it
+            .env("DLP_CPU", "Intel(R) Xeon(R) Processor");
     },
 };
 
