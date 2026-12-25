@@ -221,7 +221,9 @@ pub fn view(name: &str) -> Option<MainView> {
             gain.source = "Measured on one PC, the mods by CompLock. Yours can differ.".into();
             let mut main = done("pack 6.7.1", 17, 3, "+76% FPS against", gain);
             if let Some(Block::Facts { parts, .. }) = main.panel.as_mut().map(|p| &mut p.blocks[1]) {
-                parts[2] = vec![Piece::text("About +76% FPS compared with no pack, slowest moments +54%")];
+                parts[2] = vec![Piece::text(
+                    "About +76% FPS compared with no pack, slowest moments +54%",
+                )];
             }
             main
         }
