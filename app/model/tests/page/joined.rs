@@ -927,11 +927,11 @@ fn all_versions(who: Who, ways: Value) -> Page {
     p
 }
 
-/// joined.js 7: game folder, Start menu, backups and going back stand below each other in this order,
-/// whatever is possible on this PC. Escape leads out.
+/// joined.js 7: going back and backups stand first, game folder and Start menu further down, whatever is
+/// possible on this PC. Escape leads out.
 #[test]
 fn the_versions_panel_has_every_row() {
-    let last = ["Game folder", "Start menu", "Backups", "Go back"];
+    let last = ["Go back", "Backups", "Game folder", "Start menu"];
     for (who, ways, backups) in [
         (Who::Yours, many_ways(), "46 backups, 2.6 GB"),
         (Who::Yours, blocked_ways(), "12 backups, 640 MB"),
@@ -978,14 +978,14 @@ fn what_the_rows_for_going_back_offer() {
     assert_eq!(
         links(&p),
         [
-            "Open folder",
-            "Clean up",
             "Undo the last install",
-            "Remove everything"
+            "Remove everything",
+            "Open folder",
+            "Clean up"
         ]
     );
     let p = all_versions(Who::Yours, blocked_ways());
-    assert_eq!(links(&p), ["Open folder", "Clean up", "Remove everything"]);
+    assert_eq!(links(&p), ["Remove everything", "Open folder", "Clean up"]);
     assert!(p.says("Go back").is_some_and(|t| t.starts_with(BLOCKED)));
     let p = all_versions(Who::First, no_ways());
     assert_eq!(links(&p), Vec::<String>::new());
