@@ -277,7 +277,8 @@ pub fn filter_bytes(
         out.push(0);
     }
     let mut tree = Vec::new();
-    let mut data = Vec::new();
+    let mut bodies = Vec::new();
+    let mut length = 0;
     for (ext, dirs) in &exts {
         put(&mut tree, ext);
         for (dir, files) in dirs {
@@ -285,8 +286,9 @@ pub fn filter_bytes(
             for e in files {
                 let mut rec = e.rec.to_vec();
                 if let Some(body) = e.body {
-                    rec[8..12].copy_from_slice(&(data.len() as u32).to_le_bytes());
-                    data.extend_from_slice(body);
+                    rec[8..12].copy_from_slice(&(length as u32).to_le_bytes());
+                    length += body.len();
+                    bodies.push(body);
                 }
                 put(&mut tree, &e.file);
                 tree.extend_from_slice(&rec);
@@ -299,17 +301,19 @@ pub fn filter_bytes(
 
     let v2 = all.version == 2;
     let sums = v2 && all.md5_size == 48;
-    let mut out = Vec::with_capacity(76 + tree.len() + data.len());
+    let mut out = Vec::with_capacity(76 + tree.len() + length);
     for v in [MAGIC, if v2 { 2 } else { 1 }, tree.len() as u32] {
         out.extend_from_slice(&v.to_le_bytes());
     }
     if v2 {
-        for v in [data.len() as u32, 0, if sums { 48 } else { 0 }, 0] {
+        for v in [length as u32, 0, if sums { 48 } else { 0 }, 0] {
             out.extend_from_slice(&v.to_le_bytes());
         }
     }
     out.extend_from_slice(&tree);
-    out.extend_from_slice(&data);
+    for body in bodies {
+        out.extend_from_slice(body);
+    }
     if sums {
         out.extend_from_slice(&Md5::digest(&tree));
         out.extend_from_slice(&Md5::digest([]));
