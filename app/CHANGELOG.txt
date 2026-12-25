@@ -1,3 +1,18 @@
+2.0.0 (25 Dec)
+- A new window that the app draws itself, without WebView2
+- It needs less than half the memory
+- The eye beside a setting shows the game before and after
+- Some FPS figures are now measured by us, on one PC
+- An arrow beside the version number opens the versions
+- "Less" closes Fine-tune again
+- Install is greyed out while your game has all you picked
+- A switched-off map mod counts as a change from recommended
+- Your picks, backups and undo carry over
+- A Camera FOV line of your own now stays in gameinfo.gi
+- The keyboard and screen readers work as before
+- Version 1.x updates to it by itself
+- If the new window can't open, your old version comes back
+
 1.3.3 (25 Dec)
 - After an install the big figure is what it changed for your FPS
 - The total against the plain game is a small line below it
