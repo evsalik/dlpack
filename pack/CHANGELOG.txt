@@ -1,3 +1,6 @@
+6.9.1 (25 Dec)
+- Tidied up: 8 lines are gone from autoexec.cfg. Deadlock's console doesn't know those names, so the lines did nothing and nothing changes in the game
+
 6.9.0 (25 Dec)
 - New, off by default: Bhop timing and strafe guide, by wouwei. A sound and text grade your hops, and a needle shows how to steer an air strafe. It needs the game's speedometer switched on
 
