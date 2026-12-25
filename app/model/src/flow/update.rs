@@ -16,7 +16,7 @@ use crate::action::{Cue, Effect};
 use crate::model::Model;
 use crate::setup::Setup;
 use crate::view::Panel;
-use dlpack_words::Lang;
+use dlpack_words::{Lang, t, tf};
 pub(crate) use panels::{about, changes, news};
 
 /// How long good news stands in the title bar before it fades, ms: "You have the latest pack" and a pack that has
@@ -115,14 +115,14 @@ pub(crate) fn report(model: &mut Model, update: Update, setup: Option<Box<Setup>
     let waiting = state == State::Ready || model.first().is_some() && state != State::Installing;
     let alone = update.state == "restart" && model.flow.update.idle && model.ui.open.is_none() && waiting;
     if alone {
-        model.flow.update.line = vec![Piece::text("Restarting")];
+        model.flow.update.line = vec![Piece::text(t("Restarting"))];
     } else if same && update.state == "downloading" && !model.flow.update.line.is_empty() {
         // only the share changes, the words in front of it stay
         let share = say::percent(update.share.unwrap_or(0.0));
-        if let [Piece::Text(t)] = model.flow.update.line.as_mut_slice()
-            && let Some((words, _)) = t.rsplit_once(' ')
+        if let [Piece::Text(line)] = model.flow.update.line.as_mut_slice()
+            && let Some((words, _)) = line.rsplit_once(' ')
         {
-            *t = format!("{words} {share}");
+            *line = format!("{words} {share}");
         }
     } else {
         say_now(model);
@@ -199,38 +199,39 @@ fn told(model: &Model) -> Vec<Piece> {
     let (pack, in_game) = (&model.pack.pack, &model.pack.pack_in_game);
     let state = model.flow.state;
     let line = match up.state.as_str() {
-        "checking" => "Checking".to_string(),
+        "checking" => t("Checking").to_string(),
         "current" if state == State::Installing => String::new(),
         "current" if up.stale == Some(true) => {
             if seen.is_empty() {
-                "Try again in 5 minutes".to_string()
+                t("Try again in 5 minutes").to_string()
             } else {
-                format!("Last checked at {seen}")
+                tf!("Last checked at {seen}", seen = seen)
             }
         }
         "current" if !model.newer() && model.dropped().is_none() => {
-            format!("You have the latest pack, {pack}")
+            tf!("You have the latest pack, {pack}", pack = pack)
         }
-        "current" if model.dropped().is_some() || pack != in_game => format!("Pack {pack} is the latest"),
-        "current" => "The latest mods are downloaded".to_string(),
+        "current" if model.dropped().is_some() || pack != in_game => {
+            tf!("Pack {pack} is the latest", pack = pack)
+        }
+        "current" => t("The latest mods are downloaded").to_string(),
         "downloading" => {
             let what = match (up.what.as_deref(), &up.version) {
-                (Some("app"), _) => "New app version".to_string(),
-                (Some("mods"), _) => "Mods".to_string(),
-                (_, Some(v)) if !v.is_empty() && v != pack => format!("Pack {v}"),
-                _ => "New mods".to_string(),
+                (Some("app"), _) => t("New app version").to_string(),
+                (Some("mods"), _) => t("Mods").to_string(),
+                (_, Some(v)) if !v.is_empty() && v != pack => tf!("Pack {v}", v = v),
+                _ => t("New mods").to_string(),
             };
             format!("{what} {}", say::percent(up.share.unwrap_or(0.0)))
         }
-        "restart" => return vec![Piece::link(Link::Restart, "Restart to update the app")],
-        "pack" if state == State::Ready => format!("{} downloaded", model.arrival().0),
+        "restart" => return vec![Piece::link(Link::Restart, t("Restart to update the app"))],
+        "pack" if state == State::Ready => model.arrives().downloaded(),
         "pack" if model.newer() => {
-            let (what, is) = model.arrival();
-            return vec![Piece::link(Link::Again, format!("{what} {is} ready"))];
+            return vec![Piece::link(Link::Again, model.arrives().ready())];
         }
-        "offline" => "No connection".to_string(),
-        "failed" => return vec![Piece::link(Link::About, "Update failed")],
-        "closed" => "Updates are off".to_string(),
+        "offline" => t("No connection").to_string(),
+        "failed" => return vec![Piece::link(Link::About, t("Update failed"))],
+        "closed" => t("Updates are off").to_string(),
         _ => String::new(),
     };
     if line.is_empty() {
@@ -264,6 +265,7 @@ pub(crate) fn language(model: &mut Model, fx: &mut Vec<Effect>) {
         Lang::Ru => Lang::En,
     };
     dlpack_words::set(to);
+    say_now(model);
     built(model);
     fx.push(Effect::Language(to.code().to_string()));
 }
@@ -286,7 +288,7 @@ pub(crate) fn welcome(model: &mut Model, fx: &mut Vec<Effect>) {
         return;
     }
     super::build(model, Some(Panel::News), fx);
-    model.flow.update.hint = "To read this again, click Deadlock Pack at the top.".to_string();
+    model.flow.update.hint = t("To read this again, click Deadlock Pack at the top.").to_string();
     fx.push(Effect::Seen);
     fx.push(Effect::Cue(Cue::Version));
 }
@@ -313,7 +315,7 @@ pub(crate) fn start_menu(model: &mut Model, state: Option<String>, refused: bool
         model.flow.world.start_menu = state;
     }
     let refused = refused && model.ui.open == Some(Panel::About);
-    model.flow.update.menu_said = refused.then(|| "Windows did not allow that.".to_string());
+    model.flow.update.menu_said = refused.then(|| t("Windows did not allow that.").to_string());
 }
 
 /// "Add it" / "Remove".

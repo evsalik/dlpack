@@ -5,11 +5,12 @@
 use super::{Bar, Broke, First, Waits, fetch_mods, first, words};
 use crate::action::{Cue, Effect, Focus};
 use crate::flow::engine::{Reply, Step};
-use crate::flow::{Act, Link, Piece, State, Timer, back, full, say, turn_to, update};
+use crate::flow::{Act, Arrival, Link, Piece, State, Timer, back, full, say, turn_to, update};
 use crate::model::Model;
 use crate::picks::{Picks, YOURS_MIP};
 use crate::setup::Setup;
 use crate::val::Val;
+use dlpack_words::{t, tf};
 
 /// How long a step's name stays at least, ms.
 const STAY: u64 = 600;
@@ -36,31 +37,36 @@ impl Bar {
 /// The quiet line while something is written.
 pub(crate) fn quiet(model: &Model) -> &'static str {
     if model.pack.practice {
-        "A practice copy. Your game is not touched."
+        t("A practice copy. Your game is not touched.")
     } else {
-        "Keep Deadlock closed."
+        t("Keep Deadlock closed.")
     }
 }
 
 fn time_left(minutes: u32) -> String {
     match minutes {
-        0 => "Less than a minute left.".into(),
-        n if n < 90 => format!("About {n} min left."),
-        n => format!("About {} hours left.", say::js_round(f64::from(n) / 60.0)),
+        0 => t("Less than a minute left.").into(),
+        n if n < 90 => tf!("About {n} min left.", n = n),
+        n => tf!(
+            "About {hours} hours left.",
+            hours = say::js_round(f64::from(n) / 60.0)
+        ),
     }
 }
 
 /// What waits, and the way out of it.
 fn then(what: &str) -> Vec<Piece> {
     let out = if what == "install" {
-        "Install later"
+        t("Install later")
     } else {
-        "Cancel"
+        t("Cancel")
     };
-    vec![
-        Piece::text(format!("The {what} then starts by itself. ")),
-        Piece::link(Link::Hold, out),
-    ]
+    let then = match what {
+        "install" => t("The install then starts by itself. "),
+        "undo" => t("The undo then starts by itself. "),
+        _ => t("The removal then starts by itself. "),
+    };
+    vec![Piece::text(then), Piece::link(Link::Hold, out)]
 }
 
 /// From now on something is written to the game. The words of before stay until there are others.
@@ -84,7 +90,7 @@ pub(super) fn install(model: &mut Model, fx: &mut Vec<Effect>) {
     start.from = from;
     if let Some(first) = &start.first {
         // pressed before the mods are all here: it waits for them, then installs
-        start.bar.heading = "Getting the last mods".into();
+        start.bar.heading = t("Getting the last mods").into();
         start.bar.sub = then("install");
         start.bar.paint(first.share, 0);
         start.waits = Some(Waits::Mods { from });
@@ -120,11 +126,11 @@ pub(crate) fn game_runs(model: &mut Model, run: u64, fx: &mut Vec<Effect>) {
     // nothing goes on writing into the heading
     start.bar.wanted = None;
     start.still_timer += 1;
-    start.bar.heading = "Close Deadlock first".into();
+    start.bar.heading = t("Close Deadlock first").into();
     start.bar.sub = then(what);
     // nobody knows how long: no share
     start.bar.paint(0.0, 0);
-    start.bar.label = "Waiting".into();
+    start.bar.label = t("Waiting").into();
     fx.push(Effect::Cue(Cue::Heading));
 }
 
@@ -166,11 +172,17 @@ fn brought(model: &Model) -> String {
     if !model.newer() || model.pack.pack != model.pack.pack_in_game {
         return String::new();
     }
-    let (name, _) = model.arrival();
-    if name.starts_with(|c: char| c.is_ascii_digit()) || name.starts_with("An ") {
-        "the latest mods".into()
+    let coming = model.arrives();
+    let counted = match coming {
+        Arrival::Update | Arrival::OneMod | Arrival::Mods(_) => true,
+        // a mod whose name begins like a count was taken for one, too
+        Arrival::Mod(name, _) => name.starts_with(|c: char| c.is_ascii_digit()) || name.starts_with("An "),
+        Arrival::Pack(_) => false,
+    };
+    if counted {
+        t("the latest mods").into()
     } else {
-        name
+        coming.name()
     }
 }
 
@@ -233,7 +245,7 @@ fn ahead(model: &mut Model, left: Option<u32>, fx: &mut Vec<Effect>) {
         start.bar.say(quiet);
         return;
     };
-    let quiet = if practice { "A practice copy." } else { quiet };
+    let quiet = if practice { t("A practice copy.") } else { quiet };
     start.bar.say(format!("{quiet} {}", time_left(left)));
     fx.push(Effect::After {
         ms: STILL,

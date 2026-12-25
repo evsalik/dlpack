@@ -3,6 +3,7 @@
 
 use super::{Link, Look};
 use crate::view::Panel;
+use dlpack_words::t;
 use serde::{Deserialize, Serialize};
 
 /// A link in a text. A press on it is `Action::Flow(Act::Link(act))`.
@@ -19,7 +20,7 @@ impl LinkPiece {
     /// [`Link::look`], but "Try again" after a paste that held no setup carries no sign.
     pub fn look(&self) -> Look {
         match self.act {
-            Link::Paste if self.label != "Paste setup" => Look::Does(None),
+            Link::Paste if self.label != t("Paste setup") => Look::Does(None),
             act => act.look(),
         }
     }
