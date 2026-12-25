@@ -1,11 +1,14 @@
 #!/usr/bin/env python3
-"""What the job "app lint and tests" does besides cargo's and npm's own commands.
+"""What the jobs of checks.yml do besides cargo's and npm's own commands.
 
-  ci.py plan             what this change needs, and the names of the caches (written to $GITHUB_OUTPUT)
-  ci.py build            compiles the test programs and dlp-ship and puts them in app/target/ci-programs
-  ci.py run [--package]  runs those test programs, side by side but for one
-  ci.py lists            checks release.json and app.json against the program on the release page
-  ci.py tidy             before the window's dependencies are saved: takes out what is built from this repository
+  ci.py plan                      which jobs this change needs (written to $GITHUB_OUTPUT)
+  ci.py keys app|window|style     the names of that job's caches (written to $GITHUB_OUTPUT)
+  ci.py build                     compiles the test programs and dlp-ship and puts them in app/target/ci-programs
+  ci.py run [--package] [--part]  runs those test programs, side by side but for one
+  ci.py docs                      runs the examples in the comments, built as the test programs are
+  ci.py lists                     checks release.json and app.json against the program on the release page
+  ci.py tidy app|window           before the dependencies are saved: takes out what is built from this repository
+  ci.py verdict                   whether every job this change needs is green ($NEEDS)
 """
 import argparse
 import concurrent.futures
@@ -26,20 +29,38 @@ APP = REPO / 'app'
 PROGRAMS = APP / 'target' / 'ci-programs'
 # The window of app 2.0: a workspace of its own, with a Rust of its own (rust-toolchain.toml there).
 WINDOW = APP / 'window'
+# What the job "style" checks the code for. On Linux it has this Windows target, not Microsoft's.
+WINDOWS = 'x86_64-pc-windows-gnu'
 
 # The two release lists and the texts. No test reads any of them, and the program is not built from them.
-LISTS = re.compile(r'release\.json$|app\.json$|docs/|README\.md$')
+LISTS = re.compile(r'release\.json$|app\.json$|docs/|(app/([a-z-]+/)?)?README\.md$')
 # The pack and the setting pictures. The app is not built from them: the test programs read them when they run.
 PACK = re.compile(r'pack/|pack\.json$|mods\.json$|previews/|previews\.json$|\.secrets\.baseline$')
 
 # What the window is not built from, of all that is in app/: the tool for the pack and the page of the 1.3.x window.
 NOT_WINDOW = re.compile(r'app/cli/|app/shell/ui/|app/eslint\.config\.js$')
 
+# How the test programs are built. They are never handed out. What comes from others is compiled once and then kept,
+# so it is built for speed, and so is the core, which does most of the work in the tests. Everything else changes with
+# every commit and is built as fast as it can be. Set here and not in the workflow: the caches are named after it.
+BUILT = {
+    'profile.release.lto': 'false',
+    'profile.release.codegen-units': '16',
+    'profile.release.opt-level': '0',
+    'profile.release.package."*".opt-level': '3',
+    'profile.release.package.dlpack-core.opt-level': '1',
+}
+# test-server: the update tests play GitHub on this PC
+TESTS = ['--release', '--workspace', '--features', 'dlpack-shell/test-server',
+         *(word for key, value in BUILT.items() for word in ('--config', f'{key}={value}'))]
+
 # Test programs whose tests take turns (installs share one lock file in the temp folder), run in this many parts,
 # each with a temp folder of its own.
-PARTS = {'session': 3}
-# Started first: they take longest.
-SLOW = ['session', 'step', 'ship', 'fetch']
+PARTS = {'session': 8, 'dlp-ship': 3}
+# About how many seconds a test program takes on GitHub's Windows machine, all its parts together. The longest start
+# first, and two machines share them out by it. One that is not here counts as 5.
+SECONDS = {'session': 400, 'dlp-ship': 180, 'dlpack_core': 140, 'engine': 90, 'ship': 50, 'step': 35, 'trouble': 50,
+           'progress': 25, 'fetch': 12, 'swap': 11}
 # Run by itself, before all others: it starts a stand-in for the game, and every program on the PC can see that.
 ALONE = 'wait'
 
@@ -56,6 +77,15 @@ def dependencies():
 
 def short(data, length=12):
     return hashlib.sha256(data).hexdigest()[:length]
+
+
+def app_needed(files, mode, event):
+    """Whether the app's own tests run. Nothing in app/ outside app/window is built from that folder or reads it."""
+    if mode == 'lists':
+        return False
+    if event == 'schedule' or not files:
+        return True
+    return not all(f.startswith('app/window/') or LISTS.match(f) for f in files)
 
 
 def window_needed(files, mode, event):
@@ -109,39 +139,55 @@ def plan(_):
     # --no-renames: a file moved out of app/ must count as a change in app/.
     files = [f for f in git('diff', '--name-only', '--no-renames', '-z', 'HEAD^1', 'HEAD').split('\0') if f]
     mode = mode_of(files, os.environ.get('GITHUB_EVENT_NAME', ''))
-    rustc = short(subprocess.run(['rustc', '-vV'], check=True, capture_output=True).stdout)
-    # .github too: the build settings and this file
-    ci = git('rev-parse', 'HEAD:.github').strip()[:12]
-    system = os.environ.get('ImageOS', sys.platform)
-    base = f'{system}-{rustc}-{ci}'
-    window = window_needed(files, mode, os.environ.get('GITHUB_EVENT_NAME', ''))
-    out = {
+    event = os.environ.get('GITHUB_EVENT_NAME', '')
+    tests, window = app_needed(files, mode, event), window_needed(files, mode, event)
+    say({
         'mode': mode,
-        'lists': 'true' if mode == 'lists' or {'release.json', 'app.json'} & set(files) else 'false',
-        # the programs hold the folder they were built in, to find pack/ there
-        'programs': f'programs-{base}-{short(str(REPO).encode(), 8)}-{git("rev-parse", "HEAD:app").strip()}',
-        'deps-prefix': f'deps-{base}-',
-        'deps': f'deps-{base}-{short(dependencies(), 16)}',
-        'window': 'true' if window else 'false',
-    }
-    if window:
-        # The window's dependencies take long to compile (GPUI), so their name does not begin with what changes
-        # often: a run that finds none under the full name takes the newest for this Cargo.lock, or for this Rust.
-        rust = f'window-{system}-{short(window_rust())}-'
-        lock = f'{rust}{short(window_dependencies(), 16)}-'
-        out.update({'window-deps-rust': rust, 'window-deps-lock': lock, 'window-deps': f'{lock}{ci}'})
-    print(f'{len(files)} changed file(s), so: {mode}{", and the window" if window else ""}')
+        'app': tests,
+        'window': window,
+        'style': mode == 'app',
+        'lists': mode == 'lists' or bool({'release.json', 'app.json'} & set(files)),
+    }, f'{len(files)} changed file(s), so: {mode}')
+
+
+def say(out, title=''):
+    print(title)
     with open(os.environ.get('GITHUB_OUTPUT', os.devnull), 'a', encoding='utf-8') as f:
         for key, value in out.items():
+            value = str(value).lower() if isinstance(value, bool) else value
             print(f'  {key}={value}')
             f.write(f'{key}={value}\n')
 
 
+def keys(args):
+    """The names say what the saved files depend on, and nothing else: a name that holds more is a cache lost."""
+    system = os.environ.get('ImageOS', sys.platform)
+    rustc = short(subprocess.run(['rustc', '-vV'], check=True, capture_output=True).stdout)
+    built = short(json.dumps(BUILT).encode(), 8)
+    if args.what == 'app':
+        # the app without its window and its README: the tests are not built from them
+        tree = '\n'.join(line for line in git('ls-tree', 'HEAD:app').splitlines()
+                         if not line.endswith(('\twindow', '\tREADME.md')))
+        # .github too: this file says what lies beside the programs
+        ci = git('rev-parse', 'HEAD:.github').strip()[:12]
+        rust = f'app-{system}-{rustc}-{built}-'
+        say({
+            # the programs hold the folder they were built in, to find pack/ there
+            'programs': f'programs-{system}-{rustc}-{ci}-{short(str(REPO).encode(), 8)}-{short(tree.encode(), 40)}',
+            'deps': f'{rust}{short(dependencies(), 16)}',
+            'deps-prefix': rust,
+        })
+    elif args.what == 'window':
+        rust = f'window2-{system}-{short(window_rust())}-'
+        say({'deps': f'{rust}{short(window_dependencies(), 16)}', 'deps-prefix': rust})
+    else:
+        rust = f'style-{system}-{rustc}-{short(window_rust())}-'
+        say({'deps': f'{rust}{short(dependencies() + window_dependencies(), 16)}', 'deps-prefix': rust})
+
+
 def build(_):
     shutil.rmtree(PROGRAMS, ignore_errors=True)
-    # test-server: the update tests play GitHub on this PC
-    command = ['cargo', 'test', '--release', '--workspace', '--features', 'dlpack-shell/test-server', '--no-run',
-               '--message-format=json-render-diagnostics']
+    command = ['cargo', 'test', *TESTS, '--no-run', '--message-format=json-render-diagnostics']
     done = subprocess.run(command, cwd=APP, stdout=subprocess.PIPE)
     if done.returncode:
         sys.exit(done.returncode)
@@ -173,6 +219,10 @@ def build(_):
     print(f'{len(tests)} test programs and {tool} are in {PROGRAMS}')
 
 
+def docs(_):
+    sys.exit(subprocess.run(['cargo', 'test', *TESTS, '--doc'], cwd=APP).returncode)
+
+
 def jobs_of(program):
     """The runs of one test program: (label, arguments, how many tests must report, or None)."""
     name = program['name']
@@ -186,6 +236,19 @@ def jobs_of(program):
         sys.exit(f'{name} lists no tests')
     return [(f'{program["package"]} {name} {i + 1}/{parts}', ['--exact', *names[i::parts]], len(names[i::parts]))
             for i in range(min(parts, len(names)))]
+
+
+def cost(job):
+    name = job[0]['name']
+    return SECONDS.get(name, 5) / PARTS.get(name, 1)
+
+
+def share(jobs, parts):
+    """Deals the runs out to `parts` machines: every run to exactly one, longest first, to whoever has least."""
+    dealt = [[] for _ in range(parts)]
+    for job in sorted(jobs, key=lambda job: (-cost(job), job[0]['package'], job[1])):
+        min(dealt, key=lambda mine: sum(map(cost, mine))).append(job)
+    return dealt
 
 
 def one(program, label, arguments, expected, temp):
@@ -213,9 +276,12 @@ def run(args):
     chosen = [p for p in listed if not args.package or p['package'] == args.package]
     if not chosen:
         sys.exit('no test programs to run')
-    chosen.sort(key=lambda p: SLOW.index(p['name']) if p['name'] in SLOW else len(SLOW))
-    chosen.sort(key=lambda p: p['name'] != ALONE)
-    jobs = [(p, *job) for p in chosen for job in jobs_of(p)]
+    part, _, parts = args.part.partition('/')
+    if not 1 <= int(part) <= int(parts):
+        sys.exit(f'no such part: {args.part}')
+    every = [(p, *job) for p in chosen for job in jobs_of(p)]
+    jobs = share(every, int(parts))[int(part) - 1]
+    print(f'part {args.part}: {len(jobs)} of {len(every)} test runs')
     failed = []
     started = time.monotonic()
 
@@ -226,7 +292,11 @@ def run(args):
         if not ok:
             failed.append((label, code, said))
 
-    with tempfile.TemporaryDirectory(prefix='dlp-ci-', ignore_cleanup_errors=True) as base:
+    # GitHub's own temp folder lies on the machine's own, fast disk. The one Windows names lies on a slow one (C:),
+    # and an install waits until each file is on the disk. The run on the timer still takes that one: its path has a
+    # short name in it (RUNNER~1), as a player's can.
+    fast = None if os.environ.get('GITHUB_EVENT_NAME') == 'schedule' else os.environ.get('RUNNER_TEMP')
+    with tempfile.TemporaryDirectory(prefix='dlp-ci-', dir=fast, ignore_cleanup_errors=True) as base:
         places = [(*job, Path(base) / str(i)) for i, job in enumerate(jobs)]
         for job in places:
             if job[0]['name'] == ALONE:
@@ -289,17 +359,41 @@ def lists(_):
         sys.exit('\n'.join(problems))
 
 
-def tidy(_):
-    """What the window is built from in this repository changes with every commit: it is not worth saving."""
-    said = subprocess.run(['cargo', 'metadata', '--format-version', '1', '--locked'], cwd=WINDOW, env=window_env(),
+def tidy(args):
+    """What is built from this repository changes with every commit: it is not worth saving."""
+    place, env = (WINDOW, window_env()) if args.what == 'window' else (APP, None)
+    said = subprocess.run(['cargo', 'metadata', '--format-version', '1', '--locked'], cwd=place, env=env,
                           check=True, stdout=subprocess.PIPE).stdout
     # no source: it lies in this repository
     ours = sorted({package['name'] for package in json.loads(said)['packages'] if package['source'] is None})
     if not ours:
-        sys.exit('cargo names no package of this repository in app/window')
-    subprocess.run(['cargo', 'clean', *(word for name in ours for word in ('-p', name))], cwd=WINDOW,
-                   env=window_env(), check=True)
-    print(f'taken out of app/window/target: {", ".join(ours)}')
+        sys.exit(f'cargo names no package of this repository in {place}')
+    names = [word for name in ours for word in ('-p', name)]
+    target = place / 'target'
+    for folder in (target, target / WINDOWS):
+        for profile in ('debug', 'release'):
+            if (folder / profile).is_dir():
+                command = ['cargo', 'clean', *names, '--profile', 'dev' if profile == 'debug' else profile]
+                command += ['--target', WINDOWS] if folder.name == WINDOWS else []
+                subprocess.run(command, cwd=place, env=env, check=True)
+    shutil.rmtree(target / 'ci-programs', ignore_errors=True)
+    print(f'taken out of {target.relative_to(REPO).as_posix()}: {", ".join(ours)}')
+
+
+def verdict(_):
+    """The one job main asks for. A job that was left out is fine only when the plan left it out."""
+    needs = json.loads(os.environ['NEEDS'])
+    plan_said = needs.pop('plan')
+    bad = [] if plan_said['result'] == 'success' else [f'plan: {plan_said["result"]}']
+    wanted = plan_said.get('outputs') or {}
+    for job, said in sorted(needs.items()):
+        # what the plan says about a job of this name; anything but a clear no counts as yes
+        left_out = wanted.get(job) == 'false' and (job != 'style' or wanted.get('lists') == 'false')
+        print(f'{job}: {said["result"]}{", not needed" if left_out else ""}')
+        if said['result'] != 'success' and not (left_out and said['result'] == 'skipped'):
+            bad.append(f'{job}: {said["result"]}')
+    if bad:
+        sys.exit('\nNOT GREEN: ' + ', '.join(bad))
 
 
 def main():
@@ -307,11 +401,16 @@ def main():
     sys.stdout.reconfigure(encoding='utf-8', errors='replace')
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = parser.add_subparsers(required=True)
-    for command in (plan, build, run, lists, tidy):
+    for command in (plan, keys, build, run, docs, lists, tidy, verdict):
         p = sub.add_parser(command.__name__)
         p.set_defaults(command=command)
         if command is run:
             p.add_argument('--package', help='only this folder of app/')
+            p.add_argument('--part', default='1/1', help='which share of the test runs, such as 2/2')
+        elif command is keys:
+            p.add_argument('what', choices=['app', 'window', 'style'])
+        elif command is tidy:
+            p.add_argument('what', choices=['app', 'window'])
     args = parser.parse_args()
     args.command(args)
 
