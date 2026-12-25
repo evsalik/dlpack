@@ -35,7 +35,7 @@ pub use column::Column;
 pub use coming::coming;
 pub use eye::Eye;
 pub use foot::{FootLine, Mark, mark};
-pub use link::{Link, LinkedText, Look, Posed, press_share};
+pub use link::{Link, Look, Posed, press_share};
 pub use name::NameBox;
 pub use number::{NumberBox, NumberPair};
 pub use paint::{Brush, foot_of_box, painted, rounded, stroke};

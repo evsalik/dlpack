@@ -5,7 +5,7 @@ use std::rc::Rc;
 
 use dlpack_kit::gpui::{AnyElement, SharedString, Window, div, prelude::*};
 use dlpack_kit::motion::{ARRIVE_MS, ARRIVE_SLIDE, arrived};
-use dlpack_kit::{Column, Dot, Key, Kit, Link, Place, SwitchRow, Tab, Tabs, Type, z};
+use dlpack_kit::{Column, Dot, Key, Kit, Link, Look, Place, SwitchRow, Tab, Tabs, Type, z};
 use dlpack_model::view::{Control, GroupTab, GroupsBar, LinkView, RowView};
 use dlpack_model::{Action, Group};
 
@@ -16,8 +16,8 @@ use crate::{PAD, ROW, Send};
 pub const BAR: f32 = 52.0;
 pub const TABS_TOP: f32 = 6.0;
 const LINKS_TOP: f32 = 14.0;
-/// Between the two links at the right.
-const LINKS_GAP: f32 = 24.0;
+/// Between "What they do" and the plate "All off" at the right.
+const LINKS_GAP: f32 = 16.0;
 
 /// Which kind of mod or part of Graphics was open in the last picture, and from which side the rows
 /// of this one come: 1 from the right, -1 from the left.
@@ -49,15 +49,19 @@ pub fn bar(view: &GroupsBar, send: &Send, kit: &Kit, window: &Window) -> AnyElem
         }
     };
     let what = link("settings-what", &view.what, Action::What)
+        .look(Look::Unfolds)
         .lit(view.telling)
-        .opens(Some(view.telling))
-        .quiet_line();
-    let all = link("settings-all", &view.all, Action::GroupAll);
-    // "All off" and "All on" end at the same place, and "What they do" does not move with them
-    let all_room = ["All off", "All on", &view.all.label]
+        .opens(Some(view.telling));
+    // "All off" and "All on" are one plate's width, and "What they do" does not move with them
+    let all_words = ["All off", "All on", &view.all.label]
         .map(|words| kit.width(window, words, Type::SMALL))
         .into_iter()
         .fold(0.0, f32::max);
+    let all = link("settings-all", &view.all, Action::GroupAll)
+        .look(Look::Does(None))
+        .min_width(all_words)
+        .middle();
+    let all_room = all_words + Look::Does(None).extra();
     let right = PAD + ROW;
     let place = |right_edge: f32, link: Link| {
         let from_right = 2.0 * PAD + ROW - right_edge;

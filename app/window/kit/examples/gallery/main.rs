@@ -3,7 +3,7 @@
 //!
 //! What it shows is the Mods page as the 1.3.x page drew it, with sample data, so that its
 //! pictures can be laid over pictures of that page. `--extras` adds the parts that page did
-//! not have: links inside wrapped text, a panel that opens gently, a group that dims. `--buttons` shows every
+//! not have: buttons under the rows, a panel that opens gently, a group that dims. `--buttons` shows every
 //! button in every state instead. `--fields`
 //! shows sliders and number boxes in a window of their own instead, `--pictures` rows with an eye and the
 //! picture it opens, drawn from made-up scenes.
@@ -30,8 +30,8 @@ use dlpack_kit::gpui::{
 use dlpack_kit::motion::{ARRIVE_MS, ARRIVE_SLIDE, arrived};
 use dlpack_kit::{
     BASE, Brush, ChoiceRow, Column, Dot, FILL, Fade, FootLine, GOLD, GOLD_UP, GentlePanel, INK, Key, Kit,
-    KitOptions, Link, LinkedText, MID, Mark, Note, ON_GOLD, PANEL, Plates, SwitchRow, Tab, Tabs, Touch, Type,
-    WELL, col, mix, painted, press_share, ring, root, stop, text, thinned, z, zoom,
+    KitOptions, Link, Look, MID, Mark, Note, ON_GOLD, PANEL, Plates, SwitchRow, Tab, Tabs, Touch, Type, WELL,
+    col, mix, painted, press_share, ring, root, stop, text, thinned, z, zoom,
 };
 use sample::{GROUPS, MODS_TAB, TABS};
 
@@ -305,27 +305,17 @@ impl Gallery {
 
     /// The parts the 1.3.x page did not have.
     fn extras(&self, picture_id: ElementId, cx: &mut Context<Self>) -> impl IntoElement + use<> {
-        let running = LinkedText::new("running", 300.0)
-            .fade(Fade::new(1.0, BASE))
-            .plain("Deadlock is running. Close it, or ")
-            .link(
-                "install now and restart the game later",
-                cx.listener(|this, _, _, cx| {
-                    this.dim = !this.dim;
-                    cx.notify();
-                }),
-            )
-            .plain(". Nothing is changed before you press Install.");
         let links = div()
             .flex()
             .flex_row()
             .flex_none()
-            .gap(z(18.0))
-            .h(z(22.0))
+            .gap(z(8.0))
+            .h(z(24.0))
             .child(
                 Link::new("eye", "Show a picture")
+                    .look(Look::Unfolds)
+                    .opens(Some(self.picture))
                     .lit(self.picture)
-                    .quiet_line()
                     .on_click(cx.listener(|this, _, _, cx| {
                         this.picture = !this.picture;
                         cx.notify();
@@ -373,8 +363,6 @@ impl Gallery {
             .flex_none()
             .px(z(PAD))
             .pt(z(16.0))
-            .child(running)
-            .child(div().flex_none().h(z(10.0)))
             .child(links)
             .child(picture)
     }
@@ -428,11 +416,7 @@ impl Render for Gallery {
         let foot = FootLine::room(&kit, window, hints, ROW);
         let picture_id = ElementId::from("picture");
         let extras = if self.extras {
-            16.0 + 3.0 * Type::BODY.line
-                + 10.0
-                + 22.0
-                + GentlePanel::room(&kit, &picture_id, self.picture, PICTURE)
-                + 20.0
+            16.0 + 24.0 + GentlePanel::room(&kit, &picture_id, self.picture, PICTURE) + 20.0
         } else {
             0.0
         };
@@ -451,14 +435,9 @@ impl Render for Gallery {
         let fade = Fade::new(come as f32 * lit, PANEL);
 
         let all_on = self.on[group].iter().all(|on| *on);
-        let all_w = Link::width(
-            &kit,
-            window,
-            if all_on { "All off" } else { "All on" },
-            Type::SMALL,
-            0.0,
-        );
-        let what_w = Link::width(&kit, window, "What they do", Type::SMALL, 0.0);
+        let all_words = if all_on { "All off" } else { "All on" };
+        let all_w = Link::look_width(&kit, window, all_words, Type::SMALL, 0.0, Look::Does(None));
+        let what_w = Link::look_width(&kit, window, "What they do", Type::SMALL, 0.0, Look::Unfolds);
         let head = div()
             .relative()
             .size_full()
@@ -479,20 +458,25 @@ impl Render for Gallery {
                 ),
             )
             .child(
-                div().absolute().left(z(476.0 - what_w)).top(z(14.0)).child(
-                    Link::new("what", "What they do")
-                        .lit(self.told)
-                        .quiet_line()
-                        .hint(if self.told {
-                            "Hides the explanations."
-                        } else {
-                            "Explains every mod under its name."
-                        })
-                        .on_click(cx.listener(|this, _, _, cx| {
-                            this.told = !this.told;
-                            cx.notify();
-                        })),
-                ),
+                div()
+                    .absolute()
+                    .left(z(532.0 - all_w - 16.0 - what_w))
+                    .top(z(14.0))
+                    .child(
+                        Link::new("what", "What they do")
+                            .look(Look::Unfolds)
+                            .opens(Some(self.told))
+                            .lit(self.told)
+                            .hint(if self.told {
+                                "Hides the explanations."
+                            } else {
+                                "Explains every mod under its name."
+                            })
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                this.told = !this.told;
+                                cx.notify();
+                            })),
+                    ),
             )
             .child(
                 div().absolute().left(z(532.0 - all_w)).top(z(14.0)).child(

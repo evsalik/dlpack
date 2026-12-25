@@ -48,8 +48,6 @@ pub const ARROW_WORDS: u32 = 0xc4c4c4;
 pub const ARROW_HOVER: f32 = 0.08;
 pub const ARROW_PRESSED: f32 = 0.12;
 
-/// How strong the white of a link's underline is at rest.
-pub const UNDERLINE_REST: f32 = 0.251;
 /// The light on a row under the pointer, and held down.
 pub const LIGHT_HOVER: f32 = 0.043;
 pub const LIGHT_PRESSED: f32 = 0.078;

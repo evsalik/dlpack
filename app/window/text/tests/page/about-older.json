@@ -1,7 +1,7 @@
 {
  "heading": "Your setup is ready",
  "panel": {"panel": "about", "blocks": [{"say": {"name": "Updates", "body": [{"text": "Nothing newer than pack "}, {"one": [{"text": "6.5.0"}]}, {"text": ", checked at 16:25."}], "kind": "plain"}}, {"log": {"scrolls": true, "rows": [{"name": "App", "mark": "1.2.0", "body": [{"chip": {"line": true, "from": false, "pieces": [{"strong": "The kinds of mod are tabs, with a dot where something is new."}]}}, {"chip": {"line": true, "from": false, "pieces": [{"strong": "The full list has a tab of its own."}]}}, {"chip": {"line": true, "from": false, "pieces": [{"strong": "Earlier versions scroll inside the window."}]}}], "kind": "plain"}, {"name": "Pack", "mark": "6.5.0", "body": [{"chip": {"line": true, "from": false, "pieces": [{"strong": "Outline width: 1x, 1.5x or 2x."}]}}, {"chip": {"line": true, "from": false, "pieces": [{"strong": "Graphics presets: Competitive, Balanced and Quality."}]}}, {"chip": {"line": true, "from": false, "pieces": [{"strong": "New Hideout fix, on by default. Turn it off if you lose FPS."}]}}], "kind": "plain"}, {"name": "App", "mark": "1.1.0", "body": [{"chip": {"line": true, "from": false, "pieces": [{"strong": "\"What they do\" on the Mods page explains every mod."}]}}, {"chip": {"line": true, "from": false, "pieces": [{"strong": "See what an install will change before you press Install."}]}}, {"chip": {"line": true, "from": false, "pieces": [{"strong": "\"Use everything recommended\" can be taken back."}]}}, {"chip": {"line": true, "from": false, "pieces": [{"strong": "A number that is not allowed says why."}]}}, {"chip": {"line": true, "from": false, "pieces": [{"strong": "A new icon."}]}}], "kind": "plain"}, {"name": "App", "mark": "1.0.0", "body": [{"chip": {"line": true, "from": false, "pieces": [{"strong": "The first final version of the app."}]}}, {"chip": {"line": true, "from": false, "pieces": [{"strong": "A switch you changed says only once what is recommended."}]}}], "kind": "plain"}, {"name": "App", "mark": "1.0.0-beta.4", "body": [{"chip": {"line": true, "from": false, "pieces": [{"strong": "The app is much smaller: it gets the mods by itself."}]}}, {"chip": {"line": true, "from": false, "pieces": [{"strong": "A new version of a mod comes on its own, without a new app."}]}}, {"chip": {"line": true, "from": false, "pieces": [{"strong": "After an install the app shows what it changed in FPS."}]}}], "kind": "plain"}, {"name": "Pack", "mark": "6.4.0", "body": [{"chip": {"line": true, "from": false, "pieces": [{"strong": "Headshots flash in one colour, body hits never."}]}}, {"chip": {"line": true, "from": false, "pieces": [{"strong": "Project Sol comes in two versions."}]}}], "kind": "plain"}, {"name": "Pack", "mark": "6.3.0-beta.2", "body": [{"chip": {"line": true, "from": false, "pieces": [{"strong": "Kill sounds are quieter than your own gun."}]}}, {"chip": {"line": true, "from": false, "pieces": [{"strong": "A plain round scope for Vindicta."}]}}], "kind": "plain"}, {"name": "Pack", "mark": "6.2.0", "body": [{"chip": {"line": true, "from": false, "pieces": [{"strong": "Particle Pruning keeps every warning on the ground."}]}}, {"chip": {"line": true, "from": false, "pieces": [{"strong": "Snow on the ground no longer sparkles."}]}}], "kind": "plain"}]}}, {"say": {"name": "Game folder", "body": [{"text": "C:\\Program Files (x86)\\Steam\\steamapps\\common\\Deadlock"}, {"link": {"label": "Change", "act": "folder"}}], "kind": "plain"}}, {"say": {"name": "Start menu", "body": [{"text": "Deadlock Pack is in there."}, {"link": {"label": "Remove", "act": "menu"}}], "kind": "plain"}}, {"say": {"name": "Backups", "body": [{"link": {"label": "Open folder", "act": "backup"}}], "kind": "ways"}}, {"say": {"name": "Go back", "body": [{"text": "That could not be read just now."}], "kind": "ways"}}]},
- "height": 380,
+ "height": 400,
  "scroll": 98,
  "runs": [
   ["Updates", 0, 48.95, 15, "mid", "13px 400", false],
@@ -48,13 +48,13 @@
   ["Snow on the ground no longer sparkles.", 120, 346.14, 437, "ink", "13px 400", true],
   ["Game folder", 0, 71.19, 215, "mid", "13px 400", false],
   ["C:\\Program Files (x86)\\Steam\\steamapps\\common\\Deadlock", 120, 474.63, 215, "ink", "13px 400", true],
-  ["Change", 120, 165.55, 235, "mid", "13px 400", true],
-  ["Start menu", 0, 63.53, 265, "mid", "13px 400", false],
-  ["Deadlock Pack is in there.", 120, 266.91, 265, "ink", "13px 400", true],
-  ["Remove", 120, 168.59, 285, "mid", "13px 400", true],
-  ["Backups", 0, 50.91, 315, "mid", "13px 400", false],
-  ["Open folder", 120, 187.5, 315, "mid", "13px 400", true],
-  ["Go back", 0, 48.38, 345, "mid", "13px 400", false],
-  ["That could not be read just now.", 120, 299.88, 345, "ink", "13px 400", true]
+  ["Change", 120, 165.54, 241, "mid", "13px 400", true],
+  ["Start menu", 0, 63.52, 271, "mid", "13px 400", false],
+  ["Deadlock Pack is in there.", 120, 266.89, 271, "ink", "13px 400", true],
+  ["Remove", 120, 168.58, 297, "mid", "13px 400", true],
+  ["Backups", 0, 50.9, 327, "mid", "13px 400", false],
+  ["Open folder", 120, 187.5, 327, "mid", "13px 400", true],
+  ["Go back", 0, 48.36, 357, "mid", "13px 400", false],
+  ["That could not be read just now.", 120, 299.85, 357, "ink", "13px 400", true]
  ]
 }

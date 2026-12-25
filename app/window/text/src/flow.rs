@@ -118,7 +118,7 @@ impl<'a> Flow<'a> {
         self.bits.push(Bit {
             words: words.to_string(),
             style,
-            width: self.measure.width(words, style.ty).max(min_width),
+            width: self.measure.width(words, style.ty).max(min_width) + style.extra,
             breaks: (self.space || self.may_break) && self.whole == 0,
             space: std::mem::take(&mut self.space),
             gap: std::mem::take(&mut self.gap),
@@ -227,6 +227,30 @@ impl<'a> Flow<'a> {
             before = 0.0;
         }
     }
+}
+
+/// Moves the lines of one block apart where a plate is in one of them: 6 px between words and a plate, 8 between
+/// two plates. `runs` are the block's, laid out from `top` with lines `line` high. Returns how much higher it got.
+pub fn open_lines(runs: &mut [Run], top: f32, line: f32) -> f32 {
+    let row = |y: f32| ((y - top) / line).round().max(0.0) as usize;
+    let lines = runs.iter().map(|r| row(r.y) + 1).max().unwrap_or(0);
+    let mut plates = vec![false; lines];
+    for r in runs.iter().filter(|r| r.style.plate) {
+        plates[row(r.y)] = true;
+    }
+    let mut room = vec![0.0; lines];
+    for n in 1..lines {
+        room[n] = room[n - 1]
+            + match (plates[n - 1], plates[n]) {
+                (true, true) => 8.0,
+                (true, false) | (false, true) => 6.0,
+                (false, false) => 0.0,
+            };
+    }
+    for r in runs {
+        r.y += room[row(r.y)];
+    }
+    room.last().copied().unwrap_or(0.0)
 }
 
 /// A word at the places where a line may end inside it: behind a hyphen.
@@ -347,6 +371,8 @@ mod tests {
         ty: Type::NOTE,
         ink: Ink::Ink,
         link: None,
+        extra: 0.0,
+        plate: false,
         selectable: true,
     };
 

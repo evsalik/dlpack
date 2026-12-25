@@ -1,6 +1,6 @@
 # The kit
 
-The parts every screen of the window is drawn with, so that a switch, a link or a tab looks and moves the
+The parts every screen of the window is drawn with, so that a switch, a button or a tab looks and moves the
 same on all of them. The looks and the movements are those of the 1.3.x page, measured there and rebuilt
 here; the numbers behind the movements are in `app/motion` (`dlpack-motion`), which this crate hands on as
 `dlpack_kit::motion`.
@@ -124,9 +124,7 @@ all of them.
 | `Tabs::thin(id)` | The groups under them, 1 px line, `.rule(left, width)` for the grey line. One Tab stop, arrows go round | 38 high |
 | `Tabs::key(id, nth)` | The key of one tab, for `kit.focus_handle(..)`: the keyboard comes back to a tab |  |
 | `Tab::new(name).dot(Dot::Gold).tip("..")`, `Dot::{None, Ink, Gold}` | A tab, its dot, its tooltip |  |
-| `Link::new(id, words)` | A link on one line: `.ty()`, `.lit()`, `.quiet_line()`, `.light()`, `.min_width()`, `.coming()` for a number in it that counts on, `.hint()`, `.on_click()` | its line |
-| `Link` with `.look(Look)` | **A button.** `Look::Does(sign)` is a plate that does something, `Look::Goes` words with `>` that lead somewhere, `Look::Unfolds` words with `v` that unfold something (`^` while `.opens(Some(true))`). `Sign::{Copy, Paste, Folder, Undo, Bin}` only on those five things. `.on_base()` under the heading and in the title bar, `.off(true)` greyed, `.min_width()` the room of the words, `.middle()` words in the middle of a wider plate. It takes its words and `Look::extra()` in the layout and one line of height; the plate reaches over the lines above and below. Places that break lines add `extra()` and measure with `Link::words_type` | words + 20 / 38 / 12 / 16 x its line |
-| `LinkedText::new(id, width)` | Text that wraps with links inside: `.plain()`, `.link()`, `.lines(..)` | as many lines as it needs |
+| `Link::new(id, words)` | **A button** on one line: `.ty()`, `.lit()`, `.coming()` for a number in it that counts on, `.hint()`, `.on_click()`, and `.look(Look)`: `Look::Does(sign)` is a plate that does something, `Look::Goes` words with `>` that lead somewhere, `Look::Unfolds` words with `v` that unfold something (`^` while `.opens(Some(true))`). `Sign::{Copy, Paste, Folder, Undo, Bin}` only on those five things. `.on_base()` under the heading and in the title bar, `.off(true)` greyed, `.min_width()` the room of the words, `.middle()` words in the middle of a wider plate. It takes its words and `Look::extra()` in the layout and one line of height; the plate reaches over the lines above and below. Places that break lines add `extra()` and measure with `Link::words_type` | words + 20 / 38 / 12 / 16 x its line |
 | `FootLine::new(room)` | The line under the rows: the hint of what is pointed at, else the key of the marks (`.key(Mark::Bar, "Recommended")`, or `.keys(marks, ..)` for several with one meaning) | `FootLine::room(..)` |
 | `Mark::{Bar, Dot, Box, Ball}`, `mark(mark, fade)` | The small signs the foot line explains |  |
 | `GentlePanel::new(id, height)` | **Something that opens and shuts gently**: `.open()`, `.behind()`, `.content(\|reveal\| ..)`; `GentlePanel::room(..)`, `::growth(..)` | its height when open |

@@ -18,7 +18,7 @@ use crate::marks::{self, answers, marked, seen};
 use crate::only::switching;
 use crate::read::read;
 use crate::run::Run;
-use crate::{Arrival, Ink, LIST, Laid, Measure, Swapped, SwitchAt, WIDTH, lay_out};
+use crate::{Arrival, Ink, LIST, Laid, Measure, Swapped, SwitchAt, WIDTH, kit_look, lay_out};
 
 /// Measures on the screen the window is on.
 pub(crate) struct OnScreen<'a>(pub &'a Kit, pub &'a Window);
@@ -180,16 +180,13 @@ impl RenderOnce for TextBlocks {
                 None => words_at(&run, (x, y), mark, fade.ink(ink)),
                 Some(n) => {
                     let act = links[n].act;
+                    let at = &links[n];
                     let mut link = dlpack_kit::Link::new(link_id(act), run.words)
+                        .look(kit_look(at.look))
                         .ty(run.style.ty)
+                        .opens(at.expanded)
+                        .lit(run.style.ink == Ink::Ink)
                         .fade(fade);
-                    if run.style.ink == Ink::Ink {
-                        link = link.lit(true);
-                        // its line lights up with the pointer on it, as under a grey link
-                        if !kit.hovered(Key::new(&link_id(act))) {
-                            link = link.quiet_line();
-                        }
-                    }
                     if let Some(f) = self.on_link.clone() {
                         link = link.on_click(move |_, window, cx| f(&act, window, cx));
                     }
