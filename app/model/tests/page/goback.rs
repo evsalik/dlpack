@@ -395,10 +395,7 @@ fn undone() {
     assert_eq!(p.open_panel(), Some(Panel::Went));
     assert_eq!(p.heading(), "Undone");
     assert_eq!(p.sub(), "Your game has pack 6.4.0 again");
-    assert_eq!(
-        p.panel_links(),
-        ["Change something", "Open backup"]
-    );
+    assert_eq!(p.panel_links(), ["Change something", "Open backup"]);
     assert_eq!(p.button(), "Close");
     p.press("Change something");
     assert_eq!(p.state(), State::Ready);
@@ -462,10 +459,7 @@ fn the_finished_screen_says_why_not() {
         assert_eq!(p.state(), State::Done);
         assert_eq!(p.open_panel(), Some(Panel::Done));
         assert!(p.lines().join(" ").contains(why), "{:?}", p.lines());
-        assert_eq!(
-            p.panel_links(),
-            ["Change something", "Open backup"]
-        );
+        assert_eq!(p.panel_links(), ["Change something", "Open backup"]);
     }
 }
 
@@ -670,11 +664,7 @@ fn steam_is_recommended_when_gameinfo_may_be_old() {
         assert_eq!(row(&p, "Recommended"), format!("{says}{more}"), "{name}");
         assert_eq!(
             p.panel_links(),
-            [
-                "Let Steam check the game files",
-                "Undo",
-                "Open backup"
-            ],
+            ["Let Steam check the game files", "Undo", "Open backup"],
             "{name}"
         );
     }
