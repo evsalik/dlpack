@@ -18,6 +18,7 @@ impl Pack {
         let mut pack = design.clone();
         pack.describe(setup, &design);
         pack.skins = setup.skins.clone();
+        pack.renamed = setup.renamed.clone();
         pack.version = if setup.practice {
             format!("{version} · Practice")
         } else {

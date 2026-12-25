@@ -97,6 +97,7 @@ impl Model {
     /// the picks have none.
     pub fn seeing(&self, x: &Picks) -> Picks {
         let mut x = x.clone();
+        x.rename(&self.pack.renamed);
         x.values.remove("ext");
         if x.dropped.is_none() {
             x.dropped = self.read.dropped.clone();

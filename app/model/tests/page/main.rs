@@ -29,6 +29,7 @@ mod joined;
 mod main_set;
 mod movement;
 mod progress;
+mod renamed;
 mod share;
 mod share_code;
 mod small;
