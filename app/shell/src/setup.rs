@@ -147,8 +147,24 @@ impl Session {
     /// What was noted at the last install made with this app.
     pub(crate) fn state(&self) -> Value {
         let text = self.state_file().and_then(|f| ps::read_text(&f));
-        text.and_then(|t| serde_json::from_str(&t).ok())
-            .unwrap_or_default()
+        let mut state = text
+            .and_then(|t| serde_json::from_str(&t).ok())
+            .unwrap_or_default();
+        self.renamed(&mut state);
+        state
+    }
+
+    /// A mod the pack has renamed (`was`: its name before) is noted under the old name by earlier installs. It is
+    /// read under the new one, or it would count as a mod the player never had and be switched off.
+    pub(crate) fn renamed(&self, noted: &mut Value) {
+        let names: Vec<(String, String)> = ps::list(prop(&self.pack.manifest, "mods"))
+            .into_iter()
+            .map(|m| (str_of(prop(m, "was")), str_of(prop(m, "name"))))
+            .filter(|(was, _)| !was.is_empty())
+            .collect();
+        if !names.is_empty() {
+            rename(noted, &names);
+        }
     }
 
     /// Puts older notes back, or none: then no pack was installed, as far as the app knows.
@@ -265,8 +281,12 @@ impl Session {
             }
             let picks = keep::noted(ctx, self.found(ctx, false).1.picks);
             // something is not as the pack has it, and nobody measured it
-            let mut unknown = picks.see.values().any(|v| v == "yours");
+            let mut unknown = false;
             for control in switches(&self.pack.manifest) {
+                unknown |= picks
+                    .see
+                    .get(&quality::text(control, "id"))
+                    .is_some_and(|v| v == "yours");
                 // "off" is the pack as it is: anything else that is in the game is named, with its figure
                 let others = quality::positions(control)
                     .into_iter()
@@ -413,8 +433,9 @@ impl Session {
         let manifest = &self.pack.manifest;
         let w = Window::new(ctx, manifest, &self.env.pack_dir);
         let installed = !ctx.first_install;
-        // the pack's lines are in gameinfo.gi: after a game update they are gone, and the pack's values are meant
-        let lines = installed && !ctx.gameinfo_is_stock;
+        // gameinfo.gi has lines that are not Valve's, the pack's or the player's own: their values count. After a game
+        // update they are gone, and the pack's values are meant.
+        let lines = !ctx.gameinfo_is_stock;
         let there: Vec<&str> = ctx
             .scan
             .slots
@@ -439,7 +460,10 @@ impl Session {
             c.picks.mods.insert(m.name.clone(), on);
         }
         for (name, label) in skins(ctx) {
-            let keep = w.keep_foreign.iter().any(|(k, v)| eq_ci(k, &name) && *v);
+            // with the pack in the game, a mod of the player's that is there was kept or put there by the player.
+            // One that cannot be read may be a broken file and keeps the window's answer.
+            let readable = ctx.scan.slots.iter().any(|s| eq_ci(&s.name, &name) && s.readable);
+            let keep = (installed && readable) || w.keep_foreign.iter().any(|(k, v)| eq_ci(k, &name) && *v);
             c.picks.skins.insert(label.name, keep);
         }
         for m in &w.listed {
@@ -513,7 +537,7 @@ impl Session {
             Some(_) => "keep",
         }
         .into();
-        for control in switches(manifest) {
+        for control in switches(manifest).into_iter().chain(steps(manifest)) {
             let id = quality::text(control, "id");
             let pick = pick_of(&w, &id).to_string();
             p.see.insert(id, pick);
@@ -596,6 +620,7 @@ impl Session {
             choice_mods,
             map_mods: map_mods(&self.pack.manifest),
             switches: switch_rows(&self.pack.manifest),
+            steps: step_rows(&self.pack.manifest),
             rows: prop(&self.pack.manifest, "rows")
                 .filter(|r| r.is_object())
                 .cloned()
@@ -714,6 +739,17 @@ impl Session {
             if before_hideout_fix(ctx) {
                 map.remove("hide");
             }
+            if !ctx.first_install
+                && let Some(see) = map.get_mut("see").and_then(Value::as_object_mut)
+            {
+                for control in steps(manifest) {
+                    // a value of the player's own is one to keep, whoever knew of it
+                    let id = quality::text(control, "id");
+                    if !quality::knew(ctx, control) && see.get(&id) == prop(control, "default") {
+                        see.remove(&id);
+                    }
+                }
+            }
             if let Some(mods) = map.get_mut("mods").and_then(Value::as_object_mut) {
                 for name in &c.new_mods {
                     mods.remove(name);
@@ -751,6 +787,29 @@ const DISTANCE: &str = "Draw distance";
 
 const MIP: [(&str, u64); 5] = [("min", 4), ("vlow", 3), ("low", 2), ("med", 1), ("high", 0)];
 
+/// Every key and text that is an old name, in all of a note.
+fn rename(noted: &mut Value, names: &[(String, String)]) {
+    let now = |text: &str| names.iter().find(|n| n.0 == text).map(|n| n.1.clone());
+    match noted {
+        Value::String(text) => {
+            if let Some(new) = now(text) {
+                *text = new;
+            }
+        }
+        Value::Array(list) => list.iter_mut().for_each(|v| rename(v, names)),
+        Value::Object(map) => {
+            *map = std::mem::take(map)
+                .into_iter()
+                .map(|(key, mut v)| {
+                    rename(&mut v, names);
+                    (now(&key).unwrap_or(key), v)
+                })
+                .collect();
+        }
+        _ => {}
+    }
+}
+
 /// The choices, under the names the page uses.
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Default)]
 #[serde(default)]
@@ -774,7 +833,8 @@ pub struct Choices {
     pub fov: f64,
     pub cpu: String,
     pub farz: String,
-    /// Switch id -> "off", "on" or "yours": what the pack hides and can show again.
+    /// Switch id -> "off", "on" or "yours": what the pack hides and can show again. And the id of a row of [`Steps`]
+    /// -> its position or "yours".
     pub see: BTreeMap<String, String>,
     pub voice: u32,
     pub bind: String,
@@ -886,6 +946,26 @@ pub struct SwitchChoice {
     pub tip: String,
 }
 
+/// A row of choices the pack describes in `quality.controls` and puts on a tab: the window needs to know nothing of it.
+#[derive(Serialize, Debug, Clone)]
+pub struct Steps {
+    pub id: String,
+    pub name: String,
+    pub tip: String,
+    /// The tab the row is on: "network".
+    pub tab: String,
+    /// The position a first install starts with, which is also the recommended one.
+    pub start: String,
+    pub positions: Vec<Step>,
+}
+
+#[derive(Serialize, Debug, Clone)]
+pub struct Step {
+    pub id: String,
+    pub label: String,
+    pub tip: String,
+}
+
 /// What a choice does to the FPS, percent.
 #[derive(Serialize, Debug, Clone, PartialEq)]
 pub struct RowFigure {
@@ -954,6 +1034,8 @@ pub struct Setup {
     pub map_mods: MapMods,
     /// In the pack's order. Empty for a pack without any.
     pub switches: Vec<Switch>,
+    /// The rows of choices the pack puts on a tab, in its order.
+    pub steps: Vec<Steps>,
     /// The manifest's `rows`: what the pack recommends in the rows that are no mod, or null. The page takes what it
     /// knows of it.
     pub rows: Value,
@@ -1203,6 +1285,33 @@ fn switches(manifest: &Value) -> Vec<&Value> {
 fn choices_of(control: &Value) -> Vec<&Value> {
     let all = quality::positions(control);
     if all.len() > 2 { all } else { Vec::new() }
+}
+
+/// The controls with a `tab` of their own.
+fn steps(manifest: &Value) -> Vec<&Value> {
+    quality::controls(manifest)
+        .into_iter()
+        .filter(|c| !quality::text(c, "tab").is_empty() && prop(c, "switch").is_none())
+        .collect()
+}
+
+fn step_rows(manifest: &Value) -> Vec<Steps> {
+    let step = |p: &Value| Step {
+        id: quality::text(p, "id"),
+        label: quality::text(p, "label"),
+        tip: quality::text(p, "tip"),
+    };
+    steps(manifest)
+        .into_iter()
+        .map(|c| Steps {
+            id: quality::text(c, "id"),
+            name: quality::text(c, "name"),
+            tip: quality::text(c, "tip"),
+            tab: quality::text(c, "tab"),
+            start: quality::text(c, "default"),
+            positions: quality::positions(c).into_iter().map(step).collect(),
+        })
+        .collect()
 }
 
 fn position<'a>(control: &'a Value, id: &str) -> Option<&'a Value> {
@@ -1481,12 +1590,15 @@ pub fn apply(ctx: &Context, pack: &Pack, env: &Env, c: &Choices) -> Window {
         .iter()
         .find(|m| c.textures.as_u64() == Some(m.1))
         .map_or("yours", |m| m.0);
-    // a switch the page says nothing about stays as found
-    let see = switches(manifest).into_iter().filter_map(|x| {
-        let id = quality::text(x, "id");
-        let pick = c.see.get(&id)?;
-        Some((id, pick.as_str()))
-    });
+    // a switch or a row of steps the page says nothing about stays as found
+    let see = switches(manifest)
+        .into_iter()
+        .chain(steps(manifest))
+        .filter_map(|x| {
+            let id = quality::text(x, "id");
+            let pick = c.see.get(&id)?;
+            Some((id, pick.as_str()))
+        });
     let named = [
         ("textures".to_string(), textures),
         ("filter".to_string(), c.filter.as_str()),

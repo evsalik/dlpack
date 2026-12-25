@@ -1,3 +1,12 @@
+2.1.0 (25 Dec)
+- New Network tab, with two settings for your connection
+- Both start on Normal: nothing changes until you move one
+- The tab shows once the new pack has arrived
+- Flat HP bars has its eye button again
+- Your own mods stay switched on once the pack is installed
+- After an undo, picks you had just changed no longer come back at the next start
+- With your own config or mods but never the pack, the first start reads as a first one
+
 2.0.1 (25 Dec)
 - Your mods: the text about a mod is no longer cut off at the bottom
 
@@ -8,7 +17,7 @@
 - Some FPS figures are now measured by us, on one PC
 - An arrow beside the version number opens the versions
 - "Less" closes Fine-tune again
-- Install is greyed out while your game has all you picked
+- After an install, Install stays grey until you change something
 - A switched-off map mod counts as a change from recommended
 - Your picks, backups and undo carry over
 - A Camera FOV line of your own now stays in gameinfo.gi

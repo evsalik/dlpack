@@ -6,12 +6,13 @@ use crate::pack::{Group, Topic};
 use crate::val::Val;
 use serde::{Deserialize, Serialize};
 
-/// The fourteen panels below the heading.
+/// The fifteen panels below the heading.
 #[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 #[serde(rename_all = "lowercase")]
 pub enum Panel {
     Map,
     Graphics,
+    Network,
     Sound,
     Mods,
     Yours,
@@ -27,10 +28,11 @@ pub enum Panel {
 }
 
 impl Panel {
-    /// The five with rows of settings, in the order of the tabs.
-    pub const TABS: [Panel; 5] = [
+    /// The six with rows of settings, in the order of the tabs.
+    pub const TABS: [Panel; 6] = [
         Panel::Map,
         Panel::Graphics,
+        Panel::Network,
         Panel::Sound,
         Panel::Mods,
         Panel::Yours,
@@ -40,6 +42,7 @@ impl Panel {
         match self {
             Panel::Map => Some(Topic::Map),
             Panel::Graphics => Some(Topic::Graphics),
+            Panel::Network => Some(Topic::Network),
             Panel::Sound => Some(Topic::Sound),
             Panel::Mods => Some(Topic::Mods),
             Panel::Yours => Some(Topic::Yours),
@@ -51,6 +54,7 @@ impl Panel {
         match topic {
             Topic::Map => Panel::Map,
             Topic::Graphics => Panel::Graphics,
+            Topic::Network => Panel::Network,
             Topic::Sound => Panel::Sound,
             Topic::Mods => Panel::Mods,
             Topic::Yours => Panel::Yours,

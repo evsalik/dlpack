@@ -1,5 +1,5 @@
 //! Picks that are not in the game yet are kept for the next start: a moment after the last change, so that a slider
-//! writes once. Closing, installing and another folder don't wait for that moment.
+//! writes once. Closing, installing, going back and another folder don't wait for that moment.
 use super::Desk;
 use serde_json::{Map, Value};
 

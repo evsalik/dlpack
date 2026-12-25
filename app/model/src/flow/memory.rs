@@ -173,6 +173,10 @@ pub(crate) fn seeing(model: &Model, x: &Picks) -> Picks {
         for (k, v) in &now.see {
             x.see.entry(k.clone()).or_insert_with(|| v.clone());
         }
+        // a mod of the player's own that came since: as found
+        for (k, v) in &now.skins {
+            x.skins.entry(k.clone()).or_insert(*v);
+        }
     }
     x
 }

@@ -412,3 +412,17 @@ fn odd_picks_are_left_out() {
         assert_eq!((m.unsaved(), m.last), (None, false));
     }
 }
+
+/// Picks kept over a restart know nothing of a mod of the player's that came since.
+#[test]
+fn a_mod_the_kept_picks_do_not_know_starts_as_found() {
+    let mut m = Model::new();
+    m.flow.world.found = Some(Picks {
+        skins: [("HUD, 3 files".to_string(), true)].into(),
+        ..Picks::default()
+    });
+    assert_eq!(
+        seeing(&m, &Picks::default()).skins.get("HUD, 3 files"),
+        Some(&true)
+    );
+}

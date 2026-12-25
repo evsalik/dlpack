@@ -122,7 +122,8 @@ impl Session {
         let mut note: Value = serde_json::from_str(&text).ok()?;
         let fits = eq_ci(&str_of(prop(&note, "game")), &ps::show(&ctx.game_path))
             && str_of(prop(&note, "install")) == install_id(ctx);
-        let picks = note.get_mut("picks")?.take();
+        let mut picks = note.get_mut("picks")?.take();
+        self.renamed(&mut picks);
         (fits && picks.is_object()).then_some(picks)
     }
 

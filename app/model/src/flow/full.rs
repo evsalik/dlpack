@@ -399,7 +399,7 @@ pub(crate) fn full(model: &Model) -> Vec<Block> {
     for g in Group::ALL {
         line(&mut out, g.title(), mods(Topic::Mods, Some(g)));
     }
-    for tab in [Topic::Map, Topic::Graphics, Topic::Sound] {
+    for tab in [Topic::Map, Topic::Graphics, Topic::Network, Topic::Sound] {
         let body = sets(tab);
         if !body.is_empty() {
             out.push(Block::Say(Say::new(tab.title(), body)));

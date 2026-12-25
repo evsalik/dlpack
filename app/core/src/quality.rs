@@ -275,7 +275,7 @@ pub fn pick(ctx: Option<&Context>, control: &Value) -> Pick {
             mine.set(name, v.clone());
         }
     }
-    if mine.is_empty() {
+    if mine.is_empty() || before_control(control, graphics, &mine) {
         return pick;
     }
     for pos in positions(control) {
@@ -293,6 +293,27 @@ pub fn pick(ctx: Option<&Context>, control: &Value) -> Pick {
     pick.id = "yours".into();
     pick.text = Some(mine.iter().map(|(_, v)| v).collect::<Vec<_>>().join(", "));
     pick
+}
+
+/// Whether the game has only what packs wrote before they had this control (its `was`: values of gameinfo.gi by name).
+/// That was nobody's pick, so the control's default counts. Once an install knew the control, the same values are one.
+fn before_control(control: &Value, graphics: Option<&Value>, mine: &Values) -> bool {
+    let Some(was) = prop(control, "was").filter(|w| w.is_object()) else {
+        return false;
+    };
+    !knows(graphics, control)
+        && mine
+            .iter()
+            .all(|(name, v)| prop(was, name).is_some_and(|w| ps::same_value(&str_of(Some(w)), v)))
+}
+
+/// Whether the last install had this control, so that where it stands is a pick.
+pub fn knew(ctx: &Context, control: &Value) -> bool {
+    knows(record(Some(ctx), "graphics"), control)
+}
+
+fn knows(graphics: Option<&Value>, control: &Value) -> bool {
+    graphics.and_then(|g| prop(g, &text(control, "id"))).is_some()
 }
 
 fn label(control: &Value, id: &str, own: Option<&str>) -> String {

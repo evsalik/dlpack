@@ -56,6 +56,8 @@ fn the_saved_ones_are_there_without_a_connection() {
     server.publish_previews(&LIGHT, 1);
     let mut window = Window::started(with(&pc, &server, &pack("1.0.0")));
     window.until("the pictures", |d| !known(d).is_empty());
+    // a row shows before the list of pictures is saved, and the next start reads the saved list
+    window.rest();
     drop(window);
     // nothing listens on port 9 of this PC
     let nowhere = Redirect {

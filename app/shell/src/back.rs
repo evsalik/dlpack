@@ -295,6 +295,8 @@ pub fn undo_with(session: &mut Session, running: &dyn Fn() -> bool, on: &mut dyn
         if let Some(notes) = notes_in(dir) {
             s.set_state(prop(&notes, "state").filter(|v| v.is_object()));
         }
+        // they were made on top of the install that is gone
+        s.keep_picks(None);
     });
     told(session, reply)
 }

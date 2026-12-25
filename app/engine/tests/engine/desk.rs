@@ -1,7 +1,7 @@
 use crate::common::server::Server;
 use crate::common::{self, need_pack};
 use crate::mods::pack;
-use crate::pc::{Pc, pack_dir, put, soon};
+use crate::pc::{Pc, pack_dir, put, soon, turn};
 use crate::update::app;
 use dlpack_engine::{Ask, Desk, Engine, Start, VERSION};
 use dlpack_model::flow::back::Known;
@@ -223,6 +223,48 @@ fn picks_are_kept_once_it_is_quiet() {
     assert_eq!(kept["skins"], json!({ &skin.name: !on }));
     assert_eq!(kept["files"], json!({ &skin.name: skin.file }));
     assert_eq!(kept["bind"], "e");
+}
+
+#[test]
+fn an_undo_right_after_a_change_leaves_no_picks_behind() {
+    need_pack!();
+    let _turn = turn();
+    let pc = Pc::new("desk undo kept");
+    let (mut desk, clock) = on_a_clock(&pc);
+    desk.act(Action::Flow(Act::Go));
+    soon("the install", || {
+        clock.set(clock.get() + 50);
+        desk.poll();
+        desk.view().main.state == State::Done
+    });
+    // the clock stands from here on: the change is not due to be written when the undo is asked for
+    desk.act(pick("bind", "e"));
+    desk.act(Action::Toggle(Panel::About));
+    soon("what can be undone", || {
+        desk.poll();
+        json!(desk.view().main.panel)
+            .to_string()
+            .contains("Undo the last install")
+    });
+    desk.act(Action::Flow(Act::Link(Link::Back)));
+    soon("the question", || {
+        desk.poll();
+        desk.view().main.state == State::Ask
+    });
+    desk.act(Action::Flow(Act::Go));
+    soon("the undo", || {
+        desk.poll();
+        desk.view().main.state == State::Went
+    });
+    clock.set(clock.get() + 1000);
+    desk.poll();
+    // closing answers once everything asked for before it is done
+    desk.close();
+    soon("all of it written", || {
+        desk.poll();
+        desk.asks().contains(&Ask::Close)
+    });
+    assert_eq!(pc.with_pack().setup().unwrap().unwrap().last_picks, None);
 }
 
 #[test]

@@ -586,21 +586,10 @@ impl Run<'_> {
     fn note_undo(&self, record: &Record, maps: Vec<mapback::MapNote>, mixed: bool) -> Result<bool, String> {
         let ctx = self.ctx;
         let root = &self.env.backup_root;
-        // (`first_install` is false for a player who had mods already: their gameinfo.gi is not Valve's)
-        let no_pack = !ps::truthy(ctx.install_record.as_ref())
-            && !ctx
-                .user_autoexec
-                .as_deref()
-                .is_some_and(crate::autoexec::has_block)
-            && !ctx
-                .scan
-                .slots
-                .iter()
-                .any(|s| s.kind == crate::addons::SlotKind::Pack);
         let mut note = journal::Journal {
             pack: ps::str_of(ps::prop(self.manifest, "version")),
             // (what a failed one left is not how it was before the pack)
-            first: (ctx.first_install || no_pack) && !journal::left_mixed(root, record.prev.clone()),
+            first: ctx.first_install && !journal::left_mixed(root, record.prev.clone()),
             mixed,
             build: journal::build_now(root, &record.prev, &ctx.citadel),
             game: ps::show(&ctx.game_path),

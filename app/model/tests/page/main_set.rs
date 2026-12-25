@@ -249,7 +249,17 @@ fn as_before() -> Value {
 #[test]
 fn no_topic_for_enemies() {
     let titles: Vec<&str> = Topic::ALL.iter().map(|t| t.title()).collect();
-    assert_eq!(titles, ["Map", "Graphics", "Sound and keys", "Mods", "Your mods"]);
+    assert_eq!(
+        titles,
+        [
+            "Map",
+            "Graphics",
+            "Network",
+            "Sound and keys",
+            "Mods",
+            "Your mods"
+        ]
+    );
     assert!(Page::open(Who::Yours).pack().by("outline").is_none());
 }
 

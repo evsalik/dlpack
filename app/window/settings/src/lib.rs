@@ -1,4 +1,4 @@
-//! The panels with settings: Map, Graphics, Sound and keys, Mods and Your mods.
+//! The panels with settings: Map, Graphics, Network, Sound and keys, Mods and Your mods.
 //!
 //! [`panel`] draws one from what the model says ([`RowsPanel`]) and hands every click on as an
 //! [`Action`]. What a click means, which row is there and what it says is decided in `app/model`;

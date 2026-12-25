@@ -159,6 +159,14 @@ impl Tabs {
     }
 }
 
+/// How far apart tabs of these widths stand in a line `spread` wide: `gap`, or a little less where they would not
+/// all fit.
+pub fn gap_in(spread: f32, widths: &[f32], gap: f32) -> f32 {
+    let between = widths.len().saturating_sub(1).max(1) as f32;
+    let free = (spread - widths.iter().sum::<f32>()) / between;
+    gap.min(free.max(0.0))
+}
+
 impl RenderOnce for Tabs {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let kit = Kit::of(cx);
@@ -170,6 +178,7 @@ impl RenderOnce for Tabs {
             (Type::BODY, 22.0, Self::THIN_HEIGHT, 1.0, 8.0, 9.0)
         };
         let widths: Vec<f32> = self.tabs.iter().map(|t| kit.width(window, &t.name, ty)).collect();
+        let gap = self.spread.map_or(gap, |spread| gap_in(spread, &widths, gap));
         let mut lefts = Vec::with_capacity(widths.len());
         let mut x = 0.0;
         for w in &widths {

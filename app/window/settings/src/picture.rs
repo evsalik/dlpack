@@ -40,12 +40,17 @@ fn panel_id(key: &RowKey) -> ElementId {
 }
 
 /// What the pictures of a row are called in the list of pictures.
-fn folder(key: &RowKey) -> Option<String> {
+pub(crate) fn folder(key: &RowKey) -> Option<String> {
     match key {
         RowKey::Setting(id) => Some(id.clone()),
         RowKey::Mod(name) => Some(folder_of(name)),
         _ => None,
     }
+}
+
+/// The eye the window draws on this row, and whether it is open. A half row has it like a full one.
+pub(crate) fn drawn_eye(row: &RowView) -> Option<bool> {
+    row.eye.filter(|_| folder(&row.key).is_some())
 }
 
 /// How many times as large as the frame the picture of this field of view is.
@@ -118,7 +123,7 @@ impl Draw<'_> {
         // asked for without an eye too: one that comes while its row is there fades in
         let there = if row.eye.is_some() { 1.0 } else { 0.0 };
         let there = self.kit.fade(Key::new(&id).part(THERE), there);
-        let open = row.eye.filter(|_| !row.half)?;
+        let open = drawn_eye(row)?;
         let (send, key) = (self.send.clone(), row.key.clone());
         let fade = Fade {
             share: self.fade.share * there,
@@ -135,8 +140,8 @@ impl Draw<'_> {
     /// The picture under a row, with the height it takes now. It has to be asked for in every
     /// drawing, also for a row that is hidden: a picture that shuts goes on without its row.
     pub fn picture(&mut self, row: &RowView) -> Option<(f32, AnyElement)> {
-        let folder = folder(&row.key).filter(|_| !row.half)?;
-        let open = row.eye == Some(true);
+        let folder = folder(&row.key)?;
+        let open = drawn_eye(row) == Some(true);
         let tall = OVER + GamePicture::height(self.window) + UNDER;
         let id = panel_id(&row.key);
         let room = GentlePanel::room(&self.kit, &id, open, tall);

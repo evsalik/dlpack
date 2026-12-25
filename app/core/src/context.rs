@@ -305,13 +305,6 @@ pub fn read(game: &Path, manifest: &Value, env: &Env) -> Context {
     gi_names.extend(quality::names(&quality::config_gains(manifest), "was"));
     let install_record: Option<Value> =
         ps::read_text(&citadel.join("deadlockpack_install.json")).and_then(|t| serde_json::from_str(&t).ok());
-    // A game update also leaves Valve's gameinfo.gi: the pack's marks show this PC has had the pack before.
-    let first_install = gameinfo_is_stock
-        && !ps::truthy(install_record.as_ref())
-        && !user_autoexec
-            .as_deref()
-            .unwrap_or_default()
-            .contains("// >>> Deadlock pack start");
     let user_gi = gameinfo::values(user_gameinfo.as_deref(), &gi_names);
     let pack_gi = gameinfo::values(Some(&pack_gameinfo), &gi_names);
     let user_video_values = video::read(user_video.as_deref());
@@ -365,6 +358,15 @@ pub fn read(game: &Path, manifest: &Value, env: &Env) -> Context {
         Ok(s) => (s, None),
         Err(e) => (Scan::default(), Some(e)),
     };
+
+    // The pack was never on this PC: none of its three marks. Valve's gameinfo.gi says nothing either way: a game
+    // update leaves it behind, and a config from somewhere else does not.
+    let first_install = !ps::truthy(install_record.as_ref())
+        && !user_autoexec
+            .as_deref()
+            .unwrap_or_default()
+            .contains("// >>> Deadlock pack start")
+        && !scan.slots.iter().any(|s| s.kind == addons::SlotKind::Pack);
 
     Context {
         game_path: game.to_path_buf(),
