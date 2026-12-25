@@ -3,10 +3,13 @@
 use std::rc::Rc;
 
 use dlpack_kit::{
-    Fade, GOLD, INK, Key, Kit, MID, PANEL, PRESSED, Place, Placed, Type, col, mix, spot, tall, text, z,
+    Fade, GOLD, INK, Key, Kit, MID, PANEL, PRESSED, Place, Placed, Reader, Switch, Touch, Type, col, mix,
+    ring, spot, stop, tall, text, z,
 };
 use dlpack_model::flow::{Block, Link};
-use gpui::{App, ElementId, IntoElement, RenderOnce, Rgba, Window, div, prelude::*};
+use gpui::{
+    App, Div, ElementId, IntoElement, RenderOnce, Rgba, Role, Stateful, Toggled, Window, div, prelude::*,
+};
 
 use crate::answer::answered;
 use crate::layout::BODY_LEFT;
@@ -14,7 +17,7 @@ use crate::log::{LEFT, follow, log_list, scrolled};
 use crate::marks::{self, answers, marked, seen};
 use crate::read::read;
 use crate::run::Run;
-use crate::{Arrival, Ink, Laid, Measure, Swapped, WIDTH, lay_out};
+use crate::{Arrival, Ink, LIST, Laid, Measure, Swapped, SwitchAt, WIDTH, lay_out};
 
 /// Measures on the screen the window is on.
 pub(crate) struct OnScreen<'a>(pub &'a Kit, pub &'a Window);
@@ -92,6 +95,7 @@ impl RenderOnce for TextBlocks {
             runs,
             links,
             log,
+            switch,
             ..
         } = lay_out(&OnScreen(&kit, window), &self.blocks);
         let list = self
@@ -136,6 +140,13 @@ impl RenderOnce for TextBlocks {
             .enumerate()
             .map(|(n, block)| answered(&kit, n, block))
             .collect();
+        // drawn before the words: Tab comes to it before the links under it
+        if let Some(at) = switch {
+            let (share, right, down) = self.arrival.at(at.block);
+            let fade = Fade::new(share, PANEL);
+            let button = mine_switch(&at, fade, self.on_link.clone(), window, cx);
+            page = page.child(spot(at.label_x + right, at.y + down, button));
+        }
         let mut read = read(&runs).into_iter().peekable();
         for (n, (run, mark)) in runs.into_iter().zip(marked).enumerate() {
             let (mut share, right, mut down) = self.arrival.at(run.block);
@@ -182,6 +193,70 @@ impl RenderOnce for TextBlocks {
         }
         answers(page, marks, seen, cx)
     }
+}
+
+/// "Only my changes" with its switch: one button from the words' first letter to the switch's end.
+fn mine_switch(
+    at: &SwitchAt,
+    fade: Fade,
+    on_link: Option<OnLink>,
+    window: &mut Window,
+    cx: &mut App,
+) -> Stateful<Div> {
+    let kit = Kit::of(cx);
+    let id = link_id(Link::Only);
+    let key = Key::new(&id);
+    let focus = stop(key, window, cx);
+    let width = at.x + Switch::WIDTH - at.label_x;
+    let mut button = div()
+        .id(id)
+        .role(Role::Switch)
+        .aria_label(at.label.clone())
+        .aria_toggled(Toggled::from(at.on))
+        .relative()
+        .flex_none()
+        .w(z(width))
+        .h(z(LIST.line))
+        .child(
+            text(at.label.clone(), LIST, fade.ink(col(INK)))
+                .absolute()
+                .left(z(0.0))
+                .at(0.0),
+        )
+        .child(
+            div()
+                .absolute()
+                .left(z(at.x - at.label_x))
+                .child(Switch::new(key).on(at.on).held(kit.pressed(key)).fade(fade))
+                .at(0.0),
+        );
+    if focus.ring {
+        button = button.child(
+            div()
+                .absolute()
+                .left(z(0.0))
+                .top(z(0.0))
+                .w(z(width))
+                .h(z(LIST.line))
+                .child(ring(6.0, 3.0)),
+        );
+    }
+    let by_reader = on_link.clone();
+    button
+        .track_focus(&focus.handle)
+        .reached(&focus.handle)
+        .pressed_by_reader(move |window, cx| {
+            if let Some(f) = &by_reader {
+                f(&Link::Only, window, cx);
+            }
+        })
+        .cursor_pointer()
+        .touch(key, cx)
+        .on_click(move |_, window, cx| {
+            if let Some(f) = &on_link {
+                f(&Link::Only, window, cx);
+            }
+        })
 }
 
 /// Words at their place, with what is marked of them behind them.

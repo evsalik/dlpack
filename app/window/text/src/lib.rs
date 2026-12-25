@@ -25,7 +25,7 @@ mod view;
 
 pub use arrival::Arrival;
 pub use keys::Command;
-pub use layout::{LABEL_WIDTH, LEAD, LIST, Laid, LinkAt, LogAt, WIDTH, holds_link, lay_out};
+pub use layout::{LABEL_WIDTH, LEAD, LIST, Laid, LinkAt, LogAt, SwitchAt, WIDTH, holds_link, lay_out};
 pub use log::{BAR_EDGE, BAR_WIDTH, THUMB, THUMB_HOVER, WHEEL_LINE, log_id};
 pub use run::{Ink, Measure, Run, Sep, Style};
 pub use swapped::Swapped;
