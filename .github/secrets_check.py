@@ -24,6 +24,9 @@ PUBLIC_VALUES = re.compile(
     rb'"sha256"\s*:\s*"([0-9a-f]{64})"|"commit"\s*:\s*"([0-9a-f]{40})"|^\s*checksum = "([0-9a-f]{64})"'
     rb'|"[\w/.-]+\.vpk"\s*:\s*"([0-9a-f]{64})"', re.M)
 
+# The app knows an installed "classic" flash by its checksum: manifest.json lists the old ones, one on a line.
+OLD_FILES = re.compile(rb'^\s*"([0-9A-F]{64})",?\s*$', re.M)
+
 
 def git(repo, *args, data=None):
     return subprocess.run(['git', '-C', repo, *args], input=data, check=True, capture_output=True).stdout
@@ -62,6 +65,8 @@ def export(repo, files, folder):
             handle.write(body)
         written[oid] = {hashlib.sha1(value).hexdigest()
                         for match in PUBLIC_VALUES.finditer(body) for value in match.groups() if value}
+        if files[oid] == 'pack/manifest.json':
+            written[oid] |= {hashlib.sha1(value).hexdigest() for value in OLD_FILES.findall(body)}
     return written
 
 
