@@ -1,3 +1,6 @@
+2.1.1 (25 Dec)
+- A mod that a new pack renames stays switched on while the app is open
+
 2.1.0 (25 Dec)
 - New Network tab, with two settings for your connection
 - Both start on Normal: nothing changes until you move one

@@ -164,6 +164,7 @@ pub(crate) fn merge(model: &Model, mine: &Picks, before: &Picks, found: &Picks) 
 /// extents is gone (the page's `seeing`).
 pub(crate) fn seeing(model: &Model, x: &Picks) -> Picks {
     let mut x = x.clone();
+    x.rename(&model.pack.renamed);
     x.values.remove("ext");
     if let Some(now) = &model.flow.world.found {
         x.dropped = x

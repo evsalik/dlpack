@@ -157,14 +157,20 @@ impl Session {
     /// A mod the pack has renamed (`was`: its name before) is noted under the old name by earlier installs. It is
     /// read under the new one, or it would count as a mod the player never had and be switched off.
     pub(crate) fn renamed(&self, noted: &mut Value) {
-        let names: Vec<(String, String)> = ps::list(prop(&self.pack.manifest, "mods"))
-            .into_iter()
-            .map(|m| (str_of(prop(m, "was")), str_of(prop(m, "name"))))
-            .filter(|(was, _)| !was.is_empty())
-            .collect();
+        let names = self.renames();
         if !names.is_empty() {
             rename(noted, &names);
         }
+    }
+
+    /// The mods the pack has renamed: (the name before, the name now). The window gets the same list for the
+    /// picks it holds itself.
+    fn renames(&self) -> Vec<(String, String)> {
+        ps::list(prop(&self.pack.manifest, "mods"))
+            .into_iter()
+            .map(|m| (str_of(prop(m, "was")), str_of(prop(m, "name"))))
+            .filter(|(was, _)| !was.is_empty())
+            .collect()
     }
 
     /// Puts older notes back, or none: then no pack was installed, as far as the app knows.
@@ -639,6 +645,7 @@ impl Session {
             fps_now: self.in_game(true).share(),
             whats_new: self.whats_new(),
             last_picks: None,
+            renamed: self.renames(),
         };
         let Some(ctx) = &self.ctx else { return setup };
         let manifest = &self.pack.manifest;
@@ -1058,6 +1065,8 @@ pub struct Setup {
     pub whats_new: Vec<News>,
     /// Picks from the last start that were not installed, as the page gave them.
     pub last_picks: Option<Value>,
+    /// Mods the pack has renamed, [the name before, the name now].
+    pub renamed: Vec<(String, String)>,
 }
 
 /// The pack's mod list, as the page draws it.

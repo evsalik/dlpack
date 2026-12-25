@@ -148,7 +148,8 @@ struct Offer {
 }
 
 fn offer(model: &Model, code: &Code) -> Offer {
-    let used = code::apply(&sheet_of(&model.pack), &Sheet::new(model), code, FOV);
+    let code = renamed(&model.pack, code);
+    let used = code::apply(&sheet_of(&model.pack), &Sheet::new(model), &code, FOV);
     Offer {
         next: used.next.s,
         kept: used.kept,
@@ -157,6 +158,25 @@ fn offer(model: &Model, code: &Code) -> Offer {
         version: used.version,
         no_sol: used.no_sol,
     }
+}
+
+/// A code names a mod by a hash of its name, and the row of a mod with choices by one of "opt:" and the name. A
+/// code from before the pack renamed a mod says the old ones.
+fn renamed(pack: &Pack, code: &Code) -> Code {
+    let mut code = code.clone();
+    for (was, now) in &pack.renamed {
+        for (hash, _) in &mut code.mods {
+            if *hash == code::name_of(was) {
+                *hash = code::name_of(now);
+            }
+        }
+        for (hash, _) in &mut code.rows {
+            if *hash == code::name_of(&format!("opt:{was}")) {
+                *hash = code::name_of(&format!("opt:{now}"));
+            }
+        }
+    }
+    code
 }
 
 pub(crate) fn copy_setup(model: &mut Model, fx: &mut Vec<Effect>) {
