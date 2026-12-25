@@ -329,6 +329,9 @@ pub struct ButtonView {
     pub ms: u32,
     /// Not to be pressed right now ("Checking", "Deleting").
     pub inert: bool,
+    /// Greyed out: the last install has put all that is picked into the game. `inert` with it.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub spent: bool,
     /// Not there at all: the setup could not be read.
     pub hidden: bool,
 }

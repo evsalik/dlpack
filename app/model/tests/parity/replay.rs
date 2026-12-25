@@ -284,6 +284,11 @@ pub fn replay(name: &str) -> Replay {
         let note = step["note"].as_str().unwrap_or("");
         let mut fx = r.at(step["t"].as_u64().expect("a time"));
         for act in step["acts"].as_array().expect("acts") {
+            // the page offered the same picks again after an install; the window greys Install out then
+            if act == "reinstall" {
+                r.model.flow.start.installed = None;
+                continue;
+            }
             let action = r.action(act.clone());
             fx.extend(r.apply(action));
         }

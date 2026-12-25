@@ -71,6 +71,8 @@ pub(crate) fn installing(model: &mut Model, fx: &mut Vec<Effect>) {
     bar.heading = before.heading;
     bar.sub = before.sub;
     bar.label = before.button.label;
+    // from here on the game is no longer what the last install left
+    model.flow.start.installed = None;
     model.flow.memory.labels.details = None;
 }
 

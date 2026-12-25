@@ -317,6 +317,8 @@ pub(crate) fn folder(model: &mut Model, answer: Folder, fx: &mut Vec<Effect>) {
                 return;
             };
             model.ui.met.clear();
+            // another game, which the last install did not go into
+            model.flow.start.installed = None;
             model.take(found);
             model.flow.memory.aside = None;
             model.flow.memory.swap = None;

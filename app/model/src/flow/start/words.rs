@@ -119,7 +119,8 @@ pub(crate) fn words(model: &Model) -> Words {
         sub,
         button: ButtonView {
             label: label.into(),
-            inert: start.trying.is_some(),
+            inert: start.trying.is_some() || model.spent(),
+            spent: model.spent(),
             ..ButtonView::default()
         },
     }
