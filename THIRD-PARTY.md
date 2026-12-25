@@ -56,6 +56,8 @@ Ours (`addons/pak11` no air move indicator, `pak12` alive counter, `pak16` parry
 |---|---|
 | Archivo font (`app/shell/ui/fonts/archivo.woff2`), Copyright 2020 The Archivo Project Authors | [SIL Open Font License 1.1](app/shell/ui/licences/OFL-Archivo.txt) |
 | Rust crates, and Microsoft's WebView2 loader | Each its own, mostly MIT or Apache-2.0: [list and notices](app/shell/ui/licences/Rust-crates.txt) |
+| GPUI's Windows backend, a changed copy (app 2.0, `app/window/vendor/`) | Apache-2.0, Zed Industries, [GPUI](https://github.com/zed-industries/gpui) |
+| GPUI and the other crates of app 2.0 | Each its own: list and notices in `app/window/licences/` |
 | Rust's standard library | MIT or Apache-2.0, [rust-lang/rust](https://github.com/rust-lang/rust) |
 
 Builds made from this version on carry both notice files inside `DeadlockPack.exe`. The MPL-2.0 crates are used unchanged, and their source is on [crates.io](https://crates.io/). When `app/Cargo.lock` changes, the crate list has to be brought up to date.
