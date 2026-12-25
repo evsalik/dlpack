@@ -975,5 +975,6 @@ pub(crate) fn view(model: &Model) -> View {
         main: crate::flow::view(model),
         tabs: model.tabs(),
         rows: model.rows_panel(),
+        intro: crate::flow::intro::view(model),
     }
 }

@@ -19,8 +19,10 @@
 //! what has to happen later comes back as `Effect::After`.
 
 pub mod back;
+pub mod clean;
 pub mod engine;
 pub mod full;
+pub mod intro;
 pub mod memory;
 pub mod say;
 pub mod start;
@@ -90,6 +92,8 @@ pub struct World {
     pub gain: Option<Gain>,
     /// What the last install wants the player to know.
     pub notes: Vec<String>,
+    /// The two setups of the "Start clean" switch. None where there is no switch.
+    pub clean: Option<clean::Flip>,
 }
 
 /// What the states need to remember: the page's variables, area by area.
@@ -182,6 +186,8 @@ pub enum Link {
     Log,
     /// "Change": another game folder.
     Folder,
+    /// The switch "Start clean" of the first start.
+    Clean,
 }
 
 /// What was copied for the player.
@@ -507,6 +513,7 @@ fn link(model: &mut Model, link: Link, fx: &mut Vec<Effect>) {
         Link::Backup => fx.push(Effect::Open(crate::action::Place::Backup)),
         Link::Log => fx.push(Effect::Open(crate::action::Place::Log)),
         Link::Folder => fx.push(Effect::ChooseFolder),
+        Link::Clean => clean::flip(model, fx),
     }
 }
 
@@ -635,6 +642,7 @@ fn follow_renames(model: &mut Model) {
 /// What a setup says besides its rows and the picks in the game.
 pub(crate) fn known(model: &mut Model, setup: &Setup) {
     let world = &mut model.flow.world;
+    world.clean = clean::Flip::of(setup);
     world.last = setup.last_picks.clone().filter(|_| setup.found);
     world.changelog = setup.changelog.clone();
     world.whats_new = setup.whats_new.clone();

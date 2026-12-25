@@ -71,6 +71,9 @@ pub struct View {
     pub tabs: Vec<TabView>,
     /// The open panel with rows of settings. None while no tab is open or a panel of text is.
     pub rows: Option<RowsPanel>,
+    /// The introduction of the first start, while no panel is open.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub intro: Option<crate::flow::intro::IntroView>,
 }
 
 /// One tab.

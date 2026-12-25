@@ -7,7 +7,7 @@ mod paste;
 mod tests;
 
 use super::say::{self, Labels};
-use super::{Block, Link, Piece, Say, SayKind, State};
+use super::{Block, Link, Piece, Say, SayKind, State, clean};
 use crate::action::{Cue, Effect, Focus};
 use crate::model::Model;
 use crate::pack::Setting;
@@ -54,7 +54,7 @@ impl Model {
         let (s, from) = (&self.s, self.full(&self.read));
         let mut out = Map::new();
         for (k, v) in &s.values {
-            if from.values.get(k) != Some(v) {
+            if k != clean::KEY && from.values.get(k) != Some(v) {
                 out.insert(k.clone(), plain(v));
             }
         }
@@ -64,6 +64,10 @@ impl Model {
         differing(&mut out, "options", &s.options, &from.options);
         differing(&mut out, "skins", &s.skins, &from.skins);
         differing(&mut out, "own", &s.own, &from.own);
+        // told from where the switch starts, not from the setup the window stands on
+        if let Some(to) = self.flow.world.clean.as_ref().and_then(|c| c.moved(s)) {
+            out.insert(clean::KEY.to_string(), json!(to));
+        }
         (!out.is_empty()).then_some(Value::Object(out))
     }
 
@@ -157,6 +161,7 @@ pub(crate) fn merge(model: &Model, mine: &Picks, before: &Picks, found: &Picks) 
     over(&mut out.skins, &mine.skins, &before.skins);
     over(&mut out.own, &mine.own, &before.own);
     over(&mut out.touched, &mine.touched, &before.touched);
+    clean::settle(model, &mut out);
     out
 }
 
@@ -204,6 +209,17 @@ pub(crate) fn recall(model: &mut Model) {
         return;
     };
     model.flow.memory.resend = true;
+    // the switch first: the other picks are laid on the setup it stands for
+    let word = last.get(clean::KEY).and_then(Value::as_str).unwrap_or("");
+    if clean::stand_on(model, word) {
+        let found = model
+            .flow
+            .world
+            .found
+            .clone()
+            .unwrap_or_else(|| model.pack.empty());
+        model.take(found);
+    }
     let (pack, s) = (&model.pack, &model.s);
     let mut out = Picks::default();
     for (k, v) in last.as_object().into_iter().flatten() {
@@ -260,6 +276,16 @@ pub(crate) fn recall(model: &mut Model) {
 
 /// "Drop them": the setup as it was read.
 pub(crate) fn forget(model: &mut Model, fx: &mut Vec<Effect>) {
+    let starts = model.flow.world.clean.as_ref().map(clean::Flip::starts);
+    if starts.is_some_and(|word| clean::stand_on(model, word)) {
+        let found = model
+            .flow
+            .world
+            .found
+            .clone()
+            .unwrap_or_else(|| model.pack.empty());
+        model.take(found);
+    }
     model.s = model.full(&model.read);
     model.flow.memory.aside = None;
     // a shared setup that was in use went with the picks: it is offered anew, and "mine" is what is there now

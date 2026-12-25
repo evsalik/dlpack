@@ -76,6 +76,18 @@ pub struct Setup {
     /// Mods the pack has renamed (`was` in its manifest), [the name before, the name now]. Picks held from before
     /// may still say the old one.
     pub renamed: Vec<(String, String)>,
+    /// The "Start clean" switch of the first start. None: there is none.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub clean: Option<CleanStart>,
+}
+
+/// The "Start clean" switch: the setup it stands in is as the switch starts, `other` is the same PC with the switch the
+/// other way. Which way each is, its `choices` say under "clean".
+#[derive(Serialize, Deserialize, Debug, Clone, Default, PartialEq)]
+#[serde(default)]
+pub struct CleanStart {
+    pub on: bool,
+    pub other: Box<Setup>,
 }
 
 /// One version in a changelog: [version, lines, day].

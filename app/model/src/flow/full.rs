@@ -5,7 +5,7 @@
 mod gain;
 
 use super::say::{flat, js_round, kinds, low, points};
-use super::{Block, Copied, Link, Piece, Say, SayKind, State, turn_to};
+use super::{Block, Copied, Link, Piece, Say, SayKind, State, clean, turn_to};
 use crate::action::{Cue, Effect};
 use crate::model::Model;
 use crate::pack::{Group, Topic};
@@ -39,6 +39,8 @@ pub struct Full {
     /// The finished screen as it was written when it came up. It is not made anew while it stands: a pack that
     /// arrives meanwhile changes nothing on it.
     pub done: Vec<Block>,
+    /// The last install started clean.
+    pub cleaned: bool,
 }
 
 impl Model {
@@ -415,6 +417,14 @@ pub(crate) fn full(model: &Model) -> Vec<Block> {
     if was.is_none() {
         line(&mut out, "To the backup", model.skins_off(s).join(", "));
     }
+    if s.fresh && model.flow.world.clean.is_some() {
+        let said = if s.is(clean::KEY, "on") {
+            "Goes to the backup"
+        } else {
+            "Your own commands and values stay"
+        };
+        line(&mut out, "Old config", said.to_string());
+    }
     out.extend(own_share(model));
     let folder = (!p.backup.is_empty()).then(|| Piece::text(&p.backup));
     out.push(Block::Say(Say::new("Backup", folder.into_iter().collect())));
@@ -522,6 +532,9 @@ fn done_now(model: &Model) -> Vec<Block> {
         let many = if k > 1 { "s" } else { "" };
         facts.push(vec![Piece::text(format!("Your {k} own mod{many} kept"))]);
     }
+    if model.flow.full.cleaned {
+        facts.push(vec![Piece::text("Old config taken out")]);
+    }
     let against = world.gain.as_ref().and_then(gain::against);
     facts.extend(against.map(|text| vec![Piece::text(text)]));
     out.push(Block::Facts {
@@ -582,7 +595,11 @@ pub(crate) fn built(model: &mut Model) {
 pub(crate) fn finish(model: &mut Model, gone: Vec<String>, fx: &mut Vec<Effect>) {
     model.flow.full.turned = model.turns().map(|t| Turns { gone, ..t });
     let now = model.pack.label(&model.s, "res");
+    // only a first install starts clean, and the switch is gone with it
+    model.flow.full.cleaned = model.s.fresh && model.s.is(clean::KEY, "on");
+    model.flow.world.clean = None;
     let s = &mut model.s;
+    s.values.remove(clean::KEY);
     s.fresh = false;
     s.dropped = None;
     s.now = now;

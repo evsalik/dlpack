@@ -194,7 +194,7 @@ fn off(model: &Model) -> Option<&str> {
 }
 
 /// How many things differ from the recommended setup, over all tabs: rows, mods, own mods that go.
-fn changes(model: &Model) -> usize {
+pub(crate) fn changes(model: &Model) -> usize {
     let (pack, s) = (&model.pack, &model.s);
     let gone: Vec<&String> = s.skins.iter().filter(|(_, on)| !**on).map(|(k, _)| k).collect();
     pack.changes(s).len() + pack.off(s).len() + pack.added(s).len() + say::kinds(&gone).len()
