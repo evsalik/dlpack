@@ -439,7 +439,11 @@ impl Session {
     /// other files for them by now.
     fn found(&self, ctx: &Context, recorded: bool) -> (Window, Picks) {
         let manifest = &self.pack.manifest;
-        let w = Window::new(ctx, manifest, &self.env.pack_dir);
+        let mut w = Window::new(ctx, manifest, &self.env.pack_dir);
+        // a render scale below 100% stays, also on a first install, where the menu's other picture settings do not
+        if low_scale(&w).is_some() {
+            w.keep_mine.insert(SCALE_ROW, true);
+        }
         let installed = !ctx.first_install;
         // gameinfo.gi has lines that are not Valve's, the pack's or the player's own: their values count. After a game
         // update they are gone, and the pack's values are meant.
@@ -551,6 +555,9 @@ impl Session {
         if let Some(keep) = keeps_fps(&w) {
             p.own.insert("fps".into(), keep);
         }
+        if let Some(keep) = keeps_scale(&w) {
+            p.own.insert("scale".into(), keep);
+        }
         let state = self.state();
         if recorded
             && installed
@@ -600,6 +607,7 @@ impl Session {
             hz: 0,
             backup: ps::show(&self.env.backup_root),
             fps_limit: None,
+            render_scale: None,
             sol: false,
             sol_stale: false,
             sol_versions: Vec::new(),
@@ -696,6 +704,7 @@ impl Session {
             .iter()
             .find(|r| eq_ci(&r.id, FPS_ROW))
             .map(|r| r.mine.clone());
+        setup.render_scale = low_scale(&w);
         // what the window calls "yours": the value that is in the game
         for control in quality::controls(manifest) {
             let id = str_of(prop(control, "id"));
@@ -844,6 +853,8 @@ impl Session {
 }
 
 const FPS_ROW: &str = "video|setting.fps_max";
+/// The game's "render scale": the share of the screen's size it draws at.
+const SCALE_ROW: &str = "video|setting.mat_viewportscale";
 /// The pack's draw distance, r_farz.
 const FAR: &str = "6000";
 const DISTANCE: &str = "Draw distance";
@@ -907,7 +918,7 @@ pub struct Choices {
     pub options: BTreeMap<String, String>,
     /// The player's own mods, by the name shown -> kept.
     pub skins: BTreeMap<String, bool>,
-    /// "fps": keep the player's own frame limit.
+    /// "fps": keep the player's own frame limit. "scale": keep their render scale.
     pub own: BTreeMap<String, bool>,
     /// "Start clean", "on" or "off", where the window shows that switch: on a PC the pack was never on. "" counts as
     /// off, and every install but the first ignores it.
@@ -1084,6 +1095,8 @@ pub struct Setup {
     pub backup: String,
     /// The player's own FPS limit, when it differs from the pack's.
     pub fps_limit: Option<String>,
+    /// The player's own render scale, when it is below 1.
+    pub render_scale: Option<String>,
     /// Whether Project Sol can be picked.
     pub sol: bool,
     /// A Sol map in the game is for an older version of the game's map. It stays; nothing is preselected for it.
@@ -1671,6 +1684,11 @@ pub fn apply(ctx: &Context, pack: &Pack, env: &Env, c: &Choices) -> Window {
     {
         w.keep_mine.insert(FPS_ROW, *keep);
     }
+    if let Some(keep) = c.own.get("scale")
+        && low_scale(&w).is_some()
+    {
+        w.keep_mine.insert(SCALE_ROW, *keep);
+    }
     let offered =
         |m: Option<ModEntry>, table: &str| m.map(|m| variants::variant_keys(&m, table)).unwrap_or_default();
     let flashes = offered(variants::flash_mod(manifest), "flashVariants");
@@ -1814,6 +1832,17 @@ fn keeps_fps(w: &Window) -> Option<bool> {
         .iter()
         .any(|r| eq_ci(&r.id, FPS_ROW))
         .then(|| w.keep_mine.iter().any(|(k, v)| eq_ci(k, FPS_ROW) && *v))
+}
+
+/// The player's render scale, when it is a number below 1.
+fn low_scale(w: &Window) -> Option<String> {
+    let row = w.rows.iter().find(|r| eq_ci(&r.id, SCALE_ROW))?;
+    number(&row.mine).filter(|v| *v < 1.0)?;
+    Some(row.mine.clone())
+}
+
+fn keeps_scale(w: &Window) -> Option<bool> {
+    low_scale(w).map(|_| w.keep_mine.iter().any(|(k, v)| eq_ci(k, SCALE_ROW) && *v))
 }
 
 fn pick_of<'a>(w: &'a Window, control: &str) -> &'a str {
