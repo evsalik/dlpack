@@ -104,7 +104,7 @@ fn everything_recommended_keeps_the_size() {
 /// A player with every mod, who then changed all the things the pack has no opinion on.
 fn without_opinion() -> Page {
     let mut p = Page::open(Who::Same);
-    p.tab(Panel::Map).pick("light", "game").flip("low");
+    p.tab(Panel::Map).pick("light", "sol");
     p.tab(Panel::Sound).act(Action::Slide {
         id: "voice".into(),
         step: 0,
@@ -155,8 +155,7 @@ fn plan_lists_only_what_is_recommended() {
     p.press("Use everything recommended");
     for (id, stays) in [
         ("fov", "2.4"),
-        ("light", "game"),
-        ("low", "off"),
+        ("light", "sol"),
         ("voice", "25"),
         ("bind", "on"),
         ("res", "custom"),
