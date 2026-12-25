@@ -6,8 +6,9 @@
 //! in between.
 
 use crate::page::Page;
-use crate::pc::Who;
-use dlpack_model::{Action, Group};
+use crate::pc::{Who, setup, with};
+use dlpack_model::{Action, Group, Panel};
+use serde_json::json;
 
 fn told(p: &Page) -> bool {
     p.groups().telling
@@ -70,5 +71,32 @@ fn another_kind_of_mod_leaves_it_as_it_is() {
             p.act(Action::Group(group));
             assert_eq!(told(&p), open, "{group:?}");
         }
+    }
+}
+
+/// The line at the foot is as high as the longest thing it can say on the tab, or the window cuts it. An own
+/// mod says its files and whose mods it shares them with, which is several lines.
+#[test]
+fn the_foot_keeps_room_for_what_an_own_mod_says() {
+    let note = "(model, weapon, ability effects), 222 files Thicker outlines shows on 1 shared file. \
+                Particle Pruning shows on 32 shared files. Vindicta scope shows on 1 shared file.";
+    let mut pc = with(
+        setup(Who::Yours),
+        json!({"skins": [
+            {"name": "Wraith skin", "file": "pak60", "note": ""},
+            {"name": "Mina skin", "file": "pak61", "note": note},
+        ]}),
+    );
+    pc["choices"]["skins"] = json!({"Wraith skin": true, "Mina skin": true});
+    let mut p = Page::with(pc);
+    p.tab(Panel::Yours);
+    for flips in 0..3 {
+        for row in p.panel().rows {
+            let line = row.hint.line();
+            assert!(p.has_room_for(&line), "no room after {flips} clicks for {line:?}");
+        }
+        // switched off and on again it says something else, and the window keeps its height
+        assert!(p.has_room_for(note) && p.has_room_for("Moves to the backup."));
+        p.act(Action::Skin("Mina skin".into()));
     }
 }

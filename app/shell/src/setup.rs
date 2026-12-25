@@ -676,9 +676,11 @@ impl Session {
                     .iter()
                     .find(|(n, t)| eq_ci(n, &file) && t.shown && t.text.contains("shared"))
                 {
-                    skin.note = format!("{} {}", skin.note, t.text.replace('\n', " "))
-                        .trim()
-                        .to_string();
+                    let shared = t.text.replace('\n', " ");
+                    skin.note = match skin.note.as_str() {
+                        "" => shared,
+                        own => format!("{own}. {shared}"),
+                    };
                 }
                 skin
             })
