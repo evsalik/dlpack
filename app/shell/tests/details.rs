@@ -295,6 +295,10 @@ fn the_name_in_the_list_of_an_undo_goes_too() {
             r"B:\backup\unfinished <computer>.json can't be read.",
         ),
         (
+            r"What it was doing is in B:\backup\installing PC.2026-12-25_10-00-00.json.",
+            r"What it was doing is in B:\backup\installing <computer>.json.",
+        ),
+        (
             r"Access to the path 'B:\b\unfinished Ben's laptop.json.dlp_new' is denied.",
             r"Access to the path 'B:\b\unfinished <computer>.json.dlp_new' is denied.",
         ),

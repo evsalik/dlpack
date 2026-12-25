@@ -299,7 +299,15 @@ fn attempt(
     });
     let outcome = match std::panic::catch_unwind(run) {
         Ok(outcome) => outcome,
-        Err(cause) => return broke_off(&crash(&log, cause)),
+        // what was cut off goes back now, not only at the next start
+        Err(cause) => {
+            let raw = crash(&log, cause);
+            let cut = dlpack_core::install::back::unfinished(&session.env);
+            return match cut.then(|| back::finish(session)) {
+                Some(Ok(true)) => trouble("The install stopped early", trouble::back_broke_off(&raw, true)),
+                _ => broke_off(&raw),
+            };
+        }
     };
     match outcome {
         Outcome::Refused(errors) => not_begun(&errors),

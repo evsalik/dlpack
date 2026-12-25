@@ -81,15 +81,24 @@ pub struct Cleaned {
     pub why: String,
 }
 
-/// An undo or a removal that was cut off (no power, the program ended) is finished before anything else happens to
-/// the game. Call it while holding the install lock, with the game closed. The error is the library's reason.
-fn finish(session: &Session) -> Result<(), String> {
+/// An install that was cut off (no power, the program ended) goes back, and an undo or a removal that was is
+/// finished, before anything else happens to the game. Call it while holding the install lock, with the game closed.
+/// True: a cut off install was put back. The error is the library's reasons, a line each.
+pub(crate) fn finish(session: &Session) -> Result<bool, String> {
     let game = session.ctx.as_ref().map(|c| c.game_path.as_path());
-    if back::recover(&session.env, game)? {
-        let log = session.env.backup_root.join(LOG_NAME);
+    let log = session.env.backup_root.join(LOG_NAME);
+    if back::recover(&session.env, game).inspect_err(|e| not_finished(session, e))? {
         run::note(&log, "An undo or a removal had been cut off. It is finished now.");
     }
-    Ok(())
+    // (this one writes its own lines)
+    back::recover_install(&session.env, game).inspect_err(|e| not_finished(session, e))
+}
+
+fn not_finished(session: &Session, why: &str) {
+    let log = session.env.backup_root.join(LOG_NAME);
+    for e in why.lines() {
+        run::note(&log, &format!("Finishing what was cut off: {e}"));
+    }
 }
 
 fn game_runs() -> Reply {
@@ -110,9 +119,8 @@ pub(crate) fn ready(session: &Session, running: &dyn Fn() -> bool) -> Result<Fil
             return Err(game_runs());
         }
         finish(session).map_err(|e| {
-            let log = session.env.backup_root.join(LOG_NAME);
-            run::note(&log, &format!("Finishing what was cut off: {e}"));
-            let why = words::say(&e, &Places::of(session));
+            let reasons: Vec<String> = e.lines().map(String::from).collect();
+            let why = words::refused(&reasons, &Places::of(session));
             Reply {
                 mixed: true,
                 ..trouble("Not all files are back yet", why)
@@ -247,7 +255,7 @@ fn go(
         Err(cause) => {
             let raw = run::crash(&session.env.backup_root.join(LOG_NAME), cause);
             match finish(session) {
-                Ok(()) => trouble("This stopped early", words::back_broke_off(&raw, true)),
+                Ok(_) => trouble("This stopped early", words::back_broke_off(&raw, true)),
                 Err(_) => broke_off(&raw),
             }
         }
@@ -458,6 +466,47 @@ mod tests {
         std::fs::create_dir_all(&s.env.backup_root).unwrap();
         let text = list.map_or_else(|| made.to_string(), String::from);
         std::fs::write(s.env.backup_root.join(name), text).unwrap();
+    }
+
+    /// As the library leaves it when an install was cut off after gameinfo.gi.
+    fn half_installed(s: &Session) -> PathBuf {
+        let gameinfo = s.ctx.as_ref().unwrap().gameinfo_path.clone();
+        let name = "2026-12-26_10-00-00";
+        let dir = s.env.backup_root.join(name);
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::rename(&gameinfo, dir.join("gameinfo.gi")).unwrap();
+        let was = journal::sha(&dir.join("gameinfo.gi")).unwrap();
+        std::fs::write(&gameinfo, "half").unwrap();
+        let list = match journal::this_pc().as_str() {
+            "" => "installing.json".into(),
+            pc => format!("installing {pc}.json"),
+        };
+        let text = json!({ "backup": name, "prev": "", "files": [
+            { "path": gameinfo, "kind": "gameinfo", "copy": "gameinfo.gi", "source": null,
+              "was": was, "text": "68616C667761792074686572" } ] });
+        std::fs::write(s.env.backup_root.join(list), text.to_string()).unwrap();
+        gameinfo
+    }
+
+    #[test]
+    fn an_install_that_was_cut_off_is_put_back_at_the_next_start() {
+        let _turn = turn();
+        let (root, s) = session("cut-install");
+        let before = std::fs::read(&s.ctx.as_ref().unwrap().gameinfo_path).unwrap();
+        let gameinfo = half_installed(&s);
+        // not while the game runs
+        at_start(&s, &|| true);
+        assert_eq!(std::fs::read(&gameinfo).unwrap(), b"half");
+        at_start(&s, &|| false);
+        assert_eq!(std::fs::read(&gameinfo).unwrap(), before);
+        assert!(!back::unfinished(&s.env));
+        let log = std::fs::read_to_string(root.join("backup").join(LOG_NAME)).unwrap();
+        assert!(
+            log.contains("An install had been cut off. Your files are back"),
+            "{log}"
+        );
+        assert!(!log.contains("An undo or a removal"), "{log}");
+        std::fs::remove_dir_all(root).unwrap();
     }
 
     fn run(s: &mut Session, work: impl FnOnce(&Session) -> Went) -> Reply {
