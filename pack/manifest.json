@@ -1,6 +1,6 @@
 {
   "title": "Deadlock Pack",
-  "version": "6.7.3 (2026-12-25)",
+  "version": "6.8.0 (2026-12-25)",
   "categories": [
     {
       "id": "qol",
@@ -1120,6 +1120,63 @@
             }
           }
         ]
+      },
+      {
+        "id": "shadows",
+        "name": "Contact shadows",
+        "default": "off",
+        "switch": true,
+        "needsCard": true,
+        "tip": "Soft dark edges where things touch, so heroes look less pasted on.",
+        "match": [
+          "r_ssao"
+        ],
+        "positions": [
+          {
+            "id": "off",
+            "label": "Off",
+            "tip": "no soft shadows where things touch. More FPS.",
+            "video": {
+              "setting.r_citadel_ssao_quality": "0"
+            },
+            "gameinfo": {
+              "r_ssao": "0",
+              "r_ssao_strength": "0",
+              "r_ssao_blur": "0",
+              "r_citadel_ssao_quality": "0",
+              "r_aoproxy_default_ambient_strength": "0",
+              "r_aoproxy_cull_dist": "0.01",
+              "r_aoproxy_min_dist": "9999",
+              "r_aoproxy_min_dist_box": "9999"
+            },
+            "autoexec": {
+              "r_ssao": "0"
+            }
+          },
+          {
+            "id": "on",
+            "label": "On",
+            "tip": "the game's own contact shadows.",
+            "fps": "-2",
+            "fpsKind": "measured",
+            "video": {
+              "setting.r_citadel_ssao_quality": "3"
+            },
+            "gameinfo": {
+              "r_ssao": "true",
+              "r_ssao_strength": "1.2",
+              "r_ssao_blur": "true",
+              "r_citadel_ssao_quality": "3",
+              "r_aoproxy_default_ambient_strength": "1",
+              "r_aoproxy_cull_dist": "12",
+              "r_aoproxy_min_dist": "3",
+              "r_aoproxy_min_dist_box": "1"
+            },
+            "autoexec": {
+              "r_ssao": "1"
+            }
+          }
+        ]
       }
     ],
     "presets": [
@@ -1222,7 +1279,6 @@
   "videoMenuKept": [
     "setting.r_citadel_fog_quality",
     "setting.r_citadel_shadow_quality",
-    "setting.r_citadel_ssao_quality",
     "setting.r_depth_of_field",
     "setting.r_citadel_motion_blur",
     "setting.mat_viewportscale",
