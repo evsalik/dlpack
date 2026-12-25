@@ -171,6 +171,13 @@ pub fn same_picks(window: &Window, page: &Value) {
 
 /// The last install of the old version, undone as a player does it.
 pub fn undo(window: &mut Window) {
+    // Picks brought back at the start are written a moment later. An undo asked for before that is done lets the
+    // write follow it, with the new install's id: they are written first here, as with a player's clicks.
+    window.desk.poll();
+    while window.desk.next().is_some() {
+        window.look();
+    }
+    window.rest();
     window.desk.act(Action::Toggle(Panel::About));
     window.until("what can be undone", |d| {
         json!(d.view().main.panel)
