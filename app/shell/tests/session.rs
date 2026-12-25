@@ -568,6 +568,32 @@ mod installs {
     }
 
     #[test]
+    fn what_an_own_mod_shares_is_a_sentence_of_its_own() {
+        need_pack!();
+        let _t = turn();
+        let pc = Pc::new("shares");
+        // a skin of one hero that also changes a few files one of the pack's mods changes
+        let mut paths = vec![
+            "models/heroes_wip/wraith/a.vmdl_c".to_string(),
+            "models/heroes_wip/wraith/b.vmdl_c".to_string(),
+        ];
+        let mut mods: Vec<_> = std::fs::read_dir(pack_dir().join("addons"))
+            .unwrap()
+            .map(|e| e.unwrap().path())
+            .collect();
+        mods.sort();
+        for file in mods {
+            let files = dlpack_core::vpk::read(&file, None).unwrap();
+            let plain = |p: &&str| p.starts_with("materials/") || p.starts_with("models/props");
+            paths.extend(files.keys().filter(plain).take(1).map(str::to_string));
+        }
+        put(&pc.addon("pak50_dir.vpk"), vpk(&paths));
+        let s = pc.session().setup("test");
+        let note = &s.skins[0].note;
+        assert!(note.contains(" files. ") && note.contains("shows on"), "{note}");
+    }
+
+    #[test]
     fn a_skin_on_a_pack_number_survives_two_installs() {
         need_pack!();
         let _t = turn();
