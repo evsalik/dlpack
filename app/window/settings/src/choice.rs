@@ -97,7 +97,7 @@ pub fn plates_id(key: &RowKey) -> dlpack_kit::gpui::ElementId {
 }
 
 pub fn choice(option: &OptionView) -> Choice {
-    let mut choice = Choice::new(option.label.clone());
+    let mut choice = Choice::new(option.label.clone()).stock(option.stock);
     let small: Vec<&str> = [&option.note, &option.gain]
         .into_iter()
         .flatten()

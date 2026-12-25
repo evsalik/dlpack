@@ -15,7 +15,7 @@ use crate::scale::{Place, Placed, spot, tall, z};
 use crate::state::{Key, Kit};
 use crate::text::{Type, text};
 use crate::theme::{
-    Fade, GOLD, INK, KNOB_OFF, LIGHT_HOVER, LIGHT_PRESSED, MID, WELL, WHITE, col, col_a, mix, thinned,
+    Fade, GOLD, GREY, INK, KNOB_OFF, LIGHT_HOVER, LIGHT_PRESSED, MID, WELL, WHITE, col, col_a, mix, thinned,
 };
 
 const ON: u64 = 0x5701;
@@ -113,6 +113,8 @@ pub struct Note {
     pub text: SharedString,
     /// "New": mustard and a little heavier.
     pub strong: bool,
+    /// Darker than a plain note: "stock", which is to be found and not to be noticed.
+    pub dim: bool,
     /// What the foot line says while the pointer is on the note, in the place of what it says
     /// about the row.
     pub hint: Option<SharedString>,
@@ -124,7 +126,23 @@ impl Note {
         Self {
             text: text.into(),
             strong: false,
+            dim: false,
             hint: None,
+        }
+    }
+    /// "stock", a shade darker than the others.
+    pub fn dim(text: impl Into<SharedString>) -> Self {
+        Self {
+            dim: true,
+            ..Self::plain(text)
+        }
+    }
+    /// The colour of its words.
+    pub(crate) fn colour(&self) -> u32 {
+        match (self.strong, self.dim) {
+            (true, _) => GOLD,
+            (_, true) => GREY,
+            _ => MID,
         }
     }
     /// The mustard "New".
@@ -132,6 +150,7 @@ impl Note {
         Self {
             text: text.into(),
             strong: true,
+            dim: false,
             hint: None,
         }
     }
@@ -477,7 +496,7 @@ impl RenderOnce for SwitchRow {
         let what_h = Self::room(lines.len());
         let mut note_x = if half { 0.0 } else { x + 12.0 };
         for (n, note) in self.notes.iter().enumerate() {
-            let colour = fade.ink(col(if note.strong { GOLD } else { MID }));
+            let colour = fade.ink(col(note.colour()));
             let (ty, y) = match (half, note.strong) {
                 (false, false) => (Type::NOTE, top + 8.0),
                 (false, true) => (Type::NOTE_STRONG, top + 8.0),

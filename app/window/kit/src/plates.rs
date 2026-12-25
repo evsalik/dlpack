@@ -15,7 +15,7 @@ use crate::scale::{Place, screen, z, zoom};
 use crate::state::{Key, Kit};
 use crate::switch::{Note, explanation, note_words, pointed_note, row_light, row_light_strength};
 use crate::text::{Type, text};
-use crate::theme::{FILL, Fade, GOLD, INK, LINE, MID, WHITE, col, mix, thinned};
+use crate::theme::{FILL, Fade, GOLD, GREY, INK, LINE, MID, WHITE, col, mix, thinned};
 
 const PLATE: u64 = 0x9101;
 const PICKED: u64 = 0x9102;
@@ -30,6 +30,8 @@ pub struct Choice {
     pub label: SharedString,
     /// Smaller, right behind the label: "lowest", "+2.1% FPS".
     pub small: Option<SharedString>,
+    /// Deadlock's own value: the mark behind the label.
+    pub stock: bool,
     /// What the foot line says while the pointer or the focus is on this one, in the place of
     /// what it says about the row.
     pub hint: Option<SharedString>,
@@ -42,6 +44,7 @@ impl Choice {
         Self {
             label: label.into(),
             small: None,
+            stock: false,
             hint: None,
             described: None,
         }
@@ -52,6 +55,10 @@ impl Choice {
     }
     pub fn hint(mut self, hint: impl Into<SharedString>) -> Self {
         self.hint = Some(hint.into());
+        self
+    }
+    pub fn stock(mut self, stock: bool) -> Self {
+        self.stock = stock;
         self
     }
     pub fn described(mut self, words: impl Into<SharedString>) -> Self {
@@ -209,8 +216,16 @@ fn label_top(choice: &Choice, tall: f32) -> f32 {
 
 fn choice_width(c: &Choice, width: &dyn Fn(&str, Type) -> f32) -> f32 {
     let small = c.small.as_ref().map_or(0.0, |s| 5.0 + width(s, Type::SMALL));
-    width(&c.label, Type::BODY) + small + 24.0
+    let mark = if c.stock {
+        5.0 + width(STOCK, Type::SMALL)
+    } else {
+        0.0
+    };
+    width(&c.label, Type::BODY) + small + mark + 24.0
 }
+
+/// The mark behind the label of Deadlock's own value.
+const STOCK: &str = "stock";
 
 /// Words of a choice that is pressed down.
 struct Pressed {
@@ -360,6 +375,22 @@ impl RenderOnce for Plates {
                         .at(small_top(scale) + words.down),
                 );
             }
+            // behind the label and its small words, on their baseline and darker than they are
+            if choice.stock {
+                let small = choice
+                    .small
+                    .as_ref()
+                    .map_or(0.0, |s| 5.0 + kit.width(window, s, Type::SMALL));
+                let lw = kit.width(window, &choice.label, Type::BODY) + small;
+                let words = Pressed::new(Type::SMALL, lw + 5.0, widths[i] - 24.0, down, scale);
+                let top = label_top(choice, tall) + Type::BODY.beside(Type::SMALL, scale);
+                one = one.child(
+                    text(STOCK, words.ty, fade.ink(col(GREY)))
+                        .absolute()
+                        .left(z(12.0 + words.left))
+                        .at(top + words.down),
+                );
+            }
             if let Some(described) = &choice.described {
                 one = one.aria_description(described.clone());
             }
@@ -468,7 +499,7 @@ pub(crate) fn row_head(
         } else {
             Type::NOTE
         };
-        let colour = fade.ink(col(if note.strong { GOLD } else { MID }));
+        let colour = fade.ink(col(note.colour()));
         head.push(
             note_words(row, n, note, ty, colour, cx)
                 .absolute()
@@ -657,6 +688,16 @@ mod tests {
     // Chrome with the page's own style sheet, one row with "Brighter +2.1% FPS", at five scalings: how
     // high the choice is, and by how many rows the gain's letters and the row's name stand lower than
     // they would in a row of plain choices.
+    #[test]
+    fn the_stock_mark_widens_a_choice_and_leaves_its_height() {
+        let words = |text: &str, _: Type| 8.0 * text.len() as f32;
+        let plain = [Choice::new("Normal")];
+        let marked = [Choice::new("Normal").stock(true)];
+        let wider = Plates::width_by(&marked, &words) - Plates::width_by(&plain, &words);
+        assert_eq!(wider, 5.0 + 8.0 * 5.0);
+        assert_eq!(choices_height(&marked), Plates::HEIGHT);
+    }
+
     #[test]
     fn choices_with_a_gain_are_as_high_as_the_page_had_them() {
         let page = [(1.0, 33.0), (1.25, 40.0), (1.5, 49.0), (1.75, 57.0), (2.0, 65.0)];
