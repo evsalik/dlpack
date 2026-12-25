@@ -17,7 +17,7 @@ CUTS = [
     (500, 100, "Archivo 500"),
     (600, 100, "Archivo 600"),
     (650, 100, "Archivo 650"),
-    (650, 78, "Archivo 650 Narrow"),
+    (650, 78, "Archivo 650 Figures"),
 ]
 
 src, out = sys.argv[1], sys.argv[2]
