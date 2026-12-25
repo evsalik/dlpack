@@ -330,12 +330,12 @@ fn every_row_explains_itself() {
         ),
         (
             "preset",
-            "Texture resolution, filtering and shader detail in one.",
+            "How sharp the game looks. Too soft for you? Try Balanced.",
         ),
         ("textures", "Lower is sharper. 4 uses the least video memory."),
         ("filter", "How sharp floors and walls stay at a distance."),
         ("shader", "How detailed light and reflections are."),
-        ("cpu", "Not a thread count. Effect unproven: keep Auto."),
+        ("cpu", "Leave it on Auto. No effect has been proven."),
         ("farz", "How far away the game still draws."),
         (
             "see-glow",

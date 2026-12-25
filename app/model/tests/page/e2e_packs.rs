@@ -698,7 +698,7 @@ fn a_pack_that_names_no_tabs() {
     );
     assert_eq!(
         hint(&p.mod_row("HUD++")),
-        "CompLock's faster HUD, with 4:3 fixes."
+        "A cleaner HUD with cooldowns and timers. Costs less FPS."
     );
     p.mods(Group::Qol);
     assert_eq!(hint(&p.mod_row("Brand new")), "Its own text.");

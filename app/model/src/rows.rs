@@ -270,7 +270,7 @@ fn settings() -> Vec<Setting> {
             "preset",
             Graphics,
             "Preset",
-            "Texture resolution, filtering and shader detail in one.",
+            "How sharp the game looks. Too soft for you? Try Balanced.",
             vec![
                 opt("comp", "Competitive", "Most FPS, least video memory."),
                 opt(
@@ -344,7 +344,7 @@ fn settings() -> Vec<Setting> {
             "cpu",
             Graphics,
             "Processor type",
-            "Not a thread count. Effect unproven: keep Auto.",
+            "Leave it on Auto. No effect has been proven.",
             vec![
                 opt(
                     "auto",
@@ -372,12 +372,7 @@ fn settings() -> Vec<Setting> {
             "Draw distance",
             "How far away the game still draws.",
             vec![
-                gain(
-                    "6000",
-                    "6000",
-                    "Far Z 6000: the far skyline is not drawn.",
-                    "~+3%",
-                ),
+                gain("6000", "6000", "The far skyline is not drawn.", "~+3%"),
                 opt("default", "Game's own", "Everything is drawn, however far."),
             ],
         )
@@ -438,14 +433,14 @@ fn mods() -> Vec<Mod> {
         m(
             "Sound update cap",
             Fps,
-            "Updates positional sound less often. Not audible.",
+            "Less work for the processor. You can't hear it.",
             "+9.7%",
             false,
         ),
         m(
             "HUD++",
             Fps,
-            "CompLock's faster HUD, with 4:3 fixes.",
+            "A cleaner HUD with cooldowns and timers. Costs less FPS.",
             "+7.9%",
             true,
         ),
@@ -505,7 +500,13 @@ fn mods() -> Vec<Mod> {
             "",
             false,
         ),
-        m("Thicker outlines", Qol, "Thicker outlines. DX11 only.", "", false),
+        m(
+            "Thicker outlines",
+            Qol,
+            "Thicker outlines around heroes. No effect with Vulkan.",
+            "",
+            false,
+        ),
         m(
             "Alive counter (R6 style)",
             Qol,
@@ -536,15 +537,15 @@ fn mods() -> Vec<Mod> {
         ),
         extra(
             "No music, quieter guns",
-            "No music, quieter deaths, your own gun 5 dB quieter.",
+            "No music, quieter deaths, and your own gun a bit quieter.",
         ),
-        extra("Kill sounds", "Quake kill sounds."),
+        extra("Kill sounds", "The Quake announcer calls your kill streaks."),
         Mod {
             at: vec!["4:3".to_string(), "5:4".to_string()],
             ..m(
                 "4:3 menu fixes",
                 Qol,
-                "Builds editor, draft, profile, Watch page, scoreboard.",
+                "For 4:3 screens: makes the menus fit.",
                 "",
                 false,
             )
