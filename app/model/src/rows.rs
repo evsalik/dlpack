@@ -580,6 +580,7 @@ impl Pack {
             },
             config_scale: None,
             figures: Vec::new(),
+            elsewhere: Vec::new(),
             source: SOURCE.to_string(),
             measured: false,
             skins: Vec::new(),

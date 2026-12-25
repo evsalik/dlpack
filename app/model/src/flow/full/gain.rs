@@ -115,6 +115,8 @@ pub(super) fn gained(model: &Model, g: &Gain) -> GainView {
         .map(|r| r.avg.unwrap_or(0.0).abs())
         .fold(0.15, f64::max);
     let with_figure = room.saturating_sub(rest.len()).max(room - 2);
+    // the line under the list says who measured: not said over a figure it doesn't speak of
+    let other = fps.iter().any(|r| model.pack.elsewhere.contains(&r.name));
     let rows: Vec<Row> = fps.into_iter().take(with_figure).chain(rest).take(room).collect();
 
     // nothing changed: words in place of the figure
@@ -163,7 +165,11 @@ pub(super) fn gained(model: &Model, g: &Gain) -> GainView {
         beside,
         bars,
         more: left,
-        source: model.pack.source.clone(),
+        source: if other {
+            String::new()
+        } else {
+            model.pack.source.clone()
+        },
     }
 }
 

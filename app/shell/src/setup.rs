@@ -605,6 +605,7 @@ impl Session {
                 .map(|m| quality::text(m, "about"))
                 .filter(|line| !line.is_empty()),
             figures: gain::averages(&self.pack.manifest),
+            elsewhere: elsewhere(&self.pack.manifest),
             fps_now: self.in_game(true).share(),
             whats_new: self.whats_new(),
             last_picks: None,
@@ -948,6 +949,9 @@ pub struct Setup {
     pub measured: Option<String>,
     /// The mods that have a measured figure, [name, percent], in the pack's order.
     pub figures: Vec<(String, f64)>,
+    /// The mods whose figure is not of the test that `measured` speaks of: where `tested` has its own line, those it
+    /// gives no figure for.
+    pub elsewhere: Vec<String>,
     /// What the game has now against the plain game, as a share, by the pack's figures. None: nothing of the pack is
     /// in it.
     pub fps_now: Option<f64>,
@@ -1259,6 +1263,25 @@ fn row_figures(manifest: &Value) -> BTreeMap<String, BTreeMap<String, RowFigure>
         }
     }
     out
+}
+
+/// The mods with a figure that `tested.mods` doesn't have, by name. None without a line of `tested`'s own: the
+/// pack's older line then says whose the figures are.
+fn elsewhere(manifest: &Value) -> Vec<String> {
+    let tested = prop(manifest, "tested");
+    if tested.and_then(|t| prop(t, "measured")).is_none() {
+        return Vec::new();
+    }
+    let here = tested.and_then(|t| prop(t, "mods"));
+    gain::averages(manifest)
+        .into_iter()
+        .map(|(name, _)| name)
+        .filter(|name| {
+            !ModEntry::all(manifest)
+                .iter()
+                .any(|m| m.name == *name && here.and_then(|h| h.get(&m.file)).is_some())
+        })
+        .collect()
 }
 
 /// `tested.config` of the manifest.

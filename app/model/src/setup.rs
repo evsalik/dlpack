@@ -63,6 +63,8 @@ pub struct Setup {
     pub measured: Option<String>,
     /// The mods that have a measured figure, [name, percent], in the pack's order.
     pub figures: Vec<(String, f64)>,
+    /// The mods whose figure is not of the test that `measured` speaks of.
+    pub elsewhere: Vec<String>,
     /// What the game has now against the plain game, as a share, by the pack's figures and not rounded. None: nothing
     /// of the pack is in it.
     pub fps_now: Option<f64>,

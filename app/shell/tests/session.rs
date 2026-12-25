@@ -1428,6 +1428,15 @@ fn what_was_measured_for_this_app_is_laid_over_the_older_figures() {
     assert_eq!(setup.measured.as_deref(), Some("Measured here."));
     assert_eq!(setup.config, Some(32.8));
     assert!(setup.figures.iter().any(|f| f.1 == 20.0), "{:?}", setup.figures);
+    // every other mod's figure is from somewhere else than the line says
+    assert_eq!(setup.elsewhere.len(), setup.figures.len() - 1);
+    assert!(
+        setup
+            .figures
+            .iter()
+            .filter(|f| f.1 == 20.0)
+            .all(|f| !setup.elsewhere.contains(&f.0))
+    );
 
     let c = choices(&setup);
     let reply = install(&mut session, &c);
