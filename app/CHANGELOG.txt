@@ -3,6 +3,7 @@
 - Both start on Normal: nothing changes until you move one
 - The tab shows once the new pack has arrived
 - Flat HP bars has its eye button again
+- Your own mods stay switched on once the pack is installed
 
 2.0.1 (25 Dec)
 - Your mods: the text about a mod is no longer cut off at the bottom
