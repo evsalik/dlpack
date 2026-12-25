@@ -201,11 +201,17 @@ fn write(root: &Path, note: &Value) -> Result<(), String> {
     settle(&list)
 }
 
-fn read(root: &Path) -> Result<Value, String> {
+/// `None`: what is in the file is no list. An error: it can't be read right now.
+fn read(root: &Path) -> Result<Option<Value>, String> {
     let list = list_in(root);
-    ps::read_text(&list)
-        .and_then(|text| serde_json::from_str(&text).ok())
-        .ok_or_else(|| format!("{} can't be read.", list.display()))
+    let bytes = std::fs::read(&list).map_err(|_| format!("{} can't be read.", list.display()))?;
+    let note: Option<Value> = serde_json::from_str(&ps::decode(&bytes)).ok();
+    let rows = |n: &Value, key: &str| {
+        n.get(key)
+            .and_then(Value::as_array)
+            .is_some_and(|all| all.iter().all(Value::is_object))
+    };
+    Ok(note.filter(|n| rows(n, "files") && (n.get("maps").is_none() || rows(n, "maps"))))
 }
 
 /// To know a map again. Reading 1 GB would take too long: its length and time have to do.
@@ -218,7 +224,7 @@ fn mark(path: &Path) -> Option<String> {
 /// The map in `temp` is about to be moved to `target`: from here on the list knows it.
 pub(super) fn placing(root: &Path, temp: &Path, target: &Path) -> Result<(), String> {
     settle(temp)?;
-    let mut note = read(root)?;
+    let mut note = read(root)?.ok_or_else(|| format!("{} is damaged.", list_in(root).display()))?;
     let maps = note.get_mut("maps").and_then(Value::as_array_mut);
     let map = maps.into_iter().flatten().find(|m| path_of(m) == target);
     if let Some(map) = map {
@@ -469,7 +475,9 @@ pub(super) fn recover(root: &Path, game: Option<&Path>) -> Result<bool, String> 
     if !list.is_file() {
         return Ok(false);
     }
-    let note = read(root)?;
+    let Some(note) = read(root)? else {
+        return give_up(root, "its list is damaged");
+    };
     let name = text_of(&note, "backup");
     let dir = root.join(&name);
     let files = ps::list(ps::prop(&note, "files"));

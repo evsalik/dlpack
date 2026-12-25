@@ -2813,6 +2813,36 @@ fn a_map_held_at_the_end_of_an_install_is_deleted_later() {
     assert_eq!(left, Vec::<String>::new());
 }
 
+/// Restarting never helps when what is in the list is broken: it must not block the app for good.
+#[test]
+fn a_list_that_is_damaged_does_not_block_the_app() {
+    for text in [
+        "",
+        "{\"backup\": \"2026-",
+        "\0\0\0\0",
+        "[]",
+        "{}",
+        "{\"files\": [1]}",
+    ] {
+        let pc = Pc::new("cut2-damaged-list");
+        cut_late(&pc);
+        let now = pc.files();
+        put(&cut_list(&pc).0, text);
+        assert_eq!(
+            back::recover_install(&pc.env, Some(&pc.root.join("game"))),
+            Ok(false)
+        );
+        same(&pc.files(), &now);
+        assert!(!back::unfinished(&pc.env));
+        assert!(
+            pc.log().contains("Nothing was put back: its list is damaged"),
+            "{}",
+            pc.log()
+        );
+        pc.install(|_| {});
+    }
+}
+
 /// An old map that can't be deleted at the next start either: the player can go on, and the log names it.
 #[test]
 fn an_old_map_that_stays_held_blocks_nothing() {
