@@ -33,7 +33,7 @@ WINDOW = APP / 'window'
 WINDOWS = 'x86_64-pc-windows-gnu'
 
 # The two release lists and the texts. No test reads any of them, and the program is not built from them.
-LISTS = re.compile(r'release\.json$|app\.json$|docs/|README\.md$')
+LISTS = re.compile(r'release\.json$|app\.json$|docs/|(app/([a-z-]+/)?)?README\.md$')
 # The pack and the setting pictures. The app is not built from them: the test programs read them when they run.
 PACK = re.compile(r'pack/|pack\.json$|mods\.json$|previews/|previews\.json$|\.secrets\.baseline$')
 
@@ -165,8 +165,9 @@ def keys(args):
     rustc = short(subprocess.run(['rustc', '-vV'], check=True, capture_output=True).stdout)
     built = short(json.dumps(BUILT).encode(), 8)
     if args.what == 'app':
-        # the app without its window: the tests are not built from that
-        tree = '\n'.join(line for line in git('ls-tree', 'HEAD:app').splitlines() if not line.endswith('\twindow'))
+        # the app without its window and its README: the tests are not built from them
+        tree = '\n'.join(line for line in git('ls-tree', 'HEAD:app').splitlines()
+                         if not line.endswith(('\twindow', '\tREADME.md')))
         # .github too: this file says what lies beside the programs
         ci = git('rev-parse', 'HEAD:.github').strip()[:12]
         rust = f'app-{system}-{rustc}-{built}-'
