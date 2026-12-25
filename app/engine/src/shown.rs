@@ -13,6 +13,7 @@ impl Engine {
             if let Some(file) = &self.drawn {
                 let answer = store.map(|s| s.drawn_answer(file, VERSION));
                 update::drawn(file, answer.as_deref().unwrap_or(VERSION));
+                crate::marks::mark("the old version is told");
             }
             // nothing is installing this early, so old sets can go
             if let (Some(store), Ok(_lock)) = (store, run::lock()) {
