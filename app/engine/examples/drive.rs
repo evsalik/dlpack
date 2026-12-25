@@ -6,7 +6,7 @@
 //! In: `{"act": <an Action>}`, `{"picked": "<folder>"}` (null for none), `"painted"`, `"close"`.
 //! Out: `{"main": .., "open": .., "picks": .., "asks": [..]}`, see `MainView`, `Picks` and `Ask`.
 //!
-//! The options are those of the app: --sandbox, --pack, --game, --drawn, --open. As in the shell's headless.rs,
+//! The options are those of the app: --sandbox, --pack, --game, --drawn, --open. As in the page's old driver,
 //! DLP_UPDATE_SERVER names a server on this PC to ask instead of GitHub (without it there is no connection), the game
 //! runs while the file named by DLP_GAME_RUNNING is there, and DLP_START_MENU is a folder that plays the Start menu.
 use dlpack_core::download::{Downloader, HttpDownloader, Response};

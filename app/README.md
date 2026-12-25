@@ -9,7 +9,7 @@ The Windows app that installs the pack, written in Rust. From version 2.0 it dra
 | `window/` | The app's window and the program that is released. A workspace of its own, see [window/README.md](window/README.md) |
 | `model/`, `motion/` | What the window shows and what a press does; how things move |
 | `engine/` | The window asks this for everything the installer does |
-| `shell/` | Around the installer: updates, downloads, setting pictures. `ui/` is the page of app 1.3 |
+| `shell/` | Around the installer: updates, downloads, setting pictures |
 | `cli/` | `dlp-ship`, which publishes changes to the pack, and `dlp-plan`, for testing the installer |
 
 The app's version is in `shell/Cargo.toml` and nowhere else. `CHANGELOG.txt` holds the app's changes; its top entry
@@ -49,8 +49,6 @@ target, the Rust named in `window/rust-toolchain.toml` and GPUI's compiled shade
 The program is `window/target/x86_64-pc-windows-gnu/release/DeadlockPack.exe`. For a build that is handed out, set
 `RUSTFLAGS="--remap-path-prefix=..."` for the cargo, rustup and source folders, so that no folder names of the building
 PC end up in it.
-
-The page of app 1.3 still builds with `cargo build --release -p dlpack-shell`; no new version is released from it.
 
 The feature `practice-only` builds a program whose Install works only on a made-up game folder (`--sandbox`).
 
