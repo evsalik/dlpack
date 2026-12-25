@@ -87,16 +87,11 @@ pub(super) fn begin(run: &Run, record: &Record) -> Result<(), String> {
             paths.push((p, None));
         }
     }
-    let files = paths
+    let same = |a: &Path, b: &Path| ps::eq_ci(&ps::show(a), &ps::show(b));
+    let sources: Vec<Option<PathBuf>> = paths
         .iter()
-        .map(|(path, copy)| -> Result<Value, String> {
-            let same = |other: &Path| ps::eq_ci(&ps::show(other), &ps::show(path));
-            let text = texts
-                .iter()
-                .find(|(p, _)| same(p))
-                .map(|(p, t)| digest::hex(&ctx.encode(p, t)));
-            let source = mods
-                .iter()
+        .map(|(path, _)| {
+            mods.iter()
                 .map(|(t, s)| (t, s))
                 .chain(plan.carry.iter().map(|c| (&c.target, &c.source)))
                 .chain(plan.addons.moves.iter().map(|m| {
@@ -106,17 +101,32 @@ pub(super) fn begin(run: &Run, record: &Record) -> Result<(), String> {
                         .and_then(|(_, c)| c.as_ref());
                     (&m.to, copy.unwrap_or(&m.from))
                 }))
-                .find(|(t, _)| same(t))
-                .map(|(_, s)| s.clone());
+                .find(|(t, _)| same(t, path))
+                .map(|(_, s)| s.clone())
+        })
+        .collect();
+    // nearly all of the time goes into the hashes. Of the files themselves, not of their copies: so a copy that went
+    // wrong is found out
+    let were = digest::sha256_all(
+        &paths
+            .iter()
+            .map(|(p, copy)| copy.as_ref().map(|_| p.as_path()))
+            .collect::<Vec<_>>(),
+    );
+    let will = digest::sha256_all(&sources.iter().map(Option::as_deref).collect::<Vec<_>>());
+    let files = paths
+        .iter()
+        .zip(&sources)
+        .zip(were.into_iter().zip(will))
+        .map(|(((path, copy), source), (was, new))| -> Result<Value, String> {
+            let text = texts
+                .iter()
+                .find(|(p, _)| same(p, path))
+                .map(|(p, t)| digest::hex(&ctx.encode(p, t)));
             // (a source that can't be read stops the install itself in a moment)
-            let new = match &source {
-                Some(s) => journal::sha(s).unwrap_or_default(),
+            let new = match source {
+                Some(_) => new.unwrap_or_default(),
                 None => built(path),
-            };
-            // of the file itself, not of its copy: so a copy that went wrong is found out
-            let was = match copy {
-                Some(_) => journal::sha(path)?,
-                None => None,
             };
             Ok(json!({
                 "path": ps::show(path),
@@ -128,10 +138,10 @@ pub(super) fn begin(run: &Run, record: &Record) -> Result<(), String> {
                     Kind::Note => "note",
                 },
                 "copy": copy.as_ref().map(|c| journal::inside(&record.dir, c)),
-                "was": was,
+                "was": was?,
                 "locked": fsops::read_only(path),
                 "text": text,
-                "source": source.map(|s| ps::show(&s)),
+                "source": source.as_ref().map(|s| ps::show(s)),
                 "new": new,
             }))
         })
