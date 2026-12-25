@@ -779,7 +779,24 @@ pub fn wrap_words(text: &str, width: f32, width_of: impl Fn(&str) -> f32) -> Vec
     let mut lines: Vec<Vec<&str>> = Vec::new();
     for para in text.split('\n') {
         let mut line: Vec<&str> = Vec::new();
-        for word in para.split_whitespace() {
+        for mut word in para.split_whitespace() {
+            // a word wider than the line goes on in the next one, or it would run out of the window
+            while width_of(word) > width {
+                let first = word.chars().next().map_or(0, char::len_utf8);
+                let ends = word.char_indices().map(|(end, _)| end).skip(1);
+                let end = ends
+                    .take_while(|end| width_of(&word[..*end]) <= width)
+                    .last()
+                    .unwrap_or(first);
+                if end == word.len() {
+                    break;
+                }
+                if !line.is_empty() {
+                    lines.push(std::mem::take(&mut line));
+                }
+                lines.push(vec![&word[..end]]);
+                word = &word[end..];
+            }
             if !line.is_empty() {
                 let mut tried = line.join(" ");
                 tried.push(' ');
@@ -808,6 +825,21 @@ pub fn wrap_words(text: &str, width: f32, width_of: impl Fn(&str) -> f32) -> Vec
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_word_wider_than_the_line_goes_on_in_the_next() {
+        let width = |words: &str| words.chars().count() as f32;
+        let wrap = |text: &str| wrap_words(text, 10.0, width);
+        assert_eq!(
+            wrap(&format!("{}. Stays as it is.", "W".repeat(24))),
+            ["WWWWWWWWWW", "WWWWWWWWWW", "WWWW.", "Stays as", "it is."]
+        );
+        // what stands before it keeps its own line, and nothing of the word is lost
+        assert_eq!(wrap("my Жжжжжжжжжжжж"), ["my", "Жжжжжжжжжж", "жж"]);
+        // a word as wide as the line, and a line too narrow for one letter
+        assert_eq!(wrap("WWWWWWWWWW"), ["WWWWWWWWWW"]);
+        assert_eq!(wrap_words("ab", 0.5, width), ["a", "b"]);
+    }
 
     #[test]
     fn a_walk_goes_on_beside_what_has_gone() {
@@ -964,10 +996,10 @@ mod tests {
         );
         assert_eq!(wrap_words("short", 60.0, six), ["short"]);
         assert_eq!(wrap_words("", 60.0, six), [""]);
-        // a word wider than the line stands alone and is not cut
+        // a word wider than the line goes on in the next one
         assert_eq!(
             wrap_words("a incomprehensibilities b", 60.0, six),
-            ["a", "incomprehensibilities", "b"]
+            ["a", "incomprehe", "nsibilitie", "s b"]
         );
     }
 
