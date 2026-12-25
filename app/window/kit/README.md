@@ -44,7 +44,7 @@ fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoEl
 }
 ```
 
-Six rules, and the reasons for them:
+Seven rules, and the reasons for them:
 
 1. **Say what is true now.** No part is told to "animate". A screen passes its state (`.on(true)`,
    `.picked(2)`, `.open(Some(1))`) every time it draws, and the kit moves from where the part is to where it
@@ -62,6 +62,9 @@ Six rules, and the reasons for them:
 6. **The screen works out its own height** from the heights given here (`SwitchRow::FULL_HEIGHT`,
    `Unroll::room`, `GentlePanel::room`, `FootLine::room`, `Column::height`) and sizes the window by it. The
    kit never sizes a window.
+7. **Every part on the screen is drawn in every picture**, so no part of the window may be a cached view. The
+   kit forgets what was not drawn in the last picture: a row that comes back is in its place at once, and
+   nothing stays lit that the pointer never left.
 
 Handlers have the shape `Fn(&T, &mut Window, &mut App)`, so `cx.listener(|this, value, window, cx| ..)` fits
 all of them.
@@ -77,8 +80,11 @@ all of them.
 | `kit.frame(window)` | First line of the root view's `render` |
 | `root(window, cx)` | The outermost element of the window |
 | `z(v)`, `zoom()` | A length of the design as a GPUI length; the factor |
+| `z_up(v)` | A place of the design on the screen's pixel the page had it on: a half goes up as in Chrome (with `z` GPUI lets it go down, 1 px higher at 150 % for an odd place). For one thing standing on such a place, not for what is stacked |
+| `screen()`, `dots(n)` | The display's scaling of the window being drawn; a length of so many of the screen's own pixels |
 | `Key`, `Key::new(&id)`, `key.part(n)`, `Key::from("name")` | What a part or a movement is known by |
 | `kit.advance(ms)` | Moves a stopped clock on, in 4 ms steps |
+| `kit.stop()`, `kit.run()`, `kit.stopped()` | Stops a running clock where it stands, lets it run on from there, says whether it stands |
 
 ### Text and colours
 
@@ -103,18 +109,26 @@ all of them.
 | `SwitchRow::new(id, name)` | A row that is a switch: `.on()`, `.gain()`, `.note()`, `.after_name()`, `.explanation(lines, opened)`, `.hint()`, `.waiting()`, `.fade()`, `.on_flip()` | 504 x 42 |
 | `SwitchRow` with `.half()` | Two beside one another, `HALF_GAP` apart; notes go under the name | 236 x 48 |
 | `Switch::new(key)` | The switch alone | 34 x 20 |
-| `Note::plain(..)`, `Note::strong(..)` | "partly outdated", "New" |  |
-| `Plates::new(id)` | Choices on a plate that glides: `.choice()`, `.picked()`, `.recommended()`, `.in_game()`, `.on_pick()`. One Tab stop, arrows move | 32 high |
-| `Choice::new(label).small("+4%")` | One choice |  |
-| `ChoiceRow::new(id, name, plates)` | A name with choices at the right | 504 x 42 |
+| `Note::plain(..)`, `Note::strong(..)` | "partly outdated", "New"; `.hint()` for a foot line of its own |  |
+| `Plates::new(id)` | Choices on a plate that glides: `.choice()`, `.picked()`, `.recommended()`, `.in_game()`, `.on_pick()`. `.picked(None)` has no plate. One Tab stop, arrows move | 32 high; with small words in a choice as high as the page's line of two sizes made it (33 at 100 %): `.tall()` |
+| `Choice::new(label).small("+4%")` | One choice; `.hint()` for a foot line of its own while it is pointed at |  |
+| `ChoiceRow::new(id, name, plates)` | A name with choices at the right | 504 x 42, higher with its choices: `.tall()` |
+| `Slider::new(id, places)` | A knob on a track: `.share(0.0..1.0)` or `.at(place)`, `.best(Some(Best::At(share)))` for a mustard dot or `Best::Range(from, to)` for a line under it, `.in_game(share)` for the ring, `.on_slide()` with the place, `.hint()`. One Tab stop; arrows, Page up and down, Home and End move it | 190 x 24 |
+| `SliderRow::new(id, name, slider)` | A name with a slider at the right: `.value("75%")` or `.end(element, width)` behind it, `.note()`, `.after_name()`, `.hint()` | 504 x 42 |
+| `NumberBox::new(id, text)` | A box one types into. It shows `text` until it is typed in, then what is typed: `.on_type()` with all of it at every change, `.on_done()` when it is left or Enter is pressed and it is another text. `.hint()`. To put the cursor into it: `kit.focus_handle(Key::new(&id), cx).focus(window, cx)`, which selects everything | 56 x 32 |
+| `NumberPair::new(first, second)` | Two boxes as one field, "1920 × 1080" | `NumberPair::width(window, cx)` x 32 |
+| `Eye::new(id, label)` | The eye behind a row's name, for `.after_name(eye, Eye::WIDTH)`: `.open()`, `.waiting()`, `.on_press()`. It keeps its press to itself, the row does not flip. `label` is for screen readers | 32 x 28, pressed on 44 x 42 |
 | `Tabs::thick(id)` | The main tabs, 2 px line: `.tab()`, `.open()`, `.spread()`, `.on_pick()` | 48 high |
 | `Tabs::thin(id)` | The groups under them, 1 px line, `.rule(left, width)` for the grey line | 38 high |
+| `Tabs::key(id, nth)` | The key of one tab, for `kit.focus_handle(..)`: the keyboard comes back to a tab |  |
 | `Tab::new(name).dot(Dot::Gold).tip("..")`, `Dot::{None, Ink, Gold}` | A tab, its dot, its tooltip |  |
-| `Link::new(id, words)` | A link on one line: `.ty()`, `.lit()`, `.quiet_line()`, `.min_width()`, `.hint()`, `.on_click()` | its line |
+| `Link::new(id, words)` | A link on one line: `.ty()`, `.lit()`, `.quiet_line()`, `.light()`, `.min_width()`, `.coming()` for a number in it that counts on, `.hint()`, `.on_click()` | its line |
 | `LinkedText::new(id, width)` | Text that wraps with links inside: `.plain()`, `.link()`, `.lines(..)` | as many lines as it needs |
-| `FootLine::new(room)` | The line under the rows: the hint of what is pointed at, else the key of the marks (`.key(Mark::Bar, "Recommended")`) | `FootLine::room(..)` |
+| `FootLine::new(room)` | The line under the rows: the hint of what is pointed at, else the key of the marks (`.key(Mark::Bar, "Recommended")`, or `.keys(marks, ..)` for several with one meaning) | `FootLine::room(..)` |
 | `Mark::{Bar, Dot, Box, Ball}`, `mark(mark, fade)` | The small signs the foot line explains |  |
 | `GentlePanel::new(id, height)` | **Something that opens and shuts gently**: `.open()`, `.behind()`, `.content(\|reveal\| ..)`; `GentlePanel::room(..)`, `::growth(..)` | its height when open |
+| `GamePicture::new(id, name, Side::new(picture, words))` | **The game as a setting makes it look**, for a `GentlePanel` (5 px above it, 10 below). `.against(side)` puts the other side right of a line that follows the pointer, also outside the window, and the arrow keys, Home and End; without it there is one picture that answers nothing. `.beside(words)`: words at the right without a picture. `.closer(3.0 / fov)` cuts a field of view out of the widest picture, by the same factor in width and height, as the game does. `.alpha(reveal.alpha)`. A side without a picture yet is dark; the picture fades in when it comes, and over the one before when it changes. Give pictures in the frame's own screen pixels: the graphics card does not shrink them well | 504 x `GamePicture::height(window)` |
+| `coming(row_key, on, half, fade, cx)` | The small running ring behind the name of what is still being downloaded, for `.after_name(..)`. It fades when the thing has come and keeps its room | 11 across |
 | `tip(words)` | A tooltip for GPUI's `.tooltip(..)` |  |
 | `Column::new().row(height, element)` | Rows under one another that do not drift |  |
 
@@ -129,7 +143,10 @@ all of them.
 | `kit.fade(key, to)`, `kit.fade_keys(key, to)`, `kit.tween(key, to, ms, curve, at_once)` | A value that goes to where it should be: 150 ms; the same but at once after a key; any time and curve |
 | `kit.strip(key, left, right)` | Two edges that travel elastically, as the plate and the lines do |
 | `kit.gentle(key, open)`, `kit.unroll(key, open, lines)` | The spring of one thing, and of rows that open one after another |
+| `kit.make_room(key)` | Shuts one because another of the same height opens in the same picture: nothing below them moves |
 | `kit.since_change(key, what)` | Milliseconds since a value changed, for rows that come in (`motion::arrived`) |
+| `kit.turn(ms)` | How far something that never stops is on its way round. The window is drawn all the time meanwhile |
+| `kit.since_turn(key, turn)` | Milliseconds since something came for the `turn`th time, after a key as well: for what plays once |
 | `kit.hint()`, `kit.set_hint(..)`, `kit.set_hint_now(..)`, `kit.clear_hint()` | What the foot line says |
 | `kit.keys()`, `kit.walking()`, `kit.moving()`, `kit.rolling()`, `kit.now()` | The state of keys and movement |
 | `painted(\|brush\| ..)`, `Brush` | An element drawn by hand: `rounded` (glides), `boxed`, `outline` (on whole screen pixels), `level_line`, `foot_of_box`, `pressed_box`, `whole` |
@@ -145,7 +162,8 @@ all of them.
 - **A preview that opens gently**: put a `GentlePanel` under the row and add `GentlePanel::room(..)` to the
   height. It uses the same spring as the explanations and never jumps; turned round half way it goes on from
   where it is. Its content is told how far it is open (`reveal.alpha`) and fades with it.
-- **Hints**: give rows and links `.hint(..)`. Put `FootLine` under the rows, and call `kit.clear_hint()` when
+- **Hints**: give rows and links `.hint(..)`, choices and notes too if they have words of their own. Words that
+  change while the pointer stays are followed. Put `FootLine` under the rows, and call `kit.clear_hint()` when
   the pointer leaves the panel (`on_hover` of the panel). A foot line never changes its height while the
   pointer moves: `FootLine::room` measures the longest hint once.
 - **A link in a row** (the eye that opens a picture): `.after_name(Link::new(..), width)`. A link keeps its
@@ -170,6 +188,7 @@ all of them.
 
 `cargo test` runs the kit's own tests; the movements are tested in `app/motion`.
 
-The gallery takes `--zoom 1.5`, `--at 0,0`, `--group 1..3`, `--told`, `--extras`, and for a picture of one
+The gallery takes `--zoom 1.5`, `--at 0,0`, `--group 1..3`, `--told`, `--extras`, `--fields` (sliders and
+number boxes, in a window of their own), and for a picture of one
 moment `--virtual --play "what,adv:120"` (steps: `what`, `flip:N`, `pick:ROW:N`, `group:N`, `all`, `picture`,
 `dim`, `adv:MS`, `wait:MS`, `quit`). On Linux the display's scaling is set with `GPUI_X11_SCALE_FACTOR`.

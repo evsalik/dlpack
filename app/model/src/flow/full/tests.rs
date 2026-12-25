@@ -1,93 +1,17 @@
-//! The page's runs (`full-*` in `tests/traces`) against this area alone. The clicks on the rows, the reading of
-//! the pack's rows and the steps of an install belong to other parts of the crate: here they are done by hand, in
-//! the few lines a run needs, so that the full list, the FPS total and the finished screen are held against the
+//! The page's runs (`full-*` in `tests/traces`) against this area alone. The clicks on the rows and the steps of an
+//! install belong to other parts of the crate: here they are done by hand, in the few lines a run needs, so that the full list, the FPS total and the finished screen are held against the
 //! page word for word whatever those parts do. `tests/runs.rs` replays the same runs through the whole model.
 
 use super::*;
 use crate::action::Action;
 use crate::flow::{Act, News, Reply};
-use crate::pack::{Estimate, Mod, Opt, Pack, Rec, Setting};
+use crate::pack::Pack;
 use crate::setup::Setup;
 use serde_json::{Value, json};
 
-/// The pack's rows and what is known of this PC, as the page's host.js puts them on `P`.
+/// The pack's rows and what is known of this PC.
 fn read(model: &mut Model, setup: &Setup) {
-    let mut p = Pack::built_in();
-    let text = |v: &Value| v.as_str().unwrap_or("").to_string();
-    // the switches for what the pack hides stand behind the draw distance
-    let far = p.settings.iter().position(|d| d.id == "farz").unwrap_or(0);
-    for (i, x) in setup.switches.iter().enumerate() {
-        let row = Setting {
-            id: format!("see-{}", x.id),
-            topic: Topic::Graphics,
-            name: x.name.clone(),
-            mod_name: None,
-            group: None,
-            only: None,
-            start: Val::text("off"),
-            rec: Rec::Is(Val::text("off")),
-            see: Some(x.id.clone()),
-            cost: x.fps.unwrap_or(0.0),
-            ..p.by("low").expect("a switch").clone()
-        };
-        p.settings.insert(far + 1 + i, row);
-    }
-    p.mods = setup
-        .mods
-        .iter()
-        .map(|m| Mod {
-            name: m.name.clone(),
-            group: Group::of(&m.group),
-            tip: m.tip.clone(),
-            fps: m.fps.clone(),
-            old: false,
-            tab: m.tab.as_deref().and_then(Topic::of).unwrap_or(Topic::Mods),
-            about: m.about.clone(),
-            start: m.start,
-            rec: m.recommended,
-            at: m.at.clone(),
-        })
-        .collect();
-    for c in &setup.choice_mods {
-        let opts = c.options.iter().map(|o| Opt {
-            id: Val::Text(text(&o["id"])),
-            label: text(&o["label"]),
-            tip: String::new(),
-            fps: None,
-        });
-        let row = Setting {
-            id: c.id.clone(),
-            topic: Topic::of(&c.tab).unwrap_or(Topic::Mods),
-            group: Some(Group::of(&c.group)),
-            mod_name: Some(c.mod_name.clone()),
-            name: c.name.clone(),
-            start: Val::Text(text(&c.rec)),
-            rec: Rec::Is(Val::Text(text(&c.rec))),
-            opts: opts.collect(),
-            generic: true,
-            ..p.by("flash").expect("a choice").clone()
-        };
-        p.settings.push(row);
-    }
-    for (id, m) in [("low", &setup.map_mods.low), ("light", &setup.map_mods.light)] {
-        if !m.name.is_empty() {
-            p.row_mod.insert(id.to_string(), m.name.clone());
-        }
-    }
-    let share = |k: &str| setup.estimate[k].as_f64().unwrap_or(0.0);
-    p.estimate = Estimate {
-        base: share("base"),
-        farz: share("farz"),
-        ext: share("ext"),
-    };
-    p.figures = setup.figures.clone();
-    p.skins = setup.skins.clone();
-    p.fps_limit = setup.fps_limit.clone();
-    p.pack = setup.pack.clone();
-    p.pack_in_game = setup.pack_in_game.clone();
-    p.newer = setup.newer;
-    p.backup = setup.backup.clone();
-    model.pack = p;
+    model.pack = Pack::read(setup, "").0;
     model.flow.world.whats_new = setup.whats_new.clone();
     model.flow.world.notes.clear();
 }
@@ -235,6 +159,10 @@ runs! {
     done_unread "full-done-unread"
     done_without_figures "full-done-plain"
     done_update "full-done-update"
+    done_measured "full-done-measured"
+    done_preset "full-done-preset"
+    done_mix "full-done-mix"
+    measured_nothing "full-measured-nothing"
     done_new "full-done-new"
     done_many_rows "full-done-rows"
 }
@@ -327,22 +255,145 @@ fn choice_in_the_game() {
     assert!(m.is_new("HUD++") && !m.is_new("Particle Pruning") && !m.is_new("solv") && !m.is_new("preset"));
 }
 
+/// The finished screen's figure and bars after an install that changed so much.
+fn gained(m: &mut Model, gain: crate::flow::Gain) -> crate::flow::GainView {
+    m.flow.world.gain = Some(gain);
+    let gone = m.skins_off(&m.s);
+    finish(m, gone, &mut Vec::new());
+    let gain = done(m).into_iter().find_map(|b| match b {
+        Block::Gain(g) => Some(g),
+        _ => None,
+    });
+    gain.expect("the gain")
+}
+
+/// The rows of an engine's answer: name, how, and the row's own part.
+fn rows(list: &[(&str, &str, Option<f64>)]) -> Vec<crate::flow::GainRow> {
+    let row = |(name, how, avg): &(&str, &str, Option<f64>)| crate::flow::GainRow {
+        name: name.to_string(),
+        how: how.to_string(),
+        avg: *avg,
+    };
+    list.iter().map(row).collect()
+}
+
+/// The bars as they read: "Preset from competitive to balanced", "about -1%".
+fn bars(g: &crate::flow::GainView) -> Vec<(String, String)> {
+    let word = |b: &crate::flow::BarView| b.word.as_ref().map_or_else(String::new, |w| format!(" {w}"));
+    let bar = |b: &crate::flow::BarView| (b.name.clone() + &word(b), b.figure.clone().unwrap_or_default());
+    g.bars.iter().map(bar).collect()
+}
+
+/// The first install of the first measured pack, with what is recommended.
+#[test]
+fn the_first_install_of_a_measured_pack() {
+    let mut m = Model::new();
+    let setup: Setup =
+        serde_json::from_str(include_str!("../../../tests/setups/measured-1080.json")).unwrap();
+    read(&mut m, &setup);
+    let g = gained(
+        &mut m,
+        crate::flow::Gain {
+            first: true,
+            change: 0.7618,
+            total: 0.7618,
+            change_low: None,
+            total_low: Some(0.541),
+            rows: rows(&[
+                ("Settings", "settings", Some(0.3335)),
+                ("Sound update cap", "on", Some(0.097)),
+                ("HUD++", "on", Some(0.079)),
+                ("Flat HP bars", "on", None),
+            ]),
+        },
+    );
+    assert_eq!((g.sign.as_str(), g.figure.as_str()), ("+", "76"));
+    let words = [
+        Piece::text("About this much more FPS than the plain game"),
+        Piece::Break,
+        Piece::text("1% low about +54%"),
+    ];
+    assert_eq!(g.words, words);
+    let expected = [
+        ("Settings", "about +33%"),
+        ("Sound update cap", "+9.7%"),
+        ("HUD++", "+7.9%"),
+    ];
+    assert_eq!(bars(&g), expected.map(|(a, b)| (a.to_string(), b.to_string())));
+    assert_eq!(Some(&g.source), setup.measured.as_ref());
+    assert_ne!(g.source, Model::new().pack.source);
+}
+
+/// A preset is one row, though the engine tells its three parts apart.
+#[test]
+fn a_changed_preset_is_one_row() {
+    let of = |own: bool| {
+        let mut m = Model::new();
+        let mut was = m.s.clone();
+        was.fresh = false;
+        m.take(was);
+        let Model { pack, s, .. } = &mut m;
+        pack.put(s, "preset", Val::text("qual"));
+        if own {
+            pack.put(s, "filter", Val::text("a8"));
+        }
+        gained(
+            &mut m,
+            crate::flow::Gain {
+                change: -0.0785,
+                total: 0.5,
+                rows: rows(&[
+                    ("Shader detail", "settings", Some(-0.06)),
+                    ("HUD++", "on", Some(0.03)),
+                    ("Texture resolution (mip bias)", "settings", Some(-0.02)),
+                    ("Filtering", "settings", None),
+                ]),
+                ..Default::default()
+            },
+        )
+    };
+    let g = of(false);
+    let expected = [("Preset", "about \u{2212}7.9%"), ("HUD++ on", "+3%")];
+    assert_eq!(bars(&g), expected.map(|(a, b)| (a.to_string(), b.to_string())));
+    // the longest bar is the preset's
+    assert_eq!(
+        g.bars[0].share.map(|x| (x * 1e6).round()),
+        Some((0.0788f64 / 0.15 * 1e6).round())
+    );
+    // somebody's own mix is no preset: every part has its row
+    let names: Vec<String> = of(true).bars.into_iter().map(|b| b.name).collect();
+    assert_eq!(names[..2], ["Shader detail", "HUD++"]);
+    assert!(!names.contains(&"Preset".to_string()));
+}
+
+/// A measured pack can say that nothing is gained, where one without any figure says no number at all.
+#[test]
+fn a_measured_pack_may_gain_nothing() {
+    let mut m = Model::new();
+    m.pack.measured = true;
+    let first = crate::flow::Gain {
+        first: true,
+        ..Default::default()
+    };
+    let g = gained(&mut m, first);
+    assert_eq!((g.sign.as_str(), g.figure.as_str()), ("+", "0"));
+    assert_eq!(
+        g.words,
+        [Piece::text("About this much more FPS than the plain game")]
+    );
+    assert_eq!(g.beside, [Piece::strong("FPS is as before")]);
+}
+
 /// A first install of a pack without any figure: nothing is known of the FPS, so no number is said. The page said
 /// "+0%" and "About this much more FPS than the plain game".
 #[test]
 fn a_first_install_without_figures_has_no_number() {
     let mut m = Model::new();
-    m.flow.world.gain = Some(crate::flow::Gain {
+    let first = crate::flow::Gain {
         first: true,
         ..Default::default()
-    });
-    let gone = m.skins_off(&m.s);
-    finish(&mut m, gone, &mut Vec::new());
-    let gain = done(&m).into_iter().find_map(|b| match b {
-        Block::Gain(g) => Some(g),
-        _ => None,
-    });
-    let gain = gain.expect("the gain");
+    };
+    let gain = gained(&mut m, first);
     assert_eq!((gain.sign.as_str(), gain.figure.as_str()), ("", ""));
     assert_eq!(gain.words, []);
     assert_eq!(gain.beside, [Piece::strong("FPS is as before")]);

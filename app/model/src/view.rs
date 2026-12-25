@@ -138,7 +138,7 @@ pub enum RowKey {
     Own(String),
     /// The link "Fine-tune".
     Fine,
-    /// The small heading "Show more (costs FPS)".
+    /// The small heading "Show more" or "Show more (costs FPS)".
     SeeHead,
     /// The note that Project Sol is not updated for this Deadlock build.
     SolNote,
@@ -168,7 +168,8 @@ pub struct RowView {
     pub hint: Hint,
     /// The eye behind the name, which shows a picture of the game under the row. None: no eye. Some(true): open.
     pub eye: Option<bool>,
-    /// What the open picture shows. Only on the row whose eye is open.
+    /// What the picture shows, on every row with an eye: the window reads it when the pointer comes to the eye,
+    /// and still draws it while it shuts.
     pub sides: Option<Sides>,
 }
 

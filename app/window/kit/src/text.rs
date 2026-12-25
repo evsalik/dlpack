@@ -4,7 +4,7 @@ use std::borrow::Cow;
 
 use gpui::{App, Div, FontFeatureTag, FontFeatures, Rgba, SharedString, div, prelude::*};
 
-use crate::scale::z;
+use crate::scale::{screen, z, zoom};
 
 /// The families of the files in `fonts/`. A weight is a family of its own here.
 pub const ARCHIVO_400: &str = "Archivo 400";
@@ -47,6 +47,54 @@ impl Type {
         ((self.line - (ascent + descent)) / 2.0).floor() + ascent
     }
 
+    /// The baseline under the top of the line in the screen's own pixels, at `scale` (the display's
+    /// scaling times the zoom), as the 1.3.x page had it: Chrome rounds the font's ascent and descent at
+    /// the size the letters have on the screen. At 1 it is [`Type::baseline`].
+    pub fn baseline_on_screen(&self, scale: f32) -> f32 {
+        let ascent = (0.878 * self.size * scale).round();
+        let descent = (0.210 * self.size * scale).round();
+        ((self.line * scale - (ascent + descent)) / 2.0).floor() + ascent
+    }
+
+    /// How tall the page's line gets when words of `inner` stand in a line of this type, both on one
+    /// baseline, and how far under the line's top that baseline is: both in the screen's own pixels at
+    /// `scale`. Chrome puts each font's rounded ascent and descent in the middle of the line height, and
+    /// the line reaches from the higher top to the lower foot. 13 px words in a 15 px line of 22 make
+    /// it 23 at 100 % and 34 for 33 at 150 %; at 125 % it stays as it is.
+    pub fn line_with(&self, inner: Type, scale: f32) -> (f32, f32) {
+        let line = self.line * scale;
+        let own = self.baseline_on_screen(scale);
+        let theirs = Type {
+            line: self.line,
+            ..inner
+        }
+        .baseline_on_screen(scale);
+        let top = own.max(theirs);
+        let foot = (line - own).max(line - theirs);
+        (top + foot, top)
+    }
+
+    /// Where GPUI puts the baseline by itself: the font's own ascent and descent, unrounded, and the sum
+    /// rounded once, a half going down.
+    fn baseline_drawn(&self, scale: f32) -> f32 {
+        let at = ((self.line - (0.878 + 0.210) * self.size) / 2.0 + 0.878 * self.size) * scale;
+        (at - 0.5).ceil()
+    }
+
+    /// The line height to give GPUI so that the baseline comes to the row of the screen the page had it
+    /// on. None where GPUI puts it there by itself, which is nearly everywhere: at 150 % only the 13 px
+    /// text on a line of 16 differs, by one row.
+    fn line_for_the_page(&self, zoom: f32, screen: f32) -> Option<f32> {
+        let scale = zoom * screen;
+        let page = self.baseline_on_screen(scale);
+        if page == self.baseline_drawn(scale) {
+            return None;
+        }
+        // a quarter of a pixel under the row, so that no rounding takes it to the next one
+        let (ascent, descent) = (0.878 * self.size * zoom, 0.210 * self.size * zoom);
+        Some(2.0 * ((page + 0.25) / screen - ascent) + ascent + descent)
+    }
+
     /// The same style `share` of the way pressed down to 97 %. In three steps, so that the
     /// text system keeps only a few sizes of the letters.
     pub fn pressed(mut self, share: f32) -> Self {
@@ -77,15 +125,20 @@ impl Type {
     pub const FIGURE: Type = Type::new(ARCHIVO_650_NARROW, 60.0, 58.0).even();
 }
 
-/// One line of text in a style and a colour. It never wraps.
+/// One line of text in a style and a colour. It never wraps. Its baseline is on the row of the screen
+/// that the 1.3.x page had it on, at every scaling.
 pub fn text(s: impl Into<SharedString>, ty: Type, colour: Rgba) -> Div {
     let d = div()
         .font_family(ty.family)
         .text_size(z(ty.size))
-        .line_height(z(ty.line))
         .text_color(colour)
         .whitespace_nowrap()
         .child(s.into());
+    let d = match ty.line_for_the_page(zoom(), screen()) {
+        None => d.line_height(z(ty.line)),
+        // the letters move, the room the line takes stays
+        Some(line) => d.line_height(gpui::px(line)).h(z(ty.line)),
+    };
     if ty.even_figures {
         d.font_features(even_figures())
     } else {
@@ -149,6 +202,82 @@ mod tests {
         assert_eq!(Type::NOTE.baseline(), 13.0);
         assert_eq!(Type::NOTE_TIGHT.baseline(), 12.0);
         assert_eq!(Type::HEADING.baseline(), 25.0);
+    }
+
+    // Rows of the page at 150 %, measured in pictures of app 1.3.0 on Windows.
+    #[test]
+    fn baselines_as_the_page_had_them_at_150() {
+        // "17 mods, recommended settings" and "about +52% FPS" stand on one baseline, 6 px apart at the top
+        assert_eq!(Type::BODY.baseline_on_screen(1.5), 24.0);
+        assert_eq!(Type::NOTE_TIGHT.baseline_on_screen(1.5), 18.0);
+        // a link's line is 6 px under the baseline of its 13 px text: 29 under the top of the line
+        assert_eq!(Type::SMALL.baseline_on_screen(1.5), 23.0);
+        for ty in [
+            Type::BODY,
+            Type::SMALL,
+            Type::NOTE,
+            Type::NOTE_TIGHT,
+            Type::HEADING,
+        ] {
+            assert_eq!(ty.baseline_on_screen(1.0), ty.baseline());
+        }
+    }
+
+    #[test]
+    fn only_a_baseline_gpui_puts_elsewhere_is_moved() {
+        let all = [
+            Type::HEADING,
+            Type::BODY,
+            Type::NAME,
+            Type::BUTTON,
+            Type::SMALL,
+            Type::NOTE,
+            Type::NOTE_TIGHT,
+        ];
+        for ty in all {
+            assert_eq!(ty.line_for_the_page(1.0, 1.0), None, "{ty:?}");
+        }
+        for ty in [
+            Type::HEADING,
+            Type::BODY,
+            Type::NAME,
+            Type::BUTTON,
+            Type::SMALL,
+            Type::NOTE,
+        ] {
+            assert_eq!(ty.line_for_the_page(1.0, 1.5), None, "{ty:?}");
+        }
+        // 13 px on a line of 16: GPUI's 18.51 goes to row 19, the page had 18
+        assert_eq!(Type::NOTE_TIGHT.baseline_drawn(1.5), 19.0);
+        let line = Type::NOTE_TIGHT.line_for_the_page(1.0, 1.5).unwrap();
+        let at = ((line - 1.088 * 13.0) / 2.0 + 0.878 * 13.0) * 1.5;
+        assert!((at - 18.25).abs() < 0.001, "{at}");
+        // with a zoom the same row comes of zoom times scaling
+        let line = Type::NOTE_TIGHT.line_for_the_page(1.5, 1.0).unwrap();
+        let at = (line - 1.088 * 19.5) / 2.0 + 0.878 * 19.5;
+        assert!((at - 18.25).abs() < 0.001, "{at}");
+    }
+
+    // Chrome with the page's own style sheet: a choice of 15 px with a gain of 13 px behind it, less
+    // its 5 px above and below, at five scalings.
+    #[test]
+    fn a_line_with_smaller_words_is_as_tall_as_the_page_had_it() {
+        let page = [
+            (1.0, 23.0, 16.0),
+            (1.25, 27.5, 19.0),
+            (1.5, 34.0, 24.0),
+            (1.75, 39.5, 27.0),
+            (2.0, 45.0, 32.0),
+        ];
+        for (scale, tall, baseline) in page {
+            assert_eq!(
+                Type::BODY.line_with(Type::SMALL, scale),
+                (tall, baseline),
+                "at {scale}"
+            );
+        }
+        // words of its own size change nothing
+        assert_eq!(Type::BODY.line_with(Type::NAME, 1.5), (33.0, 24.0));
     }
 
     #[test]

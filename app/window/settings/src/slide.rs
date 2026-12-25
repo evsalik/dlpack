@@ -1,0 +1,86 @@
+//! The rows with a slider: the voices, and the field of view with its box.
+
+use dlpack_kit::gpui::{AnyElement, div, prelude::*};
+use dlpack_kit::{Best, Key, NumberBox, Slider, SliderRow, coming};
+use dlpack_model::Action;
+use dlpack_model::view::{FovView, Marks, NoteKind, RowKey, RowView, SliderView};
+
+use crate::row::{Draw, hint, id, notes, part};
+
+impl Draw<'_> {
+    pub fn slider(&mut self, row: &RowView, view: &SliderView) -> (f32, AnyElement) {
+        let mut slider = marked(Slider::new(part(&row.key, "slide"), view.steps), &view.marks).at(view.at);
+        if let RowKey::Setting(id) = &row.key {
+            let (send, id) = (self.send.clone(), id.clone());
+            slider = slider.on_slide(move |step: &usize, window, cx| {
+                let (id, step) = (id.clone(), *step);
+                send(Action::Slide { id, step }, window, cx);
+            });
+        }
+        let row = self.slider_row(row, slider, None).value(view.text.clone());
+        (SliderRow::HEIGHT, row.into_any_element())
+    }
+
+    pub fn fov(&mut self, row: &RowView, view: &FovView) -> (f32, AnyElement) {
+        let places = ((view.max - view.min) / view.step).round() as usize + 1;
+        let send = self.send.clone();
+        let (min, step) = (view.min, view.step);
+        let slider = marked(Slider::new(part(&row.key, "slide"), places), &view.marks)
+            .share(view.share as f32)
+            .on_slide(move |place: &usize, window, cx| {
+                // a step of 0.05 is none a computer can add up: 1.6500000000000001
+                let value = ((min + step * *place as f64) * 100.0).round() / 100.0;
+                send(Action::Fov(value), window, cx);
+            });
+        let refused = row.notes.iter().find(|n| n.kind == NoteKind::Limits);
+        let (typing, typed) = (self.send.clone(), self.send.clone());
+        let is_refused = refused.is_some();
+        let mut number = NumberBox::new(part(&row.key, "box"), view.text.clone())
+            .fade(self.fade)
+            .on_type(move |_, window, cx| {
+                if is_refused {
+                    typing(Action::FovTyping, window, cx);
+                }
+            })
+            .on_done(move |text, window, cx| typed(Action::FovTyped(text.to_string()), window, cx));
+        if let Some(hint) = hint(&row.hint) {
+            number = number.hint(hint);
+        }
+        // the words behind the name, or none: they need no room of their own
+        let words = refused.map(|n| n.text.as_str());
+        let words = self.refusal(Key::new(&part(&row.key, "refused")), words);
+        let words = words.map(|(words, width)| {
+            let words = div().pt(dlpack_kit::z(5.0)).pl(dlpack_kit::z(8.0)).child(words);
+            (words.into_any_element(), width + 8.0)
+        });
+        let slider = self.slider_row(row, slider, words).end(number, NumberBox::WIDTH);
+        (SliderRow::HEIGHT, slider.into_any_element())
+    }
+
+    /// `words` stand behind the name and take the place of the ring.
+    fn slider_row(&mut self, row: &RowView, slider: Slider, words: Option<(AnyElement, f32)>) -> SliderRow {
+        let id = id(&row.key);
+        let ring = coming(Key::new(&id), row.coming, false, self.fade, self.cx);
+        let behind = self.behind_name(row, words.or(ring));
+        let mut slider = SliderRow::new(id, row.name.clone(), slider).fade(self.fade);
+        if let Some((behind, width)) = behind {
+            slider = slider.after_name(behind, width);
+        }
+        for note in notes(&row.notes) {
+            slider = slider.note(note);
+        }
+        match hint(&row.hint) {
+            Some(hint) => slider.hint(hint),
+            None => slider,
+        }
+    }
+}
+
+fn marked(slider: Slider, marks: &Marks) -> Slider {
+    let best = marks.best.as_ref().map(|best| match best.to {
+        Some(to) => Best::Range(best.from as f32, to as f32),
+        // the slider itself hides the dot under its knob
+        None => Best::At(best.from as f32),
+    });
+    slider.best(best).in_game(marks.ring.map(|at| at as f32))
+}

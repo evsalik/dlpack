@@ -9,7 +9,7 @@ use gpui::{
 
 use crate::motion::{Bez, PRESS_MS};
 use crate::root::{Touch, ring, stop};
-use crate::scale::z;
+use crate::scale::{dots, screen, z, zoom};
 use crate::state::{Key, Kit};
 use crate::text::{Type, text};
 use crate::theme::{Fade, INK, MID, UNDERLINE_REST, WHITE, col, col_a, mix};
@@ -35,6 +35,11 @@ pub fn press_share(kit: &Kit, key: Key) -> f32 {
 fn piece(words: SharedString, ty: Type, width: f32, lit: f32, line_lit: f32, fade: Fade) -> Div {
     let colour = fade.ink(mix(col(MID), col(INK), lit));
     let line = fade.ink(mix(col_a(WHITE, UNDERLINE_REST), col(INK), line_lit));
+    // as Chrome drew it: 4 px under the baseline and 1 px thick, each rounded on the screen, so at 150 %
+    // it is 2 px thick
+    let scale = screen() * zoom();
+    let under = ty.baseline_on_screen(scale) + (4.0 * scale).round();
+    let thick = scale.round().max(1.0);
     div()
         .relative()
         .flex_none()
@@ -45,9 +50,9 @@ fn piece(words: SharedString, ty: Type, width: f32, lit: f32, line_lit: f32, fad
             div()
                 .absolute()
                 .left(z(0.0))
-                .top(z(ty.baseline() + 4.0))
+                .top(dots(under))
                 .w(z(width))
-                .h(z(1.0))
+                .h(dots(thick))
                 .bg(line),
         )
 }
@@ -60,10 +65,21 @@ pub struct Link {
     ty: Type,
     lit: bool,
     quiet_line: bool,
+    light: bool,
     min_width: f32,
+    coming: Option<Coming>,
     hint: Option<SharedString>,
     fade: Fade,
     on_click: Option<Click>,
+}
+
+/// The first letters of a link that have just changed and come into their place.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Coming {
+    letters: usize,
+    /// How far they are, 0 to 1, and how far below (or above) their place they set out, px.
+    share: f32,
+    from: f32,
 }
 
 impl Link {
@@ -74,7 +90,9 @@ impl Link {
             ty: Type::SMALL,
             lit: false,
             quiet_line: false,
+            light: false,
             min_width: 0.0,
+            coming: None,
             hint: None,
             fade: Fade::none(),
             on_click: None,
@@ -95,9 +113,20 @@ impl Link {
         self.quiet_line = true;
         self
     }
+    /// Its words are light at rest too and only the line under it answers the pointer, as in the title bar.
+    pub fn light(mut self) -> Self {
+        self.light = true;
+        self
+    }
     /// At least this wide, the words at its right end: "All off" keeps the room of "All on".
     pub fn min_width(mut self, width: f32) -> Self {
         self.min_width = width;
+        self
+    }
+    /// The first `letters` of the words have changed and are `share` of the way in, from `from` px below
+    /// their place: the number in "3 changes" when it counts on. Give it `motion::arrived`.
+    pub fn coming(mut self, letters: usize, share: f32, from: f32) -> Self {
+        self.coming = Some(Coming { letters, share, from });
         self
     }
     /// What the foot line says while the pointer or the focus is on it.
@@ -134,12 +163,36 @@ impl RenderOnce for Link {
         } else {
             hover.max(lit)
         };
+        let words_lit = if self.light { 1.0 } else { hover.max(lit) };
         let focus = stop(key, window, cx);
         if focus.ring
             && let Some(hint) = &self.hint
         {
             kit.set_hint_now(key, hint, window);
         }
+        let one = |words: SharedString, width: f32, fade: Fade| {
+            piece(words, self.ty, width, words_lit, line_lit, fade)
+        };
+        let coming = self.coming.filter(|c| c.share < 1.0);
+        let pieces = match coming.and_then(|c| Some((c, self.words.split_at_checked(c.letters)?))) {
+            None => vec![one(self.words.clone(), words_w, self.fade)],
+            // the number moves with its own bit of the line, the rest stands still
+            Some((c, (number, rest))) => {
+                let at = kit.width(window, number, self.ty);
+                let faint = Fade {
+                    share: self.fade.share * c.share,
+                    ..self.fade
+                };
+                vec![
+                    one(number.to_string().into(), at, faint).top(z((1.0 - c.share) * c.from)),
+                    div().absolute().left(z(at)).top(z(0.0)).child(one(
+                        rest.to_string().into(),
+                        words_w - at,
+                        self.fade,
+                    )),
+                ]
+            }
+        };
         let mut link = div()
             .id(self.id)
             .relative()
@@ -147,20 +200,14 @@ impl RenderOnce for Link {
             .w(z(w))
             .h(z(self.ty.line))
             .track_focus(&focus.handle)
-            .child(div().absolute().left(z(w - words_w)).top(z(0.0)).child(piece(
-                self.words,
-                self.ty,
-                words_w,
-                hover.max(lit),
-                line_lit,
-                self.fade,
-            )));
+            .child(div().absolute().left(z(w - words_w)).top(z(0.0)).children(pieces));
         if focus.ring {
-            link = link.child(ring(6.0, 3.0));
+            link = link.child(ring(6.0, if self.light { 2.0 } else { 3.0 }));
         }
         let on_click = self.on_click;
         // a link inside a row is not the row: its press goes no further
-        link.touch_with_hint(key, self.hint, cx)
+        link.cursor_pointer()
+            .touch_with_hint(key, self.hint, cx)
             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
             .on_click(move |ev, window, cx| {
                 cx.stop_propagation();
@@ -343,11 +390,13 @@ impl RenderOnce for LinkedText {
                             link = link.child(ring(6.0, 3.0));
                         }
                         let on_click = on_click.clone();
-                        row = row.child(link.touch(*k, cx).on_click(move |ev, window, cx| {
-                            if let Some(f) = &on_click {
-                                f(ev, window, cx);
-                            }
-                        }));
+                        row = row.child(link.cursor_pointer().touch(*k, cx).on_click(
+                            move |ev, window, cx| {
+                                if let Some(f) = &on_click {
+                                    f(ev, window, cx);
+                                }
+                            },
+                        ));
                     }
                     _ => row = row.child(text(run.words, ty, plain).flex_none().ml(z(left))),
                 }

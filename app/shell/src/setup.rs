@@ -20,6 +20,8 @@ use std::path::{Path, PathBuf};
 
 /// The file that marks a practice folder: a made-up game and Steam folder an install may be tried on.
 pub const MARKER: &str = ".oracle-sandbox";
+/// The backups and the log of a practice folder, in it.
+const PRACTICE_BACKUP: &str = "backup";
 
 #[derive(Clone, Debug, Default)]
 pub struct Options {
@@ -43,11 +45,19 @@ fn read_env(options: &Options, pack: &Pack) -> Env {
     let mut env = pc::env(&pack.dir);
     if let Some(dir) = &options.sandbox {
         env.steam_path = Some(dir.join("steam"));
-        env.backup_root = dir.join("backup");
+        env.backup_root = dir.join(PRACTICE_BACKUP);
         env.temp_dir = dir.join("temp");
         env.sol_cache_dirs = vec![dir.join("sol-cache")];
     }
     env
+}
+
+/// The folder of the backups and the log, without reading the PC or a pack. None: the practice folder is none.
+pub fn backup_root(options: &Options) -> Option<PathBuf> {
+    match &options.sandbox {
+        Some(dir) => Some(checked_sandbox(dir).ok()?.join(PRACTICE_BACKUP)),
+        None => Some(pc::backups()),
+    }
 }
 
 /// The practice folder as a full path, or why it cannot be one.

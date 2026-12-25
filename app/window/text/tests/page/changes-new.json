@@ -1,0 +1,24 @@
+{
+ "heading": "Pack 6.5.0-beta.10 is ready",
+ "panel": {"panel": "changes", "blocks": [{"news": {"name": "HUD++", "version": "v4", "new": false, "lines": ["Works with the newest Deadlock update.", "The unit frames are right again at 4:3."]}}, {"news": {"name": "Particle Pruning", "version": "v3", "new": true, "lines": ["Works with the newest Deadlock update."]}}, {"news": {"name": "Smooth soul orb glow", "version": "v2", "new": false, "lines": ["Uses fewer particles."]}}, {"news": {"name": "Pack", "version": "6.5.0-beta.10", "new": false, "lines": ["Smoother frames on the new map."]}}, {"news": {"name": "Pack", "version": "6.5.0-beta.9", "new": false, "lines": ["HUD++ no longer stops the newest Deadlock at the start."]}}]},
+ "height": 315,
+ "runs": [
+  ["HUD++", 0, 51.8, 16, "ink", "15px 500", false],
+  ["v4", 63.8, 77.58, 17, "mid", "13px 400", false],
+  ["Works with the newest Deadlock update.", 0, 231.14, 38, "mid", "13px 400", true],
+  ["The unit frames are right again at 4:3.", 0, 211.34, 58, "mid", "13px 400", true],
+  ["Particle Pruning", 0, 107.52, 95, "ink", "15px 500", false],
+  ["v3", 119.52, 133.53, 96, "mid", "13px 400", false],
+  ["New", 145.53, 171.91, 96, "gold", "13px 500", false],
+  ["Works with the newest Deadlock update.", 0, 231.14, 117, "mid", "13px 400", true],
+  ["Smooth soul orb glow", 0, 146.19, 154, "ink", "15px 500", false],
+  ["v2", 158.19, 172.13, 155, "mid", "13px 400", false],
+  ["Uses fewer particles.", 0, 119.13, 176, "mid", "13px 400", true],
+  ["Pack", 0, 34.02, 213, "ink", "15px 500", false],
+  ["6.5.0-beta.10", 46.02, 123.66, 214, "mid", "13px 400", false],
+  ["Smoother frames on the new map.", 0, 196.66, 235, "mid", "13px 400", true],
+  ["Pack", 0, 34.02, 272, "ink", "15px 500", false],
+  ["6.5.0-beta.9", 46.02, 116.89, 273, "mid", "13px 400", false],
+  ["HUD++ no longer stops the newest Deadlock at the start.", 0, 324.77, 294, "mid", "13px 400", true]
+ ]
+}

@@ -1,10 +1,25 @@
 //! The window's outermost element, and what makes a thing answer the pointer and the keys.
 
-use gpui::{App, Div, KeyDownEvent, MouseButton, SharedString, Stateful, Window, div, prelude::*};
+use gpui::{
+    App, Bounds, DispatchPhase, Div, KeyDownEvent, Modifiers, MouseButton, MouseExitEvent, MouseMoveEvent,
+    MouseUpEvent, PlatformInput, SharedString, Stateful, Window, canvas, div, point, prelude::*, px,
+};
 
 use crate::scale::z;
 use crate::state::{Key, Kit};
 use crate::theme::{INK, col};
+
+/// The pointer is told to be far outside the window, once what is going on is done.
+fn pointer_away(window: &mut Window, cx: &mut App) {
+    window.defer(cx, |window, cx| {
+        let away = MouseMoveEvent {
+            position: point(px(-1e4), px(-1e4)),
+            pressed_button: None,
+            modifiers: Modifiers::default(),
+        };
+        window.dispatch_event(PlatformInput::MouseMove(away), cx);
+    });
+}
 
 /// The outermost element of the window. Every screen's content goes into it.
 ///
@@ -19,6 +34,15 @@ pub fn root(window: &mut Window, cx: &mut App) -> Stateful<Div> {
         // keys only reach the window's elements once something in it has the focus
         focus.focus(window, cx);
     }
+    // What had the focus may be gone from the window, a link of a panel that was shut: GPUI then hands
+    // the keys to nothing. It is looked at once this picture is there, because what gets the focus while
+    // a picture is drawn is not in the picture before it.
+    let whole = focus.clone();
+    window.on_next_frame(move |window, cx| {
+        if !whole.contains_focused(window, cx) {
+            whole.focus(window, cx);
+        }
+    });
     div()
         .id("kit-root")
         .track_focus(&focus)
@@ -38,6 +62,30 @@ pub fn root(window: &mut Window, cx: &mut App) -> Stateful<Div> {
                 }
             }
         })
+        // GPUI keeps the pointer's last place when it leaves the window, so what it was on
+        // would stay lit, a title button at the window's edge most of all. The pointer is
+        // told to be far outside instead, and every part hears it the usual way.
+        .child(
+            canvas(
+                |_, _, _| (),
+                |_, _, window, _| {
+                    window.on_mouse_event(|left: &MouseExitEvent, phase, window, cx| {
+                        // with a button held something is dragged, and it goes on outside
+                        if phase == DispatchPhase::Bubble && left.pressed_button.is_none() {
+                            pointer_away(window, cx);
+                        }
+                    });
+                    window.on_mouse_event(|up: &MouseUpEvent, phase, window, cx| {
+                        let inside = Bounds::new(point(px(0.0), px(0.0)), window.viewport_size());
+                        if phase == DispatchPhase::Bubble && !inside.contains(&up.position) {
+                            pointer_away(window, cx);
+                        }
+                    });
+                },
+            )
+            .absolute()
+            .size_0(),
+        )
         .on_key_down(|ev: &KeyDownEvent, window, cx| {
             if ev.keystroke.key == "tab" {
                 // what the focus leaves no longer speaks; what it reaches says its own
@@ -69,6 +117,7 @@ impl Touch for Stateful<Div> {
 
     fn touch_with_hint(self, key: Key, hint: Option<SharedString>, cx: &App) -> Self {
         let kit = Kit::of(cx);
+        kit.draws(key, hint.as_ref());
         let press = |down: bool| {
             let kit = kit.clone();
             move |window: &mut Window| {

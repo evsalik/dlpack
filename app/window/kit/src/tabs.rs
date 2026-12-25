@@ -8,7 +8,7 @@ use gpui::{App, ElementId, IntoElement, RenderOnce, SharedString, Window, div, p
 use crate::motion::{Bez, DOT_MS, DOT_SMALL, GROUP_DOT_MS};
 use crate::paint::painted;
 use crate::root::{Touch, ring, stop};
-use crate::scale::z;
+use crate::scale::{z, z_up};
 use crate::state::{Key, Kit};
 use crate::text::{Type, text};
 use crate::theme::{FILL, GOLD, INK, MID, col, mix};
@@ -107,6 +107,16 @@ impl Tabs {
             ..Self::thick(id)
         }
     }
+    /// The key of the `nth` tab of the tab line with this id, for [`Kit::focus_handle`]: the window puts the
+    /// keyboard back on a tab when its panel is shut by Escape.
+    pub fn key(id: impl Into<ElementId>, nth: usize) -> Key {
+        Self::nth(Key::new(&id.into()), nth)
+    }
+
+    fn nth(line: Key, nth: usize) -> Key {
+        line.part(nth as u64 + 16)
+    }
+
     pub fn tab(mut self, tab: impl Into<Tab>) -> Self {
         self.tabs.push(tab.into());
         self
@@ -190,7 +200,7 @@ impl RenderOnce for Tabs {
             .h(z(height))
             .child(lines);
         for (i, tab) in self.tabs.iter().enumerate() {
-            let k = key.part(i as u64 + 16);
+            let k = Self::nth(key, i);
             let is_open = open == Some(i);
             let lit = kit.fade(k, if kit.hovered(k) { 1.0 } else { 0.0 });
             let on = kit.fade(k.part(OPEN), if is_open { 1.0 } else { 0.0 });
@@ -208,7 +218,7 @@ impl RenderOnce for Tabs {
                     text(tab.name.clone(), ty, colour)
                         .absolute()
                         .left(z(0.0))
-                        .top(z(text_top)),
+                        .top(z_up(text_top)),
                 );
 
             // the dot grows a little while it fades in; a mustard one over an ink one changes colour
@@ -244,7 +254,7 @@ impl RenderOnce for Tabs {
                 one = one.tooltip(crate::tip::tip(tip.clone()));
             }
             let on_pick = self.on_pick.clone();
-            one = one.touch(k, cx).on_click(move |_, window, cx| {
+            one = one.cursor_pointer().touch(k, cx).on_click(move |_, window, cx| {
                 if let Some(f) = &on_pick {
                     f(&i, window, cx);
                 }

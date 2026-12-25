@@ -3,16 +3,21 @@
 //!
 //! What it shows is the Mods page as the 1.3.x page drew it, with sample data, so that its
 //! pictures can be laid over pictures of that page. `--extras` adds the parts that page did
-//! not have: links inside wrapped text, a panel that opens gently, a group that dims.
+//! not have: links inside wrapped text, a panel that opens gently, a group that dims. `--fields`
+//! shows sliders and number boxes in a window of their own instead, `--pictures` rows with an eye and the
+//! picture it opens, drawn from made-up scenes.
 //!
 //! `--zoom 1.5` draws it larger, `--at 0,0` places the window (Linux), `--group 3` opens
 //! another group, `--told` starts with the explanations open. `--virtual` stops the clock, so
 //! that `--play` decides the moment: `--play "what,adv:120,flip:2,adv:60"`. Steps: `what`,
-//! `flip:N`, `pick:ROW:N`, `group:N`, `all`, `picture`, `dim`, `adv:MS` (stopped clock),
-//! `wait:MS` (real time), `quit`.
+//! `flip:N`, `pick:ROW:N`, `group:N`, `all`, `picture`, `dim`, `eye:ROW` and
+//! `late` (with `--pictures`; `late` = the pictures are still being read, once more = they have come), `adv:MS` (stopped clock), `wait:MS` (real time), `quit`.
 #![cfg_attr(windows, windows_subsystem = "windows")]
 
+mod fields;
+mod pictures;
 mod sample;
+mod scene;
 
 use std::time::Duration;
 
@@ -42,6 +47,8 @@ enum Step {
     All,
     Picture,
     Dim,
+    Eye(usize),
+    Late,
     Advance(f64),
     Wait(u64),
     Quit,
@@ -60,6 +67,8 @@ impl Step {
             "all" => Step::All,
             "picture" => Step::Picture,
             "dim" => Step::Dim,
+            "eye" => Step::Eye(n()?),
+            "late" => Step::Late,
             "adv" => Step::Advance(n()? as f64),
             "wait" => Step::Wait(n()? as u64),
             "quit" => Step::Quit,
@@ -75,6 +84,8 @@ struct Options {
     group: usize,
     told: bool,
     extras: bool,
+    fields: bool,
+    pictures: bool,
     stopped_clock: bool,
     play: Vec<Step>,
 }
@@ -86,6 +97,8 @@ fn options() -> Options {
         group: 0,
         told: false,
         extras: false,
+        fields: false,
+        pictures: false,
         stopped_clock: false,
         play: Vec::new(),
     };
@@ -107,6 +120,8 @@ fn options() -> Options {
                 match flag {
                     "--told" => o.told = true,
                     "--extras" => o.extras = true,
+                    "--fields" => o.fields = true,
+                    "--pictures" => o.pictures = true,
                     "--virtual" => o.stopped_clock = true,
                     _ => {}
                 }
@@ -181,8 +196,10 @@ impl Gallery {
         let all_on = self.on[self.group].iter().all(|on| *on);
         self.on[self.group].fill(!all_on);
     }
+}
 
-    fn run(&mut self, step: &Step, cx: &mut Context<Self>) {
+impl Plays for Gallery {
+    fn play(&mut self, step: &Step) {
         match step {
             Step::What => self.told = !self.told,
             Step::Flip(n) => {
@@ -199,12 +216,12 @@ impl Gallery {
             Step::All => self.switch_all(),
             Step::Picture => self.picture = !self.picture,
             Step::Dim => self.dim = !self.dim,
-            Step::Advance(ms) => Kit::of(cx).advance(*ms),
-            Step::Wait(_) | Step::Quit => {}
+            Step::Eye(_) | Step::Late | Step::Advance(_) | Step::Wait(_) | Step::Quit => {}
         }
-        cx.notify();
     }
+}
 
+impl Gallery {
     /// The mustard button. A screen draws a button of its own like this: the kit gives the
     /// press, the ring and the colours.
     fn button(&self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement + use<> {
@@ -609,7 +626,12 @@ impl Render for Gallery {
     }
 }
 
-fn run_script(steps: Vec<Step>, cx: &mut Context<Gallery>) {
+/// A window that `--play` can press.
+trait Plays: Render + Sized {
+    fn play(&mut self, step: &Step);
+}
+
+fn run_script<T: Plays>(steps: Vec<Step>, cx: &mut Context<T>) {
     cx.spawn(async move |this, cx| {
         let executor = cx.background_executor().clone();
         let pause = |ms: u64| executor.timer(Duration::from_millis(ms));
@@ -622,7 +644,14 @@ fn run_script(steps: Vec<Step>, cx: &mut Context<Gallery>) {
                     return;
                 }
                 step => {
-                    if this.update(cx, |this, cx| this.run(&step, cx)).is_err() {
+                    let done = this.update(cx, |this, cx| {
+                        if let Step::Advance(ms) = step {
+                            Kit::of(cx).advance(ms);
+                        }
+                        this.play(&step);
+                        cx.notify();
+                    });
+                    if done.is_err() {
                         return;
                     }
                     // the kit sees a change when the window is drawn: let that happen before
@@ -662,27 +691,38 @@ fn main() {
             bounds.origin = point(px(x as f32), px(y as f32));
         }
         let options = options.clone();
-        cx.open_window(
-            WindowOptions {
-                window_bounds: Some(WindowBounds::Windowed(bounds)),
-                titlebar: Some(TitlebarOptions {
-                    title: Some("Deadlock Pack kit".into()),
-                    appears_transparent: true,
-                    ..Default::default()
-                }),
-                is_resizable: false,
+        let window = WindowOptions {
+            window_bounds: Some(WindowBounds::Windowed(bounds)),
+            titlebar: Some(TitlebarOptions {
+                title: Some("Deadlock Pack kit".into()),
+                appears_transparent: true,
                 ..Default::default()
-            },
-            move |_, cx| {
+            }),
+            is_resizable: false,
+            ..Default::default()
+        };
+        if options.pictures {
+            cx.open_window(window, move |_, cx| {
+                cx.new(|cx| {
+                    run_script(options.play.clone(), cx);
+                    pictures::Pictures::new()
+                })
+            })
+            .detach();
+        } else if options.fields {
+            cx.open_window(window, |_, cx| cx.new(|_| fields::Fields::new()))
+                .detach();
+        } else {
+            cx.open_window(window, move |_, cx| {
                 cx.new(|cx| {
                     if !options.play.is_empty() {
                         run_script(options.play.clone(), cx);
                     }
                     Gallery::new(&options)
                 })
-            },
-        )
-        .detach();
+            })
+            .detach();
+        }
         cx.activate(true);
     });
 }

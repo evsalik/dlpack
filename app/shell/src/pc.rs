@@ -12,7 +12,7 @@ pub fn env(pack_dir: &Path) -> Env {
     let temp = std::env::temp_dir();
     Env {
         pack_dir: pack_dir.to_path_buf(),
-        backup_root: documents().join("DeadlockPack backup"),
+        backup_root: backups(),
         steam_path: steam_path(),
         gpu_ids: gpu_ids(),
         cpu: cpu(),
@@ -25,6 +25,11 @@ pub fn env(pack_dir: &Path) -> Env {
         ),
         temp_dir: temp,
     }
+}
+
+/// Where the installs keep their backups and their log.
+pub fn backups() -> PathBuf {
+    documents().join("DeadlockPack backup")
 }
 
 /// The user's Documents folder, wherever Windows has it (OneDrive moves it, for one).

@@ -1,0 +1,43 @@
+[package]
+name = "dlpack-window"
+version = "0.1.0"
+edition.workspace = true
+publish.workspace = true
+description = "The Deadlock Pack window: opens it, owns the desk, draws what the model shows"
+
+[lib]
+name = "dlpack_window"
+path = "src/lib.rs"
+
+[[bin]]
+name = "DeadlockPack"
+path = "src/main.rs"
+
+[dependencies]
+dlpack-kit = { path = "../kit" }
+dlpack-flows = { path = "../flows" }
+dlpack-lists = { path = "../lists" }
+dlpack-text = { path = "../text" }
+dlpack-engine = { path = "../../engine" }
+dlpack-model = { path = "../../model" }
+dlpack-pictures = { path = "../pictures" }
+dlpack-settings = { path = "../settings" }
+# the place rules of the 1.3.x window, until they move out of the shell
+dlpack-shell = { path = "../../shell" }
+async-channel = "2"
+log = "0.4"
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order"] }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+gpui_platform = { workspace = true, features = ["x11"] }
+
+# Without "windows-manifest": the app's own manifest is the only one in the exe.
+[target.'cfg(windows)'.dependencies]
+gpui_platform_windows = { workspace = true, features = ["d3d11"] }
+raw-window-handle = "0.6"
+
+# for examples/practice.rs: a server and a game of its own
+[dev-dependencies]
+dlpack-core = { path = "../../core", features = ["http"] }
+dlpack-shell = { path = "../../shell", features = ["test-server"] }

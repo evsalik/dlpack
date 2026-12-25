@@ -55,6 +55,10 @@ pub struct Setup {
     pub rows: Value,
     /// The manifest's FPS estimate of the settings ({base, farz, ext}), or null.
     pub estimate: Value,
+    /// Row -> choice -> what it does to the FPS, under the window's names. A 0 is a figure too: measured as nothing.
+    pub row_figures: BTreeMap<String, BTreeMap<String, RowFigure>>,
+    /// The pack's own line on who measured its figures, and on what. None: a pack from before there was one.
+    pub measured: Option<String>,
     /// The mods that have a measured figure, [name, percent], in the pack's order.
     pub figures: Vec<(String, f64)>,
     pub whats_new: Vec<News>,
@@ -90,6 +94,7 @@ pub struct ModInfo {
     /// "fps", "fix" or "qol".
     pub group: String,
     pub tip: String,
+    /// The gain as a row shows it: "" for none, "0" for one that was measured as nothing, "~" in front of an estimate.
     pub fps: String,
     /// The tab the row is on: "mods", "map", "graphics" or "sound". None from a pack that does not say: then the
     /// window's own group and text for that name count.
@@ -131,7 +136,8 @@ pub struct ChoiceMod {
 #[serde(default)]
 pub struct MapMod {
     pub name: String,
-    pub fps: String,
+    /// As a mod's own. None: the pack has none, then the window's own figure stands.
+    pub fps: Option<String>,
     pub about: String,
     pub recommended: Option<bool>,
 }
@@ -151,8 +157,17 @@ pub struct Switch {
     pub tip: String,
     pub off: String,
     pub on: String,
-    /// What "on" costs, percent. None: nobody has measured it.
+    /// What "on" does to the FPS, percent. None: nobody has measured it.
     pub fps: Option<f64>,
+}
+
+/// What a choice does to the FPS, percent.
+#[derive(Serialize, Deserialize, Debug, Clone, Default, PartialEq)]
+#[serde(default)]
+pub struct RowFigure {
+    pub fps: f64,
+    /// False for an estimate.
+    pub measured: bool,
 }
 
 /// A mod that is new or changed since the last install made with this app.

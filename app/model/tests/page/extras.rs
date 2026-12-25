@@ -3,7 +3,7 @@
 //! Left to the window's own tests: that Install stays where it is, that the line under the heading is one
 //! line with even gaps, that no row moves when the picks are dropped, and the narrow window (part 4).
 
-use crate::page::{Ask, Hear, Page, hint};
+use crate::page::{Ask, Hear, Page, against, hint};
 use crate::pc::{Who, setup, with};
 use dlpack_model::view::{Control, NoteKind};
 use dlpack_model::{Action, Group, Panel, Picks, State};
@@ -154,7 +154,7 @@ fn the_heading_says_what_happened() {
             pc(mine, "", many()),
             "Your last picks are back",
             "Drop them 13 changes",
-            Some("about +7.5% FPS"),
+            Some("about +6.8% FPS"),
         ),
         (
             "last picks and a new pack",
@@ -273,10 +273,7 @@ fn a_dropped_pack_leaves_no_marks() {
 fn the_full_list_claims_nothing_about_a_dropped_pack() {
     let mut p = Page::with(pc(Who::Mine, "gameinfo", Value::Null));
     p.tab(Panel::Full);
-    assert_eq!(
-        p.says("FPS").as_deref(),
-        Some("About +49% against the plain game")
-    );
+    assert_eq!(p.says("FPS"), Some(against("+49%")));
     let lines = p.lines().join("\n");
     assert!(!lines.contains("already has"), "{lines}");
     assert!(!lines.contains("This install changes"), "{lines}");

@@ -112,6 +112,11 @@ pub struct Opt {
     pub tip: String,
     /// The gain or cost, "+2.1%"; "~" in front marks an estimate and is shown as "about".
     pub fps: Option<String>,
+    /// The pack's figure for it, percent: what the total counts with. None where the pack says nothing, also behind
+    /// a figure of the window's own.
+    pub cost: Option<f64>,
+    /// That figure was measured.
+    pub measured: bool,
 }
 
 /// A row with choices, a switch or a slider.
@@ -148,9 +153,9 @@ pub struct Setting {
     pub generic: bool,
     /// A switch for something the pack hides: its id in the pack, the pick is in `Picks::see`.
     pub see: Option<String>,
-    /// What switching it on costs, percent.
+    /// What switching it on does to the FPS, percent.
     pub cost: f64,
-    /// The gain of a switch, as a row shows it.
+    /// The gain of a switch, as a row shows it. "0": measured as nothing.
     pub fps: Option<String>,
 }
 
@@ -161,6 +166,7 @@ pub struct Mod {
     pub group: Group,
     /// One line on what it does.
     pub tip: String,
+    /// "0": measured as nothing.
     pub fps: String,
     pub old: bool,
     pub tab: Topic,
@@ -173,8 +179,7 @@ pub struct Mod {
     pub at: Vec<String>,
 }
 
-/// The pack's own estimate for its settings, percent: so much, plus so much for the draw distance (two lines in
-/// the game).
+/// The pack's figures for its settings, percent: so much, and so much for the draw distance (two lines in the game).
 #[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq)]
 pub struct Estimate {
     pub base: f64,
@@ -199,6 +204,10 @@ pub struct Pack {
     pub estimate: Estimate,
     /// The mods that have a measured figure, [name, percent].
     pub figures: Vec<(String, f64)>,
+    /// Who measured the figures, and on what: the line under a total.
+    pub source: String,
+    /// The pack was measured. Only then can the window say that a setup makes no difference.
+    pub measured: bool,
     /// The player's own mods.
     pub skins: Vec<Skin>,
     /// The mod behind the rows that are no mod's choice: low, light, voice.

@@ -1,7 +1,8 @@
 //! The pack's rows over the window's own, and the setup as it is found in the game. Ported from the page's host.js
 //! (`rows`, `load`, `offered`, `offer`), quirks included.
 
-use crate::pack::{Estimate, Group, Mod, Opt, Pack, Rec, Setting, Topic};
+use crate::flow::say::js_round;
+use crate::pack::{Estimate, Group, Mod, Opt, PRESETS, Pack, Rec, Setting, Topic};
 use crate::picks::{Picks, YOURS_MIP};
 use crate::setup::{ChoiceMod, ModInfo, Setup, SolColor, Switch};
 use crate::val::Val;
@@ -132,9 +133,7 @@ impl Pack {
         };
         d.opts.push(Opt {
             id: value.clone(),
-            label,
-            tip: tip.to_string(),
-            fps: None,
+            ..made("", &label, tip)
         });
     }
 
@@ -158,13 +157,18 @@ impl Pack {
 
         let (low, light) = (&r.map_mods.low, &r.map_mods.light);
         // what the pack gives no figure for counts nothing, as in gain.rs
-        let figure = |k: &str| r.estimate.get(k).and_then(Value::as_f64).unwrap_or(0.0);
+        let figure = |k: &str| usable(r.estimate.get(k)).unwrap_or(0.0);
         self.estimate = Estimate {
             base: figure("base"),
             farz: figure("farz"),
             ext: figure("ext"),
         };
         self.figures = r.figures.clone();
+        self.measured = r.measured.is_some();
+        if let Some(source) = r.measured.as_ref().filter(|t| !t.is_empty()) {
+            self.source = source.clone();
+        }
+        self.row_figures(r);
         if !low.name.is_empty() {
             self.row_mod.insert("low".to_string(), low.name.clone());
         }
@@ -177,9 +181,9 @@ impl Pack {
                 if !light.about.is_empty() {
                     o.tip = light.about.clone();
                 }
-                let fps = plain(&light.fps);
-                if !fps.is_empty() {
-                    o.fps = Some(fps);
+                // a choice that was measured as nothing says nothing
+                if let Some(fps) = &light.fps {
+                    o.fps = Some(plain(fps)).filter(|f| f != "0");
                 }
             }
             if light.recommended == Some(true) {
@@ -189,8 +193,8 @@ impl Pack {
         let old = self.row_mod.get("low").is_some_and(|name| r.old.contains(name));
         if let Some(at) = self.at("low") {
             let d = &mut self.settings[at];
-            if !low.fps.is_empty() {
-                d.fps = Some(plain(&low.fps));
+            if let Some(fps) = &low.fps {
+                d.fps = Some(plain(fps));
             }
             d.more = some(&low.about);
             d.old = old;
@@ -227,6 +231,74 @@ impl Pack {
             && let Some(at) = self.at("solc")
         {
             self.settings[at].about = r.sol_colors_about.clone();
+        }
+    }
+
+    /// The figures of the choices in a row, all from the pack: what was measured as nothing has no label. The
+    /// window's own stand only where the pack says nothing at all.
+    fn row_figures(&mut self, r: &Setup) {
+        let has = |k: &str| usable(r.estimate.get(k)).is_some();
+        if (has("farz") || has("ext"))
+            && let Some(at) = self.at("farz")
+        {
+            let far = label(self.estimate.farz + self.estimate.ext, false);
+            for o in self.settings[at].opts.iter_mut().filter(|o| o.id.is("6000")) {
+                o.fps = far.clone();
+            }
+        }
+        for (id, figures) in &r.row_figures {
+            let Some(at) = self.at(id) else { continue };
+            for o in &mut self.settings[at].opts {
+                let Some(f) = figures.get(&o.id.to_string()) else {
+                    continue;
+                };
+                o.fps = label(f.fps, f.measured);
+                o.cost = Some(f.fps);
+                o.measured = f.measured;
+                // a text that says it in words is for a pack without a number
+                for words in [" Most FPS.", " FPS not measured."] {
+                    if let Some(tip) = o.tip.strip_suffix(words) {
+                        o.tip = tip.to_string();
+                        break;
+                    }
+                }
+            }
+        }
+        // a switch has room for one figure: what having it on does. The Hideout fix is the only one with choices
+        // that have figures
+        if let Some(at) = self.at("hide") {
+            let d = &mut self.settings[at];
+            let of = |id: &str| {
+                1.0 + d
+                    .opts
+                    .iter()
+                    .find(|o| o.id.is(id))
+                    .and_then(|o| o.cost)
+                    .unwrap_or(0.0)
+                    / 100.0
+            };
+            d.fps = label(100.0 * (of("on") / of("off") - 1.0), true);
+        }
+        // a preset is its three parts
+        let Some(at) = self.at("preset") else { return };
+        for (preset, textures, filter, shader) in PRESETS {
+            let parts = [
+                ("textures", Val::Num(textures)),
+                ("filter", Val::text(filter)),
+                ("shader", Val::text(shader)),
+            ];
+            let (mut factor, mut measured) = (1.0, true);
+            for (id, v) in parts {
+                let row = self.at(id).map(|at| &self.settings[at]);
+                let part = row.and_then(|d| d.opts.iter().find(|o| o.id.same(&v)));
+                if let Some((o, cost)) = part.and_then(|o| Some((o, o.cost.filter(|c| *c != 0.0)?))) {
+                    factor *= 1.0 + cost / 100.0;
+                    measured &= o.measured;
+                }
+            }
+            for o in self.settings[at].opts.iter_mut().filter(|o| o.id.is(preset)) {
+                o.fps = label(100.0 * (factor - 1.0), measured);
+            }
         }
     }
 
@@ -268,7 +340,14 @@ impl Pack {
                     .get("tip")
                     .filter(|t| truthy(t))
                     .map_or_else(String::new, |t| text(Some(t))),
-                fps: o.get("fps").filter(|f| truthy(f)).map(|f| plain(&text(Some(f)))),
+                fps: o
+                    .get("fps")
+                    .filter(|f| truthy(f))
+                    .map(|f| text(Some(f)))
+                    .filter(|f| !nothing(f))
+                    .map(|f| plain(&f)),
+                cost: None,
+                measured: false,
             })
             .collect();
         let at = self.at(&c.id).unwrap_or_else(|| {
@@ -335,6 +414,8 @@ fn made(id: &str, label: &str, tip: &str) -> Opt {
         label: label.to_string(),
         tip: tip.to_string(),
         fps: None,
+        cost: None,
+        measured: false,
     }
 }
 
@@ -350,7 +431,7 @@ fn colour(c: &SolColor) -> Opt {
 
 /// The row of a switch for something the pack hides.
 fn switch(x: &Switch) -> Setting {
-    let cost = x.fps.filter(|n| *n != 0.0 && !n.is_nan());
+    let figure = x.fps.filter(|n| n.is_finite());
     Setting {
         name: plain(&x.name),
         about: x.tip.clone(),
@@ -360,8 +441,8 @@ fn switch(x: &Switch) -> Setting {
         toggle: true,
         // the page asked "is there one" of the id: an empty one made no switch of the row
         see: some(&x.id),
-        cost: cost.unwrap_or(0.0),
-        fps: cost.map(|n| format!("{}{}%", if n > 0.0 { "+" } else { "" }, digits(n))),
+        cost: figure.unwrap_or(0.0),
+        fps: figure.map(|n| percent(n).unwrap_or_else(|| "0".to_string())),
         ..blank(format!("see-{}", plain(&x.id)), Topic::Graphics)
     }
 }
@@ -382,6 +463,29 @@ fn listed(m: &ModInfo, design: &Pack, old: &[String]) -> Mod {
         rec: m.recommended,
         at: m.at.clone(),
     }
+}
+
+/// A figure of the estimate that can be counted with.
+fn usable(v: Option<&Value>) -> Option<f64> {
+    v.and_then(Value::as_f64).filter(|n| n.is_finite() && *n > -100.0)
+}
+
+/// A figure as a row shows it, "-6%". None for one that is nothing.
+fn percent(n: f64) -> Option<String> {
+    let x = js_round(n * 10.0) / 10.0;
+    let sign = if x > 0.0 { "+" } else { "" };
+    (x != 0.0 && !x.is_nan()).then(|| format!("{sign}{}%", digits(x)))
+}
+
+/// The same with "~" in front of an estimate.
+fn label(n: f64, measured: bool) -> Option<String> {
+    percent(n).map(|t| if measured { t } else { format!("~{t}") })
+}
+
+/// "0", "+0%", "~-0": a figure in a text that says there is none.
+fn nothing(fps: &str) -> bool {
+    let t = fps.trim_start_matches(['~', '+', '-']);
+    t.strip_suffix('%').unwrap_or(t) == "0"
 }
 
 /// Text from the pack went into the page's HTML: it loses what could begin markup there.

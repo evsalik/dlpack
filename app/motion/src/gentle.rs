@@ -64,6 +64,16 @@ impl Gentle {
         }
     }
 
+    /// Shuts it because another one of the same height opens now. Together they keep that height,
+    /// so nothing below them moves.
+    pub fn make_room(&mut self, now: f64, at_once: bool) {
+        if at_once {
+            self.spring.jump(0.0);
+        } else if self.is_open() {
+            self.spring.yield_to_opening(now);
+        }
+    }
+
     /// One frame.
     pub fn step(&mut self, now: f64) {
         self.spring.step(now);
@@ -338,6 +348,36 @@ mod tests {
             s.step(4.0 * i as f64);
         }
         assert_eq!(g2.p(), s.p());
+    }
+
+    // The picture of one row shuts while that of another opens: the window must keep its height.
+    #[test]
+    fn a_panel_that_makes_room_shuts_as_the_other_opens() {
+        let full = 299.0;
+        let (mut a, mut b) = (Gentle::new(true), Gentle::new(false));
+        a.make_room(0.0, false);
+        b.set_open(0.0, true, false);
+        assert!(!a.is_open());
+        let mut now = 0.0;
+        for frame in [4.0, 16.7, 6.1, 60.0].iter().cycle().take(60) {
+            now += frame;
+            a.step(now);
+            b.step(now);
+            let sum = a.reveal(full).room + b.reveal(full).room;
+            assert!((sum - full).abs() < 1e-9, "{now} ms: {sum}");
+        }
+        assert!(!a.moving() && !b.moving() && !a.shows());
+        // said again, or as plain shutting, it goes on as it was
+        let mut c = Gentle::new(true);
+        c.make_room(0.0, false);
+        c.step(40.0);
+        let before = c;
+        c.make_room(44.0, false);
+        c.set_open(44.0, false, false);
+        assert_eq!(c, before);
+        // and after a key it is shut at once
+        c.make_room(44.0, true);
+        assert!(!c.shows());
     }
 
     #[test]

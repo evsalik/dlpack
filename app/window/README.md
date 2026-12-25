@@ -7,6 +7,14 @@ with 1.97, and GPUI's crates stay out of that line's `Cargo.lock`. `rust-toolcha
 | Crate | What |
 |---|---|
 | `kit` (`dlpack-kit`) | The parts every screen is drawn with. `cargo run --example gallery` shows them |
+| `text` (`dlpack-text`) | The model's blocks of text: labels with lists, small headings, links. Its tests hold every word against the 1.3.x page |
+| `lists` (`dlpack-lists`) | The panels made of that text. `cargo run -p dlpack-lists --example lists` shows them with samples |
+| `flows` (`dlpack-flows`) | The head with its big button in every state, and the panels of an install: finished, the questions, what stands there afterwards |
+| `pictures` (`dlpack-pictures`) | Reads the pictures of the settings, shrinks them to the pixels of their place and holds only those on the screen |
+| `program` (`dlpack-window`) | The app itself: opens the window, owns the desk, draws the model's view. `program/README.md` says how a screen is added |
+
+The window's font is Archivo, under the SIL Open Font License 1.1: the font files and the licence's text are in
+`kit/fonts/`.
 
 ## Which GPUI
 
@@ -57,7 +65,10 @@ forks on GitHub, also pinned by commit there: `async-task`, `font-kit`, `xim-rs`
    is refused.
 4. `cargo test`, the gallery's pictures, and the window test on a real Windows PC (text, the window's edge
    while it grows, processor use at rest) before any release.
-5. Keep a copy of the new source, and write commit, date and checksum into the table above.
+5. `program/src/no_window.rs` knows GPUI's words for a window that cannot open, and the name of its thread that
+   waits for the screen: look whether they are still the same (`connect_initially`, `check_can_show_windows` and
+   `begin_vsync_thread` in GPUI's Windows `platform.rs`).
+6. Keep a copy of the new source, and write commit, date and checksum into the table above.
 
 ## Build
 
