@@ -1,7 +1,7 @@
 //! A few pieces of small text, set into lines: the words beside the big figure and the facts at the foot of a panel.
 
 use dlpack_kit::gpui::{AnyElement, Rgba, Window, div, prelude::*};
-use dlpack_kit::{ARCHIVO_500, Kit, Link as KitLink, Type, text, z};
+use dlpack_kit::{ARCHIVO_500, Kit, Link as KitLink, Place, Placed, Type, Words, spot, text, words, z};
 use dlpack_model::Action;
 use dlpack_model::flow::{Act, Link, Piece};
 use dlpack_text::link_id;
@@ -20,6 +20,8 @@ pub(crate) struct Para {
     ty: Type,
     kinds: Vec<Kind>,
     lines: Vec<Vec<Run>>,
+    /// The lines the text itself asked for.
+    asked: Vec<usize>,
 }
 
 fn style(ty: Type, kind: &Kind) -> Type {
@@ -86,6 +88,12 @@ fn words_of(pieces: &[Piece], kinds: &mut Vec<Kind>) -> Vec<Vec<Word>> {
     lines
 }
 
+/// What a screen reader reads for the box at this place and of this size.
+pub(crate) fn over((x, y): (f32, f32), (width, height): (f32, f32), words: Words) -> Placed {
+    let whole = div().relative().w(z(width)).h(z(height)).child(words);
+    spot(x, y, whole)
+}
+
 impl Para {
     pub fn new(kit: &Kit, window: &Window, pieces: &[Piece], ty: Type, width: f32) -> Para {
         Para::measured(pieces, ty, width, |t, ty| kit.width(window, t, ty))
@@ -95,12 +103,19 @@ impl Para {
         let mut kinds = Vec::new();
         let words = words_of(pieces, &mut kinds);
         let wide = |part: usize, t: &str| measure(t, style(ty, &kinds[part]));
-        let lines = if words.iter().all(Vec::is_empty) {
-            Vec::new()
-        } else {
-            words.iter().flat_map(|l| set(l, width, wide)).collect()
-        };
-        Para { ty, kinds, lines }
+        let (mut lines, mut asked) = (Vec::new(), Vec::new());
+        if !words.iter().all(Vec::is_empty) {
+            for line in &words {
+                asked.push(lines.len());
+                lines.extend(set(line, width, wide));
+            }
+        }
+        Para {
+            ty,
+            kinds,
+            lines,
+            asked,
+        }
     }
 
     pub fn height(&self) -> f32 {
@@ -112,6 +127,33 @@ impl Para {
         ends.fold(0.0, f32::max)
     }
 
+    /// The words for a screen reader, at `x`, `y` as in [`Para::draw`]: what stands between two links, or on
+    /// a line the text asked for, is one piece.
+    /// The links are read by themselves.
+    pub fn read(&self, id: usize, x: f32, y: f32) -> impl Iterator<Item = AnyElement> + use<> {
+        let mut pieces = vec![String::new()];
+        let runs = self.lines.iter().enumerate();
+        let runs = runs.flat_map(|(n, line)| line.iter().enumerate().map(move |(i, run)| (n, i, run)));
+        for (n, i, run) in runs {
+            if i == 0 && self.asked.contains(&n) {
+                pieces.push(String::new());
+            }
+            if matches!(self.kinds[run.part], Kind::Link(_)) {
+                pieces.push(String::new());
+                continue;
+            }
+            let piece = pieces.last_mut().expect("there is always one");
+            if !piece.is_empty() {
+                piece.push(' ');
+            }
+            *piece += &run.text;
+        }
+        let (width, height) = (self.width(), self.height());
+        pieces.into_iter().enumerate().map(move |(n, piece)| {
+            over((x, y), (width, height), words(("para", id << 8 | n), piece)).into_any_element()
+        })
+    }
+
     /// The text with its first line at `x`, `y`: `plain` for words, `strong` for what stands out.
     pub fn draw(&self, x: f32, y: f32, plain: Rgba, strong: Rgba, on: Option<&OnAction>) -> Vec<AnyElement> {
         let mut out = Vec::new();
@@ -119,7 +161,7 @@ impl Para {
             for run in line {
                 let kind = &self.kinds[run.part];
                 let ty = style(self.ty, kind);
-                let place = div().absolute().left(z(x + run.x)).top(z(y + i as f32 * ty.line));
+                let place = div().left(z(x + run.x));
                 let one = match kind {
                     Kind::Words => place.child(text(run.text.clone(), ty, plain)),
                     Kind::Strong => place.child(text(run.text.clone(), ty, strong)),
@@ -133,7 +175,7 @@ impl Para {
                         place.child(link)
                     }
                 };
-                out.push(one.into_any_element());
+                out.push(one.at(y + i as f32 * ty.line).into_any_element());
             }
         }
         out

@@ -35,6 +35,24 @@ pub type Send = Rc<dyn Fn(Action, &mut Window, &mut App)>;
 pub struct Drawn {
     pub element: AnyElement,
     pub height: f32,
+    /// The open picture of a setting, if there is one.
+    pub peek: Option<Peek>,
+}
+
+/// A row whose picture is open or opens now. All heights are those the panel will have once the picture is
+/// open and another one that shuts for it is gone, in px of the design from the panel's top edge: a window
+/// too low for the whole panel can move it to where both will be seen while the picture opens.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Peek {
+    /// Which picture.
+    pub key: Key,
+    /// From the top of the row to the foot of the picture under it.
+    pub top: f32,
+    pub foot: f32,
+    /// The height of the whole panel.
+    pub whole: f32,
+    /// How far it has opened, 0 to 1.
+    pub share: f32,
 }
 
 /// The width of the rows, and what is free beside and above them, in px of the design.
@@ -84,6 +102,7 @@ pub fn panel_coming(view: &RowsPanel, send: Send, at: Arrive, window: &mut Windo
             draw.fade = whole;
             if let Some((height, element)) = drawn {
                 nth += 1;
+                draw.ends.row(height);
                 rows = rows.row(height, row::beside(element, right, down, height));
             }
             if let Some((height, element)) = draw.picture(row) {
@@ -91,9 +110,10 @@ pub fn panel_coming(view: &RowsPanel, send: Send, at: Arrive, window: &mut Windo
             }
         }
     }
-    let (fade, cut) = (draw.fade, draw.cut);
+    let (fade, cut, ends) = (draw.fade, draw.cut, draw.ends);
     let foot = foot::room(&view.foot, &cut, window, cx);
     let height = head.height() + rows.height() + foot;
+    let peek = ends.peek(head.height(), foot);
     let within = |left: f32| div().absolute().left(z(left)).top(z(0.0)).w(z(ROW));
     let all = Column::new()
         .row(head.height(), head)
@@ -114,7 +134,11 @@ pub fn panel_coming(view: &RowsPanel, send: Send, at: Arrive, window: &mut Windo
         })
         .child(all)
         .into_any_element();
-    Drawn { element, height }
+    Drawn {
+        element,
+        height,
+        peek,
+    }
 }
 
 /// Escape was pressed: shuts the open picture, if there is one, and puts the keyboard on its eye.

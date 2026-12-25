@@ -2,7 +2,7 @@
 
 use std::borrow::Cow;
 
-use gpui::{App, Div, FontFeatureTag, FontFeatures, Rgba, SharedString, div, prelude::*};
+use gpui::{App, Div, FontFeatureTag, FontFeatures, Pixels, Rgba, SharedString, div, prelude::*};
 
 use crate::scale::{screen, z, zoom};
 
@@ -93,6 +93,19 @@ impl Type {
         // a quarter of a pixel under the row, so that no rounding takes it to the next one
         let (ascent, descent) = (0.878 * self.size * zoom, 0.210 * self.size * zoom);
         Some(2.0 * ((page + 0.25) / screen - ascent) + ascent + descent)
+    }
+
+    /// The line height to give GPUI for one line in this style: its letters then stand on the row of the
+    /// screen the page had them on.
+    pub(crate) fn line_to_draw(&self) -> Pixels {
+        self.line_for_the_page(zoom(), screen())
+            .map_or(z(self.line), gpui::px)
+    }
+
+    /// How far under the top of a line of this type a line of `other` begins that stands beside it on the
+    /// same baseline, in px of the design, at `scale`: Chrome's baselines are whole pixels of the screen.
+    pub fn beside(&self, other: Type, scale: f32) -> f32 {
+        (self.baseline_on_screen(scale) - other.baseline_on_screen(scale)) / scale
     }
 
     /// The same style `share` of the way pressed down to 97 %. In three steps, so that the
@@ -256,6 +269,16 @@ mod tests {
         let line = Type::NOTE_TIGHT.line_for_the_page(1.5, 1.0).unwrap();
         let at = (line - 1.088 * 19.5) / 2.0 + 0.878 * 19.5;
         assert!((at - 18.25).abs() < 0.001, "{at}");
+    }
+
+    // The FPS total beside the line under the heading, on the page: rows from the one line's top to the
+    // other's.
+    #[test]
+    fn a_line_beside_another_stands_on_its_baseline() {
+        for (scale, down) in [(1.0, 4.0), (1.25, 4.0), (1.5, 6.0), (1.75, 6.0)] {
+            let beside = Type::BODY.beside(Type::NOTE_TIGHT, scale);
+            assert_eq!((beside * scale).round(), down, "at {scale}");
+        }
     }
 
     // Chrome with the page's own style sheet: a choice of 15 px with a gain of 13 px behind it, less

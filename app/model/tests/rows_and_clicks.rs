@@ -316,6 +316,29 @@ fn the_field_of_view_and_its_box() {
 }
 
 #[test]
+fn the_resolution_the_game_runs_at_is_shown_as_picked() {
+    // the game runs at a size of the list, which the setup gives as that size and not as "keep"
+    let mut m = model(true, |v| v["choices"]["res"] = json!("1920x1080"));
+    m.apply(Action::Toggle(Panel::Graphics));
+    let picked = |m: &Model| -> Vec<String> {
+        options(&row(m, "res"))
+            .into_iter()
+            .filter(|o| o.1)
+            .map(|o| o.0)
+            .collect()
+    };
+    assert_eq!(picked(&m), ["1920×1080"]);
+    m.apply(pick("res", "1440x1080"));
+    assert_eq!(picked(&m), ["1440×1080"]);
+    let ringed: Vec<String> = options(&row(&m, "res"))
+        .into_iter()
+        .filter(|o| o.3)
+        .map(|o| o.0)
+        .collect();
+    assert_eq!(ringed, ["1920×1080"], "and keeps the mark of what is in the game");
+}
+
+#[test]
 fn the_custom_size() {
     let mut m = model(true, |_| {});
     m.apply(Action::Toggle(Panel::Graphics));
@@ -377,6 +400,25 @@ fn the_custom_size() {
         (m.s.get("ch"), m.ui.refused.clone()),
         (Some(&"1080".into()), None)
     );
+}
+
+#[test]
+fn the_custom_size_is_never_half() {
+    // a game that runs at a size of the list comes with no numbers for the two boxes
+    let mut m = model(true, |v| {
+        v["choices"]["res"] = json!("1920x1080");
+        v["choices"]["cw"] = json!("");
+        v["choices"]["ch"] = json!("");
+    });
+    m.apply(Action::Toggle(Panel::Graphics));
+    m.apply(pick("res", "custom"));
+    assert_eq!(m.pack.label(&m.s, "res"), "1920×1080", "both boxes begin filled");
+    m.apply(Action::Size {
+        side: Side::Width,
+        text: "99".into(),
+    });
+    m.apply(Action::SizeDone(Side::Width));
+    assert_eq!(m.pack.label(&m.s, "res"), "1920×1080", "refused: still whole");
 }
 
 #[test]
@@ -539,4 +581,19 @@ fn use_everything_recommended() {
     assert_eq!((m.pack.off(&s), s.fov()), (vec![], 2.4));
     // what the pack recommends nothing for stays: the lighting, the resolution, a mod without advice
     assert!(s.is("light", "game") && s.is("res", "1440x1080") && s.has("Kill sounds"));
+}
+
+#[test]
+fn less_closes_fine_tune_again() {
+    let mut m = model(true, |_| {});
+    m.apply(Action::Toggle(Panel::Graphics));
+    let shown = |m: &Model, key: RowKey| rows(m).rows.iter().any(|r| r.key == key && r.shown);
+    let textures = || RowKey::Setting("textures".to_string());
+    assert!(shown(&m, RowKey::Fine) && !shown(&m, RowKey::Less) && !shown(&m, textures()));
+    m.apply(Action::Fine);
+    assert!(!shown(&m, RowKey::Fine) && shown(&m, RowKey::Less) && shown(&m, textures()));
+    m.apply(pick("textures", 2.0));
+    m.apply(Action::Less);
+    assert!(shown(&m, RowKey::Fine) && !shown(&m, RowKey::Less) && !shown(&m, textures()));
+    assert_eq!(m.s.get("textures"), Some(&2.into()), "what was picked stays");
 }

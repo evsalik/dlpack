@@ -11,10 +11,12 @@ use std::time::{Duration, Instant};
 use dlpack_engine::{Ask, Desk, Engine};
 use dlpack_kit::gpui::{
     self, App, ClipboardItem, ClipboardKind, Context, ElementId, KeyDownEvent, MouseButton, MouseDownEvent,
-    MouseMoveEvent, MouseUpEvent, PathPromptOptions, Render, ScrollDelta, ScrollEvent, Task, WeakEntity,
-    Window, canvas, div, prelude::*, px, size,
+    MouseMoveEvent, MouseUpEvent, Render, ScrollDelta, ScrollEvent, Task, WeakEntity, Window, canvas, div,
+    prelude::*, px, size,
 };
-use dlpack_kit::{BASE, Dot, Key, Kit, MID, PANEL, Tab, Tabs, Touch, col, rings_watched, root, z, zoom};
+use dlpack_kit::{
+    BASE, Dot, Key, Kit, MID, PANEL, Place, Tab, Tabs, Touch, col, rings_watched, root, tall, z, zoom,
+};
 use dlpack_lists::{PasteAnywhere, clipboard_text};
 use dlpack_model::action::{Cue, Focus};
 use dlpack_model::flow::Act;
@@ -28,8 +30,9 @@ use crate::pipe::{self, Heard, In, Out, Pace, Pipe, Said, Seen, Waiting};
 use crate::screen::{Coming, Send};
 use crate::screens::{Screens, open_panel};
 use crate::scroll::{Scrolled, room};
+use crate::timing::Timing;
 use crate::title::{self, Title};
-use crate::{WIDTH, open, win};
+use crate::{WIDTH, open, picker, win};
 use dlpack_shell::window::Moved;
 
 const TITLE: f32 = title::HEIGHT;
@@ -60,6 +63,8 @@ pub struct Frame {
     due: Option<Task<()>>,
     stopped_clock: bool,
     views: Option<PathBuf>,
+    /// `--timing`.
+    timing: Option<Timing>,
     at: Option<(i32, i32)>,
     opened: bool,
     touched: bool,
@@ -68,6 +73,7 @@ pub struct Frame {
     side: Option<f32>,
     /// Windows' name for the window, once it is open.
     hwnd: win::Handle,
+    edge: win::Edge,
     /// Where the player had the window before it was moved up to fit on the screen.
     home: Rc<Cell<Moved>>,
     /// The size last asked for, in the screen's pixels: asked once.
@@ -138,12 +144,14 @@ impl Frame {
             due: None,
             stopped_clock: args.stopped_clock,
             views: args.views,
+            timing: args.timing.as_deref().and_then(Timing::new),
             at: args.at,
             opened: false,
             touched: false,
             shown: None,
             side: None,
             hwnd: 0,
+            edge: win::Edge::default(),
             home: Rc::default(),
             asked: None,
             scroll: Scrolled::default(),
@@ -240,17 +248,10 @@ impl Frame {
                 // always an answer, also an empty one: the panel then says that no setup is in the clipboard
                 desk.act(Action::Flow(Act::Paste(Some(clipboard_text(cx)))));
             }
-            Ask::PickFolder(_from) => {
-                let options = PathPromptOptions {
-                    files: false,
-                    directories: true,
-                    multiple: false,
-                    prompt: None,
-                };
-                let picked = cx.prompt_for_paths(options);
+            Ask::PickFolder(from) => {
+                let picked = picker::folder(self.hwnd, from, cx);
                 cx.spawn(async move |frame, cx| {
-                    let folder = picked.await.ok().and_then(Result::ok).flatten();
-                    let folder = folder.and_then(|mut folders| folders.pop());
+                    let folder = picked.await;
                     let _ = frame.update(cx, |frame, cx| {
                         if let Some(desk) = &mut frame.desk {
                             desk.picked(folder);
@@ -273,6 +274,12 @@ impl Frame {
             None => cx.quit(),
         }
         self.after(cx);
+    }
+
+    /// Draws this view from the next picture on.
+    #[cfg(test)]
+    pub(crate) fn shows(&mut self, view: View) {
+        self.view = Rc::new(view);
     }
 
     /// The window is open: from now on it is fitted by Windows' own calls where there are any.
@@ -607,9 +614,8 @@ impl Frame {
             .id("frame-panel-bar")
             .absolute()
             .left(z(WIDTH - BAR_WIDTH))
-            .top(z(top))
             .w(z(BAR_WIDTH))
-            .h(z(shown))
+            .h(tall(shown))
             .child(pointer.absolute().size_full())
             .child(handle)
             .on_mouse_down(
@@ -621,6 +627,7 @@ impl Frame {
                     cx.notify();
                 }),
             )
+            .at(top)
     }
 
     /// With a pipe: what this picture is drawn into, and a word on the pipe once it has been on the screen.
@@ -669,6 +676,7 @@ impl Frame {
         let send = self.send.clone();
         div().absolute().left(z(PAD)).top(z(0.0)).child(
             Tabs::thick(TABS_ID)
+                .called("Settings")
                 .tabs(tabs)
                 .open(shown.iter().position(|tab| tab.open))
                 .spread(WIDTH - 2.0 * PAD)
@@ -715,6 +723,18 @@ fn play(steps: Vec<Step>, cx: &mut Context<Frame>) {
 impl Render for Frame {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let kit = Kit::of(cx);
+        if self.timing.is_some() {
+            let (frame, began) = (cx.entity().downgrade(), Instant::now());
+            // done once the picture has been handed to Windows
+            cx.defer(move |cx| {
+                let _ = frame.update(cx, |frame, cx| {
+                    let (moving, ended) = (frame.moving(cx), Instant::now());
+                    if let Some(timing) = &mut frame.timing {
+                        timing.picture(began, ended, moving);
+                    }
+                });
+            });
+        }
         kit.frame(window);
         if let Some(album) = Album::of(cx) {
             album.frame(window, cx);
@@ -763,25 +783,24 @@ impl Render for Frame {
             }));
         // On Windows the part that is drawn in begins inside Windows' thin edge. The page of app 1.3.x began
         // under that edge, at the corner that is seen: so does this, and the edge hides as much of it.
-        let (right, down) = win::edge(self.hwnd);
         let scale = window.scale_factor();
+        let (right, down) = self.edge.of(self.hwnd, scale);
         let mut all = div()
             .absolute()
             .left(px(-(right as f32) / scale))
-            .top(px(-(down as f32) / scale))
             .w(z(WIDTH))
             .child(title)
-            .child(div().absolute().left(z(0.0)).top(z(TITLE)).child(head.element));
+            .child(div().absolute().left(z(0.0)).child(head.element).at(TITLE));
         if with_tabs {
             top += ABOVE_TABS;
             all = all.child(
                 div()
                     .absolute()
                     .left(z(0.0))
-                    .top(z(top))
                     .w(z(WIDTH))
-                    .h(z(TABS))
-                    .child(self.tabs()),
+                    .h(tall(TABS))
+                    .child(self.tabs())
+                    .at(top),
             );
             top += TABS;
         }
@@ -803,7 +822,11 @@ impl Render for Frame {
                     Some(_) => {}
                     None => self.ringed = None,
                 }
-                let cut = room(self.tallest(window, cx), top, panel.height);
+                // a setting's picture that opens takes the panel with it to where all of it is seen
+                let tallest = self.tallest(window, cx);
+                let peek = open.and_then(|panel| self.screens.peek(panel));
+                self.scroll.peek(peek, top, tallest, now);
+                let cut = room(tallest, top, panel.height);
                 let shown = cut.unwrap_or(panel.height);
                 let at = self.scroll.place(top, cut, panel.height, now);
                 if self.scroll.moving(now) {
@@ -819,9 +842,8 @@ impl Render for Frame {
                 let mut place = div()
                     .absolute()
                     .left(z(0.0))
-                    .top(z(top))
                     .w(z(WIDTH))
-                    .h(z(shown))
+                    .h(tall(shown))
                     .bg(col(PANEL))
                     .overflow_hidden()
                     .child(rings_watched(whole));
@@ -829,7 +851,7 @@ impl Render for Frame {
                     place = place
                         .on_scroll(cx.listener(|frame, wheel: &ScrollEvent, _, cx| frame.wheel(wheel, cx)));
                 }
-                all = all.child(place);
+                all = all.child(place.at(top));
                 if let Some(handle) = self.scroll.handle(now) {
                     all = all.child(self.bar(top, shown, handle, cx));
                 }
@@ -853,7 +875,7 @@ impl Render for Frame {
             });
             let _ = desk;
         }
-        whole.child(all.h(z(height)))
+        whole.child(all.h(z(height)).at_corner(down as f32))
     }
 }
 

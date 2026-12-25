@@ -3,13 +3,14 @@
 use std::rc::Rc;
 
 use gpui::{
-    App, ClickEvent, Div, ElementId, IntoElement, MouseButton, RenderOnce, SharedString, Stateful, Window,
-    div, prelude::*,
+    App, ClickEvent, Div, ElementId, IntoElement, MouseButton, RenderOnce, Role, SharedString, Stateful,
+    Window, div, prelude::*,
 };
 
 use crate::motion::{Bez, PRESS_MS};
+use crate::reader::{Reader, words};
 use crate::root::{Touch, ring, stop};
-use crate::scale::{dots, screen, z, zoom};
+use crate::scale::{Place, dots, screen, spot, z, zoom};
 use crate::state::{Key, Kit};
 use crate::text::{Type, text};
 use crate::theme::{Fade, INK, MID, UNDERLINE_REST, WHITE, col, col_a, mix};
@@ -64,6 +65,7 @@ pub struct Link {
     words: SharedString,
     ty: Type,
     lit: bool,
+    opens: Option<bool>,
     quiet_line: bool,
     light: bool,
     min_width: f32,
@@ -89,6 +91,7 @@ impl Link {
             words: words.into(),
             ty: Type::SMALL,
             lit: false,
+            opens: None,
             quiet_line: false,
             light: false,
             min_width: 0.0,
@@ -106,6 +109,11 @@ impl Link {
     /// What it opens is open: the words are lit.
     pub fn lit(mut self, lit: bool) -> Self {
         self.lit = lit;
+        self
+    }
+    /// It opens and shuts something, and whether that is open now: a screen reader says so.
+    pub fn opens(mut self, open: Option<bool>) -> Self {
+        self.opens = open;
         self
     }
     /// The line under it stays faint while it is lit, as under "What they do".
@@ -175,7 +183,7 @@ impl RenderOnce for Link {
         };
         let coming = self.coming.filter(|c| c.share < 1.0);
         let pieces = match coming.and_then(|c| Some((c, self.words.split_at_checked(c.letters)?))) {
-            None => vec![one(self.words.clone(), words_w, self.fade)],
+            None => vec![one(self.words.clone(), words_w, self.fade).at(0.0)],
             // the number moves with its own bit of the line, the rest stands still
             Some((c, (number, rest))) => {
                 let at = kit.width(window, number, self.ty);
@@ -184,17 +192,18 @@ impl RenderOnce for Link {
                     ..self.fade
                 };
                 vec![
-                    one(number.to_string().into(), at, faint).top(z((1.0 - c.share) * c.from)),
-                    div().absolute().left(z(at)).top(z(0.0)).child(one(
-                        rest.to_string().into(),
-                        words_w - at,
-                        self.fade,
-                    )),
+                    one(number.to_string().into(), at, faint).at((1.0 - c.share) * c.from),
+                    div()
+                        .left(z(at))
+                        .child(one(rest.to_string().into(), words_w - at, self.fade))
+                        .at(0.0),
                 ]
             }
         };
         let mut link = div()
             .id(self.id)
+            .role(Role::Button)
+            .aria_label(self.words.clone())
             .relative()
             .flex_none()
             .w(z(w))
@@ -205,8 +214,15 @@ impl RenderOnce for Link {
             link = link.child(ring(6.0, if self.light { 2.0 } else { 3.0 }));
         }
         let on_click = self.on_click;
+        let by_reader = on_click.clone();
         // a link inside a row is not the row: its press goes no further
-        link.cursor_pointer()
+        link.reached(&focus.handle)
+            .opened_by_reader(self.opens, move |window, cx| {
+                if let Some(f) = &by_reader {
+                    f(&ClickEvent::default(), window, cx);
+                }
+            })
+            .cursor_pointer()
             .touch_with_hint(key, self.hint, cx)
             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
             .on_click(move |ev, window, cx| {
@@ -367,8 +383,12 @@ impl RenderOnce for LinkedText {
             })
             .collect();
         let mut seen = vec![0usize; self.parts.len()];
-        let mut block = div().id(self.id).flex().flex_col().flex_none().w(z(self.width));
-        for line in lines {
+        let mut block = div()
+            .id(self.id)
+            .flex_none()
+            .w(z(self.width))
+            .h(z(ty.line * lines.len() as f32));
+        for (n, line) in lines.into_iter().enumerate() {
             let mut row = div().flex().flex_row().h(z(ty.line));
             for run in line {
                 let w = kit.width(window, &run.words, ty);
@@ -384,7 +404,17 @@ impl RenderOnce for LinkedText {
                             .ml(z(left))
                             .child(piece(run.words.into(), ty, w, *hover, *hover, fade));
                         if nth == 0 {
-                            link = link.track_focus(&focus.handle);
+                            let by_reader = on_click.clone();
+                            link = link
+                                .role(Role::Button)
+                                .aria_label(Self::words_of(&self.parts[run.part]).trim().to_string())
+                                .track_focus(&focus.handle)
+                                .reached(&focus.handle)
+                                .pressed_by_reader(move |window, cx| {
+                                    if let Some(f) = &by_reader {
+                                        f(&ClickEvent::default(), window, cx);
+                                    }
+                                });
                         }
                         if focus.ring {
                             link = link.child(ring(6.0, 3.0));
@@ -398,10 +428,18 @@ impl RenderOnce for LinkedText {
                             },
                         ));
                     }
-                    _ => row = row.child(text(run.words, ty, plain).flex_none().ml(z(left))),
+                    (part, _) => {
+                        let mut bit = text(run.words, ty, plain).relative().flex_none().ml(z(left));
+                        if seen[run.part] == 0 {
+                            let whole = Self::words_of(part).trim().to_string();
+                            bit = bit.child(words(("words", run.part), whole));
+                        }
+                        seen[run.part] += 1;
+                        row = row.child(bit);
+                    }
                 }
             }
-            block = block.child(row);
+            block = block.child(spot(0.0, n as f32 * ty.line, row));
         }
         block
     }

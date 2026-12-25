@@ -138,6 +138,8 @@ pub enum RowKey {
     Own(String),
     /// The link "Fine-tune".
     Fine,
+    /// The link "Less" in its place, while what is behind it shows.
+    Less,
     /// The small heading "Show more" or "Show more (costs FPS)".
     SeeHead,
     /// The note that Project Sol is not updated for this Deadlock build.

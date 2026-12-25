@@ -7,7 +7,7 @@ mod paste;
 
 use std::rc::Rc;
 
-use dlpack_kit::{Column, Kit, PANEL, Type, col, text, z};
+use dlpack_kit::{Column, Kit, PANEL, Type, col, spot, text, words};
 use dlpack_model::flow::{Link, TextPanel};
 use dlpack_model::view::Panel;
 use dlpack_text::{Arrival, TextBlocks};
@@ -83,12 +83,14 @@ impl RenderOnce for ListPanel {
         if let Some(f) = self.on_link {
             blocks = blocks.on_link(move |link, window, cx| f(link, window, cx));
         }
-        let place = |top: f32| div().absolute().left(z(SIDE)).top(z(top));
-        let hint = place(2.0).child(text(self.hint, Type::NOTE, col(dlpack_kit::MID)));
+        let hint = text(self.hint.clone(), Type::NOTE, col(dlpack_kit::MID))
+            .relative()
+            .child(words("list-hint", self.hint).told());
+        let hint = spot(SIDE, 2.0, hint);
         div().flex_none().w_full().bg(col(PANEL)).child(
             Column::new()
                 .space(TOP)
-                .row(high, place(0.0).child(blocks))
+                .row(high, spot(SIDE, 0.0, blocks))
                 .row(foot(self.panel.panel), hint),
         )
     }

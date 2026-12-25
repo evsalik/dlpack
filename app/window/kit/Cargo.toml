@@ -13,6 +13,10 @@ path = "src/lib.rs"
 dlpack-motion = { path = "../../motion" }
 gpui.workspace = true
 
+# tests/ press keys in windows that nobody sees
+[dev-dependencies]
+gpui = { workspace = true, features = ["test-support"] }
+
 # The gallery (examples/gallery) opens a real window, so it needs a platform.
 [target.'cfg(target_os = "linux")'.dev-dependencies]
 gpui_platform = { workspace = true, features = ["x11"] }

@@ -17,6 +17,8 @@ const STAY: u64 = 600;
 const STILL: u32 = 10_000;
 /// How long the bar takes from one step's share to the next, ms.
 const EASE: u32 = 300;
+/// How long the full bar stands before the finished screen takes its place, ms.
+const FULL: u32 = 180;
 
 impl Bar {
     /// The bar goes to `share` within `ms`, the button says it in percent.
@@ -273,6 +275,23 @@ pub(crate) fn installed(
         turn_to(model, State::Failed, None, fx);
         return;
     }
+    let start = &mut model.flow.start;
+    start.bar.paint(1.0, 0);
+    start.done = Some((reply, setup));
+    fx.push(Effect::After {
+        ms: FULL,
+        act: Box::new(Act::Timer(Timer::Full(run))),
+    });
+}
+
+/// The full bar has been seen: the finished screen.
+pub(crate) fn full_due(model: &mut Model, run: u64, fx: &mut Vec<Effect>) {
+    if run != model.flow.run {
+        return;
+    }
+    let Some((reply, setup)) = model.flow.start.done.take() else {
+        return;
+    };
     // the own mods that were switched off went to the backup, and the setup that is read now no longer has them
     let gone = model.skins_off(&model.s);
     if let Some(setup) = setup {
@@ -283,7 +302,6 @@ pub(crate) fn installed(
     model.flow.world.gain = reply.gain;
     model.flow.world.notes = reply.notes;
     model.flow.start.has = model.pack.pack.clone();
-    model.flow.start.bar.paint(1.0, 0);
     update::installed(model);
     full::finish(model, gone, fx);
 }

@@ -3,7 +3,8 @@
 use gpui::{App, Div, IntoElement, RenderOnce, SharedString, Window, div, prelude::*};
 
 use crate::paint::painted;
-use crate::scale::z;
+use crate::reader::words;
+use crate::scale::{Place, screen, spot, z, zoom};
 use crate::state::Kit;
 use crate::text::{Type, text};
 use crate::theme::{Fade, GOLD, GREY, MID, col};
@@ -49,6 +50,13 @@ pub fn mark(mark: Mark, fade: Fade) -> Div {
             Mark::Box => b.outline([0.0, 0.0, w, h], 4.0, 1.0, grey),
             Mark::Ball => b.outline([0.0, 0.0, w, h], 6.0, 1.0, grey),
         }))
+}
+
+/// How far under the top of the foot line a mark `h` high begins, in px of the design, at `scale` (the
+/// display's scaling times the zoom). It hangs on the baseline of the words, as on the page, and that is a
+/// whole pixel of the screen: at 150 % the mark stands a pixel lower than by the design's own sizes.
+fn mark_top(h: f32, scale: f32) -> f32 {
+    2.0 + Type::NOTE.baseline_on_screen(scale) / scale - 4.42 - h / 2.0
 }
 
 /// The line under the rows of a panel. It says what the thing under the pointer or the focus
@@ -112,29 +120,55 @@ impl RenderOnce for FootLine {
         let mut foot = div().relative().flex_none().w(z(self.width)).h(z(self.room));
         if let Some(hint) = kit.hint() {
             // at once, without a fade: it follows the pointer
-            let mut lines = div().absolute().left(z(0.0)).top(z(2.0)).flex().flex_col();
-            for line in kit.wrap(window, &hint, Type::NOTE, self.width).iter() {
-                lines = lines.child(text(line.clone(), Type::NOTE, colour));
-            }
-            return foot.child(lines);
+            let lines = kit.wrap(window, &hint, Type::NOTE, self.width);
+            let lines = lines.iter().enumerate().map(|(n, line)| {
+                let top = 2.0 + n as f32 * Type::NOTE.line;
+                spot(0.0, top, text(line.clone(), Type::NOTE, colour))
+            });
+            // read out as it changes, as on the page
+            return foot
+                .children(lines)
+                .child(words("foot-line", hint.clone()).told());
         }
         let mut x = 0.0;
-        for (marks, words) in self.key {
+        for (marks, meant) in self.key {
             for m in marks {
                 let (w, h) = m.size();
-                // marks stand a little above the middle of the line, as on the page
-                let top = 2.0 + 8.58 - h / 2.0;
-                foot = foot.child(mark(m, fade).absolute().left(z(x)).top(z(top)));
+                let top = mark_top(h, zoom() * screen());
+                foot = foot.child(mark(m, fade).absolute().left(z(x)).at(top));
                 x += w + 8.0;
             }
             foot = foot.child(
-                text(words.clone(), Type::NOTE, colour)
+                text(meant.clone(), Type::NOTE, colour)
                     .absolute()
                     .left(z(x))
-                    .top(z(2.0)),
+                    .at(2.0),
             );
-            x += kit.width(window, &words, Type::NOTE) + 18.0;
+            x += kit.width(window, &meant, Type::NOTE) + 18.0;
         }
         foot
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // The page measured in Chrome: how many pixels of the screen under the line's top the bar began.
+    #[test]
+    fn a_mark_begins_where_the_page_had_it() {
+        let page = [
+            (1.0, 9.58),
+            (1.25, 11.72),
+            (1.5, 14.87),
+            (1.75, 17.02),
+            (1.875, 17.59),
+            (2.0, 20.16),
+            (2.5, 24.45),
+        ];
+        for (scale, top) in page {
+            let ours = mark_top(Mark::Bar.size().1, scale) * scale;
+            assert!((ours - top).abs() < 0.02, "at {scale}: {ours}");
+        }
     }
 }

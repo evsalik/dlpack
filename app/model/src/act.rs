@@ -47,6 +47,22 @@ fn sizes(text: &str) -> Vec<&str> {
         .collect()
 }
 
+/// What a box of the custom size shows when it has no number of its own: the size of the game at `now`, or
+/// 1920×1080 where that is not known.
+fn size_now(now: &str, side: Side) -> String {
+    let (at, or) = if side == Side::Width {
+        (0, "1920")
+    } else {
+        (1, "1080")
+    };
+    sizes(now)
+        .get(at)
+        .copied()
+        .filter(|n| !n.is_empty())
+        .unwrap_or(or)
+        .to_string()
+}
+
 impl Model {
     /// A setup with every key: what `x` leaves out is something this player's pack did not have yet, and starts
     /// as on a first install.
@@ -66,6 +82,13 @@ impl Model {
         s.skins = x.skins.clone();
         s.own = x.own.clone();
         s.touched = x.touched.clone();
+        // a game that runs at a size of the list has none of its own to give the boxes: never leave one empty
+        for side in [Side::Width, Side::Height] {
+            let n = number(&s.get(side.key()).map_or(String::new(), Val::to_string));
+            if !(SIZE.0..=SIZE.1).contains(&n) {
+                s.set(side.key(), size_now(now, side));
+            }
+        }
         s
     }
 
@@ -85,8 +108,14 @@ impl Model {
     }
 
     /// Starts from the setup as read: `s` is it in full, `was` what the game has of the pack.
-    pub fn take(&mut self, x: Picks) {
+    pub fn take(&mut self, mut x: Picks) {
         self.s = self.full(&x);
+        // what was read holds the boxes' numbers too, so filling them is no change of the player's
+        for side in [Side::Width, Side::Height] {
+            if let Some(v) = self.s.get(side.key()) {
+                x.set(side.key(), v.clone());
+            }
+        }
         // while the game loads none of the pack, nothing of it is in the game
         self.was = if x.fresh || x.dropped().is_some() {
             None
@@ -159,6 +188,7 @@ pub(crate) fn apply(model: &mut Model, action: Action) -> Vec<Effect> {
             model.ui.fine = true;
             fx.push(Effect::FocusRow("textures".to_string()));
         }
+        Action::Less => model.ui.fine = false,
         Action::What => model.ui.telling = !model.ui.telling,
         Action::GroupAll => {
             let to = !model.group_on();
@@ -243,17 +273,7 @@ pub(crate) fn apply(model: &mut Model, action: Action) -> Vec<Effect> {
             let ok = n >= SIZE.0 && n <= SIZE.1;
             model.ui.refused = (!ok && !typed.trim().is_empty()).then(|| "res".to_string());
             if !ok {
-                let (at, or) = if side == Side::Width {
-                    (0, "1920")
-                } else {
-                    (1, "1080")
-                };
-                let now = sizes(&model.s.now)
-                    .get(at)
-                    .copied()
-                    .filter(|n| !n.is_empty())
-                    .unwrap_or(or)
-                    .to_string();
+                let now = size_now(&model.s.now, side);
                 model.s.set(key, now);
             }
         }

@@ -3,13 +3,15 @@
 use std::rc::Rc;
 
 use gpui::{
-    AnyElement, App, ElementId, IntoElement, RenderOnce, Rgba, SharedString, Window, div, prelude::*,
+    AnyElement, App, ElementId, IntoElement, RenderOnce, Rgba, Role, SharedString, Toggled, Window, div,
+    prelude::*,
 };
 
 use crate::motion::{Bez, PRESS_MS, PRESSED_SCALE};
 use crate::paint::painted;
+use crate::reader::{Reader, said, words};
 use crate::root::{Touch, ring, stop};
-use crate::scale::{dots, half_up, screen, z, z_up, zoom};
+use crate::scale::{Place, screen, z, zoom};
 use crate::state::{Key, Kit};
 use crate::switch::{Note, explanation, note_words, pointed_note, row_light, row_light_strength};
 use crate::text::{Type, text};
@@ -32,6 +34,8 @@ pub struct Choice {
     /// What the foot line says while the pointer or the focus is on this one, in the place of
     /// what it says about the row.
     pub hint: Option<SharedString>,
+    /// What a screen reader says about it after its name: "recommended, in your game now".
+    pub described: Option<SharedString>,
 }
 
 impl Choice {
@@ -40,6 +44,7 @@ impl Choice {
             label: label.into(),
             small: None,
             hint: None,
+            described: None,
         }
     }
     pub fn small(mut self, small: impl Into<SharedString>) -> Self {
@@ -48,6 +53,10 @@ impl Choice {
     }
     pub fn hint(mut self, hint: impl Into<SharedString>) -> Self {
         self.hint = Some(hint.into());
+        self
+    }
+    pub fn described(mut self, words: impl Into<SharedString>) -> Self {
+        self.described = Some(words.into());
         self
     }
 }
@@ -71,6 +80,7 @@ pub struct Plates {
     picked: Option<usize>,
     recommended: Option<usize>,
     in_game: Option<usize>,
+    called: SharedString,
     hint: Option<SharedString>,
     fade: Fade,
     waiting: bool,
@@ -87,6 +97,7 @@ impl Plates {
             picked: Some(0),
             recommended: None,
             in_game: None,
+            called: SharedString::default(),
             hint: None,
             fade: Fade::none(),
             waiting: false,
@@ -114,6 +125,11 @@ impl Plates {
     /// What is in the game now. Its outline shows only while something else is picked.
     pub fn in_game(mut self, in_game: Option<usize>) -> Self {
         self.in_game = in_game;
+        self
+    }
+    /// What a screen reader calls the group. A [`ChoiceRow`] gives its own name.
+    pub fn called(mut self, name: impl Into<SharedString>) -> Self {
+        self.called = name.into();
         self
     }
     /// What the foot line says while the group has the focus and the picked choice has no hint
@@ -179,12 +195,17 @@ fn with_small_on_screen(scale: f32) -> f32 {
     10.0 * scale + Type::BODY.line_with(Type::SMALL, scale).0
 }
 
-/// How far under a choice's top its small words begin, in the screen's own pixels: on the baseline of
-/// the label, as on the page.
+/// How far under a choice's top its small words begin, in px of the design: on the baseline of the
+/// label, whose line begins 5 px down, as on the page.
 fn small_top(scale: f32) -> f32 {
-    // the label's line begins 5 px down, a half pixel going down as GPUI rounds it
-    let label = (5.0 * scale - 0.5).ceil();
-    label + Type::BODY.baseline_on_screen(scale) - Type::SMALL.baseline_on_screen(scale)
+    5.0 + Type::BODY.beside(Type::SMALL, scale)
+}
+
+/// How far under a choice's top its label begins in choices `tall` high, in px of the design. One without
+/// small words of its own stands in the middle beside those that have some.
+fn label_top(choice: &Choice, tall: f32) -> f32 {
+    let more = tall - Plates::HEIGHT;
+    5.0 + if choice.small.is_none() { more / 2.0 } else { 0.0 }
 }
 
 fn choice_width(c: &Choice, width: &dyn Fn(&str, Type) -> f32) -> f32 {
@@ -269,6 +290,10 @@ impl RenderOnce for Plates {
         }
         let mut group = div()
             .id(self.id)
+            .role(Role::RadioGroup)
+            .aria_label(self.called)
+            .aria_size_of_set(widths.len())
+            .aria_disabled(self.waiting)
             .relative()
             .flex_none()
             .w(z(total))
@@ -289,8 +314,14 @@ impl RenderOnce for Plates {
             );
             let label_w = widths[i] - 24.0;
             let squeeze = (1.0 - PRESSED_SCALE as f32) * down * label_w / 2.0;
+            let small = choice.small.as_deref().unwrap_or_default();
             let mut one = div()
                 .id(("choice", i))
+                .role(Role::RadioButton)
+                .aria_label(said([&*choice.label, small]))
+                .aria_toggled(Toggled::from(Some(i) == picked))
+                .aria_position_in_set(i + 1)
+                .aria_disabled(self.waiting)
                 .absolute()
                 .left(z(lefts[i]))
                 .top(z(0.0))
@@ -300,7 +331,7 @@ impl RenderOnce for Plates {
                     text(choice.label.clone(), Type::BODY, colour)
                         .absolute()
                         .left(z(12.0 + squeeze))
-                        .top(z(5.0)),
+                        .at(label_top(choice, tall)),
                 );
             if let Some(small) = &choice.small {
                 let lw = kit.width(window, &choice.label, Type::BODY);
@@ -308,10 +339,25 @@ impl RenderOnce for Plates {
                     text(small.clone(), Type::SMALL, colour)
                         .absolute()
                         .left(z(12.0 + lw + 5.0 - squeeze))
-                        .top(dots(small_top(zoom() * screen()))),
+                        .at(small_top(zoom() * screen())),
                 );
             }
+            if let Some(described) = &choice.described {
+                one = one.aria_description(described.clone());
+            }
             if !self.waiting {
+                if i == stands {
+                    // the group has the keyboard, and this one is what is read
+                    one = one.aria_active_descendant();
+                }
+                let by_reader = self.on_pick.clone();
+                one = one.pressed_by_reader(move |window, cx| {
+                    if Some(i) != picked
+                        && let Some(f) = &by_reader
+                    {
+                        f(&i, window, cx);
+                    }
+                });
                 let on_pick = self.on_pick.clone();
                 one = one.cursor_pointer().touch(k, cx).on_click(move |_, window, cx| {
                     if Some(i) != picked
@@ -343,9 +389,12 @@ impl RenderOnce for Plates {
         let n = widths.len();
         group
             .track_focus(&focus.handle)
+            .reached(&focus.handle)
             .on_key_down(move |ev, window, cx| {
                 // past the last one comes the first, as with the page's choices
                 let to = match ev.keystroke.key.as_str() {
+                    // none is picked: the one the ring is on
+                    "enter" | "space" if picked.is_none() && !ev.is_held => stands,
                     "left" | "up" => (stands + n - 1) % n,
                     "right" | "down" => (stands + 1) % n,
                     "home" => 0,
@@ -380,7 +429,7 @@ pub(crate) fn row_head(
         text(name, Type::NAME, colour)
             .absolute()
             .left(z(0.0))
-            .top(z(10.0))
+            .at(10.0)
             .into_any_element(),
     ];
     if let Some((element, width)) = after_name {
@@ -388,8 +437,8 @@ pub(crate) fn row_head(
             div()
                 .absolute()
                 .left(z(x + 4.0))
-                .top(z(5.0))
                 .child(element)
+                .at(5.0)
                 .into_any_element(),
         );
         x += 4.0 + width;
@@ -406,18 +455,12 @@ pub(crate) fn row_head(
             note_words(row, n, note, ty, colour, cx)
                 .absolute()
                 .left(z(x))
-                .top(z(13.0))
+                .at(13.0)
                 .into_any_element(),
         );
         x += kit.width(window, &note.text, ty);
     }
     head
-}
-
-/// How far the name of a row stands lower when its choices are `more` px of the design higher than
-/// 32, in the screen's own pixels: the page kept it in the middle beside them, a half pixel going up.
-fn name_down(more: f32, scale: f32) -> f32 {
-    half_up((10.0 + more / 2.0) * scale) - half_up(10.0 * scale)
 }
 
 /// A row with a name on the left and choices on the right. Not a button itself: it only lights
@@ -427,6 +470,7 @@ fn name_down(more: f32, scale: f32) -> f32 {
 pub struct ChoiceRow {
     id: ElementId,
     name: SharedString,
+    called: Option<SharedString>,
     plates: Plates,
     width: f32,
     height: Option<f32>,
@@ -446,6 +490,7 @@ impl ChoiceRow {
         Self {
             id: id.into(),
             name: name.into(),
+            called: None,
             plates,
             width: 504.0,
             height: None,
@@ -457,6 +502,11 @@ impl ChoiceRow {
             fade: Fade::none(),
             waiting: false,
         }
+    }
+    /// The whole name for a screen reader, where the one on the screen was cut.
+    pub fn called(mut self, name: impl Into<SharedString>) -> Self {
+        self.called = Some(name.into());
+        self
     }
     /// How high the row is with its explanation closed, in px of the design: 42, and more by what
     /// its choices are higher than 32.
@@ -519,6 +569,12 @@ impl RenderOnce for ChoiceRow {
             .height
             .unwrap_or(Self::HEIGHT + more + 18.0 * self.explanation.len() as f32 * opened);
         let mut plates = self.plates.waiting(self.waiting);
+        let notes = self.notes.iter().map(|note| &*note.text);
+        plates.called = said(
+            [&**self.called.as_ref().unwrap_or(&self.name)]
+                .into_iter()
+                .chain(notes),
+        );
         if plates.hint.is_none() {
             plates.hint = self.hint.clone();
         }
@@ -551,29 +607,24 @@ impl RenderOnce for ChoiceRow {
             window,
             cx,
         );
-        let down = name_down(more, zoom() * screen());
-        row = if down > 0.0 {
+        // beside choices higher than 32 the page kept the name in the middle
+        row = if more > 0.0 {
             row.child(
                 div()
                     .absolute()
                     .left(z(0.0))
-                    .top(dots(down))
                     .w(z(w))
-                    .h(z(h))
-                    .children(head),
+                    .children(head)
+                    .at(more / 2.0),
             )
         } else {
             row.children(head)
         };
-        row = row.child(
-            div()
-                .absolute()
-                .right(z(0.0))
-                .top(z_up(5.0))
-                .child(plates.fade(fade)),
-        );
+        row = row.child(div().absolute().right(z(0.0)).child(plates.fade(fade)).at(5.0));
         if let Some(explained) = explanation(&self.explanation, opened, 0.0, 32.0 + more, w, fade) {
-            row = row.child(explained);
+            row = row
+                .child(explained)
+                .child(words("explained", self.explanation.join(" ")));
         }
         row.touch_with_hint(key, hint, cx)
     }
@@ -582,6 +633,7 @@ impl RenderOnce for ChoiceRow {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::scale::half_up;
 
     // Chrome with the page's own style sheet, one row with "Brighter +2.1% FPS", at five scalings: how
     // high the choice is, and by how many rows the gain's letters and the row's name stand lower than
@@ -594,12 +646,27 @@ mod tests {
         }
     }
 
+    // rows of the screen the gain's line begins under the label's
     #[test]
     fn a_gain_stands_on_the_baseline_of_its_choice() {
-        // by itself the gain would stand one row higher at every scaling but 125 %
-        let page = [(1.0, 6.0), (1.25, 6.0), (1.5, 8.0), (1.75, 10.0), (2.0, 11.0)];
-        for (scale, top) in page {
-            assert_eq!(small_top(scale), top, "at {scale}");
+        for (scale, lower) in [(1.0, 1.0), (1.25, 0.0), (1.5, 1.0), (1.75, 1.0), (2.0, 1.0)] {
+            let under_label = (small_top(scale) - 5.0) * scale;
+            assert_eq!(under_label.round(), lower, "at {scale}");
+        }
+    }
+
+    // "Bilinear" beside "16x about -2% FPS", in a row that begins on a whole pixel
+    #[test]
+    fn a_plain_choice_stands_in_the_middle_beside_higher_ones() {
+        for (scale, top) in [(1.0, 6.0), (1.25, 6.0), (1.5, 8.0), (1.75, 9.0), (2.0, 11.0)] {
+            let tall = with_small_on_screen(scale) / scale;
+            assert_eq!(
+                half_up(label_top(&"Bilinear".into(), tall) * scale),
+                top,
+                "at {scale}"
+            );
+            let with = Choice::new("16x").small("about -2% FPS");
+            assert_eq!(label_top(&with, tall), 5.0);
         }
     }
 
@@ -608,8 +675,8 @@ mod tests {
         let page = [(1.0, 1.0), (1.25, 0.0), (1.5, 1.0), (1.75, 0.0), (2.0, 1.0)];
         for (scale, down) in page {
             let more = with_small_on_screen(scale) / scale - Plates::HEIGHT;
-            assert_eq!(name_down(more, scale), down, "at {scale}");
+            let name = half_up((10.0 + more / 2.0) * scale) - half_up(10.0 * scale);
+            assert_eq!(name, down, "at {scale}");
         }
-        assert_eq!(name_down(0.0, 1.5), 0.0);
     }
 }

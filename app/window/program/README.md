@@ -140,7 +140,8 @@ The six rules of the kit hold (`kit/README.md`). Besides:
 
 ## The window on the screen
 
-`lib.rs` opens it, `Frame::fit` keeps it as tall as what is drawn, `win.rs` holds the calls to Windows.
+`lib.rs` opens it, `Frame::fit` keeps it as tall as what is drawn, `win.rs` holds the calls to Windows,
+`picker.rs` opens Windows' window for picking a folder, in the game's folder.
 
 - It opens in the middle of the main screen from left to right, its top where a window of 440 px would have
   it in the middle: everything opens downwards from there. After an update it opens where the old version
@@ -158,6 +159,8 @@ The six rules of the kit hold (`kit/README.md`). Besides:
   nothing of this; a list of its own inside the panel keeps the wheel to itself. What the Tab key comes
   to is brought into sight, as a browser does: the panel moves just as far as it takes, once per stop (the
   kit says where the focus ring was drawn, `rings_watched` and `Kit::ring_drawn`).
+  The picture of a setting that opens takes the panel along in the same movement, until its row and all of it
+  are seen (`Screen::peek`).
 - On Windows a new height and, if needed, a new place are one call that does not take the focus, and the
   picture is drawn before the call returns. The window goes up only as far as it must to stay on the screen
   and comes back as it gets shorter, unless the player moved it meanwhile. Windows' own frame lies behind the
@@ -195,6 +198,8 @@ is none: `xvfb-run -a cargo test --test takes_over`. A debug build for Windows c
   action is printed as JSON.
 - `--views <file>` writes every view the window draws into a file, a line of JSON each: run the program on a
   practice folder, press what leads to the state, take the line.
+- `--timing <file>` writes when each picture of a movement was made, a line of JSON for each movement. Beside a
+  film of the screen it tells a picture that was made too late from one that Windows did not show.
 - `--play "act:{\"toggle\":\"mods\"};wait:300;quit"` presses by itself. With `--virtual` the clock stands
   still and `adv:120` moves it, for a picture of one moment.
 - With `--view`, the step `view:<file>` of `--play` puts another view in the first one's place: how one
@@ -262,7 +267,5 @@ repository.
 ## Not in it yet
 
 - The program has no manifest and no icon of its own yet: without the manifest Windows stretches it at 150 %.
-- The folder picker cannot start in the game's folder (`Ask::PickFolder` names it; GPUI's own picker takes
-  no start folder).
 - The app's manifest and icon. Without a manifest Windows stretches the picture at 150 %.
 - Nothing of this has been seen on Windows.

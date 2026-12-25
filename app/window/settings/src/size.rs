@@ -3,7 +3,9 @@
 
 use dlpack_kit::gpui::{AnyElement, SharedString, div, prelude::*};
 use dlpack_kit::motion::{ARRIVE_DROP, WORD_MS, arrived};
-use dlpack_kit::{ChoiceRow, Fade, INK, Key, NumberBox, NumberPair, Type, col, text, z};
+use dlpack_kit::{
+    ChoiceRow, Fade, INK, Key, NumberBox, NumberPair, Place, Type, col, text, words as read, z,
+};
 use dlpack_model::view::{ChoiceView, RowView, SizeView};
 use dlpack_model::{Action, Side};
 
@@ -45,8 +47,8 @@ impl Draw<'_> {
             ..self.fade
         };
         let boxes = NumberPair::new(
-            self.side(row, Side::Width, &size.width),
-            self.side(row, Side::Height, &size.height),
+            self.side(row, Side::Width, size),
+            self.side(row, Side::Height, size),
         )
         .fade(fade);
         let width = NumberPair::width(self.window, self.cx);
@@ -55,26 +57,29 @@ impl Draw<'_> {
             .relative()
             .size_full()
             .child(choice)
-            .child(div().absolute().right(z(0.0)).top(z(top)).child(boxes));
+            .child(div().absolute().right(z(0.0)).child(boxes).at(top));
         if let Some((words, _)) = words {
-            let place = div().absolute().right(z(width + GAP)).top(z(top + 5.0));
-            all = all.child(place.child(words));
+            all = all.child(div().right(z(width + GAP)).child(words).at(top + 5.0));
         }
         (height, all.into_any_element())
     }
 
-    fn side(&self, row: &RowView, side: Side, given: &str) -> NumberBox {
-        let id = match side {
-            Side::Width => width_id(&row.key),
-            Side::Height => part(&row.key, "height"),
+    fn side(&self, row: &RowView, side: Side, size: &SizeView) -> NumberBox {
+        let (id, name, given) = match side {
+            Side::Width => (width_id(&row.key), "Width", &size.width),
+            Side::Height => (part(&row.key, "height"), "Height", &size.height),
         };
         let (typing, done) = (self.send.clone(), self.send.clone());
-        let number = NumberBox::new(id, given.to_string())
+        let mut number = NumberBox::new(id, given.clone())
+            .called(name)
             .on_type(move |text, window, cx| {
                 let text = text.to_string();
                 typing(Action::Size { side, text }, window, cx);
             })
             .on_done(move |_, window, cx| done(Action::SizeDone(side), window, cx));
+        if let Some(refused) = &size.refused {
+            number = number.described(refused.clone());
+        }
         match hint(&row.hint) {
             Some(hint) => number.hint(hint),
             None => number,
@@ -93,12 +98,15 @@ impl Draw<'_> {
         };
         let width = self.kit.width(self.window, &words, Type::SMALL);
         let left = (1.0 - come) * -4.0;
-        let words = text(words, Type::SMALL, fade.ink(col(INK)));
+        // read out when it comes: the keyboard is still in the box
+        let told = read(("refused", 0usize), words.clone()).told();
+        let drawn = text(words, Type::SMALL, fade.ink(col(INK)));
         let place = div()
             .relative()
+            .child(told)
             .w(z(width))
             .h(z(Type::SMALL.line))
-            .child(words.absolute().left(z(left)).top(z(0.0)));
+            .child(drawn.absolute().left(z(left)).top(z(0.0)));
         Some((place.into_any_element(), width))
     }
 }

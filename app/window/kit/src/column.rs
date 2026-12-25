@@ -2,7 +2,7 @@
 
 use gpui::{AnyElement, App, IntoElement, RenderOnce, Window, div, prelude::*};
 
-use crate::scale::z;
+use crate::scale::{Place, tall, z};
 
 /// Rows under one another, each placed by the true sum of the heights above it.
 ///
@@ -42,15 +42,7 @@ impl RenderOnce for Column {
         let mut column = div().relative().flex_none().w_full().h(z(self.height()));
         let mut top = 0.0;
         for (height, element) in self.rows {
-            column = column.child(
-                div()
-                    .absolute()
-                    .left(z(0.0))
-                    .top(z(top))
-                    .w_full()
-                    .h(z(height))
-                    .child(element),
-            );
+            column = column.child(div().left(z(0.0)).w_full().h(tall(height)).child(element).at(top));
             top += height;
         }
         column

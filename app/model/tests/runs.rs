@@ -122,6 +122,8 @@ mod full {
         less "full-less"
         many "full-many"
         measured_nothing "full-measured-nothing"
+        now_gain "full-now-gain"
+        now_none "full-now-none"
         own "full-own"
         preset "full-preset"
         preset_mix "full-preset-mix"

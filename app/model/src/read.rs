@@ -26,6 +26,7 @@ impl Pack {
         pack.practice = setup.practice;
         pack.pack = setup.pack.clone();
         pack.pack_in_game = setup.pack_in_game.clone();
+        pack.fps_now = setup.fps_now;
         pack.newer = setup.newer;
         pack.sol_stale = setup.sol_stale;
         pack.path = setup.path.clone();

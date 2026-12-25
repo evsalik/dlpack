@@ -1,14 +1,18 @@
-//! What an install has brought: the big figure, which counts up as the screen comes, and the bars of what it is
-//! made of, which grow one after another.
+//! What an install has changed: the big figure, which counts up as the screen comes, and the bars of what it is
+//! made of, which grow one after another. When it changed nothing, words stand in the figure's place.
 
 use std::rc::Rc;
 
 use dlpack_kit::gpui::{App, IntoElement, RenderOnce, Window, div, prelude::*};
 use dlpack_kit::motion::Bez;
-use dlpack_kit::{Fade, GOLD, INK, Key, Kit, MID, PANEL, Type, col, figure, painted, text, z};
+use dlpack_kit::{
+    ARCHIVO_650_NARROW, Fade, GOLD, INK, Key, Kit, MID, PANEL, Place, Type, col, figure, painted, said, spot,
+    tall, text, words as read, z,
+};
+use dlpack_model::flow::text::plain;
 use dlpack_model::flow::{BarView, GainView, Piece, Trend};
 
-use crate::para::Para;
+use crate::para::{Para, over};
 
 const WIDTH: f32 = 504.0;
 /// The column of the figure, and the bars beside it.
@@ -18,7 +22,7 @@ const BARS: f32 = WIDTH - LEFT - BESIDE;
 /// Above the figure and below the words under it.
 const TOP: f32 = 6.0;
 const FOOT: f32 = 4.0;
-/// Above each paragraph under the figure.
+/// Above the words under the figure.
 const UNDER: f32 = 8.0;
 /// Between the figure's letters: the page had them 1 % of their size closer.
 const CLOSER: f32 = -0.6;
@@ -28,6 +32,14 @@ const COLUMN_GAP: f32 = 12.0;
 /// Between a name and the word behind it.
 const WORD_GAP: f32 = 8.0;
 const BAR: f32 = 6.0;
+
+/// What stands in the figure's place, on two lines.
+const STATEMENT: Type = Type {
+    family: ARCHIVO_650_NARROW,
+    size: 30.0,
+    line: 32.0,
+    ..Type::HEADING
+};
 
 /// A line of the bars.
 const LINE: Type = Type {
@@ -80,8 +92,10 @@ struct Line {
 }
 
 struct Layout {
-    /// The paragraphs under the figure and where they begin.
-    words: Vec<(f32, Para)>,
+    /// The words in place of the figure.
+    statement: Para,
+    /// The words under the figure and where they begin.
+    words: (f32, Para),
     lines: Vec<Line>,
     /// The column of the names that have a bar, and the one of the figures.
     names: f32,
@@ -99,22 +113,30 @@ fn name_width(kit: &Kit, window: &Window, bar: &BarView) -> f32 {
     kit.width(window, &bar.name, LINE) + word
 }
 
+/// "FPS is as before", all in the letters of the figure.
+fn statement(gain: &GainView) -> Vec<Piece> {
+    if gain.figure.is_empty() {
+        vec![Piece::text(plain(&gain.beside))]
+    } else {
+        Vec::new()
+    }
+}
+
 impl Layout {
     fn of(kit: &Kit, window: &Window, gain: &GainView) -> Layout {
         let mut y = TOP;
-        if !gain.figure.is_empty() {
-            y += Type::FIGURE.line;
+        let statement = Para::new(kit, window, &statement(gain), STATEMENT, LEFT);
+        y += if gain.figure.is_empty() {
+            statement.height()
+        } else {
+            Type::FIGURE.line
+        };
+        let words = Para::new(kit, window, &gain.words, Type::NOTE, LEFT);
+        if words.height() > 0.0 {
+            y += UNDER;
         }
-        let mut words = Vec::new();
-        for pieces in [&gain.words, &gain.beside] {
-            let para = Para::new(kit, window, pieces, Type::NOTE, LEFT);
-            if para.height() > 0.0 {
-                y += UNDER;
-                let height = para.height();
-                words.push((y, para));
-                y += height;
-            }
-        }
+        let words = (y, words);
+        y += words.1.height();
         let left = y + FOOT;
 
         let with_bar = || gain.bars.iter().filter(|b| b.share.is_some());
@@ -158,6 +180,7 @@ impl Layout {
         let bars = (top + source.height()).max(LINE_GAP);
         let height = left.max(bars);
         Layout {
+            statement,
             words,
             lines,
             names,
@@ -207,59 +230,77 @@ impl RenderOnce for Gain {
         }
         let ms = since.unwrap_or(f64::INFINITY);
         let (ink, mid) = (col(INK), col(MID));
-        let place = |x: f32, y: f32| div().absolute().left(z(x)).top(z(y));
         let mut all = div().relative().flex_none().w(z(WIDTH)).h(z(at.height));
 
-        if !gain.figure.is_empty() {
-            // nothing new to count
-            let number = if gain.trend == Trend::Same {
-                gain.figure.clone()
-            } else {
-                counted(&gain.figure, ms)
-            };
-            let there = Bez::OUT.at((ms / RISE_MS).min(1.0)) as f32;
+        let there = Bez::OUT.at((ms / RISE_MS).min(1.0)) as f32;
+        let top = TOP + (1.0 - there) * RISE;
+        let rising = Fade::new(there, PANEL);
+        // the number it counts to, not every one on the way
+        let (whole, high) = if gain.figure.is_empty() {
+            (plain(&gain.beside), at.statement.height())
+        } else {
+            (format!("{}{}%", gain.sign, gain.figure), Type::FIGURE.line)
+        };
+        all = all.child(over((0.0, TOP), (LEFT, high), read("gain-figure", whole)));
+        if gain.figure.is_empty() {
+            all = all.children(
+                at.statement
+                    .draw(0.0, top, rising.ink(ink), rising.ink(ink), None),
+            );
+        } else {
+            let number = counted(&gain.figure, ms);
             let colour = if gain.trend == Trend::More { col(GOLD) } else { ink };
             let words = format!("{}{number}%", gain.sign);
-            all = all.child(place(0.0, TOP + (1.0 - there) * RISE).child(figure(
-                &words,
-                Type::FIGURE,
-                Fade::new(there, PANEL).ink(colour),
-                CLOSER,
-            )));
+            let number = figure(&words, Type::FIGURE, rising.ink(colour), CLOSER);
+            all = all.child(spot(0.0, top, number));
         }
-        for (y, para) in &at.words {
-            all = all.children(para.draw(0.0, *y, mid, ink, None));
-        }
+        let (y, words) = &at.words;
+        all = all
+            .children(words.read(0, 0.0, *y))
+            .children(words.draw(0.0, *y, mid, ink, None));
 
         let x = LEFT + BESIDE;
         let room = BARS - at.names - at.amounts - 2.0 * COLUMN_GAP;
         for (n, (bar, line)) in gain.bars.iter().zip(&at.lines).enumerate() {
             let y = at.bars_top + line.top;
+            let whole = said([
+                bar.name.as_str(),
+                bar.word.as_deref().unwrap_or_default(),
+                bar.figure.as_deref().unwrap_or_default(),
+            ]);
+            let whole = read(("gain-bar", n), whole);
+            all = all.child(over((x, y), (BARS, line.height), whole));
             all = all.children(line.name.draw(x, y, ink, ink, None));
             if let Some((word, (dx, dy))) = bar.word.as_ref().zip(line.word) {
-                all = all.child(place(x + dx, y + dy).child(text(word.clone(), LINE, mid)));
+                all = all.child(spot(x + dx, y + dy, text(word.clone(), LINE, mid)));
             }
             let Some(share) = bar.share else { continue };
             let long = room * share as f32 * grown(n, ms);
             let middle = y + line.height / 2.0;
             let colour = if bar.less { ink } else { col(GOLD) };
             all = all.child(
-                place(x + at.names + COLUMN_GAP, middle - BAR / 2.0)
+                div()
+                    .left(z(x + at.names + COLUMN_GAP))
                     .w(z(room.max(0.0)))
-                    .h(z(BAR))
-                    .child(painted(move |b| b.rounded(0.0, 0.0, long, BAR, BAR / 2.0, colour)).size_full()),
+                    .h(tall(BAR))
+                    .child(painted(move |b| b.rounded(0.0, 0.0, long, BAR, BAR / 2.0, colour)).size_full())
+                    .at(middle - BAR / 2.0),
             );
             if let Some(amount) = &bar.figure {
                 let w = kit.width(window, amount, AMOUNT);
-                let spot = place(x + BARS - w, middle - LINE.line / 2.0);
-                all = all.child(spot.child(text(amount.clone(), AMOUNT, ink)));
+                let amount = text(amount.clone(), AMOUNT, ink);
+                all = all.child(spot(x + BARS - w, middle - LINE.line / 2.0, amount));
             }
         }
         if let Some(more) = &gain.more {
             let y = at.bars_top + at.more;
-            all = all.child(place(x, y).child(text(more.clone(), LINE, mid)));
+            let whole = read("gain-more", more.clone());
+            all = all.child(over((x, y), (BARS, LINE.line), whole));
+            all = all.child(spot(x, y, text(more.clone(), LINE, mid)));
         }
-        all.children(at.source.draw(x, at.bars_top + at.source_top, mid, ink, None))
+        let source_top = at.bars_top + at.source_top;
+        all = all.children(at.source.read(1, x, source_top));
+        all.children(at.source.draw(x, source_top, mid, ink, None))
     }
 }
 

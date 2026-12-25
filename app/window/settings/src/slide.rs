@@ -27,15 +27,22 @@ impl Draw<'_> {
         let (min, step) = (view.min, view.step);
         let slider = marked(Slider::new(part(&row.key, "slide"), places), &view.marks)
             .share(view.share as f32)
+            .ends(view.min, view.max)
+            .value(view.text.clone())
             .on_slide(move |place: &usize, window, cx| {
                 // a step of 0.05 is none a computer can add up: 1.6500000000000001
                 let value = ((min + step * *place as f64) * 100.0).round() / 100.0;
                 send(Action::Fov(value), window, cx);
             });
+        let slider = match &view.described {
+            Some(words) => slider.described(words.clone()),
+            None => slider,
+        };
         let refused = row.notes.iter().find(|n| n.kind == NoteKind::Limits);
         let (typing, typed) = (self.send.clone(), self.send.clone());
         let is_refused = refused.is_some();
         let mut number = NumberBox::new(part(&row.key, "box"), view.text.clone())
+            .called(row.name.clone())
             .fade(self.fade)
             .on_type(move |_, window, cx| {
                 if is_refused {
@@ -45,6 +52,9 @@ impl Draw<'_> {
             .on_done(move |text, window, cx| typed(Action::FovTyped(text.to_string()), window, cx));
         if let Some(hint) = hint(&row.hint) {
             number = number.hint(hint);
+        }
+        if let Some(refused) = refused {
+            number = number.described(refused.text.clone());
         }
         // the words behind the name, or none: they need no room of their own
         let words = refused.map(|n| n.text.as_str());

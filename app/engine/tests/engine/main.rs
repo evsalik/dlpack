@@ -5,8 +5,14 @@ mod change;
 #[path = "../../../shell/tests/common/mod.rs"]
 mod common;
 mod desk;
+mod figures;
 mod flows;
 mod keep;
+mod laid;
+#[cfg(unix)]
+mod left;
+#[cfg(windows)]
+mod left_windows;
 mod mods;
 mod news;
 mod pc;

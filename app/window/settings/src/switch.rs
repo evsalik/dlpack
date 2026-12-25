@@ -24,6 +24,7 @@ impl Draw<'_> {
         let room = beside_switch(row, view, &self.measure());
         let (name, hint) = self.name(row, behind_room, room);
         let mut switch = SwitchRow::new(id, name)
+            .called(row.name.clone())
             .on(view.on)
             .waiting(row.waits)
             .fade(self.fade);
@@ -66,6 +67,6 @@ fn flip(key: &RowKey) -> Option<Action> {
         RowKey::Mod(name) => Action::Mod(name.clone()),
         RowKey::Skin(name) => Action::Skin(name.clone()),
         RowKey::Own(id) => Action::Own(id.clone()),
-        RowKey::Fine | RowKey::SeeHead | RowKey::SolNote => return None,
+        RowKey::Fine | RowKey::Less | RowKey::SeeHead | RowKey::SolNote => return None,
     })
 }

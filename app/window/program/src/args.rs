@@ -17,6 +17,7 @@
 //! |---|---|
 //! | `--view <file>` | draws the view in this JSON file. No engine: nothing on this PC is read |
 //! | `--views <file>` | writes every view that is drawn into this file, a line of JSON each |
+//! | `--timing <file>` | writes when each picture of a movement was made into this file (`timing.rs`) |
 //! | `--virtual` | the clock stands still, only `adv` moves it |
 //! | `--play "<steps>"` | does things by itself, steps apart by `;`: `act:<an Action as JSON>`, `adv:<ms>`, `wait:<ms>`, `quit` |
 //! | `--test` | driven from outside: lines of JSON on the standard input, answers on the standard output (`pipe.rs`) |
@@ -62,6 +63,7 @@ pub struct Args {
     pub scale: Option<f32>,
     pub view: Option<PathBuf>,
     pub views: Option<PathBuf>,
+    pub timing: Option<PathBuf>,
     pub stopped_clock: bool,
     pub play: Vec<Step>,
     /// Lines on the standard input say what to do.
@@ -92,6 +94,7 @@ impl Args {
                 "--scale",
                 "--view",
                 "--views",
+                "--timing",
                 "--play",
             ];
             if !known.contains(&name) {
@@ -113,6 +116,7 @@ impl Args {
                 "--scale" => a.scale = words.parse().ok().map(|s: f32| s.clamp(1.0, 2.0)),
                 "--view" => a.view = path(),
                 "--views" => a.views = path(),
+                "--timing" => a.timing = path(),
                 _ => a.play = words.split(';').filter_map(Step::parse).collect(),
             }
         }
@@ -162,6 +166,12 @@ mod tests {
         assert!(a.test && a.stopped_clock);
         assert_eq!(a.start.options.sandbox, Some("s".into()));
         assert!(!read(&["--sandbox", "s"]).test);
+    }
+
+    #[test]
+    fn the_times_of_the_pictures_go_into_the_named_file() {
+        assert_eq!(read(&["--timing", "t"]).timing, Some("t".into()));
+        assert_eq!(read(&["--sandbox", "s"]).timing, None);
     }
 
     #[test]

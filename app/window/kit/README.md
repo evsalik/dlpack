@@ -80,7 +80,9 @@ all of them.
 | `kit.frame(window)` | First line of the root view's `render` |
 | `root(window, cx)` | The outermost element of the window |
 | `z(v)`, `zoom()` | A length of the design as a GPUI length; the factor |
-| `z_up(v)` | A place of the design on the screen's pixel the page had it on: a half goes up as in Chrome (with `z` GPUI lets it go down, 1 px higher at 150 % for an odd place). For one thing standing on such a place, not for what is stacked |
+| `thing.at(top)`, `spot(x, y, thing)` | Puts a thing at its true place under the top of what it stands in. GPUI rounds each `z(..)` by itself, so places in one another lose up to 2 px of the screen at 125 %; these are added up exactly and rounded once, as in Chrome. For every place that is not 0. Call it last: what comes back takes no children any more |
+| `tall(v)` | A height that goes with `at`: for what has an edge or a colour. Only right after it stands `at` its place |
+| `at_corner(up)` | The window's whole content: what all true places are counted from |
 | `screen()`, `dots(n)` | The display's scaling of the window being drawn; a length of so many of the screen's own pixels |
 | `Key`, `Key::new(&id)`, `key.part(n)`, `Key::from("name")` | What a part or a movement is known by |
 | `kit.advance(ms)` | Moves a stopped clock on, in 4 ms steps |
@@ -119,7 +121,7 @@ all of them.
 | `NumberPair::new(first, second)` | Two boxes as one field, "1920 × 1080" | `NumberPair::width(window, cx)` x 32 |
 | `Eye::new(id, label)` | The eye behind a row's name, for `.after_name(eye, Eye::WIDTH)`: `.open()`, `.waiting()`, `.on_press()`. It keeps its press to itself, the row does not flip. `label` is for screen readers | 32 x 28, pressed on 44 x 42 |
 | `Tabs::thick(id)` | The main tabs, 2 px line: `.tab()`, `.open()`, `.spread()`, `.on_pick()` | 48 high |
-| `Tabs::thin(id)` | The groups under them, 1 px line, `.rule(left, width)` for the grey line | 38 high |
+| `Tabs::thin(id)` | The groups under them, 1 px line, `.rule(left, width)` for the grey line. One Tab stop, arrows go round | 38 high |
 | `Tabs::key(id, nth)` | The key of one tab, for `kit.focus_handle(..)`: the keyboard comes back to a tab |  |
 | `Tab::new(name).dot(Dot::Gold).tip("..")`, `Dot::{None, Ink, Gold}` | A tab, its dot, its tooltip |  |
 | `Link::new(id, words)` | A link on one line: `.ty()`, `.lit()`, `.quiet_line()`, `.light()`, `.min_width()`, `.coming()` for a number in it that counts on, `.hint()`, `.on_click()` | its line |
@@ -131,6 +133,23 @@ all of them.
 | `coming(row_key, on, half, fade, cx)` | The small running ring behind the name of what is still being downloaded, for `.after_name(..)`. It fades when the thing has come and keeps its room | 11 across |
 | `tip(words)` | A tooltip for GPUI's `.tooltip(..)` |  |
 | `Column::new().row(height, element)` | Rows under one another that do not drift |  |
+
+### For a screen reader
+
+Every part above says itself what it is, what it is called, how it stands and what can be done to it. What a
+screen has to add:
+
+| Name | What |
+|---|---|
+| `words(id, "..")` | Reads the texts a screen draws, which are only pictures of letters: one for a whole sentence, as a child of a box with a place (`relative` or `absolute`). `.heading()`; `.told()` for what is read out by itself when it comes or changes |
+| `.called(name)` | The whole name where the one on the screen was cut (`SwitchRow`, `ChoiceRow`), and the name of what shows none: `Tabs`, `NumberBox`, `Plates` and `Slider` outside a row |
+| `.described("..")` | What is said after name and value: "recommended, in your game now" (`Choice`, `Slider`, `NumberBox`) |
+| `Link` with `.opens(Some(open))` | It opens and shuts something |
+| `Slider` with `.ends(1.6, 3.0)`, `.value("2.1")` | The numbers at its ends, and the value outside a row |
+| `Reader` for a part of one's own | `.reached(&handle)`, `.pressed_by_reader(f)`, `.opened_by_reader(open, f)`, `.moved_by_reader(f)`, on an element with `.role(..)` and `.aria_label(..)`. Without these GPUI clicks into the middle of its box, which may be out of sight |
+| `said(["a", "b"])` | "a, b" |
+
+`tests/reader.rs` shows how to ask what a reader is told.
 
 ### For a part a screen makes itself
 
@@ -187,7 +206,8 @@ all of them.
 
 ## Pictures and tests
 
-`cargo test` runs the kit's own tests; the movements are tested in `app/motion`.
+`cargo test` runs the kit's own tests; the movements are tested in `app/motion`. `tests/keys.rs` presses
+keys in windows nobody sees (GPUI's own test platform): copy from there to test a screen's keys.
 
 The gallery takes `--zoom 1.5`, `--at 0,0`, `--group 1..3`, `--told`, `--extras`, `--fields` (sliders and
 number boxes, in a window of their own), and for a picture of one

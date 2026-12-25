@@ -5,7 +5,7 @@ use std::rc::Rc;
 
 use dlpack_kit::gpui::{AnyElement, SharedString, Window, div, prelude::*};
 use dlpack_kit::motion::{ARRIVE_MS, ARRIVE_SLIDE, arrived};
-use dlpack_kit::{Column, Dot, Key, Kit, Link, SwitchRow, Tab, Tabs, Type, z};
+use dlpack_kit::{Column, Dot, Key, Kit, Link, Place, SwitchRow, Tab, Tabs, Type, z};
 use dlpack_model::view::{Control, GroupTab, GroupsBar, LinkView, RowView};
 use dlpack_model::{Action, Group};
 
@@ -31,6 +31,7 @@ pub fn bar(view: &GroupsBar, send: &Send, kit: &Kit, window: &Window) -> AnyElem
     let open = view.tabs.iter().position(|tab| tab.open);
     let groups: Vec<Group> = view.tabs.iter().map(|tab| tab.group).collect();
     let tabs = Tabs::thin("settings-groups")
+        .called("Kind of mod")
         .tabs(view.tabs.iter().map(tab))
         .open(open)
         .rule(-PAD, ROW + 2.0 * PAD)
@@ -49,6 +50,7 @@ pub fn bar(view: &GroupsBar, send: &Send, kit: &Kit, window: &Window) -> AnyElem
     };
     let what = link("settings-what", &view.what, Action::What)
         .lit(view.telling)
+        .opens(Some(view.telling))
         .quiet_line();
     let all = link("settings-all", &view.all, Action::GroupAll);
     // "All off" and "All on" end at the same place, and "What they do" does not move with them
@@ -57,18 +59,16 @@ pub fn bar(view: &GroupsBar, send: &Send, kit: &Kit, window: &Window) -> AnyElem
         .into_iter()
         .fold(0.0, f32::max);
     let right = PAD + ROW;
-    let place = |right_edge: f32, top: f32| {
-        div()
-            .absolute()
-            .right(z(2.0 * PAD + ROW - right_edge))
-            .top(z(top))
+    let place = |right_edge: f32, link: Link| {
+        let from_right = 2.0 * PAD + ROW - right_edge;
+        div().right(z(from_right)).child(link).at(LINKS_TOP)
     };
     div()
         .relative()
         .size_full()
-        .child(div().absolute().left(z(PAD)).top(z(TABS_TOP)).child(tabs))
-        .child(place(right - all_room - LINKS_GAP, LINKS_TOP).child(what))
-        .child(place(right, LINKS_TOP).child(all))
+        .child(div().absolute().left(z(PAD)).child(tabs).at(TABS_TOP))
+        .child(place(right - all_room - LINKS_GAP, what))
+        .child(place(right, all))
         .into_any_element()
 }
 
@@ -129,6 +129,7 @@ impl Draw<'_> {
             self.fade.share *= share;
             let (height, element) = self.line(line, unroll.p(n) as f32);
             self.fade = whole;
+            self.ends.row(height);
             column = column.row(height, crate::row::beside(element, right, down, height));
             if let Some((height, element)) = self.picture(row) {
                 column = column.row(height, element);

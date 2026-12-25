@@ -143,8 +143,8 @@ mod imp {
     use dlpack_kit::gpui::Window;
     use dlpack_shell::window::{BACKGROUND, EDGE, Moved, top_for};
 
-    use super::Handle;
     use super::lies::{Lies, Rect};
+    use super::{Handle, Told};
 
     #[repr(C)]
     struct Margins {
@@ -304,11 +304,15 @@ mod imp {
         work(hwnd).map(|work| work.bottom - work.top)
     }
 
-    pub fn edge(hwnd: Handle) -> (i32, i32) {
+    pub fn edge(hwnd: Handle) -> Told {
         if hwnd == 0 {
-            return (0, 0);
+            return Told::default();
         }
-        lies(hwnd).edge()
+        Told {
+            edge: lies(hwnd).edge(),
+            // SAFETY: a live window of this thread.
+            shown: unsafe { IsWindowVisible(hwnd) } != 0,
+        }
     }
 
     pub fn fit(hwnd: Handle, wide: i32, tall: i32, home: &Cell<Moved>) {
@@ -390,7 +394,7 @@ mod imp {
     use dlpack_kit::gpui::Window;
     use dlpack_shell::window::Moved;
 
-    use super::Handle;
+    use super::{Handle, Told};
 
     pub fn handle(_window: &Window) -> Handle {
         0
@@ -399,8 +403,8 @@ mod imp {
     pub fn tallest(_hwnd: Handle) -> Option<i32> {
         None
     }
-    pub fn edge(_hwnd: Handle) -> (i32, i32) {
-        (0, 0)
+    pub fn edge(_hwnd: Handle) -> Told {
+        Told::default()
     }
     pub fn fit(_hwnd: Handle, _wide: i32, _tall: i32, _home: &Cell<Moved>) {}
     pub fn move_to(_hwnd: Handle, _x: i32, _y: i32) -> bool {
@@ -427,8 +431,37 @@ pub fn tallest(hwnd: Handle) -> Option<i32> {
 /// How far the part the program draws in begins to the right of and under the corner that is seen of the
 /// window, in the screen's pixels: Windows' thin edge. The page of app 1.3.x began at that corner, under the
 /// edge, so the window draws that much further left and up.
-pub fn edge(hwnd: Handle) -> (i32, i32) {
-    imp::edge(hwnd)
+///
+/// Every picture needs it, and the answer comes from the part of Windows that puts all windows on the screen
+/// together. A picture that waits for that comes late, and the screen shows the one before it once more. So
+/// Windows is asked once, and again when the window comes to a screen with another scaling.
+#[derive(Default)]
+pub struct Edge(Option<(f32, (i32, i32))>);
+
+/// What Windows says about the edge.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+struct Told {
+    edge: (i32, i32),
+    /// Of a hidden window Windows 10 does not know all: that answer is not kept.
+    shown: bool,
+}
+
+impl Edge {
+    /// The edge of the window, which is on a screen with this scaling.
+    pub fn of(&mut self, hwnd: Handle, scale: f32) -> (i32, i32) {
+        self.kept(scale, || imp::edge(hwnd))
+    }
+
+    fn kept(&mut self, scale: f32, ask: impl FnOnce() -> Told) -> (i32, i32) {
+        if let Some((of, edge)) = self.0
+            && of == scale
+        {
+            return edge;
+        }
+        let told = ask();
+        self.0 = told.shown.then_some((scale, told.edge));
+        told.edge
+    }
 }
 
 /// Makes what is seen of the window this many of the screen's pixels and draws it before returning, without
@@ -444,4 +477,36 @@ pub fn fit(hwnd: Handle, wide: i32, tall: i32, home: &Cell<Moved>) {
 /// screen is there any more, and then nothing is done.
 pub fn move_to(hwnd: Handle, x: i32, y: i32) -> bool {
     imp::move_to(hwnd, x, y)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn windows_is_asked_about_its_edge_once_and_not_at_every_picture() {
+        let asked = Cell::new(0);
+        let mut edge = Edge::default();
+        let mut at = |scale, px, shown| {
+            edge.kept(scale, || {
+                asked.set(asked.get() + 1);
+                Told {
+                    edge: (px, px),
+                    shown,
+                }
+            })
+        };
+        // a hidden window is asked about again
+        assert_eq!(at(1.5, 1, false), (1, 1));
+        assert_eq!(at(1.5, 2, true), (2, 2));
+        assert_eq!(asked.get(), 2);
+        for _ in 0..100 {
+            assert_eq!(at(1.5, 9, true), (2, 2));
+        }
+        assert_eq!(asked.get(), 2);
+        // on a screen with another scaling the edge is another one
+        assert_eq!(at(1.0, 1, true), (1, 1));
+        assert_eq!(at(1.0, 9, true), (1, 1));
+        assert_eq!(asked.get(), 3);
+    }
 }

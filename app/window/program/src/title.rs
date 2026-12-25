@@ -8,11 +8,12 @@ mod line;
 mod version;
 
 use dlpack_kit::gpui::{
-    App, Div, ElementId, MouseButton, Rgba, Stateful, Window, WindowControlArea, div, point, prelude::*, px,
+    App, Div, ElementId, MouseButton, Rgba, Role, Stateful, Window, WindowControlArea, div, point,
+    prelude::*, px,
 };
 use dlpack_kit::{
-    Brush, FILL, INK, Key, Kit, MID, PRESSED, Touch, Type, col, col_a, mix, painted, stop, stroke, text, tip,
-    z, z_up,
+    Brush, FILL, INK, Key, Kit, MID, PRESSED, Place, Reader, Touch, Type, col, col_a, mix, painted, stop,
+    stroke, text, tip, z,
 };
 use dlpack_model::Action;
 use dlpack_model::flow::{Act, Link as Linked, MainView, State, TitleView};
@@ -24,6 +25,11 @@ pub const HEIGHT: f32 = 36.0;
 const PAD: f32 = 28.0;
 /// The text stands in the middle of the bar: at 150 % on a half pixel, which goes up as on the page.
 const TEXT_TOP: f32 = 7.0;
+/// The small arrow behind the version, which says that the words take a press: how wide and high it is,
+/// the room before it, and where its middle is from the bar's top.
+const ARROW: (f32, f32) = (7.0, 3.5);
+const ARROW_GAP: f32 = 6.0;
+const ARROW_MIDDLE: f32 = 19.0;
 /// A button of the bar, and where the three stand.
 const BUTTON: f32 = 42.0;
 const CHECK: f32 = 434.0;
@@ -83,7 +89,14 @@ impl Icon {
 }
 
 /// One of the three buttons: a plate 4 px inside it that lights up under the pointer, and its icon.
-fn button(id: &'static str, left: f32, icon: Icon, window: &mut Window, cx: &mut App) -> Stateful<Div> {
+fn button(
+    (id, name): (&'static str, &'static str),
+    left: f32,
+    icon: Icon,
+    does: impl Fn(&mut Window, &mut App) + Clone + 'static,
+    window: &mut Window,
+    cx: &mut App,
+) -> Stateful<Div> {
     let kit = Kit::of(cx);
     let key = Key::new(&ElementId::from(id));
     let hover = kit.fade(key, if kit.hovered(key) { 1.0 } else { 0.0 });
@@ -101,6 +114,11 @@ fn button(id: &'static str, left: f32, icon: Icon, window: &mut Window, cx: &mut
     let ring = focus.ring;
     div()
         .id(id)
+        .role(Role::Button)
+        .aria_label(name)
+        .reached(&focus.handle)
+        .pressed_by_reader(does.clone())
+        .on_click(move |_, window, cx| does(window, cx))
         .occlude()
         .absolute()
         .left(z(left))
@@ -127,11 +145,11 @@ pub fn about_key() -> Key {
     Key::new(&ElementId::from("title-about"))
 }
 
-/// How wide the name with its space is, and all of it with the version.
+/// How wide the name with its space is, and all of it with the version and its arrow.
 fn widths(version: &str, window: &Window, cx: &App) -> (f32, f32) {
     let wide = |words: &str| Kit::of(cx).width(window, words, Type::SMALL);
     let name = wide("Deadlock Pack ");
-    (name, name + 4.0 + wide(version))
+    (name, name + 4.0 + wide(version) + ARROW_GAP + ARROW.0)
 }
 
 /// "Deadlock Pack 2.0.0": opens the versions, or shuts them.
@@ -156,8 +174,16 @@ fn about(
     .to_string();
     let (name, width) = widths(&version, window, cx);
     let (send, ring) = (send.clone(), focus.ring);
+    let (arrow, open) = (number.colour(ink), title.open);
+    let press = move |window: &mut Window, cx: &mut App| {
+        send(Action::Flow(Act::Link(Linked::About)), window, cx);
+    };
     div()
         .id("title-about")
+        .role(Role::Button)
+        .aria_label(format!("Deadlock Pack {}", title.version).trim_end().to_string())
+        .reached(&focus.handle)
+        .opened_by_reader(Some(title.open), press.clone())
         .occlude()
         .absolute()
         .left(z(PAD))
@@ -166,25 +192,38 @@ fn about(
         .h(z(HEIGHT))
         .track_focus(&focus.handle)
         .child(painted(move |b: &mut Brush| {
+            // down while the versions are shut, up while they are open
+            let (half, rise) = (ARROW.0 / 2.0, ARROW.1 / 2.0 * if open { -1.0 } else { 1.0 });
+            let at = |x: f32, y: f32| point(px(b.x + x * b.s), px(b.y + y * b.s));
+            let middle = width - half;
+            let mut line = stroke(1.5 * b.s);
+            line.move_to(at(middle - half, ARROW_MIDDLE - rise));
+            line.line_to(at(middle, ARROW_MIDDLE + rise));
+            line.line_to(at(middle + half, ARROW_MIDDLE - rise));
+            if let Ok(path) = line.build() {
+                b.window.paint_path(path, arrow);
+            }
             if ring {
                 b.outline([-8.0, 4.0, width + 8.0, HEIGHT - 4.0], 7.0, 2.0, col(INK));
             }
         }))
-        .child(div().absolute().left(z(0.0)).top(z_up(TEXT_TOP)).child(text(
-            "Deadlock Pack",
-            Type::SMALL,
-            ink,
-        )))
+        .child(
+            div()
+                .absolute()
+                .left(z(0.0))
+                .child(text("Deadlock Pack", Type::SMALL, ink))
+                .at(TEXT_TOP),
+        )
         .child(
             div()
                 .absolute()
                 .left(z(name + 4.0))
-                .top(z_up(TEXT_TOP + number.down))
-                .child(text(version, Type::SMALL, number.colour(ink))),
+                .child(text(version, Type::SMALL, number.colour(ink)))
+                .at(TEXT_TOP + number.down),
         )
         .cursor_pointer()
         .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-        .on_click(move |_, window, cx| send(Action::Flow(Act::Link(Linked::About)), window, cx))
+        .on_click(move |_, window, cx| press(window, cx))
         .touch(key, cx)
 }
 
@@ -193,7 +232,7 @@ pub fn bar(
     kept: &Title,
     main: &MainView,
     send: &Send,
-    close: impl Fn(&mut Window, &mut App) + 'static,
+    close: impl Fn(&mut Window, &mut App) + Clone + 'static,
     window: &mut Window,
     cx: &mut App,
 ) -> Stateful<Div> {
@@ -220,14 +259,22 @@ pub fn bar(
             window.request_animation_frame();
         }
         let icon = Icon::Check(arrow::shape(&kept.turn, &title.up, title.share, cx));
-        let check = button("title-check", CHECK, icon, window, cx)
-            .tooltip(tip("Check for updates"))
-            .on_click(move |_, window, cx| send(Action::Flow(Act::Check), window, cx));
+        let press = move |window: &mut Window, cx: &mut App| send(Action::Flow(Act::Check), window, cx);
+        let check = button(
+            ("title-check", "Check for updates"),
+            CHECK,
+            icon,
+            press,
+            window,
+            cx,
+        )
+        .tooltip(tip("Check for updates"));
         bar = bar.child(check);
     }
-    let minimise = button("title-minimise", MINIMISE, Icon::Minimise, window, cx)
-        .on_click(|_, window, _| window.minimize_window());
-    let close = button("title-close", CLOSE, Icon::Close, window, cx)
-        .on_click(move |_, window, cx| close(window, cx));
+    let least = |window: &mut Window, _: &mut App| window.minimize_window();
+    let name = ("title-minimise", "Minimise");
+    let minimise = button(name, MINIMISE, Icon::Minimise, least, window, cx);
+    let name = ("title-close", "Close window");
+    let close = button(name, CLOSE, Icon::Close, close, window, cx);
     bar.child(minimise).child(close)
 }

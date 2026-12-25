@@ -102,6 +102,7 @@ fn first_install_lists_what_has_a_figure() {
     let f = figure(&p);
     assert_eq!(f.number, "+52%");
     assert_eq!(words(&f), "About this much more FPS than the plain game");
+    assert_eq!(p.in_all(), "", "it is the same number");
     let bars = [
         bar("Settings", "", "about +15%"),
         bar("Sound update cap", "", "+9.7%"),
@@ -123,18 +124,16 @@ fn an_update_with_a_figure() {
     let f = figure(&p);
     assert_eq!(p.sub(), "Your game now has HUD++ v4");
     assert_eq!(f.number, "+2.6%");
-    assert_eq!(
-        words(&f),
-        "FPS from this update 1% low about +3.1% About +49% against the plain game"
-    );
+    assert_eq!(words(&f), "FPS from this update 1% low about +3.1%");
+    assert_eq!(p.in_all(), "About +49% FPS against the plain game");
     assert_eq!(f.bars, [bar("HUD++", "updated", "+2.6%")]);
     assert!(p.figure_adds());
 }
 
-/// finished.js "plain", "tiny", "float", "setnone": when nothing has changed for the FPS the number is the
-/// total, it says so, it is not new, and a change too small to be written has no number of its own.
+/// finished.js "plain", "tiny", "float", "setnone": when nothing has changed for the FPS, words stand in
+/// place of the number, the total is the small line, and a change too small to be written has no number of its own.
 #[test]
-fn fps_as_before_shows_the_total() {
+fn fps_as_before_has_no_number() {
     let updated = || [bar("HUD++", "updated", "")].to_vec();
     for (setup, change, rows, bars) in [
         (
@@ -159,19 +158,16 @@ fn fps_as_before_shows_the_total() {
     ] {
         let p = finish(setup, over(json!({"change": change, "rows": rows})));
         let f = figure(&p);
-        assert_eq!(f.number, "+49%", "{change}");
-        assert_eq!(
-            words(&f),
-            "About this much more FPS than the plain game FPS is as before",
-            "{change}"
-        );
+        assert_eq!(f.number, "FPS is as before", "{change}");
+        assert_eq!(words(&f), "", "{change}");
+        assert_eq!(p.in_all(), "About +49% FPS against the plain game", "{change}");
         assert_eq!(f.bars, bars, "{change}");
         assert!(!p.figure_adds(), "{change}");
     }
 }
 
-/// finished.js "off", "huge": a loss has a minus sign, is not shown as something added, and the total stands
-/// beside it, also when that is nothing.
+/// finished.js "off", "huge": a loss has a minus sign, is not shown as something added, and the total is the
+/// small line, also when that is nothing.
 #[test]
 fn a_loss_is_said_as_it_is() {
     let gain = over(json!({"change": -0.0732, "total": 0.384, "changeLow": -0.075,
@@ -179,10 +175,8 @@ fn a_loss_is_said_as_it_is() {
     let p = finish(has_everything(), gain);
     let f = figure(&p);
     assert_eq!(f.number, "−7.3%");
-    assert_eq!(
-        words(&f),
-        "FPS from this install 1% low about −7.5% About +38% against the plain game"
-    );
+    assert_eq!(words(&f), "FPS from this install 1% low about −7.5%");
+    assert_eq!(p.in_all(), "About +38% FPS against the plain game");
     assert_eq!(f.bars, [bar("HUD++", "off", "−7.3%")]);
     assert!(!p.figure_adds());
 
@@ -190,10 +184,8 @@ fn a_loss_is_said_as_it_is() {
     let p = finish(has_everything(), gain);
     let f = figure(&p);
     assert_eq!(f.number, "−34%");
-    assert_eq!(
-        words(&f),
-        "FPS from this install About +0% against the plain game"
-    );
+    assert_eq!(words(&f), "FPS from this install");
+    assert_eq!(p.in_all(), "About the same FPS as the plain game");
     assert_eq!(f.bars, [bar("A", "off", "−34%")]);
 }
 
@@ -204,10 +196,6 @@ fn about_only_at_estimates() {
     let gain = over(json!({"change": 0.0177, "rows": [row("Draw distance", "settings", 0.0177)]}));
     let f = figure(&finish(has_everything(), gain));
     assert_eq!(f.number, "+1.8%", "the number itself has none");
-    assert_eq!(
-        words(&f),
-        "FPS from this install About +49% against the plain game"
-    );
     assert_eq!(f.bars, [bar("Draw distance", "", "about +1.8%")]);
 }
 
@@ -356,7 +344,12 @@ fn one_install_after_another() {
     p.mods(Group::Fps).switch("HUD++");
     let on = json!({"change": 0.079, "total": 0.5178, "rows": [row("HUD++", "on", 0.079)]});
     again(&mut p, over(on), "+7.9%", 1);
-    again(&mut p, over(json!({"change": 0, "total": 0.5178})), "+52%", 0);
+    again(
+        &mut p,
+        over(json!({"change": 0, "total": 0.5178})),
+        "FPS is as before",
+        0,
+    );
 }
 
 /// finished.js, the first start: it says how much there is to get.

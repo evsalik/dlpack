@@ -4,12 +4,17 @@
 pub mod args;
 mod frame;
 mod no_window;
+mod picker;
 pub mod pipe;
 pub mod screen;
 pub mod screens;
 mod scroll;
+mod timing;
 mod title;
 mod win;
+
+#[cfg(test)]
+mod reads;
 
 use std::sync::Arc;
 

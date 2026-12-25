@@ -3,14 +3,15 @@
 use std::rc::Rc;
 
 use gpui::{
-    AnyElement, App, Div, ElementId, IntoElement, RenderOnce, Rgba, SharedString, Stateful, Window, div,
-    linear_color_stop, linear_gradient, prelude::*,
+    AnyElement, App, Div, ElementId, IntoElement, RenderOnce, Rgba, Role, SharedString, Stateful, Toggled,
+    Window, div, linear_color_stop, linear_gradient, prelude::*,
 };
 
 use crate::motion::reveal;
 use crate::paint::painted;
+use crate::reader::{Reader, said};
 use crate::root::{Touch, ring, stop};
-use crate::scale::{z, z_up};
+use crate::scale::{Place, Placed, spot, tall, z};
 use crate::state::{Key, Kit};
 use crate::text::{Type, text};
 use crate::theme::{
@@ -170,6 +171,7 @@ type Flip = Rc<dyn Fn(&bool, &mut Window, &mut App)>;
 pub struct SwitchRow {
     id: ElementId,
     name: SharedString,
+    called: Option<SharedString>,
     on: bool,
     half: bool,
     width: Option<f32>,
@@ -199,6 +201,7 @@ impl SwitchRow {
         Self {
             id: id.into(),
             name: name.into(),
+            called: None,
             on: false,
             half: false,
             width: None,
@@ -216,6 +219,11 @@ impl SwitchRow {
     }
     pub fn on(mut self, on: bool) -> Self {
         self.on = on;
+        self
+    }
+    /// The whole name for a screen reader, where the one on the screen was cut.
+    pub fn called(mut self, name: impl Into<SharedString>) -> Self {
+        self.called = Some(name.into());
         self
     }
     /// A half row: 236 wide, 48 high, its notes under the name.
@@ -288,15 +296,15 @@ impl SwitchRow {
 
 /// The light on a row under the pointer, behind its content: a child of the row, reaching
 /// `out` px beyond it left and right.
-pub fn row_light(strength: f32, top: f32, height: f32, row_width: f32) -> Div {
+pub fn row_light(strength: f32, top: f32, height: f32, row_width: f32) -> Placed {
     div()
         .absolute()
         .left(z(-10.0))
-        .top(z(top))
         .w(z(row_width + 20.0))
-        .h(z(height))
+        .h(tall(height))
         .rounded(z(9.0))
         .bg(col_a(WHITE, strength))
+        .at(top)
 }
 
 /// How strong the light on a row is now. None while something opens or shuts.
@@ -319,31 +327,25 @@ pub fn explanation(
     top: f32,
     width: f32,
     fade: Fade,
-) -> Option<Div> {
+) -> Option<Placed> {
     if opened <= 0.0 || lines.is_empty() {
         return None;
     }
     let full = SwitchRow::room(lines.len());
     let now = reveal(opened as f64, full as f64);
     let colour = thinned(fade.ink(col(MID)), now.alpha as f32);
-    let mut text_lines = div()
-        .absolute()
-        .left(z(0.0))
-        .top(z(now.shift as f32))
-        .flex()
-        .flex_col();
-    for line in lines {
-        text_lines = text_lines.child(text(line.clone(), Type::NOTE, colour));
-    }
+    let text_lines = lines.iter().enumerate().map(|(n, line)| {
+        let top = now.shift as f32 + n as f32 * Type::NOTE.line;
+        spot(0.0, top, text(line.clone(), Type::NOTE, colour))
+    });
     let edge = (now.edge as f32).min(full + now.soft as f32);
     let mut clip = div()
         .absolute()
         .left(z(left))
-        .top(z(top))
         .w(z(width))
-        .h(z(edge))
+        .h(tall(edge))
         .overflow_hidden()
-        .child(text_lines);
+        .children(text_lines);
     if now.soft > 0.0 {
         // GPUI has no soft mask: the last px are covered by the colour behind, fading in
         let mut clear = fade.behind;
@@ -362,7 +364,7 @@ pub fn explanation(
                 )),
         );
     }
-    Some(clip)
+    Some(clip.at(top))
 }
 
 impl RenderOnce for SwitchRow {
@@ -413,8 +415,21 @@ impl RenderOnce for SwitchRow {
         } else {
             fade
         };
+        // as on the page: the notes and the gain are part of what the switch is called
+        let notes = self.notes.iter().map(|note| &*note.text);
+        let gain = self.gain.as_deref().filter(|_| !half);
+        let called = said(
+            [&**self.called.as_ref().unwrap_or(&self.name)]
+                .into_iter()
+                .chain(notes)
+                .chain(gain),
+        );
         let mut row = div()
             .id(self.id)
+            .role(Role::Switch)
+            .aria_label(called)
+            .aria_toggled(Toggled::from(self.on))
+            .aria_disabled(waiting)
             .relative()
             .flex_none()
             .w(z(w))
@@ -424,19 +439,19 @@ impl RenderOnce for SwitchRow {
                 text(self.name.clone(), Type::NAME, name_colour)
                     .absolute()
                     .left(z(0.0))
-                    .top(z(top + 5.0)),
+                    .at(top + 5.0),
             )
             .child(
                 div()
                     .absolute()
                     .left(z(w - Switch::WIDTH))
-                    .top(z_up(top + 6.0))
-                    .child(Switch::new(key).on(self.on).held(pressed).fade(switch_fade)),
+                    .child(Switch::new(key).on(self.on).held(pressed).fade(switch_fade))
+                    .at(top + 6.0),
             );
 
         let mut x = name_width;
         if let Some((element, width)) = self.after_name {
-            row = row.child(div().absolute().left(z(x + 4.0)).top(z(top)).child(element));
+            row = row.child(div().absolute().left(z(x + 4.0)).child(element).at(top));
             x += 4.0 + width;
         }
         if !half && let Some(gain) = &self.gain {
@@ -447,7 +462,7 @@ impl RenderOnce for SwitchRow {
                 text(gain.clone(), ty, colour)
                     .absolute()
                     .left(z(w - 44.0 - gw))
-                    .top(z(top + 5.0)),
+                    .at(top + 5.0),
             );
         }
         let what_h = Self::room(lines.len());
@@ -464,13 +479,13 @@ impl RenderOnce for SwitchRow {
                 note_words(key, n, note, ty, colour, cx)
                     .absolute()
                     .left(z(note_x))
-                    .top(z(y)),
+                    .at(y),
             );
             note_x += kit.width(window, &note.text, ty) + 12.0;
         }
         let text_top = if half { 35.0 } else { 32.0 };
         if let Some(explained) = explanation(&lines, opened, 0.0, text_top, Self::text_width(w), fade) {
-            row = row.child(explained);
+            row = row.child(explained).aria_description(lines.join(" "));
         }
         if focus.ring {
             // around the button, which is 32 high when shut
@@ -478,10 +493,10 @@ impl RenderOnce for SwitchRow {
                 div()
                     .absolute()
                     .left(z(0.0))
-                    .top(z(top))
                     .w(z(w))
-                    .h(z(h - 2.0 * top))
-                    .child(ring(6.0, 3.0)),
+                    .h(tall(h - 2.0 * top))
+                    .child(ring(6.0, 3.0))
+                    .at(top),
             );
         }
         if waiting {
@@ -490,7 +505,14 @@ impl RenderOnce for SwitchRow {
         let hint = pointed_note(&kit, key, &self.notes).or(self.hint);
         let on = self.on;
         let on_flip = self.on_flip;
+        let by_reader = on_flip.clone();
         row.track_focus(&focus.handle)
+            .reached(&focus.handle)
+            .pressed_by_reader(move |window, cx| {
+                if let Some(f) = &by_reader {
+                    f(&!on, window, cx);
+                }
+            })
             .cursor_pointer()
             .touch_with_hint(key, hint, cx)
             .on_click(move |_, window, cx| {

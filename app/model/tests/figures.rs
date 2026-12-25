@@ -1,6 +1,7 @@
 //! The FPS figures at the rows: all of them come from the pack. `measured-1080.json` is the engine's answer with
 //! pack 6.7.1, the first one with measured figures.
 
+use dlpack_model::flow::text::plain;
 use dlpack_model::view::{Control, RowKey};
 use dlpack_model::{Action, Group, Model, Panel, Val};
 use serde_json::{Value, json};
@@ -84,25 +85,25 @@ fn every_figure_is_the_packs() {
     });
     let graphics = [
         // its three parts together, and one of them is an estimate
-        ("preset qual", "about -9% FPS"),
-        ("textures 0", "-2% FPS"),
-        ("filter a16", "-1.2% FPS"),
+        ("preset qual", "about −9% FPS"),
+        ("textures 0", "−2% FPS"),
+        ("filter a16", "−1.2% FPS"),
         // the pack says nothing of the middle one, so the window's own stands
-        ("shader med", "about -2% FPS"),
-        ("shader high", "about -6% FPS"),
+        ("shader med", "about −2% FPS"),
+        ("shader high", "about −6% FPS"),
         ("farz 6000", "about +4.5% FPS"),
-        ("see-far", "-6% FPS"),
+        ("see-far", "−6% FPS"),
         ("see-heroes", "no FPS cost"),
         ("see-effects", "no FPS cost"),
         ("see-glow", "no FPS cost"),
     ];
     assert_eq!(labels(&mut m, Panel::Graphics), those(&graphics));
     let map = [
-        ("light game", "-2% FPS"),
+        ("light game", "−2% FPS"),
         ("light brighter", "+2.1% FPS"),
         ("low", "+1.4% FPS"),
         ("snow off", "+1.5% FPS"),
-        ("hide", "-1.1% FPS"),
+        ("hide", "−1.1% FPS"),
     ];
     assert_eq!(labels(&mut m, Panel::Map), those(&map));
     // the words for a missing figure go where there is one
@@ -117,9 +118,9 @@ fn every_figure_is_the_packs() {
 fn a_pack_without_figures_leaves_the_windows_own() {
     let mut m = model(bare);
     let graphics = [
-        ("filter a16", "about -1% FPS"),
-        ("shader med", "about -2% FPS"),
-        ("shader high", "about -4% FPS"),
+        ("filter a16", "about −1% FPS"),
+        ("shader med", "about −2% FPS"),
+        ("shader high", "about −4% FPS"),
         ("farz 6000", "about +3% FPS"),
     ];
     assert_eq!(labels(&mut m, Panel::Graphics), those(&graphics));
@@ -191,6 +192,12 @@ fn listed(m: &mut Model, name: &str) -> Vec<String> {
 
 fn percent(m: &Model) -> Option<f64> {
     m.total().map(|x| (x * 10000.0).round() / 100.0)
+}
+
+/// What stands beside Install, and what it says when it is pointed at.
+fn beside(m: &Model) -> (String, String) {
+    let main = m.view().main;
+    (plain(&main.total), main.total_tip)
 }
 
 fn pick(m: &mut Model, id: &str, value: &str) {
@@ -272,4 +279,35 @@ fn only_a_measured_pack_makes_no_difference() {
     let mut m = model(|s| s["measured"] = json!(""));
     let old = "From CompLock's tests and our estimate for the settings, not measured on this PC";
     assert_eq!(listed(&mut m, "FPS")[1], old);
+}
+
+/// What stands beside Install counts from the game as it is now, the total from the plain game.
+#[test]
+fn the_figure_counts_from_the_game() {
+    // the game has all but the particle limit: 1.7618 / 1.184
+    let mut m = model(|s| s["fpsNow"] = json!(1.761_787 / 1.184 - 1.0));
+    let tip = "Against your game as it is now. In all about +76% against the plain game";
+    assert_eq!(beside(&m), ("about +18% FPS".into(), tip.into()));
+    let source = "Measured on one PC, the mods by CompLock. Yours can differ.";
+    assert_eq!(
+        listed(&mut m, "FPS"),
+        [
+            "About +18% against your game as it is now",
+            "About +76% against the plain game",
+            source
+        ]
+    );
+
+    // it has all of it: worked out by the engine, and off by what a sum in another order is off
+    let mut m = model(|s| s["fpsNow"] = json!(0.761_787_3));
+    assert_eq!(beside(&m), ("same FPS as now".into(), tip.into()));
+    assert_eq!(listed(&mut m, "FPS")[0], "About the same as in your game now");
+    pick(&mut m, "see-far", "on");
+    let tip = "Against your game as it is now. In all about +66% against the plain game";
+    assert_eq!(beside(&m), ("about −6% FPS".into(), tip.into()));
+
+    // nothing of the pack is in the game
+    let m = model(|s| s["fpsNow"] = Value::Null);
+    let plain = "Against the plain game";
+    assert_eq!(beside(&m), ("about +76% FPS".into(), plain.into()));
 }

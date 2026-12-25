@@ -148,6 +148,7 @@ impl Draw<'_> {
             last.update(self.cx, |last, _| last.clone_from(&row.sides));
         }
         let sides = last.read(self.cx).clone()?;
+        self.ends.picture(Key::new(&id), open, tall, room / tall);
         if room <= 0.0 {
             if self.on_eye(&row.key) {
                 // read now, they are there when the eye is pressed

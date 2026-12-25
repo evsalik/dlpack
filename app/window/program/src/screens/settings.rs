@@ -3,27 +3,36 @@
 use dlpack_engine::Ask;
 use dlpack_kit::gpui::{App, Window};
 use dlpack_model::{Effect, View};
-use dlpack_settings::{escape, focus, panel_coming};
+use dlpack_settings::{Peek, escape, focus, panel_coming};
 
 use crate::screen::{Coming, Drawn, Screen, Send};
 
-/// How its panel comes in at the next picture.
 #[derive(Default)]
-pub struct Settings(Coming);
+pub struct Settings {
+    /// How its panel comes in at the next picture.
+    coming: Coming,
+    /// The open picture in the last one.
+    peek: Option<Peek>,
+}
 
 impl Screen for Settings {
     fn coming(&mut self, coming: Coming) {
-        self.0 = coming;
+        self.coming = coming;
     }
 
     fn draw(&mut self, view: &View, send: &Send, window: &mut Window, cx: &mut App) -> Drawn {
         let rows = view.rows.as_ref().expect("the open panel has rows");
-        let coming = self.0;
+        let coming = self.coming;
         let drawn = panel_coming(rows, send.clone(), &|nth| coming.at(nth), window, cx);
+        self.peek = drawn.peek;
         Drawn {
             height: drawn.height,
             element: drawn.element,
         }
+    }
+
+    fn peek(&self) -> Option<Peek> {
+        self.peek
     }
 
     fn ask(&mut self, ask: &Ask, window: &mut Window, cx: &mut App) -> bool {

@@ -45,14 +45,17 @@ fn capital(text: &str) -> String {
     }
 }
 
-/// "+2.1% FPS", "about -1% FPS". `none`: what the row says when the figure was measured as nothing, only where one
-/// expects FPS from it.
+/// "+2.1% FPS", "about −1% FPS" with a real minus sign. `none`: what the row says when the figure was measured as
+/// nothing, only where one expects FPS from it.
 fn gain(fps: Option<&str>, none: Option<&str>) -> Option<String> {
     match fps {
         Some("0") => none.map(str::to_string),
-        fps => fps
-            .filter(|f| !f.is_empty())
-            .map(|f| format!("{} FPS", f.replacen('~', "about ", 1))),
+        fps => fps.filter(|f| !f.is_empty()).map(|f| {
+            format!(
+                "{} FPS",
+                f.replacen('~', "about ", 1).replacen('-', "\u{2212}", 1)
+            )
+        }),
     }
 }
 
@@ -336,15 +339,20 @@ impl Model {
 
     fn options(&self, d: &Setting, v: &str, here: Option<&str>) -> Vec<OptionView> {
         let s = &self.s;
+        let is_now = |size: &str| d.id == "res" && size.replacen('x', "×", 1) == s.now;
         d.opts
             .iter()
             // no size twice
-            .filter(|o| d.id != "res" || o.id.to_string().replacen('x', "×", 1) != s.now)
+            .filter(|o| !is_now(&o.id.to_string()))
             .map(|o| {
                 let value = o.id.to_string();
                 let recommended = d.rec != Rec::None && Pack::good(d, Some(&o.id));
                 let (label, small) = words(&o.label);
-                let in_game = here == Some(value.as_str());
+                // the size the game runs at has no choice of its own: "keep yours" stands for it
+                let keep = d.id == "res" && o.id.is("keep");
+                let stands_for = |x: &str| x == value || keep && is_now(x);
+                let picked = stands_for(v);
+                let in_game = here.is_some_and(stands_for);
                 let described: Vec<&str> = [(recommended, "recommended"), (in_game, "in your game now")]
                     .iter()
                     .filter(|x| x.0)
@@ -359,9 +367,9 @@ impl Model {
                     },
                     note: small,
                     gain: gain(o.fps.as_deref(), None),
-                    picked: value == v,
+                    picked,
                     recommended,
-                    in_game: in_game && here != Some(v),
+                    in_game: in_game && !picked,
                     described: described.join(", "),
                     hint: self.option_hint(d, o, recommended, here),
                 }
@@ -700,6 +708,14 @@ impl Model {
                         ..Hint::default()
                     },
                     ..plain_row(RowKey::Fine, "", Control::Link("Fine-tune".to_string()))
+                });
+                rows.push(RowView {
+                    shown: ui.fine,
+                    hint: Hint {
+                        text: "Hides these settings again. What you picked stays.".to_string(),
+                        ..Hint::default()
+                    },
+                    ..plain_row(RowKey::Less, "", Control::Link("Less".to_string()))
                 });
                 for id in FINE {
                     add(id, Kind::Choice, &mut rows, &mut told);

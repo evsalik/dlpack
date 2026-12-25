@@ -384,7 +384,7 @@ fn an_older_pack_in_the_game_while_the_mods_come() {
     assert_eq!(p.heading(), "Your setup is ready");
     p.hear(ready(mine));
     assert_eq!(p.heading(), "Pack 6.5.0-beta.8 is ready");
-    assert_eq!(p.sub_links(), ["What's new", "2 changes from recommended"]);
+    assert_eq!(p.sub_links(), ["What's new", "2 changes"]);
     assert_eq!(p.val("snow"), "falling");
     assert_eq!(p.val("fov"), "1.8");
 }

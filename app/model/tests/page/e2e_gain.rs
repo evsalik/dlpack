@@ -216,12 +216,11 @@ fn a_newer_pack_brings_its_own_figures() {
     let new = newer(setup(Who::Same), "6.5.0-beta.9", 0..1);
     let new = with(new, json!({"figures": figures, "estimate": estimate}));
     let mut p = Page::with(new.clone());
-    assert_eq!(p.total(), None, "What's new stands there");
+    assert_eq!(p.total().as_deref(), Some("about +59% FPS"), "beside What's new");
     assert_eq!(first_line(&mut p), "FPS: ".to_string() + &against("+59%"));
     let after = after_install(&p, &new);
     p.install(after, answer(false, 0.0448, 0.5858));
-    let words = p.figure().expect("a figure").words.join(" ");
-    assert!(words.contains("About +59% against the plain game"), "{words}");
+    assert_eq!(p.in_all(), "About +59% FPS against the plain game");
     p.press("Change something");
     assert_eq!(p.total().as_deref(), Some("about +59% FPS"));
 }
