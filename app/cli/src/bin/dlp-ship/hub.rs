@@ -1,12 +1,42 @@
 //! GitHub through its command line tool, gh, run in the dlpack folder.
-use crate::git::works;
+use crate::git::{Git, works};
 use crate::ship::{Hub, Pr, State, Status};
 use serde_json::Value;
+use std::cell::RefCell;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
 pub struct Gh {
     repo: PathBuf,
+    /// The gh to run, when it is not to be looked for.
+    program: Option<PathBuf>,
+    /// The pull request to merge once its checks pass, and the commit it must still be at.
+    armed: RefCell<Option<(u64, String)>>,
+}
+
+/// The address git commits with here. A merge made on GitHub gets the account's own address unless it is named,
+/// so it must be GitHub's no-reply one.
+fn address(repo: &Path) -> Result<String, String> {
+    let ident = Git::new(repo)?.run(&["var", "GIT_AUTHOR_IDENT"])?;
+    ident
+        .split_once('<')
+        .and_then(|(_, rest)| rest.split_once('>'))
+        .map(|(mail, _)| mail.to_string())
+        .filter(|mail| mail.ends_with("@users.noreply.github.com"))
+        .ok_or_else(|| {
+            "git would commit with a real e-mail address here. Set your GitHub no-reply address first: git config \
+             user.email <number>+<name>@users.noreply.github.com"
+                .into()
+        })
+}
+
+/// Whether GitHub would merge it now: open, every check it asks for passed, and still at the commit that was armed.
+fn can_merge(v: &Value, head: &str) -> bool {
+    let s = status_of(v);
+    s.state == State::Open
+        && s.failed.is_none()
+        && s.head == head
+        && matches!(v["mergeStateStatus"].as_str(), Some("CLEAN" | "HAS_HOOKS"))
 }
 
 /// DLP_GH, gh on the PATH, or a gh in one of the usual folders.
@@ -83,12 +113,16 @@ impl Gh {
     pub fn new(repo: &Path) -> Gh {
         Gh {
             repo: repo.to_path_buf(),
+            program: None,
+            armed: RefCell::default(),
         }
     }
 
     fn run(&self, args: &[&str]) -> Result<String, String> {
-        let program = find_program()
-            .ok_or("GitHub's command line tool (gh) was not found. Install it, then run: gh auth login")?;
+        let program =
+            self.program.clone().or_else(find_program).ok_or(
+                "GitHub's command line tool (gh) was not found. Install it, then run: gh auth login",
+            )?;
         let out = Command::new(program)
             .args(args)
             .current_dir(&self.repo)
@@ -106,10 +140,16 @@ impl Gh {
     fn json(&self, args: &[&str]) -> Result<Value, String> {
         serde_json::from_str(&self.run(args)?).map_err(|e| format!("gh gave an odd answer: {e}"))
     }
+
+    fn view(&self, number: u64) -> Result<Value, String> {
+        let fields = "state,mergeStateStatus,statusCheckRollup,headRefOid";
+        self.json(&["pr", "view", &number.to_string(), "--json", fields])
+    }
 }
 
 impl Hub for Gh {
     fn ready(&self) -> Result<(), String> {
+        address(&self.repo)?;
         self.run(&["auth", "status"]).map(|_| ()).map_err(|e| {
             if e.starts_with("gh auth status failed") {
                 format!("gh is not signed in. Run: gh auth login\n{e}")
@@ -148,29 +188,31 @@ impl Hub for Gh {
         self.run(&args).map(|_| ())
     }
 
+    // Not `gh pr merge --auto`: GitHub takes no author address with it, and would pick the account's own for the
+    // merge commit. So the pull request is merged from `status`, while this program waits.
     fn auto_merge(&self, number: u64, head: &str) -> Result<(), String> {
-        let number = number.to_string();
-        let args = [
-            "pr",
-            "merge",
-            &number,
-            "--merge",
-            "--auto",
-            "--match-head-commit",
-            head,
-        ];
-        self.run(&args).map(|_| ())
+        *self.armed.borrow_mut() = Some((number, head.to_string()));
+        Ok(())
     }
 
     fn status(&self, number: u64) -> Result<Status, String> {
-        let fields = "state,mergeStateStatus,statusCheckRollup,headRefOid";
-        Ok(status_of(&self.json(&[
+        let v = self.view(number)?;
+        let armed = self.armed.borrow().clone();
+        let Some((_, head)) = armed.filter(|(n, head)| *n == number && can_merge(&v, head)) else {
+            return Ok(status_of(&v));
+        };
+        let mail = address(&self.repo)?;
+        self.run(&[
             "pr",
-            "view",
+            "merge",
             &number.to_string(),
-            "--json",
-            fields,
-        ])?))
+            "--merge",
+            "--author-email",
+            &mail,
+            "--match-head-commit",
+            &head,
+        ])?;
+        Ok(status_of(&self.view(number)?))
     }
 
     fn pause(&self) {
@@ -199,5 +241,55 @@ mod tests {
         assert_eq!(s.head, "abc");
         assert_eq!(s.failed, Some(("app lint and tests".into(), "u2".into())));
         assert!(status_of(&json!({"state": "MERGED"})).state == State::Merged);
+    }
+
+    #[test]
+    fn merged_only_when_github_would_and_still_at_that_commit() {
+        let v = |state: &str, merge: &str, head: &str| json!({"state": state, "mergeStateStatus": merge, "headRefOid": head});
+        assert!(can_merge(&v("OPEN", "CLEAN", "abc"), "abc"));
+        for merge in ["BLOCKED", "BEHIND", "DIRTY", "UNKNOWN", "UNSTABLE"] {
+            assert!(!can_merge(&v("OPEN", merge, "abc"), "abc"), "{merge}");
+        }
+        assert!(!can_merge(&v("OPEN", "CLEAN", "def"), "abc"));
+        assert!(!can_merge(&v("MERGED", "CLEAN", "abc"), "abc"));
+    }
+
+    /// A gh that writes down what it is asked and says the pull request is ready.
+    #[cfg(unix)]
+    #[test]
+    fn the_merge_names_the_address_git_commits_with() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = std::env::temp_dir().join(format!("dlp-ship-hub-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let git = Git::new(&dir).unwrap();
+        git.run(&["init", "-q"]).unwrap();
+        git.run(&["config", "user.name", "tester"]).unwrap();
+        let gh = dir.join("gh");
+        let script = "#!/bin/sh\necho \"$@\" >> asked\n\
+            echo '{\"state\":\"OPEN\",\"mergeStateStatus\":\"CLEAN\",\"headRefOid\":\"abc\"}'\n";
+        std::fs::write(&gh, script).unwrap();
+        std::fs::set_permissions(&gh, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let hub = Gh {
+            program: Some(gh),
+            ..Gh::new(&dir)
+        };
+        let asked = || std::fs::read_to_string(dir.join("asked")).unwrap_or_default();
+
+        git.run(&["config", "user.email", "tester@example.invalid"])
+            .unwrap();
+        assert!(hub.ready().unwrap_err().contains("no-reply"));
+        assert_eq!(asked(), "");
+
+        let mail = "1+tester@users.noreply.github.com";
+        git.run(&["config", "user.email", mail]).unwrap();
+        hub.status(7).unwrap();
+        assert!(!asked().contains("pr merge"), "merged before it was asked to");
+        hub.auto_merge(7, "abc").unwrap();
+        hub.status(7).unwrap();
+        let merge = format!("pr merge 7 --merge --author-email {mail} --match-head-commit abc\n");
+        assert!(asked().contains(&merge), "{}", asked());
+        assert!(!asked().contains("--auto"));
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 }

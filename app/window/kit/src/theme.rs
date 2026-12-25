@@ -1,0 +1,138 @@
+//! The window's colours, and fading a group of things as one.
+
+use gpui::{Rgba, rgb};
+
+/// Window, title bar, heading, main tabs.
+pub const BASE: u32 = 0x1a1a1a;
+/// The panel under the main tabs.
+pub const PANEL: u32 = 0x232323;
+/// The window's edge, a choice's plate, thin lines, a hovered title button.
+pub const FILL: u32 = 0x3b3b3b;
+/// A switch's track when off, a slider's track, a number box.
+pub const WELL: u32 = 0x121212;
+/// Main text and the lines under tabs. Off-white, never pure white.
+pub const INK: u32 = 0xdedede;
+/// Secondary text.
+pub const MID: u32 = 0xa0a0a0;
+/// The outline of what is in the game now.
+pub const LINE: u32 = 0x6a6a6a;
+/// Mustard, for the few things that matter most: Install, a switch that is on, what is
+/// recommended, what is new.
+pub const GOLD: u32 = 0xc08f1f;
+/// Install under the pointer.
+pub const GOLD_UP: u32 = 0xcf9b24;
+/// Text on mustard.
+pub const ON_GOLD: u32 = 0x161616;
+/// A switch's knob when off.
+pub const KNOB_OFF: u32 = 0x7c7c7c;
+/// A switch's knob when on, a row's name under the pointer.
+pub const WHITE: u32 = 0xffffff;
+/// A title button held down.
+pub const PRESSED: u32 = 0x4a4a4a;
+/// The outlines in the key of the marks, a slider's fill.
+pub const GREY: u32 = 0x8c8c8c;
+
+/// How strong the white of a link's underline is at rest.
+pub const UNDERLINE_REST: f32 = 0.251;
+/// The light on a row under the pointer, and held down.
+pub const LIGHT_HOVER: f32 = 0.043;
+pub const LIGHT_PRESSED: f32 = 0.078;
+
+/// A colour of the list above.
+pub fn col(hex: u32) -> Rgba {
+    rgb(hex)
+}
+
+/// A colour of the list above, see-through.
+pub fn col_a(hex: u32, alpha: f32) -> Rgba {
+    let mut c = rgb(hex);
+    c.a = alpha;
+    c
+}
+
+/// From `a` (0) to `b` (1).
+pub fn mix(a: Rgba, b: Rgba, t: f32) -> Rgba {
+    let t = t.clamp(0.0, 1.0);
+    Rgba {
+        r: a.r + (b.r - a.r) * t,
+        g: a.g + (b.g - a.g) * t,
+        b: a.b + (b.b - a.b) * t,
+        a: a.a + (b.a - a.a) * t,
+    }
+}
+
+/// The same colour, more see-through.
+pub fn thinned(mut c: Rgba, share: f32) -> Rgba {
+    c.a *= share.clamp(0.0, 1.0);
+    c
+}
+
+/// Fades a group of things as one, such as a row with its name and its switch.
+///
+/// GPUI has no opacity for a group: with a see-through knob the gold under it would show. So
+/// shapes that lie on one another are painted solid, mixed towards the flat colour behind the
+/// group, and only text is made see-through.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Fade {
+    /// 0 not there, 1 fully there.
+    pub share: f32,
+    /// The flat colour behind the group.
+    pub behind: Rgba,
+}
+
+impl Fade {
+    /// Fully there, on the panel.
+    pub fn none() -> Self {
+        Self {
+            share: 1.0,
+            behind: rgb(PANEL),
+        }
+    }
+
+    /// `share` there, on something of the colour `behind`.
+    pub fn new(share: f32, behind: u32) -> Self {
+        Self {
+            share: share.clamp(0.0, 1.0),
+            behind: rgb(behind),
+        }
+    }
+
+    /// For a shape that has other shapes of the group on or under it.
+    pub fn solid(&self, c: Rgba) -> Rgba {
+        if c.a < 1.0 {
+            thinned(c, self.share)
+        } else {
+            mix(self.behind, c, self.share)
+        }
+    }
+
+    /// For text, and for anything see-through.
+    pub fn ink(&self, c: Rgba) -> Rgba {
+        thinned(c, self.share)
+    }
+}
+
+impl Default for Fade {
+    fn default() -> Self {
+        Self::none()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn mixing_and_fading() {
+        let half = mix(col(0x000000), col(0xffffff), 0.5);
+        assert!((half.r - 0.5).abs() < 0.01 && half.a == 1.0);
+        assert_eq!(mix(col(BASE), col(INK), 7.0), col(INK));
+        let f = Fade::new(0.5, PANEL);
+        // a solid shape stays solid, text gets see-through
+        assert_eq!(f.solid(col(GOLD)).a, 1.0);
+        assert_eq!(f.ink(col(INK)).a, 0.5);
+        assert_eq!(f.solid(col_a(WHITE, 0.2)).a, 0.1);
+        assert_eq!(Fade::none().solid(col(GOLD)), col(GOLD));
+        assert_eq!(Fade::new(0.0, PANEL).solid(col(GOLD)), col(PANEL));
+    }
+}

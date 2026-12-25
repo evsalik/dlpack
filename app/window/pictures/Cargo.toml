@@ -1,0 +1,15 @@
+[package]
+name = "dlpack-pictures"
+version = "0.1.0"
+edition.workspace = true
+publish.workspace = true
+description = "Reads the pictures of the settings for the window and holds those on the screen"
+
+[lib]
+name = "dlpack_pictures"
+path = "src/lib.rs"
+
+[dependencies]
+gpui.workspace = true
+# only what reads WebP: no other kind of picture gets into the program
+image = { version = "0.25", default-features = false, features = ["webp"] }

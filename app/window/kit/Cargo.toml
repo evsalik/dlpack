@@ -1,0 +1,28 @@
+[package]
+name = "dlpack-kit"
+version = "0.1.0"
+edition.workspace = true
+publish.workspace = true
+description = "The parts every screen of the Deadlock Pack window is drawn with"
+
+[lib]
+name = "dlpack_kit"
+path = "src/lib.rs"
+
+[dependencies]
+dlpack-motion = { path = "../../motion" }
+gpui.workspace = true
+
+# tests/ press keys in windows that nobody sees
+[dev-dependencies]
+gpui = { workspace = true, features = ["test-support"] }
+
+# The gallery (examples/gallery) opens a real window, so it needs a platform.
+[target.'cfg(target_os = "linux")'.dev-dependencies]
+gpui_platform = { workspace = true, features = ["x11"] }
+
+# On Windows the gallery takes GPUI's own manifest, or Windows would stretch its picture at
+# 150 %. The app itself must not: it has a manifest of its own, and two do not go into one exe.
+# These are dev-dependencies, so nothing that depends on the kit gets the feature.
+[target.'cfg(windows)'.dev-dependencies]
+gpui_platform_windows = { workspace = true, features = ["d3d11", "windows-manifest"] }

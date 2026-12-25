@@ -1,0 +1,28 @@
+[package]
+name = "dlpack-lists"
+version = "0.1.0"
+edition.workspace = true
+publish.workspace = true
+description = "The panels of text: Full list, the changes from recommended, a pasted setup, What's new, versions"
+
+[lib]
+name = "dlpack_lists"
+path = "src/lib.rs"
+
+[dependencies]
+dlpack-kit = { path = "../kit" }
+dlpack-model = { path = "../../model" }
+dlpack-text = { path = "../text" }
+gpui.workspace = true
+
+# The gallery (examples/lists) opens a real window and reads sample panels.
+[dev-dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[target.'cfg(target_os = "linux")'.dev-dependencies]
+gpui_platform = { workspace = true, features = ["x11"] }
+
+# GPUI's own manifest, for the gallery alone: see kit/Cargo.toml.
+[target.'cfg(windows)'.dev-dependencies]
+gpui_platform_windows = { workspace = true, features = ["d3d11", "windows-manifest"] }

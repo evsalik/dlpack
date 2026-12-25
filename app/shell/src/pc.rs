@@ -12,11 +12,13 @@ pub fn env(pack_dir: &Path) -> Env {
     let temp = std::env::temp_dir();
     Env {
         pack_dir: pack_dir.to_path_buf(),
-        backup_root: documents().join("DeadlockPack backup"),
+        backup_root: backups(),
         steam_path: steam_path(),
         gpu_ids: gpu_ids(),
         cpu: cpu(),
-        game_running: game_running(),
+        // Not asked here: a PC is read twice before the window opens, and nothing looks at this. Whoever has to
+        // know asks `wait::game_running()` at that moment.
+        game_running: false,
         sol_cache_dirs: sol_cache_dirs(
             std::env::var_os("DLP_SOL_CACHE"),
             std::env::var_os("LOCALAPPDATA"),
@@ -25,6 +27,11 @@ pub fn env(pack_dir: &Path) -> Env {
         ),
         temp_dir: temp,
     }
+}
+
+/// Where the installs keep their backups and their log.
+pub fn backups() -> PathBuf {
+    documents().join("DeadlockPack backup")
 }
 
 /// The user's Documents folder, wherever Windows has it (OneDrive moves it, for one).
@@ -181,23 +188,6 @@ fn cpu() -> Option<Cpu> {
 }
 
 #[cfg(windows)]
-fn game_running() -> bool {
-    use std::os::windows::process::CommandExt;
-    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-    // The full path, so that a file of the same name next to the app is never started.
-    let system = PathBuf::from(std::env::var_os("SystemRoot").unwrap_or_else(|| r"C:\Windows".into()));
-    let out = std::process::Command::new(system.join(r"System32\tasklist.exe"))
-        .args(["/FO", "CSV", "/NH"])
-        .creation_flags(CREATE_NO_WINDOW)
-        .output();
-    out.map(|o| {
-        let t = String::from_utf8_lossy(&o.stdout).to_lowercase();
-        t.contains("\"deadlock.exe\"") || t.contains("\"project8.exe\"")
-    })
-    .unwrap_or(false)
-}
-
-#[cfg(windows)]
 fn fixed_drives() -> Vec<PathBuf> {
     #[link(name = "kernel32")]
     unsafe extern "system" {
@@ -230,11 +220,6 @@ fn gpu_ids() -> Vec<String> {
 #[cfg(not(windows))]
 fn cpu() -> Option<Cpu> {
     None
-}
-
-#[cfg(not(windows))]
-fn game_running() -> bool {
-    false
 }
 
 #[cfg(not(windows))]

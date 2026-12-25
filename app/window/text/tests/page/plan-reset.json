@@ -1,0 +1,27 @@
+{
+ "heading": "Your setup is ready",
+ "panel": {"panel": "plan", "blocks": [{"say": {"name": "Your old picks", "body": [{"chip": {"line": true, "from": false, "pieces": [{"text": "Sol version "}, {"strong": "1.1"}, {"text": ", recommended "}, {"strong": "1.2"}]}}, {"chip": {"line": true, "from": false, "pieces": [{"text": "Snow "}, {"strong": "None"}, {"text": ", recommended "}, {"strong": "On the ground"}]}}, {"chip": {"line": true, "from": false, "pieces": [{"text": "Field of view "}, {"strong": "1.75"}, {"text": ", recommended "}, {"strong": "1.9 to 2.5"}]}}, {"chip": {"line": true, "from": false, "pieces": [{"text": "Draw distance "}, {"strong": "Game's own"}, {"text": ", recommended "}, {"strong": "6000"}]}}, {"chip": {"line": true, "from": false, "pieces": [{"text": "Off "}, {"strong": "Sound update cap"}]}}, {"link": {"label": "Put mine back", "act": "undo"}}], "kind": "past"}}]},
+ "height": 130,
+ "runs": [
+  ["Your old picks", 0, 79.28, 15, "mid", "13px 400", false],
+  ["Sol version", 120, 184.03, 15, "mid", "13px 400", true],
+  ["1.1", 186.73, 203.89, 15, "mid", "13px 400", true],
+  [", recommended", 203.89, 294.36, 15, "mid", "13px 400", true],
+  ["1.2", 297.06, 314.81, 15, "mid", "13px 400", true],
+  ["Snow", 120, 152.83, 35, "mid", "13px 400", true],
+  ["None", 155.55, 186.97, 35, "mid", "13px 400", true],
+  [", recommended", 186.97, 277.44, 35, "mid", "13px 400", true],
+  ["On the ground", 280.14, 362.27, 35, "mid", "13px 400", true],
+  ["Field of view", 120, 190.8, 55, "mid", "13px 400", true],
+  ["1.75", 193.52, 218.52, 55, "mid", "13px 400", true],
+  [", recommended", 218.52, 308.98, 55, "mid", "13px 400", true],
+  ["1.9 to 2.5", 311.69, 364.63, 55, "mid", "13px 400", true],
+  ["Draw distance", 120, 202, 75, "mid", "13px 400", true],
+  ["Game's own", 204.72, 276.53, 75, "mid", "13px 400", true],
+  [", recommended", 276.53, 367, 75, "mid", "13px 400", true],
+  ["6000", 369.7, 399.5, 75, "mid", "13px 400", true],
+  ["Off", 120, 137.27, 95, "mid", "13px 400", true],
+  ["Sound update cap", 139.98, 244.91, 95, "mid", "13px 400", true],
+  ["Put mine back", 120, 201.69, 115, "mid", "13px 400", true]
+ ]
+}

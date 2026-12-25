@@ -41,6 +41,7 @@ Every FPS figure the app shows comes from `manifest.json` too. This is for app 1
 | Where | Key | Meaning |
 |---|---|---|
 | a mod | `fps`, `fpsKind`, `gain` | The text of its row, whether it was measured (`"measured"`) or is an estimate (`"est"`), and the numbers the total counts with. A measured `"0"` has no `gain` |
+| `tested` | `config`, `estimate`, `measured`, `mods` | Newer measured figures, read by app 2.0 and newer only. The keys outside it stay, so app 1.3 counts its totals as before. `estimate`, `measured` and `mods` (by file name) take the place of the ones outside; `config` is what the settings give by themselves. Change `config` and `estimate.base` together |
 | a position in `quality.controls` | `fps: "-4"`, `fpsKind` | What this choice does to the FPS against the pack's own. Without `"fpsKind": "measured"` it is an estimate, and the app writes "about" in front. A switch gets `fps` only where somebody measured it |
 | `estimate` | `base`, `farz`, `ext` | The pack's settings against the plain game, and the draw distance (the last two together) |
 | `estimate` | `low` | The settings' part of the 1% lows. The app then shows the 1% low of the whole pack after an install |
@@ -58,7 +59,7 @@ When the pack's own config gets faster, say so in `configGains`, or an update te
 - A new test that only corrects a figure is no gain and does not belong here.
 - An entry can go once hardly anybody comes from a pack that old.
 
-`dlp-ship` shows the pack's new number before you confirm. Then it checks the pack, commits it on a branch of its own, opens a pull request and waits for the checks, which usually take two to three minutes for a change to the pack ([why](#what-the-checks-run)). The pull request merges by itself when they pass, and the app sees the change within about five minutes. `dlp-ship --help` lists the flags for scripts.
+`dlp-ship` shows the pack's new number before you confirm. Then it checks the pack, commits it on a branch of its own, opens a pull request and waits for the checks, which usually take two to three minutes for a change to the pack ([why](#what-the-checks-run)). `dlp-ship` merges the pull request when they pass, with your no-reply address on the merge commit, so leave it open until it says the change is live. The app sees the change within about five minutes. `dlp-ship --help` lists the flags for scripts.
 
 ### Does it look different now?
 
@@ -78,6 +79,8 @@ The job "app lint and tests" looks at what the pull request changes (`.github/ci
 | `pack/`, `mods.json`, `previews/`, `previews.json` | The test programs and `dlp-ship --check` that `main` last saved for this `app/`. Nothing is compiled. | 2 to 3 minutes |
 | Only `release.json`, `app.json`, `docs/`, `README.md` | The two lists are checked against the program on the release page. | 1 minute |
 | Anything else | fmt, clippy, all tests, eslint, `dlp-ship --check` | 5 to 8 minutes |
+
+When the change reaches the window of app 2.0 (`app/window/`, or a part of `app/` it is built from: everything but `app/cli/` and `app/shell/ui/`), the job also runs fmt, clippy and the tests of `app/window/`, with the Rust version named in `app/window/rust-toolchain.toml`. The window's dependencies are saved apart from the others. With nothing saved they compile first, which takes several minutes more.
 
 The keys-and-passwords job runs beside it every time.
 
@@ -139,7 +142,7 @@ Only the 7.0.0-beta.3 app reads it, and only when it cannot update itself first:
 
 ## Releasing a new app
 
-1. Set the version in `app/shell/Cargo.toml` and add its entry at the top of `app/CHANGELOG.txt`, with the day: `1.2.1 (24 Dec)`. Check that the README, its FPS figures and its pictures (`docs/app-*.png` for the app, `docs/pack-*.jpg` for the pack) still match.
+1. Set the version in `app/shell/Cargo.toml` (both `Cargo.lock` files follow) and add its entry at the top of `app/CHANGELOG.txt`, with the day: `1.2.1 (24 Dec)`. Check that the README, its FPS figures and its pictures (`docs/app-*.png` for the app, `docs/pack-*.jpg` for the pack) still match.
 2. Once that is on `main`, build `DeadlockPack.exe` from it (see [app/README.md](../app/README.md)).
 3. Run `dlp-ship --release <path to DeadlockPack.exe>`. It writes `release.json` and `app.json` with the file's size and SHA256, and commits nothing.
 4. Make the release with the tag `app-v<version>`, and upload the exe as `DeadlockPack.exe` with `DeadlockPack.exe.sha256` beside it. It is a full release marked "Latest", not a pre-release.

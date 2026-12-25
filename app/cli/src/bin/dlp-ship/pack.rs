@@ -423,9 +423,18 @@ fn check_switches(manifest: &Value, problems: &mut Vec<String>) {
         let positions = list(c, "positions");
         let mut at: Vec<&str> = positions.iter().map(|p| text(p, "id")).collect();
         at.sort_unstable();
-        if at != ["off", "on"] {
+        if !at.contains(&"off") || !at.contains(&"on") {
             problems.push(format!(
                 "{called}: a switch has the two positions \"off\" and \"on\"."
+            ));
+        }
+        // more than the two are a row of choices in the window, which shows their names
+        let named = positions
+            .iter()
+            .all(|p| !text(p, "label").is_empty() && !text(p, "tip").is_empty());
+        if positions.len() > 2 && !named {
+            problems.push(format!(
+                "{called}: with more than \"off\" and \"on\", every position needs a label and a tip."
             ));
         }
         if text(c, "default") != "off" {
@@ -780,6 +789,11 @@ mod tests {
             json!({"quality": {}}),
             one(json!({})),
             pack(json!([plain, with(json!({}))]), json!(["fps_max"])),
+            one(json!({"positions": [
+                {"id": "off", "label": "Pack", "tip": "a.", "gameinfo": {"boss_glow": "1", "glow": "0"}},
+                {"id": "max", "label": "Most", "tip": "b.", "gameinfo": {"boss_glow": "2", "glow": "0"}},
+                {"id": "on", "label": "Game", "tip": "c.", "gameinfo": {"boss_glow": "0", "glow": "1"}},
+            ]})),
             one(json!({"switch": false, "default": "high"})),
             one(json!({"switch": null, "default": "high"})),
         ] {
@@ -794,7 +808,7 @@ mod tests {
             (one(json!({"positions": [{"id": "on"}]})), "two positions"),
             (
                 one(json!({"positions": [{"id": "off"}, {"id": "on"}, {"id": "max"}]})),
-                "two positions",
+                "needs a label and a tip",
             ),
             (one(json!({"default": "on"})), "its default"),
             (one(json!({"default": null})), "its default"),
