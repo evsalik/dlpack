@@ -238,8 +238,29 @@ fn keep_old_map(path: &Path) -> Result<(), String> {
     rename(&old, &to)
 }
 
-/// A file that somebody else has put here since goes to a folder of its own beside the backups.
-fn set_aside(root: &Path, path: &Path) -> Result<(), String> {
+/// The same file in a folder of `set_aside` already: it was held when it should have gone.
+fn kept_already(root: &Path, path: &Path) -> Option<PathBuf> {
+    let leaf = path.file_name()?.to_string_lossy().into_owned();
+    let long = fsops::length(path).ok()?;
+    std::fs::read_dir(root)
+        .ok()?
+        .flatten()
+        .filter(|e| e.file_name().to_string_lossy().starts_with("kept_"))
+        .filter_map(|e| std::fs::read_dir(e.path()).ok())
+        .flat_map(|dir| dir.flatten().map(|e| e.path()))
+        .filter(|p| {
+            p.file_name()
+                .is_some_and(|n| n.to_string_lossy().ends_with(&leaf))
+        })
+        .filter(|p| fsops::length(p).is_ok_and(|l| l == long))
+        .find(|p| super::backup::same_file(p, path).unwrap_or(false))
+}
+
+/// A file that somebody else has put here since goes to a folder of its own beside the backups. The answer is where.
+fn set_aside(root: &Path, path: &Path) -> Result<PathBuf, String> {
+    if let Some(kept) = kept_already(root, path) {
+        return delete(path).map(|()| kept);
+    }
     let dir = root.join(format!("kept_{}", super::clock::stamp()));
     fsops::make_dir(&dir)?;
     let leaf = path.file_name().unwrap_or_default().to_string_lossy();
@@ -250,7 +271,13 @@ fn set_aside(root: &Path, path: &Path) -> Result<(), String> {
         .unwrap_or_default();
     fsops::copy(path, &to)?;
     settle(&to)?;
-    delete(path)
+    if !super::backup::same_file(&to, path)? {
+        return Err(format!(
+            "The copy of {} is not the same as the file.",
+            path.display()
+        ));
+    }
+    delete(path).map(|()| to)
 }
 
 pub fn below(path: &Path, dir: &Path) -> bool {
