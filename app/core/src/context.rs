@@ -1,6 +1,7 @@
 //! What is on this PC and what is in the pack (Get-Context, L2481-2625).
 use crate::addons::{self, PackModPaths, Scan};
 use crate::env::{Cpu, Env};
+use crate::exact;
 use crate::gameinfo;
 use crate::maps::{self, MapContext};
 use crate::ps::{self, CiMap, eq_ci, list, prop, str_of};
@@ -324,6 +325,10 @@ pub fn read(game: &Path, manifest: &Value, env: &Env) -> Context {
         gi_names.extend(quality::names(&quality::positions(c), "gameinfo"));
     }
     gi_names.extend(quality::names(&quality::config_gains(manifest), "was"));
+    for entry in exact::entries(manifest) {
+        let add = prop(entry, "add").and_then(|a| prop(a, "line"));
+        gi_names.extend([prop(entry, "line"), add].map(|line| str_of(line)));
+    }
     let install_record: Option<Value> =
         ps::read_text(&citadel.join("deadlockpack_install.json")).and_then(|t| serde_json::from_str(&t).ok());
     let user_gi = gameinfo::values(user_gameinfo.as_deref(), &gi_names);

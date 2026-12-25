@@ -627,6 +627,9 @@ impl Run<'_> {
         if (self.options.game_running)() {
             return Err("Deadlock is running. Close the game and try again.".into());
         }
+        for line in &self.plan.log {
+            self.log(line);
+        }
         self.bar.phase = Phase::Prep;
         self.progress("Backing up your files...", 0.0);
         let mut record = backup::new_backup(self)?;
