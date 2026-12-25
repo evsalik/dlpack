@@ -158,7 +158,14 @@ pub fn same_picks(window: &Window, page: &Value) {
         assert_eq!(picks.has(name), *on, "{name}");
     }
     assert_eq!(json!(picks.skins), page["own"]);
-    let changes = pack.changes(picks);
+    let mut changes = pack.changes(picks);
+    // a map mod that is left out counts as a change now; the old window did not list it
+    for (id, off) in [("low", "off"), ("light", "game")] {
+        if page["rows"][id]["pick"] == off {
+            let at = changes.iter().position(|c| c == id).expect(id);
+            changes.remove(at);
+        }
+    }
     assert_eq!(json!(changes), page["changes"]);
 }
 
