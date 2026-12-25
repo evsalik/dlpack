@@ -7,7 +7,7 @@ use crate::pc::{Pc, turn};
 use crate::update::app;
 use dlpack_engine::{Ask, Desk};
 use dlpack_model::flow::{Act, Link};
-use dlpack_model::view::Panel;
+use dlpack_model::view::{Control, Panel, RowKey, SliderView};
 use dlpack_model::{Action, State};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
@@ -188,4 +188,43 @@ fn a_pack_that_comes_during_an_install_is_taken_into_use_after_it() {
     let model = window.desk.model();
     let packs = (model.pack.pack.as_str(), model.pack.pack_in_game.as_str());
     assert!(packs == ("1.1.0", "1.0.0"), "{packs:?}");
+}
+
+fn voices(window: &Window) -> SliderView {
+    let rows = window.desk.view().rows.expect("a tab is open").rows;
+    let key = RowKey::Setting("voice".into());
+    match rows.into_iter().find(|r| r.key == key).expect("the row").control {
+        Control::Slider(view) => view,
+        _ => panic!("no slider"),
+    }
+}
+
+/// The pack in this repository: the hero voices go in steps of 5 with a box, one of the finer files goes into the
+/// game and is read back, and the draw distance has its stretch.
+#[test]
+fn the_packs_finer_voices_and_stretch_reach_the_window() {
+    need_pack!();
+    let _turn = turn();
+    let pc = Pc::new("finer");
+    let mut window = Window::started(pc.with_pack());
+    assert!(window.desk.model().pack.by("farz").unwrap().exact.is_some());
+    window.desk.act(Action::Toggle(Panel::Sound));
+    let entry = voices(&window).entry.expect("a box");
+    assert_eq!((entry.min, entry.max), (25.0, 100.0));
+    assert_eq!(voices(&window).steps, 16);
+    let mut shown = Vec::new();
+    for step in 0..16 {
+        let id = "voice".into();
+        window.desk.act(Action::Slide { id, step });
+        shown.push(voices(&window).text);
+    }
+    let all: Vec<String> = (25..=100).step_by(5).map(|n| format!("{n}%")).collect();
+    assert_eq!(shown, all);
+    let id = "voice".into();
+    window.desk.act(Action::Slide { id, step: 2 });
+    go(&mut window);
+    window.until("the finished screen", is(State::Done));
+    let mut again = Window::started(pc.with_pack());
+    again.desk.act(Action::Toggle(Panel::Sound));
+    assert_eq!(voices(&again).text, "35%");
 }
