@@ -138,6 +138,14 @@ fn the_switch_by_whether_there_are_own_mods() {
     assert_eq!(switch(&m).unwrap(), (name, text, true));
 }
 
+/// A mod of the player's own that the pack has too is in no list, and still theirs.
+#[test]
+fn a_switch_that_starts_off_says_that_their_mods_stay() {
+    let (name, text, on) = switch(&loaded(answer(Some(false), false, "6.7.1"), None)).unwrap();
+    assert_eq!((name.as_str(), on), ("Start clean", false));
+    assert!(text.ends_with("Your mods, resolution and in-game keybinds stay."));
+}
+
 #[test]
 fn a_flip_keeps_what_was_picked_and_moves_the_count() {
     let mut m = loaded(answer(Some(true), false, "6.7.1"), None);

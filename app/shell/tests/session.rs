@@ -3303,6 +3303,20 @@ mod start_clean {
     }
 
     #[test]
+    fn a_mod_of_the_packs_put_in_by_hand_counts_as_their_own_for_start_clean() {
+        need_pack!();
+        let _t = turn();
+        let pc = theirs("clean-by-hand");
+        let session = pc.session();
+        put(
+            &pc.addon("pak80_dir.vpk"),
+            crate::going_back::packs_copy(&session, "pak02_dir.vpk"),
+        );
+        let s = pc.session().setup("test");
+        assert_eq!(s.clean.map(|c| c.on), Some(false), "{}", s.choices);
+    }
+
+    #[test]
     fn a_clean_start_writes_what_a_plain_game_gets_to_the_byte() {
         need_pack!();
         let _t = turn();

@@ -59,7 +59,8 @@ pub(crate) fn view(model: &Model) -> Option<IntroView> {
         )
     };
     let clean = flow.world.clean.as_ref().filter(|_| whole).map(|_| {
-        let own = !model.pack.skins.is_empty();
+        // where the switch starts off, they have mods of their own, also ones the pack has too (not in the list)
+        let own = flow.world.clean.as_ref().is_some_and(|c| c.starts() == "off");
         let (name, kept) = if own {
             ("Start clean", "Your mods, resolution and in-game keybinds stay.")
         } else {

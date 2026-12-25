@@ -827,8 +827,8 @@ impl Session {
         })
     }
 
-    /// Whether the "Start clean" switch shows, and if so whether it starts on: not with mods of the player's own. It
-    /// shows where it makes a difference to what would be written.
+    /// Whether the "Start clean" switch shows, and if so whether it starts on: not with mods of the player's own,
+    /// which here is every mod in the game, also one the pack has too. It shows where it makes a difference to what would be written.
     fn start_clean(&self, ctx: &Context) -> Option<bool> {
         if !ctx.first_install {
             return None;
@@ -838,7 +838,7 @@ impl Session {
             let plan = self.plan_on(ctx, &picks).ok()?.1;
             Some([plan.gameinfo, plan.autoexec, plan.video])
         };
-        let own_mods = ctx.scan.slots.iter().any(|s| s.kind == SlotKind::Foreign);
+        let own_mods = ctx.scan.slots.iter().any(|s| s.kind != SlotKind::Parts);
         (written(ctx)? != written(&ctx.clean())?).then_some(!own_mods)
     }
 }
