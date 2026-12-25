@@ -1,14 +1,14 @@
 {
   "schema": 1,
-  "serial": 18,
-  "minApp": "2.1.0",
-  "commit": "2b1d76e0b3bdf07b4efd13f3c962f9c18970fd2c",
+  "serial": 19,
+  "minApp": "2.2.0",
+  "commit": "fcb1f6b7c424051068756532859149f8b9e5608f",
   "pack": "6.10.2",
   "files": [
     {
       "path": "manifest.json",
-      "size": 51141,
-      "sha256": "76f118cddaf48c024b4941fa5870c063be688faeb74a40f71eb6f2435463b8d1"
+      "size": 53663,
+      "sha256": "c0f0ca55af7412ffc1cfa2699d631093e29e755fffed723b6a930894b6e7b47b"
     },
     {
       "path": "CHANGELOG.txt",
@@ -371,6 +371,42 @@
       }
     },
     {
+      "path": "voice/pak28_30.vpk",
+      "size": 4076,
+      "sha256": "126f92c59dda40daef615f0df9d040b61273c57804ef121becde483d02f070c8",
+      "gz": {
+        "size": 2938,
+        "sha256": "dcc7ba492f1dab16d018ed786dc542f675dcf5efed16b3b993e043cdf43c4a82"
+      }
+    },
+    {
+      "path": "voice/pak28_35.vpk",
+      "size": 4073,
+      "sha256": "1d382d59dcf4cb2829d81738ac17b9c5f1fa8663f5a6cb4f88ccfbbc2bc08393",
+      "gz": {
+        "size": 2934,
+        "sha256": "f0455a7f2738bc24f0553d4f9f14a4be0f52b0d15b8781ad9ed77085ab3c5264"
+      }
+    },
+    {
+      "path": "voice/pak28_40.vpk",
+      "size": 4076,
+      "sha256": "02d45930e8d251fc48c6124d0c2dc69d1d60a3d8ef86c93d87299a34e0409871",
+      "gz": {
+        "size": 2938,
+        "sha256": "8bc99b8008c4c686d2baafd55464871fc9d8fdf15a8abc0b5af5876233d80b0f"
+      }
+    },
+    {
+      "path": "voice/pak28_45.vpk",
+      "size": 4076,
+      "sha256": "321a98bd99914c4aa24c8f95bdb48490d00c45a2a2c64c57c147c392c559b908",
+      "gz": {
+        "size": 2933,
+        "sha256": "f731eb1538e893fcc24c46d6bbbf4c337fa3b41e4f1cfd1dee6359139b1d0b0d"
+      }
+    },
+    {
       "path": "voice/pak28_50.vpk",
       "size": 4074,
       "sha256": "94780a53904e8d647a74f53b9510200c2672479293d34841d7026570ea18c78e",
@@ -380,12 +416,84 @@
       }
     },
     {
+      "path": "voice/pak28_55.vpk",
+      "size": 4072,
+      "sha256": "54e42ad50b04b38d3a2e115e6df141151644dd3cbb68bc16c42df2d277cdcfdf",
+      "gz": {
+        "size": 2927,
+        "sha256": "683abefa5cb64600734989335af4399309b1de946dd595b2cd304a81ae5c733d"
+      }
+    },
+    {
+      "path": "voice/pak28_60.vpk",
+      "size": 4079,
+      "sha256": "78a0bb3b40ae3d580eb1adc2df504c4285fb554208ec52482a71bc47117b08c3",
+      "gz": {
+        "size": 2940,
+        "sha256": "2d8eeea72d22cd5e46e98462cdb15dc6978ee47ff3802553ecce2ef206c14642"
+      }
+    },
+    {
+      "path": "voice/pak28_65.vpk",
+      "size": 4076,
+      "sha256": "aa4169f6145a9eaa3cff226ff01f3b080977f83c3fbf757c03eb5b78da1a3b99",
+      "gz": {
+        "size": 2935,
+        "sha256": "ef482c3ae57983bd9bbedb1a6d8a6338236a661d448b52aa9757264f88afdf72"
+      }
+    },
+    {
+      "path": "voice/pak28_70.vpk",
+      "size": 4067,
+      "sha256": "0fa3354253c1297936ecdcb8f160bdf7ea8349b02f8093b123f24c7835be8007",
+      "gz": {
+        "size": 2920,
+        "sha256": "1d66c2f175a9b838dcb911709d61aad5e34bba416909e4aa26039977248c9f5d"
+      }
+    },
+    {
       "path": "voice/pak28_75.vpk",
       "size": 4054,
       "sha256": "4cfe7d07805aa8b17cb9d34a225a2f2b8e7f9ea81e91dad4e688ad3f1df22c21",
       "gz": {
         "size": 2906,
         "sha256": "4d8bc3dd11658b924434f449c86670d2479b9449f1fdbfbc2b97ccfa73aec1bf"
+      }
+    },
+    {
+      "path": "voice/pak28_80.vpk",
+      "size": 4077,
+      "sha256": "cf75758ef9408c57cc89c5fc84c94ecf6276281a9dba0312eeb59d66ac84a5ce",
+      "gz": {
+        "size": 2937,
+        "sha256": "34ab813d2c0bad4592bf135411f07f00bdaafe33068968c18f8eaccc95fa7050"
+      }
+    },
+    {
+      "path": "voice/pak28_85.vpk",
+      "size": 4076,
+      "sha256": "504023b51c9a121fab8475aff6e71c9683724d13a150ed962c4936fb01b31987",
+      "gz": {
+        "size": 2936,
+        "sha256": "4cfd7c09ce051d57edb529ae10ba211ca29a0b7ab36e4f99856f37bc3fd76ec7"
+      }
+    },
+    {
+      "path": "voice/pak28_90.vpk",
+      "size": 4078,
+      "sha256": "4a1bd3e0c28aaa05862e561d038cc307a63ab5c6b3ee5341120e353ce0059391",
+      "gz": {
+        "size": 2932,
+        "sha256": "99e9d44c65fba39365243abffdd829bf802432d40f9ad48c4ac21c745ab51c85"
+      }
+    },
+    {
+      "path": "voice/pak28_95.vpk",
+      "size": 4063,
+      "sha256": "0590db6592786c1778e6d34f0dc629ae1d3cd431140ef980a3925391060dc2c8",
+      "gz": {
+        "size": 2922,
+        "sha256": "576d89d86fd026a2ee949b8fe792f41a9ae7e93885605b75dc575fe3c667768c"
       }
     },
     {
