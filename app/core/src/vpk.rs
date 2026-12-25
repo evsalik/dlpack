@@ -235,6 +235,11 @@ fn entries<'a>(f: &'a [u8], label: &str) -> Result<Parsed<'a>, String> {
     })
 }
 
+/// A VPK with all of its data, as far as that is in the file itself.
+pub fn is_whole(bytes: &[u8]) -> bool {
+    entries(bytes, "").is_ok()
+}
+
 /// What `filter` would write.
 pub struct Filtered {
     pub data: Vec<u8>,

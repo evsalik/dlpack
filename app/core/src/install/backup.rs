@@ -87,6 +87,7 @@ pub fn new_backup(run: &mut Run) -> Result<Record, String> {
     };
     // (when this fails, nothing has changed, and the install before this one can still be undone)
     copy_all(run, &mut record)?;
+    super::cut::begin(run, &record)?;
     journal::copied(&dir)?;
     Ok(record)
 }

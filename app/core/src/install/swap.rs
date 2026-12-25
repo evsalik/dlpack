@@ -225,7 +225,7 @@ pub fn unfinished(root: &Path) -> bool {
 
 /// A map that waits beside one that is in its place, from a run that nobody finished. Maps are not copied before they
 /// change places, so it can be the only one there is: it gets a name that nothing deletes.
-fn keep_old_map(path: &Path) -> Result<(), String> {
+pub(super) fn keep_old_map(path: &Path) -> Result<(), String> {
     let old = beside(path, OLD);
     if !(path.is_file() && old.is_file()) {
         return Ok(());
@@ -257,7 +257,7 @@ fn kept_already(root: &Path, path: &Path) -> Option<PathBuf> {
 }
 
 /// A file that somebody else has put here since goes to a folder of its own beside the backups. The answer is where.
-fn set_aside(root: &Path, path: &Path) -> Result<PathBuf, String> {
+pub(super) fn set_aside(root: &Path, path: &Path) -> Result<PathBuf, String> {
     if let Some(kept) = kept_already(root, path) {
         return delete(path).map(|()| kept);
     }

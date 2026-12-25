@@ -256,6 +256,13 @@ impl Pc {
         let ctx = self.ctx();
         self.with(|o| back::remove(&ctx, &self.manifest, &self.env, keep_own, o, &mut |_| {}))
     }
+    /// What the app does first at its next start.
+    fn start_again(&self) {
+        back::recover_install(&self.env, Some(&self.root.join("game"))).unwrap();
+    }
+    fn log(&self) -> String {
+        std::fs::read_to_string(self.env.backup_root.join(LOG_NAME)).unwrap_or_default()
+    }
     fn ways(&self) -> back::Ways {
         back::ways(Some(&self.ctx()), &self.manifest, &self.env)
     }
@@ -276,11 +283,11 @@ fn ok(went: back::Went) -> back::Went {
     went
 }
 
-fn sol(color: &str) -> impl FnOnce(&mut Window) {
+fn sol(color: &str) -> impl Fn(&mut Window) {
     let color = color.to_string();
     move |w| {
         w.lighting = "sol".into();
-        w.sol_color = Some(color);
+        w.sol_color = Some(color.clone());
     }
 }
 
@@ -659,6 +666,251 @@ fn a_failed_install_without_a_whole_note_is_left_to_the_player() {
     assert!(pc.ways().undo.is_none());
 }
 
+/// Ends the program at every step of an install in turn, as a power cut or Task Manager would, and starts it again.
+fn cut_at_every_step(tag: &str, prepare: impl Fn(&Pc), pick: impl Fn(&mut Window)) {
+    let (done, mut put_back, mut finished) = {
+        let pc = Pc::new(tag);
+        prepare(&pc);
+        pc.install(&pick);
+        (pc.files(), 0, 0)
+    };
+    for n in 1.. {
+        let pc = Pc::new(tag);
+        prepare(&pc);
+        let before = pc.files();
+        let steps = Rc::new(Cell::new(0));
+        let count = steps.clone();
+        hooks::set(move |_, _| {
+            count.set(count.get() + 1);
+            assert!(count.get() != n, "the program ends");
+            Ok(())
+        });
+        let run = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| pc.try_install(&pick)));
+        hooks::clear();
+        if steps.get() < n {
+            break;
+        }
+        assert!(run.is_err(), "step {n}");
+        pc.start_again();
+        let mut now = pc.files();
+        let differ = |a: &Files, b: &Files| {
+            let mut names = differ(a, b);
+            names.retain(|p| !p.ends_with('/'));
+            names
+        };
+        if differ(&now, &before).is_empty() {
+            put_back += 1;
+            // the next install works, and undoing it gives every file back
+            pc.install(&pick);
+            assert_eq!(differ(&pc.files(), &done), Vec::<String>::new(), "step {n}");
+            ok(pc.undo());
+            now = pc.files();
+        } else {
+            // it had all been written and noted: the install counts, and can be undone
+            finished += 1;
+            assert_eq!(differ(&now, &done), Vec::<String>::new(), "step {n}");
+            ok(pc.undo());
+            now = pc.files();
+        }
+        assert_eq!(differ(&now, &before), Vec::<String>::new(), "undo after step {n}");
+    }
+    assert!(put_back > 10, "{put_back} {finished}");
+}
+
+#[test]
+fn a_first_install_that_is_cut_off_anywhere_is_put_back() {
+    cut_at_every_step("cut-first", |_| {}, |_| {});
+}
+
+#[test]
+fn an_install_over_another_that_is_cut_off_anywhere_is_put_back() {
+    cut_at_every_step(
+        "cut-again",
+        |pc| pc.install(|w| w.ticked = Default::default()),
+        |_| {},
+    );
+}
+
+#[test]
+fn an_install_of_sols_maps_that_is_cut_off_anywhere_is_put_back() {
+    cut_at_every_step("cut-sol", |_| {}, sol("today"));
+    cut_at_every_step("cut-unsol", |pc| pc.install(sol("today")), |_| {});
+}
+
+/// Ends the program at the check, after every file is written.
+fn cut_late(pc: &Pc) {
+    hooks::set(|what, _| {
+        assert!(what != "verify", "the program ends");
+        Ok(())
+    });
+    let run = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| pc.try_install(|_| {})));
+    hooks::clear();
+    assert!(run.is_err());
+}
+
+#[test]
+fn the_install_before_a_cut_off_one_can_still_be_undone() {
+    let pc = Pc::new("cut-chain");
+    let before = pc.files();
+    pc.install(|w| w.ticked = Default::default());
+    cut_late(&pc);
+    assert!(back::unfinished(&pc.env));
+    pc.start_again();
+    assert!(!back::unfinished(&pc.env));
+    ok(pc.undo());
+    same(&pc.files(), &before);
+}
+
+#[test]
+fn putting_back_that_is_cut_off_itself_goes_on_at_the_next_start() {
+    for n in 1.. {
+        let pc = Pc::new("cut-twice");
+        let before = pc.files();
+        cut_late(&pc);
+        let steps = Rc::new(Cell::new(0));
+        let count = steps.clone();
+        hooks::set(move |_, _| {
+            count.set(count.get() + 1);
+            assert!(count.get() != n, "the program ends");
+            Ok(())
+        });
+        let run = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| pc.start_again()));
+        hooks::clear();
+        if steps.get() < n {
+            assert!(n > 10, "{n}");
+            break;
+        }
+        assert!(run.is_err());
+        assert!(back::unfinished(&pc.env), "step {n}");
+        pc.start_again();
+        same(&pc.files(), &before);
+    }
+}
+
+#[test]
+fn a_write_protected_file_is_put_back_write_protected() {
+    let pc = Pc::new("cut-locked");
+    let mut permissions = std::fs::metadata(pc.video()).unwrap().permissions();
+    permissions.set_readonly(true);
+    std::fs::set_permissions(pc.video(), permissions).unwrap();
+    let before = pc.files();
+    cut_late(&pc);
+    pc.start_again();
+    same(&pc.files(), &before);
+    assert!(std::fs::metadata(pc.video()).unwrap().permissions().readonly());
+}
+
+#[test]
+fn a_failed_install_that_can_neither_be_put_back_nor_noted_is_tried_again_at_the_next_start() {
+    let pc = Pc::new("cut-stuck");
+    let before = pc.files();
+    let mut putting_back = false;
+    hooks::set(move |what, path| {
+        putting_back |= what == "verify";
+        let stuck = path.ends_with("video.txt") || path.ends_with(journal::UNDO);
+        if what == "verify" || (putting_back && stuck) {
+            return Err("no".into());
+        }
+        Ok(())
+    });
+    assert!(matches!(pc.try_install(|_| {}), Outcome::Finished(f) if !f.restored));
+    hooks::clear();
+    pc.start_again();
+    same(&pc.files(), &before);
+}
+
+#[test]
+fn a_file_half_written_is_put_back_and_one_changed_since_is_kept() {
+    let pc = Pc::new("cut-half");
+    let before = pc.files();
+    cut_late(&pc);
+    // the power went in the middle of a mod
+    put(
+        &pc.citadel("addons/pak02_dir.vpk"),
+        &std::fs::read(pc.env.pack_dir.join("addons/pak02_dir.vpk")).unwrap()[..9],
+    );
+    // and the player has since put something else where the pack's video.txt was
+    put(&pc.video(), "changed since");
+    pc.start_again();
+    same(&pc.files(), &before);
+    let kept: Vec<String> = std::fs::read_dir(&pc.env.backup_root)
+        .unwrap()
+        .flatten()
+        .filter(|e| e.file_name().to_string_lossy().starts_with("kept_"))
+        .flat_map(|e| std::fs::read_dir(e.path()).unwrap().flatten())
+        .map(|e| e.file_name().to_string_lossy().into_owned())
+        .collect();
+    assert_eq!(kept, ["video.txt"]);
+}
+
+#[test]
+fn a_game_update_after_a_cut_off_install_keeps_valves_new_file() {
+    let pc = Pc::new("cut-update");
+    cut_late(&pc);
+    let new = [b"// newer\r\n".as_slice(), valve::GAMEINFO].concat();
+    put(&pc.citadel("gameinfo.gi"), &new);
+    pc.start_again();
+    assert_eq!(std::fs::read(pc.citadel("gameinfo.gi")).unwrap(), new);
+}
+
+#[test]
+fn what_a_power_cut_leaves_of_a_file_is_put_back() {
+    for left in [
+        b"".as_slice(),
+        &[0; 400],
+        b"\"GameInfo\"\r\n{",
+        b"\"GameInfo\"\r\n{\0\0\0",
+    ] {
+        let pc = Pc::new("cut-power");
+        let before = pc.files();
+        cut_late(&pc);
+        put(&pc.citadel("gameinfo.gi"), left);
+        pc.start_again();
+        same(&pc.files(), &before);
+    }
+}
+
+#[test]
+fn a_cut_off_install_is_left_alone_once_another_backup_is_newer() {
+    let pc = Pc::new("cut-newer");
+    cut_late(&pc);
+    let now = pc.files();
+    // (an older app tries, fails and tries again: it knows nothing of the list)
+    let (dir, prev) = journal::new_folder(&pc.env.backup_root).unwrap();
+    journal::Journal::bare("failed", prev)
+        .write(&dir, journal::UNDONE)
+        .unwrap();
+    let (dir, prev) = journal::new_folder(&pc.env.backup_root).unwrap();
+    journal::copied(&dir).unwrap();
+    journal::Journal::bare("install", prev)
+        .write(&dir, journal::UNDO)
+        .unwrap();
+    pc.start_again();
+    same(&pc.files(), &now);
+    assert!(!back::unfinished(&pc.env));
+    assert!(
+        pc.log()
+            .contains("Nothing was put back: the game was changed by a later install")
+    );
+}
+
+/// An hour that the clock repeats puts an older backup's name after this one's.
+#[test]
+fn the_clock_going_back_does_not_hide_a_cut_off_install() {
+    let pc = Pc::new("cut-clock");
+    let before = pc.files();
+    cut_late(&pc);
+    put(
+        &pc.env
+            .backup_root
+            .join("2999-01-01_00-00-00")
+            .join(journal::HOW_TO),
+        "older",
+    );
+    pc.start_again();
+    same(&pc.files(), &before);
+}
+
 #[test]
 fn an_install_that_was_cut_off_ends_what_can_be_undone() {
     let pc = Pc::new("cut");
@@ -673,6 +925,7 @@ fn an_install_that_was_cut_off_ends_what_can_be_undone() {
     let run = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| pc.try_install(|_| {})));
     hooks::clear();
     assert!(run.is_err());
+    // until the app is started again: see above
     assert!(pc.ways().undo.is_none());
 }
 
@@ -1921,4 +2174,405 @@ fn a_game_update_does_not_make_it_a_first_install_again() {
     put(&pc.citadel("gameinfo.gi"), valve::GAMEINFO);
     let ctx = pc.ctx();
     assert!(ctx.gameinfo_is_stock && !ctx.first_install);
+}
+
+// ---- a cut off install, and what happened between the cut and the next start ----
+
+fn kept(pc: &Pc) -> Vec<Vec<u8>> {
+    let mut out = Vec::new();
+    for e in std::fs::read_dir(&pc.env.backup_root).unwrap().flatten() {
+        if e.file_name().to_string_lossy().starts_with("kept_") {
+            for f in std::fs::read_dir(e.path()).unwrap().flatten() {
+                out.push(std::fs::read(f.path()).unwrap());
+            }
+        }
+    }
+    out
+}
+
+fn cut_list(pc: &Pc) -> (PathBuf, Value) {
+    let path = std::fs::read_dir(&pc.env.backup_root)
+        .unwrap()
+        .flatten()
+        .map(|e| e.path())
+        .find(|p| p.file_name().unwrap().to_string_lossy().starts_with("installing"))
+        .unwrap();
+    let v = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+    (path, v)
+}
+
+fn cut_backup(pc: &Pc) -> PathBuf {
+    pc.env
+        .backup_root
+        .join(cut_list(pc).1["backup"].as_str().unwrap())
+}
+
+fn cut_late_with(pc: &Pc, pick: impl FnOnce(&mut Window)) {
+    hooks::set(|what, _| {
+        assert!(what != "verify", "the program ends");
+        Ok(())
+    });
+    let run = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| pc.try_install(pick)));
+    hooks::clear();
+    assert!(run.is_err(), "{run:?}");
+}
+
+/// Maps are not copied into the backup, so a .dlp_old without its map is the only one there is.
+#[test]
+fn an_install_does_not_delete_the_only_copy_of_a_map() {
+    let pc = Pc::new("cut-only-map");
+    // app 2.2.0 was cut off between "old map aside" and "new map in place"
+    let old = pc.citadel("addons/maps/dl_midtown.vpk.dlp_old");
+    put(&old, b"the player's own map");
+    pc.install(sol("today"));
+    assert!(
+        old.is_file(),
+        "the player's own map is gone, and no backup has it"
+    );
+}
+
+/// Sol's own installer, used after the pack's was cut off.
+#[test]
+fn a_map_somebody_else_put_there_since_is_kept() {
+    for before in [false, true] {
+        let pc = Pc::new("cut-map-since");
+        if before {
+            put(&pc.map(), b"an earlier map of the player's");
+        }
+        cut_late_with(&pc, sol("today"));
+        put(&pc.map(), b"put here since by Sol's own installer");
+        pc.start_again();
+        let there = std::fs::read(pc.map()).unwrap_or_default();
+        assert!(
+            there.starts_with(b"put here since")
+                || kept(&pc).iter().any(|k| k.starts_with(b"put here since")),
+            "deleted without a copy (a map was there before: {before})"
+        );
+    }
+}
+
+/// The backup folder is gone (deleted by hand), the list beside it is not.
+#[test]
+fn nothing_is_deleted_when_the_backup_is_gone() {
+    let pc = Pc::new("cut-gone");
+    cut_late(&pc);
+    let now = pc.files();
+    std::fs::remove_dir_all(cut_backup(&pc)).unwrap();
+    let said = back::recover_install(&pc.env, Some(&pc.root.join("game")));
+    assert_ne!(said, Ok(true), "it says that every file is back");
+    same(&pc.files(), &now);
+    let log = pc.log();
+    assert!(
+        log.contains("Nothing was put back: ") && log.contains(" is missing. "),
+        "{log}"
+    );
+    assert!(!log.contains("Your files are back"), "{log}");
+    // the app can go on
+    assert!(!back::unfinished(&pc.env));
+    pc.install(|_| {});
+}
+
+/// One copy is missing.
+#[test]
+fn a_missing_copy_is_not_called_success() {
+    let pc = Pc::new("cut-missing");
+    cut_late(&pc);
+    std::fs::remove_file(pj(&cut_backup(&pc), "game\\citadel\\gameinfo.gi")).unwrap();
+    let said = back::recover_install(&pc.env, Some(&pc.root.join("game")));
+    assert_ne!(said, Ok(true), "gameinfo.gi is still the pack's");
+    assert!(pc.log().contains("gameinfo.gi is missing. "), "{}", pc.log());
+}
+
+/// A copy that is damaged must not replace a whole file.
+#[test]
+fn a_damaged_copy_is_not_put_into_the_game() {
+    let pc = Pc::new("cut-damaged");
+    cut_late(&pc);
+    let copy = pj(&cut_backup(&pc), "game\\citadel\\gameinfo.gi");
+    let long = std::fs::metadata(&copy).unwrap().len() as usize;
+    std::fs::write(&copy, vec![0; long]).unwrap();
+    let _ = back::recover_install(&pc.env, Some(&pc.root.join("game")));
+    assert!(
+        std::fs::read(pc.citadel("gameinfo.gi")).unwrap() != vec![0; long],
+        "gameinfo.gi is all zeros now"
+    );
+    assert!(pc.log().contains("gameinfo.gi is damaged. "), "{}", pc.log());
+}
+
+/// Game and backups on two disks: the deletion of "unfinished" can be lost with the power while the game's
+/// files are already changed.
+#[test]
+fn a_note_that_came_back_with_the_power_does_not_hide_the_cut() {
+    let pc = Pc::new("cut-note");
+    let before = pc.files();
+    cut_late(&pc);
+    let prev = cut_list(&pc).1["prev"].as_str().unwrap().to_string();
+    journal::Journal::bare("unfinished", prev)
+        .write(&cut_backup(&pc), journal::UNDONE)
+        .unwrap();
+    pc.start_again();
+    same(&pc.files(), &before);
+}
+
+/// The player gave up on the pack and put a skin of their own on a free number; swap::recover leaves it.
+#[test]
+fn a_mod_the_player_added_since_stays_in_the_game() {
+    let pc = Pc::new("cut-own-mod");
+    cut_late(&pc);
+    let own = skin("haze");
+    put(&pc.citadel("addons/pak02_dir.vpk"), &own);
+    pc.start_again();
+    assert!(
+        pc.files().values().any(|b| *b == own),
+        "out of the game (copies kept: {})",
+        kept(&pc).len()
+    );
+    let log = pc.log();
+    assert!(
+        log.contains("but for these:") && log.contains("pak02_dir.vpk stays: "),
+        "{log}"
+    );
+}
+
+/// Keybinds that a power cut left as zeros are not what "the game has saved since".
+#[test]
+fn keybinds_full_of_zeros_are_put_back() {
+    let pc = Pc::new("cut-keys");
+    let before = pc.files();
+    cut_late(&pc);
+    let keys: Vec<PathBuf> = cut_list(&pc).1["files"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|f| f["kind"] == "keys")
+        .map(|f| PathBuf::from(f["path"].as_str().unwrap()))
+        .collect();
+    assert!(!keys.is_empty(), "this install carries no keybinds");
+    for k in &keys {
+        put(k, [0; 4]);
+    }
+    pc.start_again();
+    same(&pc.files(), &before);
+}
+
+/// A file that can be copied but not deleted (another program has it open): every start makes one more copy.
+#[test]
+fn a_held_file_is_not_copied_again_at_every_start() {
+    let pc = Pc::new("cut-held");
+    cut_late(&pc);
+    put(&pc.video(), "changed since");
+    let video = pc.video();
+    hooks::set(move |what, path| match what == "remove" && path == video {
+        true => Err("held".into()),
+        false => Ok(()),
+    });
+    for _ in 0..3 {
+        assert!(back::recover_install(&pc.env, Some(&pc.root.join("game"))).is_err());
+    }
+    hooks::clear();
+    assert!(kept(&pc).len() <= 1, "{} copies", kept(&pc).len());
+}
+
+/// One file that is held must not keep the others from going back.
+#[test]
+fn one_held_file_does_not_stop_the_others() {
+    let pc = Pc::new("cut-one-held");
+    cut_late(&pc);
+    hooks::set(
+        |what, path| match what != "copy" && path.to_string_lossy().contains("pak01_dir") {
+            true => Err("held".into()),
+            false => Ok(()),
+        },
+    );
+    assert!(back::recover_install(&pc.env, Some(&pc.root.join("game"))).is_err());
+    hooks::clear();
+    assert!(
+        std::fs::read(pc.citadel("gameinfo.gi")).unwrap() == valve::GAMEINFO,
+        "gameinfo.gi was not tried"
+    );
+}
+
+/// Cut off after the write protection was lifted and before the text was written.
+#[test]
+fn write_protection_comes_back_when_the_text_is_the_same() {
+    let pc = Pc::new("cut-locked");
+    let lock = |on| fsops::set_read_only(&pc.video(), on).unwrap();
+    lock(true);
+    cut_late(&pc);
+    lock(false);
+    std::fs::write(pc.video(), VIDEO).unwrap();
+    pc.start_again();
+    assert!(fsops::read_only(&pc.video()));
+}
+
+/// An older app that tried after the cut and put everything back itself changed nothing about the cut.
+#[test]
+fn a_failed_try_of_an_older_app_does_not_hide_the_cut() {
+    let pc = Pc::new("cut-older");
+    let before = pc.files();
+    cut_late(&pc);
+    let (dir, prev) = journal::new_folder(&pc.env.backup_root).unwrap();
+    journal::Journal::bare("failed", prev)
+        .write(&dir, journal::UNDONE)
+        .unwrap();
+    pc.start_again();
+    same(&pc.files(), &before);
+}
+
+/// A game update and then a mod manager's lines in the new gameinfo.gi.
+#[test]
+fn a_newer_gameinfo_with_a_mod_managers_lines_is_not_replaced_by_the_old_one() {
+    let pc = Pc::new("cut-update-manager");
+    cut_late(&pc);
+    pc.update("6999");
+    let new = [b"// newer\r\n".as_slice(), valve::GAMEINFO].concat();
+    let new = valve::with_addons(&ps::decode(&new))
+        .unwrap()
+        .replace("// added by", "// for");
+    put(&pc.citadel("gameinfo.gi"), &new);
+    pc.start_again();
+    let now = ps::read_text(&pc.citadel("gameinfo.gi")).unwrap();
+    assert!(now.starts_with("// newer"), "the old version's file is back");
+}
+
+/// A map that waited before the install, without one in its place, is no install's to delete, however often one runs.
+#[test]
+fn a_map_that_waits_from_an_earlier_time_is_never_deleted() {
+    let theirs = b"the player's own map".to_vec();
+    let pc = Pc::new("cut-waits");
+    let old = pc.citadel("addons/maps/dl_midtown.vpk.dlp_old");
+    put(&old, &theirs);
+    let before = pc.files();
+    // cut off, and put back without being taken for the map from before
+    cut_late_with(&pc, sol("today"));
+    pc.start_again();
+    same(&pc.files(), &before);
+    // cut off right after the install was noted
+    hooks::set(|what, path| {
+        assert!(
+            what != "remove" || !path.to_string_lossy().contains("installing"),
+            "the program ends"
+        );
+        Ok(())
+    });
+    let run = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| pc.try_install(sol("today"))));
+    hooks::clear();
+    assert!(run.is_err());
+    pc.start_again();
+    assert_eq!(std::fs::read(&old).unwrap(), theirs);
+    // the next install and its undo need the name, but not the file
+    pc.install(sol("red"));
+    ok(pc.undo());
+    ok(pc.undo());
+    assert!(pc.files().values().any(|b| *b == theirs));
+}
+
+/// The map from before waits beside the one that somebody else put there: both stay.
+#[test]
+fn neither_of_two_maps_is_lost() {
+    let pc = Pc::new("cut-two-maps");
+    put(&pc.map(), b"an earlier map of the player's");
+    cut_late_with(&pc, sol("today"));
+    // as long as the one that the install put there
+    let long = std::fs::metadata(pc.map()).unwrap().len() as usize;
+    let time = std::time::SystemTime::now() + std::time::Duration::from_secs(5);
+    put(&pc.map(), vec![5; long]);
+    std::fs::File::options()
+        .write(true)
+        .open(pc.map())
+        .unwrap()
+        .set_modified(time)
+        .unwrap();
+    pc.start_again();
+    assert_eq!(std::fs::read(pc.map()).unwrap(), vec![5; long]);
+    // the next install takes a copy of a map of somebody's, and does not delete the one that waits
+    put(&pc.map(), vec![5; long + 1]);
+    let long = long + 1;
+    pc.install(sol("red"));
+    let files = pc.files();
+    let has = |bytes: &[u8]| files.values().any(|b| b == bytes);
+    assert!(has(b"an earlier map of the player's"));
+    assert!(in_backups(&pc, &vec![5; long]));
+    assert!(
+        pc.log().contains("it is the map from before the install"),
+        "{}",
+        pc.log()
+    );
+}
+
+fn in_backups(pc: &Pc, bytes: &[u8]) -> bool {
+    pc.backups().iter().any(|n| {
+        let copy = pc
+            .env
+            .backup_root
+            .join(n)
+            .join("game/citadel/addons/maps/dl_midtown.vpk");
+        std::fs::read(copy).is_ok_and(|b| b == bytes)
+    })
+}
+
+/// The list knows a mod that is made during the install too.
+#[test]
+fn a_mod_that_was_built_for_this_pc_is_taken_out_again() {
+    let mut pc = Pc::new("cut-built");
+    let low = vpk(&[("a/s.vmat_c", b"snow"), ("a/b.vmat_c", b"floor")]);
+    put(&pc.env.pack_dir.join("addons/pak04_dir.vpk"), &low);
+    put(
+        &pc.env.pack_dir.join("snow.vpk"),
+        vpk(&[("a/g.vmat_c", b"white")]),
+    );
+    let entry = json!({"file": "pak04_dir.vpk", "name": "Low", "default": true, "snowFiles": ["a/s.vmat_c"], "groundSnow": "snow.vpk"});
+    pc.manifest["mods"].as_array_mut().unwrap().push(entry);
+    pc.manifest["sol"]["sharedFiles"] = json!(["a/b.vmat_c"]);
+    for half in [false, true] {
+        let before = pc.files();
+        cut_late_with(&pc, sol("today"));
+        let built = pc.citadel("addons/pak04_dir.vpk");
+        let now = std::fs::read(&built).unwrap();
+        assert!(now != low, "it was not built");
+        if half {
+            put(&built, &now[..now.len() - 2]);
+        }
+        pc.start_again();
+        same(&pc.files(), &before);
+        assert!(!pc.log().contains("stays"), "{}", pc.log());
+    }
+}
+
+/// The pack was updated since, so nobody knows any more what half a mod was: it goes, and is kept.
+#[test]
+fn half_a_mod_does_not_stay_in_the_game() {
+    let pc = Pc::new("cut-half-mod");
+    let before = pc.files();
+    cut_late(&pc);
+    let half = std::fs::read(pc.citadel("addons/pak02_dir.vpk")).unwrap()[..20].to_vec();
+    put(&pc.citadel("addons/pak02_dir.vpk"), &half);
+    std::fs::remove_file(pc.env.pack_dir.join("addons/pak02_dir.vpk")).unwrap();
+    pc.start_again();
+    same(&pc.files(), &before);
+    assert_eq!(kept(&pc), [half]);
+    assert!(pc.log().contains("It is kept as "), "{}", pc.log());
+}
+
+#[test]
+fn the_list_of_a_game_that_has_moved_is_kept_under_another_name() {
+    let pc = Pc::new("cut-moved");
+    cut_late(&pc);
+    let (from, to) = (pc.root.join("game"), pc.root.join("Games"));
+    std::fs::rename(&from, &to).unwrap();
+    std::fs::rename(pc.root.join("steam"), pc.root.join("steam2")).unwrap();
+    assert!(
+        back::recover_install(&pc.env, None)
+            .unwrap_err()
+            .ends_with("can't be reached.")
+    );
+    assert!(back::unfinished(&pc.env));
+    assert_eq!(back::recover_install(&pc.env, Some(&to)), Ok(false));
+    assert!(!back::unfinished(&pc.env));
+    cut_list(&pc);
+    assert!(
+        pc.log().contains("the game is in another folder now"),
+        "{}",
+        pc.log()
+    );
 }

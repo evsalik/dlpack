@@ -524,6 +524,7 @@ fn write_map(
             record.count += 1;
         }
     }
+    super::cut::placing(&run.env.backup_root, &temp, &row.target)?;
     move_aside(&row.target, record)?;
     fsops::move_item(&temp, &row.target)?;
     record.map_temps.retain(|t| t != &temp);

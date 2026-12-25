@@ -8,6 +8,7 @@
 pub mod back;
 mod backup;
 mod clock;
+mod cut;
 mod digest;
 mod fsops;
 pub mod journal;
@@ -628,6 +629,12 @@ impl Run<'_> {
         })
     }
 
+    fn end_cut_list(&self) {
+        if let Err(e) = cut::end(&self.env.backup_root) {
+            self.log_error("Closing the list of this install", &e);
+        }
+    }
+
     /// `Install-Pack`. An error means nothing was changed.
     fn install_pack(&mut self) -> Result<Finished, String> {
         if (self.options.game_running)() {
@@ -666,25 +673,32 @@ impl Run<'_> {
             self.progress("Putting your files back...", 50.0);
             restore_problems = backup::restore(&record);
             restored = restore_problems.is_empty();
+            // should neither work, the list stays and the next start tries to put everything back once more
+            let mut noted = false;
             if !restored {
                 match self.note_mixed(&record) {
-                    Ok(changed) => (undo, restored) = (changed, !changed),
+                    Ok(changed) => (undo, restored, noted) = (changed, !changed, true),
                     Err(e) => self.log_error("Noting how to undo this failed install", &e),
                 }
             }
             if restored {
                 backup::close_failed(self, &record);
             }
+            if restored || noted {
+                self.end_cut_list();
+            }
         } else {
             self.progress("Cleaning up...", 70.0);
             let maps = self.map_notes(&record);
-            sol::complete_maps(self, &record);
             if let Err(e) = self.write_install_record() {
                 self.log_error("Remembering the picks for the next install", &e);
             }
             if let Err(e) = self.note_undo(&record, maps, false) {
                 self.log_error("Noting how to undo this install", &e);
             }
+            // (only now: until the note is written, a cut off install goes back, and needs the old maps)
+            sol::complete_maps(self, &record);
+            self.end_cut_list();
         }
         self.advance(100.0);
         Ok(Finished {
