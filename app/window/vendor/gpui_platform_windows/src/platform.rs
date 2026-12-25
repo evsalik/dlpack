@@ -1,3 +1,4 @@
+// Changed copy of GPUI's file (Apache-2.0): the clock's thread runs at high priority. See ../CHANGES.md.
 mod power;
 
 use std::{

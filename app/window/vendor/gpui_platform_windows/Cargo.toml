@@ -1,5 +1,5 @@
 # GPUI's Windows backend, copied from https://github.com/zed-industries/gpui at cdd4e3f8a47e338e8a0f0142f8072668e9612cc6 with two changes of our own:
-# see ../../README.md, "Which GPUI". Apache-2.0, LICENSE-APACHE beside this file. Its tests folder and the test parts of clipboard.rs, destination_list.rs and window.rs are not copied.
+# see ../../README.md, "Which GPUI". Apache-2.0, LICENSE-APACHE beside this file. Its tests folder and the test parts of clipboard.rs, destination_list.rs and window.rs are not copied. CHANGES.md lists every changed file.
 [package]
 name = "gpui_platform_windows"
 version = "0.3.0"

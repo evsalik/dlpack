@@ -4,6 +4,7 @@
 pub mod args;
 mod frame;
 mod no_window;
+mod notices;
 mod picker;
 pub mod pipe;
 pub mod screen;
@@ -61,6 +62,8 @@ fn elsewhere() -> WindowingRequest {
 /// Runs the app until its window is closed. When none can open, the player is told and the program ends here
 /// (`no_window.rs`). `engine` None: the fixed `view` is drawn and nothing is read.
 pub fn run(args: Args, engine: Option<Arc<Engine>>, view: View) {
+    // or the linker leaves them out of the exe
+    std::hint::black_box(notices::CARRIED);
     no_window::watch(engine.clone());
     let pretend = Pretend::asked();
     let mut app = application();
