@@ -16,6 +16,10 @@ with 1.97, and GPUI's crates stay out of that line's `Cargo.lock`. `rust-toolcha
 The window's font is Archivo, under the SIL Open Font License 1.1: the font files and the licence's text are in
 `kit/fonts/`.
 
+The exe carries the notices of other people's work: the font's licence and `licences/Rust-crates.txt`, every crate
+it is built from with its licence files. After a change of `Cargo.lock` run `python3 .github/crates.py write` (from
+the repository's root, on Linux); `python3 .github/crates.py check` fails while the list is out of date.
+
 ## Which GPUI
 
 | | |
