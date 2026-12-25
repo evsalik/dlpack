@@ -1843,3 +1843,63 @@ fn a_removal_that_was_rolled_back_is_never_offered() {
     put(&pc.video(), VIDEO.replace("1440", "1200"));
     assert_eq!(pc.undo_way().what, "install");
 }
+
+/// A config from somewhere else: not Valve's gameinfo.gi any more, but nothing of the pack either.
+fn someone_elses_config(pc: &Pc) {
+    let text = String::from_utf8(valve::GAMEINFO.to_vec()).unwrap();
+    // their own addons line, not the one the app adds
+    let theirs = valve::with_addons(&text)
+        .unwrap()
+        .replace("// added by Deadlock Pack so that your own mods load", "");
+    put(&pc.citadel("gameinfo.gi"), theirs);
+    put(
+        &pc.citadel("cfg/autoexec.cfg"),
+        "fps_max 300\r\nbind \"k\" \"+jump\"\r\n",
+    );
+}
+
+#[test]
+fn a_pc_that_never_had_the_pack_is_a_first_install() {
+    let pc = Pc::new("never");
+    // as a new game, with a skin of their own
+    assert!(pc.ctx().first_install);
+    someone_elses_config(&pc);
+    let ctx = pc.ctx();
+    assert!(ctx.first_install && !ctx.gameinfo_is_stock);
+}
+
+#[test]
+fn any_one_mark_of_the_pack_means_it_was_here() {
+    let pc = Pc::new("marks");
+    someone_elses_config(&pc);
+    let autoexec = pc.citadel("cfg/autoexec.cfg");
+    let theirs = std::fs::read(&autoexec).unwrap();
+    // the install record
+    put(
+        &pc.citadel("deadlockpack_install.json"),
+        "{\"version\": \"7.0.0\"}",
+    );
+    assert!(!pc.ctx().first_install);
+    std::fs::remove_file(pc.citadel("deadlockpack_install.json")).unwrap();
+    // the pack's block in autoexec.cfg
+    put(
+        &autoexec,
+        "// >>> Deadlock pack start\r\npack 1\r\n// <<< Deadlock pack end\r\n",
+    );
+    assert!(!pc.ctx().first_install);
+    put(&autoexec, theirs);
+    // a mod of the pack in the addons folder
+    assert!(pc.ctx().first_install);
+    let pack_mod = std::fs::read(pc.root.join("pack/addons/pak02_dir.vpk")).unwrap();
+    put(&pc.citadel("addons/pak40_dir.vpk"), pack_mod);
+    assert!(!pc.ctx().first_install);
+}
+
+#[test]
+fn a_game_update_does_not_make_it_a_first_install_again() {
+    let pc = Pc::new("updated");
+    pc.install(|_| {});
+    put(&pc.citadel("gameinfo.gi"), valve::GAMEINFO);
+    let ctx = pc.ctx();
+    assert!(ctx.gameinfo_is_stock && !ctx.first_install);
+}

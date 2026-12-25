@@ -283,6 +283,32 @@ fn first_install_setup() {
     );
 }
 
+/// A player with a config from somewhere else who never had the pack starts as on a new PC.
+#[test]
+fn a_config_from_elsewhere_is_still_a_first_install() {
+    need_pack!();
+    let pc = Pc::new("elsewhere");
+    // an addons line of their own: not Valve's file any more, and nothing of the pack
+    let core = "Game\t\t\t\tcore\r\n";
+    let theirs = STOCK_GI.replace(core, &format!("{core}\t\t\tGame\t\t\t\tcitadel/addons\r\n"));
+    // and a draw distance of their own, which stays theirs as long as they say nothing else
+    let cap = "\"fps_max\"\t\t\"400\"\r\n";
+    let theirs = theirs.replace(cap, &format!("{cap}\t\t\"r_farz\"\t\t\"9000\"\r\n"));
+    put(&pc.citadel().join("gameinfo.gi"), theirs);
+    put(&pc.citadel().join("cfg/autoexec.cfg"), "fps_max 300\r\n");
+    let s = pc.session().setup("test");
+    assert_eq!(s.choices["fresh"], json!(true), "{}", s.choices);
+    let c = choices(&s);
+    let start = |id: &str| row(&s, id).rec.as_str().unwrap().to_string();
+    assert_eq!(c.farz, "keep", "{}", s.choices);
+    assert_eq!(
+        (&c.flash, &c.thick),
+        (&start("flash"), &start("thick")),
+        "{}",
+        s.choices
+    );
+}
+
 #[cfg(not(feature = "practice-only"))]
 mod installs {
     use super::*;

@@ -417,8 +417,9 @@ impl Session {
         let manifest = &self.pack.manifest;
         let w = Window::new(ctx, manifest, &self.env.pack_dir);
         let installed = !ctx.first_install;
-        // the pack's lines are in gameinfo.gi: after a game update they are gone, and the pack's values are meant
-        let lines = installed && !ctx.gameinfo_is_stock;
+        // gameinfo.gi has lines that are not Valve's, the pack's or the player's own: their values count. After a game
+        // update they are gone, and the pack's values are meant.
+        let lines = !ctx.gameinfo_is_stock;
         let there: Vec<&str> = ctx
             .scan
             .slots
