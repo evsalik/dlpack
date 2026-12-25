@@ -150,3 +150,54 @@ fn a_game_that_changed_since_can_be_installed_into() {
     act(&mut m, Act::Folder(Folder::Read(other)));
     assert_eq!(button(&m), there(), "another folder");
 }
+
+/// The finished screen, reached at this time.
+fn finished_at(m: &mut Model, at: u64) {
+    act(m, Act::Clock(at));
+    act(m, Act::Go);
+    let run = m.flow.run;
+    act(m, Act::GameClosed { run, closed: true });
+    let reply = Box::new(Reply {
+        ok: true,
+        ..Reply::default()
+    });
+    let mut fx = act(
+        m,
+        Act::Installed {
+            run,
+            reply,
+            setup: None,
+        },
+    );
+    while let Some(effect) = fx.pop() {
+        if let Effect::After { act: later, .. } = effect {
+            fx.extend(act(m, *later));
+        }
+    }
+    assert_eq!(m.flow.state, State::Done);
+}
+
+fn press_at(m: &mut Model, at: u64) -> Vec<Effect> {
+    act(m, Act::Clock(at));
+    act(m, Act::Go)
+}
+
+/// "Close" comes where "Install" was: whoever is still clicking on "Install" must not close the app with it.
+#[test]
+fn clicking_on_and_on_at_install_never_closes_the_app() {
+    let mut m = open();
+    finished_at(&mut m, 10_000);
+    for n in 0..20 {
+        assert!(press_at(&mut m, 10_100 + n * 400).is_empty(), "click {n}");
+    }
+    assert_eq!(m.flow.state, State::Done);
+    // the clicking stops, and a second later "Close" is meant
+    assert_eq!(press_at(&mut m, 10_100 + 19 * 400 + 1000), [Effect::Close]);
+}
+
+#[test]
+fn close_takes_a_press_a_second_after_it_appears() {
+    let mut m = open();
+    finished_at(&mut m, 10_000);
+    assert_eq!(press_at(&mut m, 11_000), [Effect::Close]);
+}
