@@ -140,6 +140,7 @@ all of them.
 | `kit.hovered(key)`, `kit.pressed(key)` | Ask for them |
 | `press_share(&kit, key)` | **Press to 97 %**: 0 to 1, for `Brush::pressed_box` and `Type::pressed` |
 | `stop(key, window, cx)` -> `Stop { handle, ring }`, `ring(radius, gap)` | A Tab stop, and the focus ring when it should show |
+| `rings_watched(inside)`, `kit.ring_drawn()` | For the part of a window that scrolls: which stop inside had the ring in the last picture, and where in the window |
 | `kit.fade(key, to)`, `kit.fade_keys(key, to)`, `kit.tween(key, to, ms, curve, at_once)` | A value that goes to where it should be: 150 ms; the same but at once after a key; any time and curve |
 | `kit.strip(key, left, right)` | Two edges that travel elastically, as the plate and the lines do |
 | `kit.gentle(key, open)`, `kit.unroll(key, open, lines)` | The spring of one thing, and of rows that open one after another |

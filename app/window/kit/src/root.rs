@@ -156,7 +156,21 @@ pub fn stop(key: Key, window: &Window, cx: &mut App) -> Stop {
     let kit = Kit::of(cx);
     let handle = kit.focus_handle(key, cx);
     let ring = kit.walking() && handle.is_focused(window);
+    if ring {
+        kit.ring_stop(key);
+    }
     Stop { handle, ring }
+}
+
+/// `inside` with its focus rings watched: [`Kit::ring_drawn`] says where the ring of the last
+/// picture was. For the one part of a window that scrolls. `inside` lies at the upper left corner.
+pub fn rings_watched(inside: impl IntoElement) -> Div {
+    let mark = |on: bool| {
+        canvas(move |_, _, cx| Kit::of(cx).rings_watched(on), |_, _, _, _| {})
+            .absolute()
+            .size_0()
+    };
+    div().child(mark(true)).child(inside).child(mark(false))
 }
 
 /// The focus ring: 2 px in the text colour, `gap` px outside the box it is a child of, parallel
@@ -173,4 +187,20 @@ pub fn ring(radius: f32, gap: f32) -> Div {
         .rounded(z((radius + out).max(0.0)))
         .border(z(2.0))
         .border_color(col(INK))
+        .child(
+            canvas(
+                |bounds, window, cx| {
+                    if Kit::of(cx).ring_at(bounds) {
+                        // who scrolls learns of it in the next picture
+                        window.request_animation_frame();
+                    }
+                },
+                |_, _, _, _| {},
+            )
+            .absolute()
+            .left(z(-2.0))
+            .top(z(-2.0))
+            .right(z(-2.0))
+            .bottom(z(-2.0)),
+        )
 }

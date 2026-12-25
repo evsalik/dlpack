@@ -8,7 +8,7 @@ use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 use dlpack_motion::{Bez, Elastic, FADE_MS, Gentle, Tween, Unroll};
-use gpui::{App, ElementId, FocusHandle, Global, SharedString, TextRun, Window, black, font};
+use gpui::{App, Bounds, ElementId, FocusHandle, Global, Pixels, SharedString, TextRun, Window, black, font};
 
 use crate::scale::{set_zoom, z, zoom};
 use crate::text::Type;
@@ -108,6 +108,19 @@ struct State {
     wraps: HashMap<(SharedString, &'static str, u32, u32), Rc<[SharedString]>>,
     focus: HashMap<Key, FocusHandle>,
     root_focus: Option<FocusHandle>,
+    rings: Rings,
+}
+
+/// Where the focus ring is, for who scrolls: see [`Kit::ring_drawn`].
+#[derive(Default)]
+struct Rings {
+    /// The stop that shows the ring in the picture being made.
+    stop: Option<Key>,
+    /// The picture being made is at a part whose rings are watched.
+    watched: bool,
+    /// The ring of the picture being made, and that of the one before.
+    now: Option<(Key, Bounds<Pixels>)>,
+    last: Option<(Key, Bounds<Pixels>)>,
 }
 
 impl State {
@@ -135,6 +148,7 @@ impl State {
             wraps: HashMap::new(),
             focus: HashMap::new(),
             root_focus: None,
+            rings: Rings::default(),
         }
     }
 
@@ -253,6 +267,10 @@ impl Kit {
         }
         s.forget_gone();
         s.drawn_at = now;
+        s.rings = Rings {
+            last: s.rings.now.take(),
+            ..Rings::default()
+        };
         // Most movements only begin while this picture is drawn, after this call: so whether
         // another picture is needed is asked once it is there.
         let kit = self.clone();
@@ -656,6 +674,33 @@ impl Kit {
             .clone()
     }
 
+    /// Where the last picture had the focus ring, if it was inside [`crate::rings_watched`]: the
+    /// stop it belongs to and the ring's box in the window. For a part that scrolls and wants what
+    /// has the focus in view. The first picture with the ring at another stop asks for one more.
+    pub fn ring_drawn(&self) -> Option<(Key, Bounds<Pixels>)> {
+        self.0.borrow().rings.last
+    }
+
+    /// The stop `key` shows the ring in this picture.
+    pub(crate) fn ring_stop(&self, key: Key) {
+        self.0.borrow_mut().rings.stop = Some(key);
+    }
+
+    pub(crate) fn rings_watched(&self, watched: bool) {
+        self.0.borrow_mut().rings.watched = watched;
+    }
+
+    /// A ring was laid out at `bounds`. True when a watched ring is at another stop than in the
+    /// last picture.
+    pub(crate) fn ring_at(&self, bounds: Bounds<Pixels>) -> bool {
+        let mut s = self.0.borrow_mut();
+        let (true, Some(stop)) = (s.rings.watched, s.rings.stop) else {
+            return false;
+        };
+        s.rings.now = Some((stop, bounds));
+        s.rings.last.map(|(last, _)| last) != Some(stop)
+    }
+
     pub(crate) fn root_focus(&self, cx: &mut App) -> FocusHandle {
         let mut s = self.0.borrow_mut();
         s.root_focus.get_or_insert_with(|| cx.focus_handle()).clone()
@@ -709,14 +754,13 @@ mod tests {
         std::thread::sleep(Duration::from_millis(15));
         assert_eq!(kit.now(), stood);
         kit.advance(120.0);
-        assert_eq!(kit.now(), stood + 120.0);
+        // it moves in steps of 4 ms, whose sum is off by a last digit now and then
+        let moved = kit.now();
+        assert!((moved - stood - 120.0).abs() < 1e-6, "{moved} after {stood}");
         kit.run();
         assert!(!kit.stopped());
         let now = kit.now();
-        assert!(
-            now >= stood + 120.0 && now < stood + 4000.0,
-            "{now} after {stood}"
-        );
+        assert!(now >= moved && now < stood + 4000.0, "{now} after {stood}");
         // running already: nothing happens
         kit.run();
         assert!(kit.now() >= now);

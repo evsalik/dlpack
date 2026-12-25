@@ -79,6 +79,8 @@ The job "app lint and tests" looks at what the pull request changes (`.github/ci
 | Only `release.json`, `app.json`, `docs/`, `README.md` | The two lists are checked against the program on the release page. | 1 minute |
 | Anything else | fmt, clippy, all tests, eslint, `dlp-ship --check` | 5 to 8 minutes |
 
+When the change reaches the window of app 2.0 (`app/window/`, or a part of `app/` it is built from: everything but `app/cli/` and `app/shell/ui/`), the job also runs fmt, clippy and the tests of `app/window/`, with the Rust version named in `app/window/rust-toolchain.toml`. The window's dependencies are saved apart from the others. With nothing saved they compile first, which takes several minutes more.
+
 The keys-and-passwords job runs beside it every time.
 
 A run on `main` saves what it built, and a run every three days fills that again. If there is nothing saved (just after the app changed, while `main` is still running), a change to the pack compiles first and takes about five minutes.

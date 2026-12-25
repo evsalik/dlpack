@@ -154,7 +154,11 @@ impl Plates {
     }
     /// The width the group will have, in px of the design.
     pub fn width(kit: &Kit, window: &Window, choices: &[Choice]) -> f32 {
-        let widths: f32 = choices.iter().map(|c| choice_width(kit, window, c)).sum();
+        Self::width_by(choices, &|words, ty| kit.width(window, words, ty))
+    }
+    /// The same, with `width` to say how wide one line of words is: for tests, which have no window.
+    pub fn width_by(choices: &[Choice], width: &dyn Fn(&str, Type) -> f32) -> f32 {
+        let widths: f32 = choices.iter().map(|c| choice_width(c, width)).sum();
         widths + 2.0 * choices.len().saturating_sub(1) as f32
     }
 }
@@ -183,12 +187,9 @@ fn small_top(scale: f32) -> f32 {
     label + Type::BODY.baseline_on_screen(scale) - Type::SMALL.baseline_on_screen(scale)
 }
 
-fn choice_width(kit: &Kit, window: &Window, c: &Choice) -> f32 {
-    let small = c
-        .small
-        .as_ref()
-        .map_or(0.0, |s| 5.0 + kit.width(window, s, Type::SMALL));
-    kit.width(window, &c.label, Type::BODY) + small + 24.0
+fn choice_width(c: &Choice, width: &dyn Fn(&str, Type) -> f32) -> f32 {
+    let small = c.small.as_ref().map_or(0.0, |s| 5.0 + width(s, Type::SMALL));
+    width(&c.label, Type::BODY) + small + 24.0
 }
 
 impl RenderOnce for Plates {
@@ -203,7 +204,7 @@ impl RenderOnce for Plates {
         let widths: Vec<f32> = self
             .choices
             .iter()
-            .map(|c| choice_width(&kit, window, c))
+            .map(|c| choice_width(c, &|words, ty| kit.width(window, words, ty)))
             .collect();
         let mut lefts = Vec::with_capacity(widths.len());
         let mut x = 0.0;

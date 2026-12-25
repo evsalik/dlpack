@@ -73,6 +73,74 @@ fn with_the_pack_in_the_game_left_is_now_and_right_the_nearest_other_choice() {
     );
 }
 
+/// Every row that has pictures, with the words on both sides: as on the approved page of the design.
+#[test]
+fn the_words_on_all_thirteen_pictures() {
+    let setting = |id: &str| row(id);
+    let of_mod = |name: &str| RowKey::Mod(name.to_string());
+    let all = [
+        (
+            setting("light"),
+            pair("Game default", "Brighter"),
+            pair("Now: Brighter", "Game default"),
+        ),
+        (setting("low"), pair("Off", "On"), pair("Off", "Now: On")),
+        (
+            setting("snow"),
+            pair("Snow + falling", "On the ground"),
+            pair("Now: On the ground", "Snow + falling"),
+        ),
+        (setting("fov"), pair("2.4", ""), pair("Now: 1.9", "")),
+        (
+            setting("preset"),
+            pair("Quality", "Competitive"),
+            pair("Now: Competitive", "Quality"),
+        ),
+        (
+            setting("textures"),
+            pair("0 highest", "4 lowest"),
+            pair("Now: 4 lowest", "0 highest"),
+        ),
+        (setting("shader"), pair("High", "Low"), pair("Now: Low", "High")),
+        (
+            setting("farz"),
+            pair("Game's own", "6000"),
+            pair("Now: 6000", "Game's own"),
+        ),
+        (setting("see-far"), pair("Off", "On"), pair("Now: Off", "On")),
+        (setting("see-heroes"), pair("Off", "On"), pair("Now: Off", "On")),
+        (of_mod("HUD++"), pair("Off", "On"), pair("Off", "Now: On")),
+        (
+            of_mod("Particle Pruning"),
+            pair("Off", "On"),
+            pair("Off", "Now: On"),
+        ),
+        (of_mod("Flat HP bars"), pair("Off", "On"), pair("Off", "Now: On")),
+    ];
+    let pictures: Pictures = serde_json::from_value(json!({
+        "light": ["game", "brighter", "sol"], "low": ["off", "on"], "snow": ["off", "ground", "falling"],
+        "fov": ["3"], "preset": ["comp", "bal", "qual"], "textures": ["4", "3", "2", "1", "0"],
+        "shader": ["low", "med", "high"], "farz": ["6000", "default"], "see-far": ["off", "on"],
+        "see-heroes": ["off", "on"], "mod-hud": ["off", "on"], "mod-particle-pruning": ["off", "on"],
+        "mod-flat-hp-bars": ["off", "on"],
+    }))
+    .unwrap();
+    assert_eq!(pictures.0.len(), all.len());
+    let mut new = model(false, |_| {});
+    let mut has = model(true, |s| s["choices"]["fov"] = json!(1.9));
+    for m in [&mut new, &mut has] {
+        m.apply(Action::Pictures(pictures.clone()));
+        // nothing was seen to change with these, so they have no pictures
+        for id in ["filter", "thick", "see-glow", "see-effects"] {
+            assert_eq!(m.eye(&row(id)), None, "{id}");
+        }
+    }
+    for (key, first, installed) in all {
+        assert_eq!(words(&new, &key), first, "{key:?}, a new player");
+        assert_eq!(words(&has, &key), installed, "{key:?}, with the pack in the game");
+    }
+}
+
 #[test]
 fn project_sol_in_the_game() {
     let m = model(true, |s| {

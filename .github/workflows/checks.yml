@@ -3,6 +3,9 @@
 #
 # A change to the pack compiles nothing: it runs the test programs and dlp-ship that a run on main saved for exactly
 # this app/. Only runs on main save anything, so nothing a pull request builds reaches another run.
+#
+# The window of app 2.0 (app/window) is a workspace of its own with a Rust of its own. Its steps are part of the
+# second job and run when a change can reach it.
 name: checks
 
 on:
@@ -41,7 +44,8 @@ jobs:
     name: app lint and tests
     # Windows: the app is built for it, and it needs no extra packages there
     runs-on: windows-latest
-    timeout-minutes: 30
+    # with nothing saved the window's dependencies alone compile for a good while
+    timeout-minutes: 60
     env:
       # these builds are only tested, never handed out: without link-time optimisation and with little optimisation
       # they take far less time, and the tests run no slower
@@ -50,6 +54,8 @@ jobs:
       CARGO_PROFILE_RELEASE_OPT_LEVEL: '1'
       CARGO_PROFILE_DEV_DEBUG: '0'
       CARGO_INCREMENTAL: '0'
+      # cargo's own folder in the home folder, named once: the saved dependencies below keep parts of it
+      CARGO_FOLDER: .cargo
     defaults:
       run:
         working-directory: app
@@ -60,6 +66,7 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       # app: everything. mods: only the pack changed. lists: only the release lists and texts.
+      # window: whether the change reaches app/window. Then this step also brings the Rust that folder names.
       - name: what this change needs
         id: plan
         run: python ../.github/ci.py plan
@@ -82,8 +89,8 @@ jobs:
         with:
           path: |
             app/target
-            ~/.cargo/registry/index
-            ~/.cargo/registry/cache
+            ~/${{ env.CARGO_FOLDER }}/registry/index
+            ~/${{ env.CARGO_FOLDER }}/registry/cache
           key: ${{ steps.plan.outputs.deps }}
           restore-keys: ${{ steps.plan.outputs.deps-prefix }}
 
@@ -116,6 +123,35 @@ jobs:
         if: ${{ !cancelled() && steps.plan.outputs.lists == 'true' }}
         run: python ../.github/ci.py lists
 
+      # The window of app 2.0. Its own Rust (app/window/rust-toolchain.toml) is taken by cargo by itself in that
+      # folder. Like the rest, also after a failed step.
+      - name: saved dependencies of the window
+        id: window-deps
+        if: ${{ !cancelled() && steps.plan.outputs.window == 'true' }}
+        uses: actions/cache/restore@v6
+        with:
+          path: |
+            app/window/target
+            ~/${{ env.CARGO_FOLDER }}/registry/index
+            ~/${{ env.CARGO_FOLDER }}/registry/cache
+            ~/${{ env.CARGO_FOLDER }}/git/db
+          key: ${{ steps.plan.outputs.window-deps }}
+          restore-keys: |
+            ${{ steps.plan.outputs.window-deps-lock }}
+            ${{ steps.plan.outputs.window-deps-rust }}
+      - name: window, fmt
+        if: ${{ !cancelled() && steps.plan.outputs.window == 'true' }}
+        working-directory: app/window
+        run: cargo fmt --check
+      - name: window, clippy
+        if: ${{ !cancelled() && steps.plan.outputs.window == 'true' }}
+        working-directory: app/window
+        run: cargo clippy --workspace --all-targets -- -D warnings
+      - name: window, tests
+        if: ${{ !cancelled() && steps.plan.outputs.window == 'true' }}
+        working-directory: app/window
+        run: cargo test --workspace
+
       # kept for later runs: only from main, and only when everything above passed
       - name: save the test programs
         if: success() && github.ref == 'refs/heads/main' && steps.need.outputs.compile == 'true' && steps.programs.outputs.cache-hit != 'true'
@@ -137,6 +173,20 @@ jobs:
         with:
           path: |
             app/target
-            ~/.cargo/registry/index
-            ~/.cargo/registry/cache
+            ~/${{ env.CARGO_FOLDER }}/registry/index
+            ~/${{ env.CARGO_FOLDER }}/registry/cache
           key: ${{ steps.plan.outputs.deps }}
+      - name: leave only the window's dependencies
+        id: window-trim
+        if: success() && github.ref == 'refs/heads/main' && steps.plan.outputs.window == 'true' && steps.window-deps.outputs.cache-hit != 'true'
+        run: python ../.github/ci.py tidy
+      - name: save the window's dependencies
+        if: success() && steps.window-trim.outcome == 'success'
+        uses: actions/cache/save@v6
+        with:
+          path: |
+            app/window/target
+            ~/${{ env.CARGO_FOLDER }}/registry/index
+            ~/${{ env.CARGO_FOLDER }}/registry/cache
+            ~/${{ env.CARGO_FOLDER }}/git/db
+          key: ${{ steps.plan.outputs.window-deps }}

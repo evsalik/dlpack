@@ -66,25 +66,20 @@ impl<'a> Draw<'a> {
 
     /// The name as it fits into `room` px beside its notes and `behind` px right behind it, and the row's hint.
     pub fn name(&mut self, row: &RowView, behind: f32, room: f32) -> (SharedString, Option<SharedString>) {
-        let beside: f32 = notes(&row.notes)
-            .map(|note| {
-                let ty = if note.strong {
-                    Type::NOTE_STRONG
-                } else {
-                    Type::NOTE
-                };
-                12.0 + self.kit.width(self.window, &note.text, ty)
-            })
-            .sum();
-        // in a half row the notes stand under the name
-        let beside = if row.half { behind } else { behind + beside };
-        let (name, cut) = self.fitting(&row.name, room - beside - 10.0);
+        let room = name_room(row, behind, room, &self.measure());
+        let (name, cut) = self.fitting(&row.name, room);
         if !cut {
             return (name, hint(&row.hint));
         }
         let whole = format!("{}. {}", row.name, row.hint.line());
         self.cut.push(whole.trim_end().to_string());
         (name, self.cut.last().map(|whole| whole.clone().into()))
+    }
+
+    /// How wide one line of words is here.
+    pub fn measure(&self) -> impl Fn(&str, Type) -> f32 {
+        let (kit, window) = (&self.kit, &*self.window);
+        |words, ty| kit.width(window, words, ty)
     }
 
     /// How far a thing that is there or not has come in, 0 to 1. It is there at once when the
@@ -122,6 +117,26 @@ impl<'a> Draw<'a> {
             .child(element);
         (height, moved.into_any_element())
     }
+}
+
+/// How wide one line of words is, in px of the design.
+pub type Measure<'a> = &'a dyn Fn(&str, Type) -> f32;
+
+/// What is left for the name of a row of `room` px that has `behind` px right behind it and then its notes.
+pub fn name_room(row: &RowView, behind: f32, room: f32, width: Measure) -> f32 {
+    let beside: f32 = notes(&row.notes)
+        .map(|note| {
+            let ty = if note.strong {
+                Type::NOTE_STRONG
+            } else {
+                Type::NOTE
+            };
+            12.0 + width(&note.text, ty)
+        })
+        .sum();
+    // in a half row the notes stand under the name
+    let beside = if row.half { behind } else { behind + beside };
+    room - beside - 10.0
 }
 
 /// Something `height` high, drawn this far to the right and down of its place.

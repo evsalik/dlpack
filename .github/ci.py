@@ -5,6 +5,7 @@
   ci.py build            compiles the test programs and dlp-ship and puts them in app/target/ci-programs
   ci.py run [--package]  runs those test programs, side by side but for one
   ci.py lists            checks release.json and app.json against the program on the release page
+  ci.py tidy             before the window's dependencies are saved: takes out what is built from this repository
 """
 import argparse
 import concurrent.futures
@@ -23,11 +24,16 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parent.parent
 APP = REPO / 'app'
 PROGRAMS = APP / 'target' / 'ci-programs'
+# The window of app 2.0: a workspace of its own, with a Rust of its own (rust-toolchain.toml there).
+WINDOW = APP / 'window'
 
 # The two release lists and the texts. No test reads any of them, and the program is not built from them.
 LISTS = re.compile(r'release\.json$|app\.json$|docs/|README\.md$')
 # The pack and the setting pictures. The app is not built from them: the test programs read them when they run.
 PACK = re.compile(r'pack/|pack\.json$|mods\.json$|previews/|previews\.json$|\.secrets\.baseline$')
+
+# What the window is not built from, of all that is in app/: the tool for the pack and the page of the 1.3.x window.
+NOT_WINDOW = re.compile(r'app/cli/|app/shell/ui/|app/eslint\.config\.js$')
 
 # Test programs whose tests take turns (installs share one lock file in the temp folder), run in this many parts,
 # each with a temp folder of its own.
@@ -52,6 +58,40 @@ def short(data, length=12):
     return hashlib.sha256(data).hexdigest()[:length]
 
 
+def window_needed(files, mode, event):
+    """Whether the steps of app/window run. As with the mode: left out only when the change is known not to reach it."""
+    if mode != 'app' or not (WINDOW / 'Cargo.toml').is_file():
+        return False
+    if event == 'schedule' or not files:
+        return True
+    return not all(LISTS.match(f) or PACK.match(f) or NOT_WINDOW.match(f) for f in files)
+
+
+def window_env():
+    """cargo and rustc for the window obey its own rust-toolchain.toml, whatever Rust this run was told to use."""
+    return {k: v for k, v in os.environ.items() if k != 'RUSTUP_TOOLCHAIN'}
+
+
+def window_rust():
+    """Brings the Rust that app/window names, if it is not here yet, and says which one it is."""
+    wanted = (WINDOW / 'rust-toolchain.toml').read_text(encoding='utf-8')
+    channel = re.search(r'^channel\s*=\s*"([^"]+)"', wanted, re.M)
+    parts = re.search(r'^components\s*=\s*\[([^\]]*)\]', wanted, re.M)
+    if not channel:
+        sys.exit('app/window/rust-toolchain.toml names no channel')
+    command = ['rustup', 'toolchain', 'install', channel.group(1), '--profile', 'minimal', '--no-self-update']
+    for part in re.findall(r'"([^"]+)"', parts.group(1) if parts else ''):
+        command += ['--component', part]
+    subprocess.run(command, check=True, stdout=subprocess.DEVNULL)
+    return subprocess.run(['rustc', '-vV'], cwd=WINDOW, env=window_env(), check=True, capture_output=True).stdout
+
+
+def window_dependencies():
+    """The window's Cargo.lock without our own version numbers, as dependencies() for the app."""
+    lock = (WINDOW / 'Cargo.lock').read_bytes().replace(b'\r\n', b'\n')
+    return re.sub(rb'(name = "(?:dlpack-[a-z-]+|dlp-[a-z-]+)"\nversion = )"[^"]*"', rb'\1""', lock)
+
+
 def mode_of(files, event):
     """'lists', 'mods' or 'app'. Anything not known to be harmless is 'app', which checks everything."""
     # the run on a timer keeps the caches filled, so it goes the whole way
@@ -72,7 +112,9 @@ def plan(_):
     rustc = short(subprocess.run(['rustc', '-vV'], check=True, capture_output=True).stdout)
     # .github too: the build settings and this file
     ci = git('rev-parse', 'HEAD:.github').strip()[:12]
-    base = f'{os.environ.get("ImageOS", sys.platform)}-{rustc}-{ci}'
+    system = os.environ.get('ImageOS', sys.platform)
+    base = f'{system}-{rustc}-{ci}'
+    window = window_needed(files, mode, os.environ.get('GITHUB_EVENT_NAME', ''))
     out = {
         'mode': mode,
         'lists': 'true' if mode == 'lists' or {'release.json', 'app.json'} & set(files) else 'false',
@@ -80,8 +122,15 @@ def plan(_):
         'programs': f'programs-{base}-{short(str(REPO).encode(), 8)}-{git("rev-parse", "HEAD:app").strip()}',
         'deps-prefix': f'deps-{base}-',
         'deps': f'deps-{base}-{short(dependencies(), 16)}',
+        'window': 'true' if window else 'false',
     }
-    print(f'{len(files)} changed file(s), so: {mode}')
+    if window:
+        # The window's dependencies take long to compile (GPUI), so their name does not begin with what changes
+        # often: a run that finds none under the full name takes the newest for this Cargo.lock, or for this Rust.
+        rust = f'window-{system}-{short(window_rust())}-'
+        lock = f'{rust}{short(window_dependencies(), 16)}-'
+        out.update({'window-deps-rust': rust, 'window-deps-lock': lock, 'window-deps': f'{lock}{ci}'})
+    print(f'{len(files)} changed file(s), so: {mode}{", and the window" if window else ""}')
     with open(os.environ.get('GITHUB_OUTPUT', os.devnull), 'a', encoding='utf-8') as f:
         for key, value in out.items():
             print(f'  {key}={value}')
@@ -240,12 +289,25 @@ def lists(_):
         sys.exit('\n'.join(problems))
 
 
+def tidy(_):
+    """What the window is built from in this repository changes with every commit: it is not worth saving."""
+    said = subprocess.run(['cargo', 'metadata', '--format-version', '1', '--locked'], cwd=WINDOW, env=window_env(),
+                          check=True, stdout=subprocess.PIPE).stdout
+    # no source: it lies in this repository
+    ours = sorted({package['name'] for package in json.loads(said)['packages'] if package['source'] is None})
+    if not ours:
+        sys.exit('cargo names no package of this repository in app/window')
+    subprocess.run(['cargo', 'clean', *(word for name in ours for word in ('-p', name))], cwd=WINDOW,
+                   env=window_env(), check=True)
+    print(f'taken out of app/window/target: {", ".join(ours)}')
+
+
 def main():
     # a test can print what the runner's own character set has no place for
     sys.stdout.reconfigure(encoding='utf-8', errors='replace')
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = parser.add_subparsers(required=True)
-    for command in (plan, build, run, lists):
+    for command in (plan, build, run, lists, tidy):
         p = sub.add_parser(command.__name__)
         p.set_defaults(command=command)
         if command is run:

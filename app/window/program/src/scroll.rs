@@ -6,6 +6,8 @@ use dlpack_text::scroll::{Scroll, dragged, key, thumb};
 
 /// So much of a panel is always seen, however low the screen.
 const LEAST_ROOM: f32 = 48.0;
+/// So much stays free around what has the focus when the panel moves for it.
+const AIR: f32 = 6.0;
 
 /// How much is seen of a panel `whole` px high that begins `top` px under the window's upper edge, where the
 /// window can be `tallest` px high. `None` when all of it is seen.
@@ -34,6 +36,8 @@ impl Cut {
 pub struct Scrolled {
     scroll: Scroll,
     cut: Option<Cut>,
+    /// How far the panel was scrolled in the last picture.
+    drawn: f32,
     /// The bar's handle is held: where the pointer took it, and how far the panel was scrolled then.
     held: Option<(f32, f32)>,
 }
@@ -56,7 +60,8 @@ impl Scrolled {
             // the panel got shorter, or the screen higher
             self.scroll.jump(cut.most(), cut.most());
         }
-        self.scroll.at(now).clamp(0.0, cut.most())
+        self.drawn = self.scroll.at(now).clamp(0.0, cut.most());
+        self.drawn
     }
 
     pub fn moving(&self, now: f64) -> bool {
@@ -75,6 +80,25 @@ impl Scrolled {
         if let Some(cut) = self.cut {
             self.scroll.jump(self.scroll.at(now) + by, cut.most());
         }
+    }
+
+    /// What has got the focus lay from `top` to `foot` px under the window's upper edge in the last picture.
+    /// The panel moves just as far as it takes to see all of it, as a browser does, and not at all when it
+    /// is seen. Of something higher than there is room for, the top is seen.
+    pub fn show(&mut self, top: f32, foot: f32, now: f64) {
+        let Some(cut) = self.cut else { return };
+        // where it is in the panel
+        let top = top - cut.top + self.drawn - AIR;
+        let foot = foot - cut.top + self.drawn + AIR;
+        let at = self.scroll.at(now);
+        let to = if top < at {
+            top
+        } else if foot > at + cut.shown {
+            top.min(foot - cut.shown)
+        } else {
+            return;
+        };
+        self.scroll.jump(to, cut.most());
     }
 
     /// A key that nothing in the window took: the arrows, Page Up and Down, Home and End move the panel.
@@ -224,6 +248,35 @@ mod tests {
         assert!(s.key("home", 0.0));
         assert_eq!(s.place(144.0, Some(160.0), 480.0, 0.0), 0.0);
         assert!(!s.key("space", 0.0) && !s.key("a", 0.0) && !s.key("tab", 0.0));
+    }
+
+    #[test]
+    fn what_gets_the_focus_comes_into_sight() {
+        let mut s = Scrolled::default();
+        let at = |s: &mut Scrolled| s.place(144.0, Some(160.0), 480.0, 0.0);
+        // a panel that is seen whole does not move
+        s.place(144.0, None, 150.0, 0.0);
+        s.show(400.0, 430.0, 0.0);
+        assert_eq!(s.place(144.0, None, 150.0, 0.0), 0.0);
+        // seen already: it stays
+        at(&mut s);
+        s.show(144.0 + 50.0, 144.0 + 80.0, 0.0);
+        assert_eq!(at(&mut s), 0.0);
+        // under the foot, 200 to 230 px down the panel: it comes to the foot, with some air
+        s.show(144.0 + 200.0, 144.0 + 230.0, 0.0);
+        assert_eq!(at(&mut s), 230.0 + AIR - 160.0);
+        // above the top now, 20 to 50 px down the panel
+        s.show(144.0 + 20.0 - 76.0, 144.0 + 50.0 - 76.0, 0.0);
+        assert_eq!(at(&mut s), 20.0 - AIR);
+        // the last thing of the panel: its end, no further
+        s.show(144.0 + 450.0 - 14.0, 144.0 + 478.0 - 14.0, 0.0);
+        assert_eq!(at(&mut s), 320.0);
+        // higher than there is room for: its top
+        s.show(144.0 + 100.0 - 320.0, 144.0 + 400.0 - 320.0, 0.0);
+        assert_eq!(at(&mut s), 100.0 - AIR);
+        // the first thing: the very top
+        s.show(144.0 + 2.0 - 94.0, 144.0 + 30.0 - 94.0, 0.0);
+        assert_eq!(at(&mut s), 0.0);
     }
 
     #[test]
