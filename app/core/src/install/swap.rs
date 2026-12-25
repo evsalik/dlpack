@@ -146,6 +146,9 @@ pub fn apply(
     let mut fresh = Vec::new();
     let result = (|| {
         for c in changes {
+            if c.path.parent().is_some_and(|d| d.ends_with("maps")) {
+                keep_old_map(&c.path)?;
+            }
             // left over from a run that `recover` could not finish: the file itself is still there
             if c.path.is_file() {
                 delete(&beside(&c.path, OLD))?;
@@ -218,6 +221,21 @@ fn put_back(path: &Path, fresh: bool) -> Result<(), String> {
 /// Is there one to finish?
 pub fn unfinished(root: &Path) -> bool {
     list_in(root).is_file()
+}
+
+/// A map that waits beside one that is in its place, from a run that nobody finished. Maps are not copied before they
+/// change places, so it can be the only one there is: it gets a name that nothing deletes.
+fn keep_old_map(path: &Path) -> Result<(), String> {
+    let old = beside(path, OLD);
+    if !(path.is_file() && old.is_file()) {
+        return Ok(());
+    }
+    let to = std::iter::once(".dlp_kept".to_string())
+        .chain((2..).map(|n| format!(".dlp_kept {n}")))
+        .map(|end| beside(path, &end))
+        .find(|to| !to.exists())
+        .unwrap_or_default();
+    rename(&old, &to)
 }
 
 /// A file that somebody else has put here since goes to a folder of its own beside the backups.
@@ -568,6 +586,31 @@ mod tests {
         assert!(recover(&t.root.join("backup"), None).unwrap());
         let now = files(&t.game());
         assert!(now == before || now == t.after(), "{:?}", now.keys());
+    }
+
+    #[test]
+    fn a_map_that_waits_beside_one_in_its_place_is_kept() {
+        let t = Try::new("waits");
+        let map = t.game().join("maps/m.vpk");
+        for (end, text) in [
+            ("", "new map"),
+            (OLD, "the only one"),
+            (".dlp_kept", "an older one"),
+        ] {
+            std::fs::create_dir_all(map.parent().unwrap()).unwrap();
+            std::fs::write(beside(&map, end), text).unwrap();
+        }
+        let gone = Change {
+            path: map.clone(),
+            want: Want::Gone,
+        };
+        apply(&t.root.join("backup"), &[gone], &mut |_, _| {}, &|| Ok(()), None).unwrap();
+        let read = |end| std::fs::read(beside(&map, end)).unwrap();
+        assert!(!map.exists() && !beside(&map, OLD).exists());
+        assert_eq!(
+            (read(".dlp_kept"), read(".dlp_kept 2")),
+            (b"an older one".to_vec(), b"the only one".to_vec())
+        );
     }
 
     #[test]
