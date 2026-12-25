@@ -6,7 +6,7 @@ here; the numbers behind the movements are in `app/motion` (`dlpack-motion`), wh
 `dlpack_kit::motion`.
 
 `cargo run --example gallery` opens a window with all of it: the Mods page drawn with sample data, and with
-`--extras` the parts that page did not have. The gallery is also the example to copy from
+`--extras` the parts that page did not have, `--buttons` every button in every state. The gallery is also the example to copy from
 (`examples/gallery/main.rs`).
 
 **The names below are fixed.** Screens are written against them at the same time by several people. A new
@@ -125,6 +125,7 @@ all of them.
 | `Tabs::key(id, nth)` | The key of one tab, for `kit.focus_handle(..)`: the keyboard comes back to a tab |  |
 | `Tab::new(name).dot(Dot::Gold).tip("..")`, `Dot::{None, Ink, Gold}` | A tab, its dot, its tooltip |  |
 | `Link::new(id, words)` | A link on one line: `.ty()`, `.lit()`, `.quiet_line()`, `.light()`, `.min_width()`, `.coming()` for a number in it that counts on, `.hint()`, `.on_click()` | its line |
+| `Link` with `.look(Look)` | **A button.** `Look::Does(sign)` is a plate that does something, `Look::Goes` words with `>` that lead somewhere, `Look::Unfolds` words with `v` that unfold something (`^` while `.opens(Some(true))`). `Sign::{Copy, Paste, Folder, Undo, Bin}` only on those five things. `.on_base()` under the heading and in the title bar, `.off(true)` greyed, `.min_width()` the room of the words, `.middle()` words in the middle of a wider plate. It takes its words and `Look::extra()` in the layout and one line of height; the plate reaches over the lines above and below. Places that break lines add `extra()` and measure with `Link::words_type` | words + 20 / 38 / 12 / 16 x its line |
 | `LinkedText::new(id, width)` | Text that wraps with links inside: `.plain()`, `.link()`, `.lines(..)` | as many lines as it needs |
 | `FootLine::new(room)` | The line under the rows: the hint of what is pointed at, else the key of the marks (`.key(Mark::Bar, "Recommended")`, or `.keys(marks, ..)` for several with one meaning) | `FootLine::room(..)` |
 | `Mark::{Bar, Dot, Box, Ball}`, `mark(mark, fade)` | The small signs the foot line explains |  |

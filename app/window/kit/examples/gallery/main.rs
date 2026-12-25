@@ -3,7 +3,8 @@
 //!
 //! What it shows is the Mods page as the 1.3.x page drew it, with sample data, so that its
 //! pictures can be laid over pictures of that page. `--extras` adds the parts that page did
-//! not have: links inside wrapped text, a panel that opens gently, a group that dims. `--fields`
+//! not have: links inside wrapped text, a panel that opens gently, a group that dims. `--buttons` shows every
+//! button in every state instead. `--fields`
 //! shows sliders and number boxes in a window of their own instead, `--pictures` rows with an eye and the
 //! picture it opens, drawn from made-up scenes.
 //!
@@ -14,6 +15,7 @@
 //! `late` (with `--pictures`; `late` = the pictures are still being read, once more = they have come), `adv:MS` (stopped clock), `wait:MS` (real time), `quit`.
 #![cfg_attr(windows, windows_subsystem = "windows")]
 
+mod buttons;
 mod fields;
 mod pictures;
 mod sample;
@@ -84,6 +86,7 @@ struct Options {
     group: usize,
     told: bool,
     extras: bool,
+    buttons: bool,
     fields: bool,
     pictures: bool,
     stopped_clock: bool,
@@ -97,6 +100,7 @@ fn options() -> Options {
         group: 0,
         told: false,
         extras: false,
+        buttons: false,
         fields: false,
         pictures: false,
         stopped_clock: false,
@@ -120,6 +124,7 @@ fn options() -> Options {
                 match flag {
                     "--told" => o.told = true,
                     "--extras" => o.extras = true,
+                    "--buttons" => o.buttons = true,
                     "--fields" => o.fields = true,
                     "--pictures" => o.pictures = true,
                     "--virtual" => o.stopped_clock = true,
@@ -709,6 +714,9 @@ fn main() {
                 })
             })
             .detach();
+        } else if options.buttons {
+            cx.open_window(window, |_, cx| cx.new(|_| buttons::Buttons))
+                .detach();
         } else if options.fields {
             cx.open_window(window, |_, cx| cx.new(|_| fields::Fields::new()))
                 .detach();
