@@ -150,6 +150,9 @@ pub fn fold(s: &str) -> String {
 
 /// `.ToLowerInvariant()`: one character at a time.
 pub fn lower_inv(s: &str) -> String {
+    if s.is_ascii() {
+        return s.to_ascii_lowercase();
+    }
     s.chars()
         .map(|c| {
             let mut l = c.to_lowercase();
@@ -218,6 +221,21 @@ impl<V> CiMap<V> {
     }
     pub fn keys(&self) -> impl Iterator<Item = &str> {
         self.items.iter().map(|(k, _)| k.as_str())
+    }
+    /// How many keys are in both. (The index has them ready to compare: lists of game files are held against each
+    /// other dozens of times.)
+    pub fn shared<W>(&self, other: &CiMap<W>) -> usize {
+        if self.len() > other.len() {
+            return other.shared(self);
+        }
+        self.index.keys().filter(|k| other.index.contains_key(*k)).count()
+    }
+    /// Only the keys.
+    pub fn into_set(self) -> CiSet {
+        CiMap {
+            items: self.items.into_iter().map(|(k, _)| (k, ())).collect(),
+            index: self.index,
+        }
     }
 }
 
@@ -324,5 +342,24 @@ mod tests {
     fn compares_like_the_script() {
         assert!(same_value("true", "1") && same_value(" 2.0 ", "2") && same_value("ABC", "abc"));
         assert!(!same_value("0", "1") && !same_value("nan", "0"));
+    }
+
+    #[test]
+    fn plain_names_take_a_shorter_way_to_the_same_letters() {
+        let plain: String = (0..128u8).map(char::from).collect();
+        let long = format!("{plain}Ä");
+        assert_eq!(lower_inv(&long), lower_inv(&plain) + "ä");
+        assert_eq!(fold(&long), fold(&plain) + "Ä");
+    }
+
+    #[test]
+    fn counts_the_keys_two_lists_share() {
+        let a: CiMap<u32> = [("a/B", 1), ("Größe", 2), ("c", 3)].into_iter().collect();
+        let b: CiSet = ["A/b", "GRößE", "d", "e"].map(|k| (k, ())).into_iter().collect();
+        assert_eq!((a.shared(&b), b.shared(&a), a.shared(&a)), (2, 2, 3));
+        assert_eq!(a.shared(&CiSet::new()), 0);
+        let set = a.into_set();
+        assert_eq!(set.keys().collect::<Vec<_>>(), ["a/B", "Größe", "c"]);
+        assert!(set.contains("C") && set.len() == 3);
     }
 }

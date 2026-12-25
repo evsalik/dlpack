@@ -128,7 +128,7 @@ pub fn installed_snow_mode(
         if all.len() < 20 {
             return Ok("ground");
         }
-        let same = all.keys().filter(|k| pack.is_some_and(|p| p.contains(k))).count();
+        let same = pack.map_or(0, |p| all.shared(p));
         if (same as f64) < all.len() as f64 * 0.9 {
             return Ok("ground");
         }

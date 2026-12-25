@@ -1,8 +1,8 @@
 //! The C# VPK helper (L686-1031): reading a file list, building a copy with entries dropped and added (`filter`
 //! returns the bytes), and copying and patching Project Sol's maps on disk.
-use crate::ps::{CiMap, CiSet, trim};
+use crate::ps::{CiMap, CiSet, fold, trim};
 use md5::{Digest, Md5};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::io::{Read, Seek, SeekFrom, Write};
 use std::path::Path;
 
@@ -26,15 +26,20 @@ fn cut_off(label: &str) -> String {
     format!("{label}: the file list is cut off")
 }
 
-/// A zero-terminated UTF-8 string at `pos`.
-fn string<'a>(b: &'a [u8], pos: &mut usize) -> Result<std::borrow::Cow<'a, str>, String> {
+/// The bytes at `pos` up to a zero.
+fn bytes<'a>(b: &'a [u8], pos: &mut usize) -> Result<&'a [u8], String> {
     let rest = b.get(*pos..).ok_or("VPK file list is cut off")?;
     let n = rest
         .iter()
         .position(|&c| c == 0)
         .ok_or("VPK file list is cut off")?;
     *pos += n + 1;
-    Ok(String::from_utf8_lossy(&rest[..n]))
+    Ok(&rest[..n])
+}
+
+/// A zero-terminated UTF-8 string at `pos`.
+fn string<'a>(b: &'a [u8], pos: &mut usize) -> Result<std::borrow::Cow<'a, str>, String> {
+    bytes(b, pos).map(String::from_utf8_lossy)
 }
 
 /// The path an entry stands for: dir/file.ext, where dir " " is the root.
@@ -42,15 +47,27 @@ fn entry_name(ext: &str, dir: &str, file: &str) -> String {
     let (d, e) = (trim(dir), trim(ext));
     let slash = if d.is_empty() { "" } else { "/" };
     let dot = if e.is_empty() { "" } else { "." };
-    format!("{d}{slash}{file}{dot}{e}")
+    [d, slash, file, dot, e].concat()
 }
 
 /// Every entry of the tree between `pos` and `end`: (ext, dir, file, position of the 18-byte record).
 fn walk(
     b: &[u8],
+    pos: usize,
+    end: usize,
+    label: &str,
+    entry: impl FnMut(&str, &str, &str, usize) -> Result<(), String>,
+) -> Result<(), String> {
+    walk_into(b, pos, end, label, |_| true, entry)
+}
+
+/// `walk` that passes over the files of a folder that `enter` says no to.
+fn walk_into(
+    b: &[u8],
     mut pos: usize,
     end: usize,
     label: &str,
+    mut enter: impl FnMut(&str) -> bool,
     mut entry: impl FnMut(&str, &str, &str, usize) -> Result<(), String>,
 ) -> Result<(), String> {
     while pos < end {
@@ -63,20 +80,53 @@ fn walk(
             if dir.is_empty() {
                 break;
             }
+            let inside = enter(&dir);
             loop {
-                let file = string(b, &mut pos)?;
+                let file = bytes(b, &mut pos)?;
                 if file.is_empty() {
                     break;
                 }
                 if pos + 18 > end {
                     return Err(cut_off(label));
                 }
-                entry(&ext, &dir, &file, pos)?;
+                if inside {
+                    entry(&ext, &dir, &String::from_utf8_lossy(file), pos)?;
+                }
                 pos += 18 + u16_at(b, pos + 4) as usize;
             }
         }
     }
     Ok(())
+}
+
+/// The paths that are looked for in a list. The game's own names 160,000 files, nearly all of them in folders that
+/// hold none of these.
+struct Wanted {
+    paths: HashSet<String>,
+    /// Every folder on the way to one of them, "" for none.
+    dirs: HashSet<String>,
+}
+
+impl Wanted {
+    fn new(paths: &[&str]) -> Wanted {
+        let paths: HashSet<String> = paths.iter().map(|p| fold(p)).collect();
+        let ends = |p: &str| p.match_indices('/').map(|(i, _)| i).collect::<Vec<_>>();
+        let mut dirs: HashSet<String> = paths
+            .iter()
+            .flat_map(|p| ends(p).into_iter().map(|i| p[..i].to_string()))
+            .collect();
+        dirs.insert(String::new());
+        Wanted { paths, dirs }
+    }
+
+    /// Can a file in this folder be one of them?
+    fn near(&self, dir: &str) -> bool {
+        self.dirs.contains(&fold(trim(dir)))
+    }
+
+    fn has(&self, name: &str) -> bool {
+        self.paths.contains(&fold(name))
+    }
 }
 
 /// `Vpk.Read` (L698): path -> CRC32 of a VPK directory file, or of the `wanted` paths only. Case does not count,
@@ -100,11 +150,12 @@ pub fn read(path: &Path, wanted: Option<&[&str]>) -> Result<CiMap<u32>, String> 
     }
     b.resize(total as usize, 0);
     f.read_exact(&mut b[12..]).map_err(|_| cut_off(&name))?;
-    let want: Option<CiSet> = wanted.map(|w| w.iter().map(|s| (*s, ())).collect());
+    let want = wanted.map(Wanted::new);
     let mut out = CiMap::new();
-    walk(&b, head as usize, b.len(), &name, |ext, dir, file, pos| {
+    let near = |dir: &str| want.as_ref().is_none_or(|w| w.near(dir));
+    walk_into(&b, head as usize, b.len(), &name, near, |ext, dir, file, pos| {
         let n = entry_name(ext, dir, file);
-        if want.as_ref().is_none_or(|w| w.contains(&n)) {
+        if want.as_ref().is_none_or(|w| w.has(&n)) {
             out.insert(n, u32_at(&b, pos));
         }
         Ok(())
@@ -482,6 +533,36 @@ pub(crate) mod tests {
         assert_eq!(read(&p, Some(&["A.txt"])).unwrap().len(), 1);
         std::fs::write(&p, b"nonsense here").unwrap();
         assert!(read(&p, None).unwrap_err().ends_with("is not a VPK file"));
+        std::fs::remove_file(p).unwrap();
+    }
+
+    #[test]
+    fn only_the_wanted_paths_are_read_whatever_their_folder_looks_like() {
+        let all = [
+            ("txt", " ", "root", &b""[..], &b"1"[..]),
+            ("txt", " D/e ", "spaces", b"", b"2"),
+            ("txt", "d", "e/in the name", b"", b"3"),
+            ("txt", " ", "d/e/no folder", b"", b"4"),
+            ("txt", "d/ë", "Grün", b"", b"5"),
+            ("txt", "d/other", "a", b"", b"6"),
+            (" ", "d/e", "no kind", b"", b"7"),
+            ("txt", "D/E", "SPACES", b"", b"8"),
+        ];
+        let p = temp("wanted", &make(2, false, &all));
+        let whole = read(&p, None).unwrap();
+        let names: Vec<String> = whole.keys().map(str::to_string).collect();
+        // each alone, in any case, and all together: what the whole list says of them, and nothing else
+        for name in &names {
+            for asked in [name.clone(), name.to_uppercase(), name.to_lowercase()] {
+                let one = read(&p, Some(&[&asked, "d/nothing.txt", "nothing"])).unwrap();
+                assert_eq!(one.keys().collect::<Vec<_>>(), [name.as_str()], "{asked}");
+                assert_eq!(one.get(name), whole.get(name), "{asked}");
+            }
+        }
+        let asked: Vec<&str> = names.iter().map(String::as_str).collect();
+        let together = read(&p, Some(&asked)).unwrap();
+        assert!(together.iter().eq(whole.iter()));
+        assert!(read(&p, Some(&[])).unwrap().is_empty());
         std::fs::remove_file(p).unwrap();
     }
 

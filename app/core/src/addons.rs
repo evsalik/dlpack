@@ -371,10 +371,6 @@ pub fn mod_kind<'a>(paths: impl IntoIterator<Item = &'a str>) -> KindInfo {
 /// modFile -> the game files the pack's mod contains, in manifest order.
 pub type PackModPaths = CiMap<CiSet>;
 
-fn path_set(map: CiMap<u32>) -> CiSet {
-    map.keys().filter(|p| !p.is_empty()).map(|p| (p, ())).collect()
-}
-
 /// `Get-PackModPaths` (L1326). A missing or unreadable file gives an empty set. The script reads this once;
 /// keep the result and pass it on.
 pub fn pack_mod_paths(manifest: &Value, pack_dir: &Path) -> PackModPaths {
@@ -383,7 +379,7 @@ pub fn pack_mod_paths(manifest: &Value, pack_dir: &Path) -> PackModPaths {
         .map(|m| {
             let p = ps::pj(&pack_dir.join("addons"), &m.file);
             let set = if p.is_file() {
-                vpk::read(&p, None).map(path_set).unwrap_or_default()
+                vpk::read(&p, None).map(CiMap::into_set).unwrap_or_default()
             } else {
                 CiSet::new()
             };
@@ -533,7 +529,7 @@ pub fn scan_addons(
                 let file = variants::mod_source(&variants::choice_copy(m, &id), pack_dir);
                 (
                     m.file.clone(),
-                    vpk::read(&file, None).map(path_set).unwrap_or_default(),
+                    vpk::read(&file, None).map(CiMap::into_set).unwrap_or_default(),
                 )
             })
         })
@@ -545,7 +541,7 @@ pub fn scan_addons(
         let (mut set, mut readable, mut read_error) = (CiSet::new(), false, None);
         if let Some(d) = dir {
             match vpk::read(&d.path, None) {
-                Ok(map) => (set, readable) = (path_set(map), true),
+                Ok(map) => (set, readable) = (map.into_set(), true),
                 Err(e) => read_error = Some(e),
             }
         }
@@ -556,7 +552,7 @@ pub fn scan_addons(
             let mut pack: Vec<_> = pack_paths.iter().collect();
             pack.sort_by_key(|(file, _)| ps::fold(file));
             for (file, theirs) in pack {
-                let inter = set.keys().filter(|p| theirs.contains(p)).count();
+                let inter = set.shared(theirs);
                 if inter == 0 {
                     continue;
                 }
@@ -567,7 +563,7 @@ pub fn scan_addons(
             }
             // a variant of a mod with `choiceVariants` may change other game files than the mod's own
             for (file, theirs) in &variant_paths {
-                let inter = set.keys().filter(|p| theirs.contains(p)).count();
+                let inter = set.shared(theirs);
                 let score = inter as f64 / (set.len() + theirs.len() - inter).max(1) as f64;
                 if score > best_score {
                     (best_score, best) = (score, Some(file.clone()));
@@ -593,7 +589,7 @@ pub fn scan_addons(
             for m in mods.iter().filter(|m| m.default) {
                 if pack_paths
                     .get(&m.file)
-                    .is_some_and(|theirs| set.keys().any(|p| theirs.contains(p)))
+                    .is_some_and(|theirs| set.shared(theirs) > 0)
                 {
                     pack_overlap.push(m.name.clone());
                 }
@@ -775,7 +771,7 @@ pub fn plan_addons(
             let Some(theirs) = pack_paths.get(file) else {
                 continue;
             };
-            let count = row.paths.keys().filter(|p| theirs.contains(p)).count();
+            let count = row.paths.shared(theirs);
             if count > 0 {
                 row.conflicts.push(Conflict {
                     file: file.into(),
