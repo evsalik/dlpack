@@ -1,6 +1,6 @@
 {
   "title": "Deadlock Pack",
-  "version": "6.6.1 (2026-12-24)",
+  "version": "6.7.3 (2026-12-25)",
   "categories": [
     {
       "id": "qol",
@@ -89,8 +89,14 @@
       },
       "category": "qol",
       "section": "fps",
-      "version": 2,
+      "version": 3,
       "changes": [
+        {
+          "version": 3,
+          "lines": [
+            "Mirage's ultimate: the map opens in the middle of the screen again, as in the game without HUD++."
+          ]
+        },
         {
           "version": 2,
           "lines": [
@@ -206,11 +212,10 @@
       "description": "jcStani's flat health bars for heroes, yellow for enemies, with a large HP number. Names, stamina pips, the kill streak flame and the Assassinate text are left out, so there is less over each head. Troopers and bosses keep the game's own bars.",
       "short": "Flat bars, yellow for enemies, with a large HP number.",
       "default": true,
-      "fps": "~+1%",
-      "fpsKind": "est",
-      "fpsNote": "Simpler HP bars over every hero; probably under 1% (estimate, not measured).",
+      "fps": "0",
+      "fpsKind": "measured",
+      "fpsNote": "DeadlockPack test, build 6959: no difference that can be measured (margin 1.1%).",
       "category": "qol",
-      "section": "fps",
       "version": 1,
       "changes": [
         {
@@ -237,6 +242,48 @@
           "version": 2,
           "lines": [
             "Rebuilt for the new Deadlock build (6938): the Christmas Broker's shop and messages show correctly with it on."
+          ]
+        }
+      ]
+    },
+    {
+      "file": "pak14_dir.vpk",
+      "name": "Souls missing for Quickbuy",
+      "description": "Shows how many souls you still need for your next quickbuy item, right above it. The number goes away when you can buy it. Parts you own and items marked for sale are counted in. Based on Improved Quickbuy by luxus.",
+      "short": "Souls you still need for the next quickbuy item.",
+      "default": false,
+      "recommended": false,
+      "fps": "~0",
+      "fpsKind": "est",
+      "fpsNote": "Two small checks a second; not measured (estimate).",
+      "category": "qol",
+      "version": 1,
+      "changes": [
+        {
+          "version": 1,
+          "lines": [
+            "Souls you still need for the next quickbuy item."
+          ]
+        }
+      ]
+    },
+    {
+      "file": "pak16_dir.vpk",
+      "name": "Parry seconds",
+      "description": "Shows the seconds left on your own parry, under the game's parry icon. It follows the game's own ring, so Rebuttal and early resets count too. Only your own parry, never an enemy's.",
+      "short": "Seconds left on your parry, under its icon.",
+      "default": false,
+      "recommended": false,
+      "fps": "~0",
+      "fpsKind": "est",
+      "fpsNote": "Four to five small checks a second; not measured (estimate).",
+      "category": "qol",
+      "version": 1,
+      "changes": [
+        {
+          "version": 1,
+          "lines": [
+            "Seconds left on your parry, under its icon."
           ]
         }
       ]
@@ -938,7 +985,8 @@
               "r_size_cull_threshold": "0.8",
               "r_propsmaxdist": "1200",
               "citadel_camera_see_distance_max": "20000"
-            }
+            },
+            "fpsKind": "measured"
           }
         ]
       },
@@ -969,7 +1017,9 @@
           {
             "id": "on",
             "label": "On",
-            "tip": "the game's own hero models. Costs FPS, not measured.",
+            "tip": "the game's own hero models. A slower graphics card may lose some FPS.",
+            "fps": "0",
+            "fpsKind": "measured",
             "video": {},
             "gameinfo": {
               "sc_screen_size_lod_scale_override": "-1",
@@ -985,10 +1035,9 @@
         "default": "off",
         "switch": true,
         "needsCard": true,
-        "tip": "Effects run at the game's own speed and stay complete in big fights.",
+        "tip": "Effects run at the game's own speed and keep their full version in big fights.",
         "match": [
           "r_particle_timescale",
-          "cl_particle_max_count",
           "cl_particle_sim_fallback_threshold_ms",
           "cl_particle_sim_fallback_base_multiplier"
         ],
@@ -1003,7 +1052,6 @@
             },
             "gameinfo": {
               "r_particle_timescale": "1.1",
-              "cl_particle_max_count": "800",
               "cl_particle_sim_fallback_threshold_ms": "0.001",
               "cl_particle_sim_fallback_base_multiplier": "40",
               "cl_particle_fallback_base": "10",
@@ -1018,13 +1066,14 @@
             "id": "on",
             "label": "On",
             "tip": "the game's own speed and versions. Their detail stays low.",
+            "fps": "0",
+            "fpsKind": "measured",
             "video": {
               "setting.cl_particle_fallback_base": "0",
               "setting.cl_particle_fallback_multiplier": "0"
             },
             "gameinfo": {
               "r_particle_timescale": "1",
-              "cl_particle_max_count": "0",
               "cl_particle_sim_fallback_threshold_ms": "6",
               "cl_particle_sim_fallback_base_multiplier": "5",
               "cl_particle_fallback_base": "0",
@@ -1062,6 +1111,8 @@
             "id": "on",
             "label": "On",
             "tip": "the game's own glow.",
+            "fps": "0",
+            "fpsKind": "measured",
             "video": {},
             "gameinfo": {
               "citadel_trooper_glow_disabled": "0",
@@ -1224,8 +1275,78 @@
     "line": "bind mwheeldown \"+in_innate1; +in_mantle; -in_innate1; -in_mantle\""
   },
   "estimate": {
-    "base": 12,
+    "base": 29.6,
     "farz": 2,
-    "ext": 1
+    "ext": 1,
+    "low": 19
+  },
+  "measured": {
+    "about": "Measured on one PC, the mods by CompLock. Yours can differ."
+  },
+  "configGains": [
+    {
+      "name": "No particle limit",
+      "fps": "18.4",
+      "was": {
+        "cl_particle_max_count": "800"
+      }
+    }
+  ],
+  "tested": {
+    "config": 32.8,
+    "estimate": {
+      "base": 21.2,
+      "farz": 4,
+      "ext": 0,
+      "low": 14.2
+    },
+    "measured": {
+      "about": "Measured on one PC. Yours can differ."
+    },
+    "mods": {
+      "pak02_dir.vpk": {
+        "fps": "+8%",
+        "fpsKind": "measured",
+        "fpsNote": "DeadlockPack test, build 6959: +8.2% average (margin 1.2), +9.2% 1% lows (margin 4.4).",
+        "gain": {
+          "average": 8,
+          "low": 9,
+          "source": "DeadlockPack test",
+          "build": 6959
+        }
+      },
+      "pak13_dir.vpk": {
+        "fps": "+11%",
+        "fpsKind": "measured",
+        "fpsNote": "DeadlockPack test, build 6959: +11.4% average (margin 1.1), +11.2% 1% lows (margin 4.5).",
+        "gain": {
+          "average": 11,
+          "low": 11,
+          "source": "DeadlockPack test",
+          "build": 6959
+        }
+      },
+      "pak15_dir.vpk": {
+        "fps": "+12%",
+        "fpsKind": "measured",
+        "fpsNote": "DeadlockPack test, build 6959: +12.2% average (margin 1.1), +7.9% 1% lows (margin 4.3).",
+        "gain": {
+          "average": 12,
+          "low": 8,
+          "source": "DeadlockPack test",
+          "build": 6959
+        }
+      },
+      "pak04_dir.vpk": {
+        "fps": "+2%",
+        "fpsKind": "measured",
+        "fpsNote": "DeadlockPack test, build 6959: +1.7% average (margin 0.7), +0.6% 1% lows (margin 3.0).",
+        "gain": {
+          "average": 2,
+          "source": "DeadlockPack test",
+          "build": 6959
+        }
+      }
+    }
   }
 }

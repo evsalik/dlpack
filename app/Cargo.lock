@@ -625,7 +625,7 @@ dependencies = [
 
 [[package]]
 name = "dlpack-shell"
-version = "1.3.0"
+version = "1.3.3"
 dependencies = [
  "dlpack-core",
  "flate2",

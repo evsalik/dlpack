@@ -2,7 +2,8 @@
 // Nothing about any player or PC is in here: version, folders, skins, the setup and the plan come from host.js.
 // The rows that belong to a mod come from the pack (host.js puts its names, texts and choices here); what is written
 // below is what the window starts from, and what it uses when the pack says nothing.
-// fps = the gain or cost; '~' in front marks an estimate and is shown as "about".
+// fps = the gain or cost; '~' in front marks an estimate and is shown as "about", '0' is one that was measured as nothing. The figures below are only for a pack that has none of its own.
+// cost = the pack's figure for a choice or a switch, in percent: what the total counts with.
 // about = the line shown for the whole row; each option's own tip is shown when that option is pointed at.
 // start = what a first install starts with. rec = what the pack recommends, a value or [from, to]. A setting that differs from it is one of "your changes".
 // Without a rec the pack recommends nothing there: no mark, never one of "your changes", and "Use everything recommended" leaves it as it is.
@@ -33,7 +34,7 @@ window.PACK = (() => {
       opt('keep', 'Keep yours', 'The resolution and refresh rate you play at now.'), opt('1920x1080', '1920×1080', '16:9.'), opt('1440x1080', '1440×1080', '4:3, stretched to the full screen.'), opt('custom', 'Custom', 'Type any size.')] },
     { id: 'fov', topic: 'graphics', name: 'Field of view', about: 'Higher shows more.', start: 2.4, rec: [1.9, 2.5], opts: [] },
     { id: 'preset', topic: 'graphics', name: 'Preset', about: 'Texture resolution, filtering and shader detail in one.', rec: 'comp', opts: [
-      opt('comp', 'Competitive', 'Most FPS, least video memory.'), opt('bal', 'Balanced', 'Sharper skins and distant floors. Little or no FPS cost.'), opt('qual', 'Quality', 'Sharpest picture, richer light. Costs some FPS and video memory.')] },
+      opt('comp', 'Competitive', 'Most FPS, least video memory.'), opt('bal', 'Balanced', 'Sharper skins and distant floors. More video memory.'), opt('qual', 'Quality', 'Sharpest picture, richer light. The most video memory.')] },
     { id: 'textures', topic: 'graphics', name: 'Texture resolution (mip bias)', about: 'Lower is sharper. 4 uses the least video memory.', rec: 4, fine: true, opts: [
       opt(4, '4 lowest', 'Softest skins, props and signs. Least video memory.'), opt(3, '3', "A bit sharper, still below the game's Low."),
       opt(2, '2', "The game's Low. Skins and signs clearly sharper."), opt(1, '1', "The game's Medium. Much more video memory."), opt(0, '0 highest', 'Sharpest. Some 8 GB cards lose FPS after about 20 minutes.')] },
@@ -128,13 +129,14 @@ window.PACK = (() => {
     for (const m of mods) if (!asChoice[m.name] && advice(s, m) !== undefined) s.mods[m.name] = advice(s, m); return s; }
   // PROVISIONAL, waiting for the app thread's check: 90° across at 4:3, widened by the game's r_aspectratio
   const degrees = v => Math.round(2 * Math.atan(v * 3 / 4) * 180 / Math.PI);
-  // the pack's own estimate for its settings: so much, plus so much for the draw distance (two lines in the game, farz and ext), less what a switch costs
+  // what the settings give together, in percent: the pack's own lines, the draw distance (two lines in the game, farz and ext), and every switch and choice with a figure. They multiply, as in gain.rs. `but`: rows to leave out
   const estimate = { base: 12, farz: 2, ext: 1 };
-  const configFps = s => estimate.base + (s.farz === '6000' ? estimate.farz + estimate.ext : 0) + settings.reduce((n, d) => n + (d.see && value(s, d.id) === 'on' ? d.cost || 0 : 0), 0);
+  const costOf = (s, d) => d.see ? (value(s, d.id) === 'on' ? d.cost : 0) : usable(s, d.id) ? (d.opts.find(o => String(o.id) === String(value(s, d.id))) || {}).cost : 0;
+  const configFps = (s, but = []) => 100 * (settings.filter(d => !but.includes(d.id)).reduce((f, d) => f * (1 + (costOf(s, d) || 0) / 100), (1 + estimate.base / 100) * (s.farz === '6000' ? 1 + (estimate.farz + estimate.ext) / 100 : 1)) - 1);
 
   // the steps of an install and roughly how long each takes in ms, for a pretend run
   const steps = s => [['Backing up your files', 700], ['Adding mods', 1500], ['Writing settings', 1000], ...(s.light === 'sol' ? [['Placing the Project Sol maps', 1500]] : []), ['Checking every file', 900]];
 
   return { settings, by, mods, groups, PRESETS, empty, topicOf, asChoice, estimate, presetOf, usable, shown, value, good, advice, follow, changed, changes, off, added, label, recLabel, put, reset, degrees, configFps, steps,
-    figures: [], version: '', path: '', backup: '', skins: [], LOG: { items: [], older: [] }, plan: () => ({ on: [], extra: [], kept: [], gone: [], count: 0, screen: [], look: [], fight: [] }) };   // from host.js
+    figures: [], fpsNow: null, source: '', measured: false, version: '', path: '', backup: '', skins: [], LOG: { items: [], older: [] }, plan: () => ({ on: [], extra: [], kept: [], gone: [], count: 0, screen: [], look: [], fight: [] }) };   // from host.js
 })();

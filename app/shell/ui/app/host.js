@@ -30,6 +30,36 @@
     d.opts.push({ id: value, label, tip: d.see ? 'as you have it now.' : 'As you have it now.' });
   }
 
+  // a figure as a label, '' for none: "-6%"
+  const percent = n => { const x = Math.round(n * 10) / 10; return x ? `${x > 0 ? '+' : ''}${x}%` : ''; };
+
+  // The figures of the choices in a row, all from the pack: what was measured as nothing has none. The design's stand only where the pack says nothing at all.
+  function figures(r) {
+    const row = P.by, label = (n, measured) => (n = percent(n)) && (measured ? n : '~' + n);
+    P.measured = r.measured !== null;
+    P.source = r.measured || "From CompLock's tests and our estimate for the settings, not measured on this PC";
+    // what the pack gives no figure for counts nothing, as in gain.rs
+    const given = k => (r.estimate || {})[k], known = k => Number.isFinite(given(k)) && given(k) > -100;
+    for (const k of Object.keys(P.estimate)) P.estimate[k] = known(k) ? given(k) : 0;
+    P.figures = r.figures;
+    if (known('farz') || known('ext')) row.farz.opts = row.farz.opts.map(o => o.id === '6000' ? { ...o, fps: label(P.estimate.farz + P.estimate.ext) } : o);
+    for (const [id, all] of Object.entries(r.rowFigures)) {
+      row[id].opts = row[id].opts.map(o => {
+        const f = all[o.id];
+        // a text that says it in words is for a pack without a number
+        return f === undefined ? o : { ...o, fps: label(f.fps, f.measured), cost: f.fps, measured: f.measured, tip: o.tip.replace(/ (Most FPS|FPS not measured)\.$/, '') };
+      });
+    }
+    // a switch has room for one figure: what having it on does. The Hideout fix is the only one with choices that have figures
+    const [on, off] = ['on', 'off'].map(k => 1 + (row.hide.opts.find(o => o.id === k).cost || 0) / 100);
+    row.hide.fps = label(100 * (on / off - 1), true);
+    // a preset is its three parts
+    row.preset.opts = row.preset.opts.map(o => {
+      const parts = Object.entries(P.PRESETS[o.id]).map(([id, v]) => row[id].opts.find(x => x.id === v)).filter(x => x && x.cost);
+      return { ...o, fps: label(100 * (parts.reduce((f, x) => f * (1 + x.cost / 100), 1) - 1), parts.every(x => x.measured)) };
+    });
+  }
+
   // The rows as the pack describes them. Without a description (an older pack) the design's stand.
   function rows(r) {
     for (const id of Object.keys(P.by)) if (!designOpts[id]) delete P.by[id];
@@ -37,7 +67,7 @@
     // what the pack hides for FPS, a switch each, behind the draw distance
     const switches = (r.switches || []).map(x => ({
       id: `see-${plain(x.id)}`, see: x.id, topic: 'graphics', name: plain(x.name), about: x.tip, start: 'off', rec: 'off', toggle: true, cost: x.fps || 0,
-      fps: x.fps ? `${x.fps > 0 ? '+' : ''}${x.fps}%` : undefined, opts: [{ id: 'off', label: 'Off', tip: x.off }, { id: 'on', label: 'On', tip: x.on }]
+      fps: Number.isFinite(x.fps) ? percent(x.fps) || '0' : undefined, opts: [{ id: 'off', label: 'Off', tip: x.off }, { id: 'on', label: 'On', tip: x.on }]
     }));
     for (const d of switches) P.by[d.id] = d;
     P.settings.splice(P.settings.indexOf(P.by.farz) + 1, 0, ...switches);
@@ -56,7 +86,7 @@
       const start = num ? +c.rec : c.rec;
       const given = {
         name: plain(c.name), about: c.about || '', more: c.more, start, rec: c.recommended ? start : undefined,
-        opts: c.options.map(o => ({ id: num ? +o.id : plain(o.id), label: plain(o.label), tip: o.tip || '', fps: o.fps ? plain(o.fps) : undefined }))
+        opts: c.options.map(o => ({ id: num ? +o.id : plain(o.id), label: plain(o.label), tip: o.tip || '', fps: o.fps && !/^[~+-]*0%?$/.test(o.fps) ? plain(o.fps) : undefined }))
       };
       let d = P.by[c.id];
       if (!d) {
@@ -71,13 +101,11 @@
     for (const d of P.settings) if (d.mod) P.asChoice[d.mod] = d.id;
 
     const { low, light } = r.mapMods, row = P.by;
-    // what the pack gives no figure for counts nothing, as in gain.rs
-    for (const k of Object.keys(P.estimate)) { const n = (r.estimate || {})[k]; P.estimate[k] = Number.isFinite(n) ? n : 0; }
-    P.figures = r.figures;
+    figures(r);
     if (low.name) rowMod.low = low.name;
     if (light.name) rowMod.light = light.name;
-    row.light.opts = row.light.opts.map(o => o.id === 'brighter' ? { ...o, tip: light.about || o.tip, fps: plain(light.fps) || o.fps } : o);
-    if (low.fps) row.low.fps = plain(low.fps);
+    row.light.opts = row.light.opts.map(o => o.id === 'brighter' ? { ...o, tip: light.about || o.tip, fps: light.fps === null ? o.fps : light.fps === '0' ? '' : plain(light.fps) } : o);
+    if (low.fps !== null) row.low.fps = plain(low.fps);
     row.low.more = low.about;
     row.low.old = r.old.includes(rowMod.low);
     if (light.recommended) row.light.rec = row.light.start;
@@ -101,6 +129,7 @@
     P.version = r.practice ? `${about.version} · Practice` : about.version;
     P.pack = r.pack;
     P.packInGame = r.packInGame;
+    P.fpsNow = r.fpsNow;   // what the game has now against the plain game, a share. null: nothing of the pack is in it
     P.newer = r.newer;
     P.solStale = r.solStale;   // a Sol map in the game is for an older version of the game's map
     P.whatsNew = r.whatsNew || [];
@@ -432,7 +461,7 @@
       console.error(e);
     }
     P.doneTitle = practice;
-    // what the game gains now and what this install changed: CompLock's tests and the pack's estimate (see gain.rs)
+    // what the game gains now and what this install changed, by the pack's figures (see gain.rs)
     P.gain = r.gain || null;
     P.doneText = r.notes.length ? `${r.notes.map(esc).join(' ')} <button class="link" data-act="backup">Your old files are in the backup</button>` : '';
     return r;
