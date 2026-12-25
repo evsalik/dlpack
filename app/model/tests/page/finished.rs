@@ -124,7 +124,7 @@ fn an_update_with_a_figure() {
     let f = figure(&p);
     assert_eq!(p.sub(), "Your game now has HUD++ v4");
     assert_eq!(f.number, "+2.6%");
-    assert_eq!(words(&f), "FPS from this update Slowest moments about +3.1%");
+    assert_eq!(words(&f), "FPS from this update Slowest moments +3.1%");
     assert_eq!(p.in_all(), "About +49% FPS compared with no pack");
     assert_eq!(f.bars, [bar("HUD++", "updated", "+2.6%")]);
     assert!(p.figure_adds());
@@ -175,7 +175,7 @@ fn a_loss_is_said_as_it_is() {
     let p = finish(has_everything(), gain);
     let f = figure(&p);
     assert_eq!(f.number, "−7.3%");
-    assert_eq!(words(&f), "FPS from this install Slowest moments about −7.5%");
+    assert_eq!(words(&f), "FPS from this install Slowest moments −7.5%");
     assert_eq!(p.in_all(), "About +38% FPS compared with no pack");
     assert_eq!(f.bars, [bar("HUD++", "off", "−7.3%")]);
     assert!(!p.figure_adds());

@@ -147,7 +147,7 @@ pub fn view(name: &str) -> Option<MainView> {
             let mut gain = first();
             gain.figure = "76".into();
             gain.words
-                .extend([Piece::Break, Piece::text("Slowest moments about +54%")]);
+                .extend([Piece::Break, Piece::text("Slowest moments +54%")]);
             gain.source = "Measured on one PC, the mods by CompLock. Yours can differ.".into();
             done(PACK, 17, 0, "", gain)
         }

@@ -272,7 +272,7 @@ pub struct GainView {
     /// "" when it changed nothing: then there is no number, no sign and no `words`, and `beside` stands in the
     /// figure's place.
     pub figure: String,
-    /// Under the figure: "FPS from this install", and "Slowest moments about +3%" on a second line when that is known.
+    /// Under the figure: "FPS from this install", and "Slowest moments +3%" on a second line when that is known.
     pub words: Vec<Piece>,
     /// "FPS is as before", when there is no figure. Empty with one.
     pub beside: Vec<Piece>,

@@ -318,7 +318,7 @@ fn the_first_install_of_a_measured_pack() {
     let words = [
         Piece::text("About this much more FPS than without the pack"),
         Piece::Break,
-        Piece::text("Slowest moments about +54%"),
+        Piece::text("Slowest moments +54%"),
     ];
     assert_eq!(g.words, words);
     let expected = [

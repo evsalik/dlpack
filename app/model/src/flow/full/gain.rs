@@ -134,7 +134,7 @@ pub(super) fn gained(model: &Model, g: &Gain) -> GainView {
         }));
         if let Some(low) = some(if g.first { g.total_low } else { g.change_low }) {
             words.push(Piece::Break);
-            words.push(Piece::text(format!("Slowest moments about {}", points(low))));
+            words.push(Piece::text(format!("Slowest moments {}", points(low))));
         }
     }
     let left = (all > rows.len()).then(|| format!("and {} more", all - rows.len()));

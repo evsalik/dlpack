@@ -560,7 +560,7 @@ pub enum Ask {
 pub struct Figure {
     /// "+49%", "−3%", or the words in its place.
     pub number: String,
-    /// The words under it: "FPS from this install", "Slowest moments about +8%".
+    /// The words under it: "FPS from this install", "Slowest moments +8%".
     pub words: Vec<String>,
     pub bars: Vec<Bar>,
     /// "and 3 more", "" when all are listed.
