@@ -3,6 +3,7 @@ name = "dlpack-core"
 version = "0.1.0"
 edition = "2024"
 publish = false
+license = "MIT"
 
 [features]
 # The HTTPS downloader for Project Sol. The app turns it on.

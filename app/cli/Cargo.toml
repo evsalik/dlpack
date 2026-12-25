@@ -3,6 +3,7 @@ name = "dlp-plan"
 version = "0.1.0"
 edition = "2024"
 publish = false
+license = "MIT"
 
 [features]
 # Failure injection and PowerShell 7 style JSON, for the comparison with Install.ps1. Opt-in: a build of the whole
