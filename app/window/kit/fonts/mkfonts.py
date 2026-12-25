@@ -1,6 +1,6 @@
 """Cuts the app's variable Archivo into the fixed files the window loads.
 
-    python3 mkfonts.py ../../../shell/ui/fonts/archivo.woff2 .
+    python3 mkfonts.py archivo-variable.woff2 .
 
 GPUI on Windows does not take a weight between the named ones (650) or a width from a
 variable font, so every weight and width the window uses is a file of its own, each
