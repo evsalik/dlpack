@@ -1,0 +1,40 @@
+//! The parts every screen of the Deadlock Pack window is drawn with.
+//!
+//! `README.md` beside this crate lists them and shows how a screen uses them. In short: call
+//! [`Kit::install`] once, make the window's outermost element with [`root`], call
+//! [`Kit::frame`] first in its `render`, and write every length with [`z`].
+
+mod column;
+mod foot;
+mod link;
+mod paint;
+mod panel;
+mod plates;
+mod root;
+mod scale;
+mod state;
+mod switch;
+mod tabs;
+mod text;
+mod theme;
+mod tip;
+
+pub use dlpack_motion as motion;
+pub use gpui;
+
+pub use column::Column;
+pub use foot::{FootLine, Mark, mark};
+pub use link::{Link, LinkedText, press_share};
+pub use paint::{Brush, foot_of_box, painted, rounded, stroke};
+pub use panel::GentlePanel;
+pub use plates::{Choice, ChoiceRow, Plates};
+pub use root::{Stop, Touch, ring, root, stop};
+pub use scale::{z, zoom};
+pub use state::{Key, Kit, KitOptions, wrap_words};
+pub use switch::{Note, Switch, SwitchRow, explanation, row_light, row_light_strength};
+pub use tabs::{Dot, Tab, Tabs};
+pub use text::{
+    ARCHIVO_400, ARCHIVO_500, ARCHIVO_600, ARCHIVO_650, ARCHIVO_650_NARROW, Type, figure, text, wrapped,
+};
+pub use theme::*;
+pub use tip::tip;
