@@ -4,7 +4,6 @@ use common::server::{Server, sha, temp};
 use dlpack_core::download::HttpDownloader;
 use dlpack_shell::update::{self, Have, Redirect, Store, Update};
 use std::collections::BTreeMap;
-use std::net::TcpListener;
 
 #[test]
 fn the_app_s_own_numbers_are_later_than_its_first_releases() {
@@ -146,10 +145,10 @@ fn a_press_that_gets_no_fresh_list_says_so() {
 #[test]
 fn a_press_without_a_connection_is_offline() {
     let store = Store::new(temp("asked offline"));
-    let gone = TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap();
+    // port 1, where nobody listens: a port that was free a moment ago may be another test's server by now
     let net = Redirect {
         inner: HttpDownloader,
-        server: format!("http://{gone}/"),
+        server: "http://127.0.0.1:1/".into(),
     };
     let have = Have {
         app: "1.0.0",
