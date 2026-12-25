@@ -3486,3 +3486,298 @@ mod start_clean {
         assert_eq!(shown(&pc), None);
     }
 }
+
+// ---- exact values ----
+
+fn draw_distance(m: &mut Value, from: u64, to: u64) {
+    m["exact"] = json!([{"id": "farz", "line": "r_farz", "from": from, "to": to, "step": 100, "unit": "",
+        "at": {"6000": 6000}, "last": "default"}]);
+}
+
+/// A switch with a stretch over its own line, and the two Network rows as they could get one: their second line is
+/// one the pack's gameinfo.gi has ("inputs") and one it has not ("enemies").
+fn control_stretches(m: &mut Value) {
+    m["exact"] = json!([
+        {"id": "far", "line": "r_size_cull_threshold", "from": 0.8, "to": 2.4, "step": 0.1,
+            "at": {"off": 1.6, "on": 0.8}},
+        {"id": "enemies", "line": "cl_clock_buffer_ticks", "from": 0, "to": 31, "step": 1, "unit": "ms",
+            "at": {"exact": 0, "normal": 16, "smooth": 31},
+            "add": {"line": "cl_clock_recvmargin_desired", "base": 5}},
+        {"id": "inputs", "line": "cl_tickpacket_desired_queuelength", "from": 0, "to": 31, "step": 1,
+            "unit": "ms", "at": {"fastest": 0, "normal": 16, "safe": 31},
+            "add": {"line": "cl_tickpacket_recvmargin_desired", "base": 5}},
+    ]);
+}
+
+/// The active value of each line in the game's gameinfo.gi, "" where it has none.
+fn game_lines<const N: usize>(pc: &Pc, names: [&str; N]) -> [String; N] {
+    let text = std::fs::read_to_string(pc.citadel().join("gameinfo.gi")).unwrap();
+    let entries = gameinfo::entries(&text);
+    names.map(|name| {
+        let found = gameinfo::select(&entries, name);
+        found.last().map(|e| e.value.clone()).unwrap_or_default()
+    })
+}
+
+/// No mods, so that an install here copies little.
+fn bare(s: &Setup) -> Choices {
+    let mut c = choices(s);
+    c.mods.values_mut().for_each(|on| *on = false);
+    c.low = "off".into();
+    c.light = "game".into();
+    c
+}
+
+/// What the app reads after a game has been given what an install of these picks writes.
+fn read_back(pc: &Pc, session: &mut Session, c: &Choices) -> Choices {
+    let (_, plan) = session.plan(c).unwrap();
+    assert!(plan.log.is_empty(), "{:?}", plan.log);
+    put(&pc.citadel().join("gameinfo.gi"), plan.gameinfo);
+    session.reload();
+    choices(&kept(session.setup("test")))
+}
+
+fn logged(session: &Session) -> String {
+    let files = std::fs::read_dir(&session.env.backup_root).unwrap().flatten();
+    files
+        .filter(|f| f.path().is_file())
+        .filter_map(|f| std::fs::read_to_string(f.path()).ok())
+        .collect()
+}
+
+/// Every place of each track comes back from the game as the pick that wrote it.
+#[cfg(not(feature = "practice-only"))]
+#[test]
+fn every_exact_value_is_read_back_as_picked() {
+    need_pack!();
+    let _turn = turn();
+    let pc = Pc::new("exact-places");
+    let set = Set::new("exact-places", 1);
+    set.manifest(|m| {
+        control_stretches(m);
+        let far = m["exact"].as_array_mut().unwrap();
+        far.push(
+            json!({"id": "farz", "line": "r_farz", "from": 6000, "to": 12000, "step": 100,
+            "at": {"6000": 6000}, "last": "default"}),
+        );
+    });
+    let mut session = pc.session_with(set.pack());
+    let start = bare(&session.setup("test"));
+    installed(&mut session, &start);
+
+    let mut c = start.clone();
+    for n in (6000..=12000).step_by(100) {
+        c.farz = if n == 6000 { "6000".into() } else { format!("={n}") };
+        assert_eq!(read_back(&pc, &mut session, &c).farz, c.farz);
+        assert_eq!(
+            game_lines(&pc, ["r_farz", "r_mapextents"]),
+            [n.to_string(), "3500".into()]
+        );
+    }
+    let mut c = start.clone();
+    for tenth in 8..=24 {
+        let pick = match tenth {
+            8 => "on".into(),
+            16 => "off".into(),
+            _ => format!("={}", f64::from(tenth) / 10.0),
+        };
+        c.see.insert("far".into(), pick.clone());
+        assert_eq!(read_back(&pc, &mut session, &c).see["far"], pick);
+    }
+    for (row, named) in [
+        ("enemies", ["exact", "normal", "smooth"]),
+        ("inputs", ["fastest", "normal", "safe"]),
+    ] {
+        let mut c = start.clone();
+        for n in 0..=31 {
+            let pick = match [0, 16, 31].iter().position(|at| *at == n) {
+                Some(i) => named[i].to_string(),
+                None => format!("={n}"),
+            };
+            c.see.insert(row.into(), pick.clone());
+            assert_eq!(read_back(&pc, &mut session, &c).see[row], pick);
+        }
+    }
+}
+
+/// 7500 stays over a restart, a reinstall, a newer pack, a game update and an undo, and goes with a named choice.
+#[cfg(not(feature = "practice-only"))]
+#[test]
+fn an_exact_draw_distance_stays() {
+    use dlpack_shell::back;
+    need_pack!();
+    let _turn = turn();
+    let pc = Pc::new("exact-stays");
+    let set = measured_pack("exact-stays-a", 1, |m| draw_distance(m, 6000, 12000));
+    let mut session = pc.session_with(set.pack());
+    let mut c = bare(&session.setup("test"));
+    installed(&mut session, &c);
+    let gain = |session: &mut Session, c: &Choices| {
+        let reply = install(session, c);
+        assert!(reply.ok, "{}: {}", reply.title, reply.why);
+        *reply.gain.unwrap()
+    };
+
+    // between 6000 and the game's own: it counts with the smaller figure, which is nothing
+    c.farz = "=7500".into();
+    let g = gain(&mut session, &c);
+    assert_eq!(rows(&g), ["settings Draw distance -0.0291"]);
+    assert_eq!(game_lines(&pc, ["r_farz", "r_mapextents"]), ["7500", "3500"]);
+    let seven = |session: &Session| assert_eq!(choices(&session.setup("test")).farz, "=7500");
+
+    // restart, then the same picks again
+    let mut session = pc.session_with(set.pack());
+    seven(&session);
+    let same = choices(&session.setup("test"));
+    let g = gain(&mut session, &same);
+    assert_eq!((g.change, rows(&g).len()), (0.0, 0));
+    seven(&session);
+
+    let newer = measured_pack("exact-stays-b", 2, |m| draw_distance(m, 6000, 12000));
+    let mut session = pc.session_with(newer.pack());
+    seven(&session);
+    let same = choices(&session.setup("test"));
+    installed(&mut session, &same);
+    assert_eq!(game_lines(&pc, ["r_farz"]), ["7500"]);
+
+    // a game update takes the line away, the note of the last install has it
+    put(&pc.citadel().join("gameinfo.gi"), STOCK_GI);
+    session.reload();
+    seven(&session);
+    let same = choices(&session.setup("test"));
+    installed(&mut session, &same);
+    assert_eq!(game_lines(&pc, ["r_farz"]), ["7500"]);
+
+    let mut c = choices(&session.setup("test"));
+    c.farz = "6000".into();
+    let s = installed(&mut session, &c);
+    assert_eq!(choices(&s).farz, "6000");
+    assert_eq!(game_lines(&pc, ["r_farz"]), ["6000"]);
+    let undone = back::undo(&mut session, &mut |_| {});
+    assert!(undone.ok, "{}: {}", undone.title, undone.why);
+    seven(&session);
+    assert_eq!(game_lines(&pc, ["r_farz"]), ["7500"]);
+
+    // a pack that narrows the stretch or drops it: the value is the player's own, and stays
+    let seven_in_game = std::fs::read(pc.citadel().join("gameinfo.gi")).unwrap();
+    for (tag, narrow) in [("exact-narrow", true), ("exact-gone", false)] {
+        let other = measured_pack(tag, 3, |m| {
+            if narrow {
+                draw_distance(m, 6000, 7000);
+            }
+        });
+        put(&pc.citadel().join("gameinfo.gi"), &seven_in_game);
+        let mut session = pc.session_with(other.pack());
+        let s = session.setup("test");
+        assert_eq!(
+            (choices(&s).farz.as_str(), s.yours["farz"].as_str()),
+            ("keep", "7500")
+        );
+        assert_eq!(s.exact.is_null(), !narrow);
+        assert_eq!(serde_json::to_value(&s).unwrap().get("exact").is_some(), narrow);
+        // a pick from before the pack changed: the recommended one is written, and the log says so
+        let mut c = choices(&s);
+        c.farz = "=7500".into();
+        let (_, plan) = session.plan(&c).unwrap();
+        assert_eq!(plan.log.len(), 1, "{:?}", plan.log);
+        if narrow {
+            installed(&mut session, &c);
+            assert_eq!(game_lines(&pc, ["r_farz"]), ["6000"]);
+            assert!(logged(&session).contains("farz: 7500 is not on the pack's stretch"));
+        }
+    }
+}
+
+#[cfg(not(feature = "practice-only"))]
+#[test]
+fn a_distance_off_the_stretch_stays_the_players_own() {
+    need_pack!();
+    let _turn = turn();
+    let pc = Pc::new("exact-own");
+    let set = measured_pack("exact-own", 1, |m| draw_distance(m, 6000, 12000));
+    let mut session = pc.session_with(set.pack());
+    let c = bare(&session.setup("test"));
+    installed(&mut session, &c);
+    let path = pc.citadel().join("gameinfo.gi");
+    let ours = std::fs::read_to_string(&path).unwrap();
+    for own in ["4500", "7550", "20000"] {
+        put(
+            &path,
+            ours.replace("r_farz \"6000\"", &format!("r_farz \"{own}\"")),
+        );
+        session.reload();
+        let s = session.setup("test");
+        assert_eq!(
+            (choices(&s).farz.as_str(), s.yours["farz"].as_str()),
+            ("keep", own)
+        );
+        installed(&mut session, &choices(&s));
+        assert_eq!(game_lines(&pc, ["r_farz"]), [own]);
+    }
+}
+
+/// Small things far away and the Network rows: the nearest position's lines with the number over them.
+#[cfg(not(feature = "practice-only"))]
+#[test]
+fn an_exact_value_of_a_control_is_written_and_stays() {
+    need_pack!();
+    let _turn = turn();
+    let pc = Pc::new("exact-control");
+    let set = measured_pack("exact-control", 1, control_stretches);
+    let mut session = pc.session_with(set.pack());
+    let mut c = bare(&session.setup("test"));
+    c.see.insert("far".into(), "off".into());
+    installed(&mut session, &c);
+    let far = ["r_size_cull_threshold", "r_propsmaxdist"];
+    let net = ["cl_clock_buffer_ticks", "cl_clock_recvmargin_desired"];
+    assert_eq!(game_lines(&pc, net), ["1", ""]);
+
+    c.see.insert("far".into(), "=1.3".into());
+    c.see.insert("enemies".into(), "=24".into());
+    let reply = install(&mut session, &c);
+    assert!(reply.ok, "{}", reply.why);
+    // between the pack's own, without a figure, and the game's: the smaller of the two
+    let gain = reply.gain.unwrap();
+    let name = |id: &str| {
+        let manifest = manifest_of(&set.pack());
+        let controls = manifest["quality"]["controls"].as_array().unwrap();
+        let control = controls.iter().find(|x| x["id"] == id).unwrap();
+        control["name"].as_str().unwrap().to_string()
+    };
+    assert_eq!(rows(&gain), [format!("settings {} -0.06", name("far"))]);
+    assert_eq!(game_lines(&pc, far), ["1.3", "600"]);
+    assert_eq!(game_lines(&pc, net), ["1", "13"]);
+
+    let stands = |session: &Session, far: &str, enemies: &str| {
+        let got = choices(&session.setup("test"));
+        assert_eq!(
+            (got.see["far"].as_str(), got.see["enemies"].as_str()),
+            (far, enemies)
+        );
+    };
+    let mut session = pc.session_with(set.pack());
+    stands(&session, "=1.3", "=24");
+    put(&pc.citadel().join("gameinfo.gi"), STOCK_GI);
+    session.reload();
+    stands(&session, "=1.3", "=24");
+    let same = choices(&session.setup("test"));
+    installed(&mut session, &same);
+    assert_eq!(game_lines(&pc, far), ["1.3", "600"]);
+    assert_eq!(game_lines(&pc, net), ["1", "13"]);
+
+    // a tie goes to the recommended position; a named number is that position
+    let mut c = choices(&session.setup("test"));
+    c.see.insert("far".into(), "=1.2".into());
+    c.see.insert("enemies".into(), "=16".into());
+    let s = installed(&mut session, &c);
+    assert_eq!(game_lines(&pc, far), ["1.2", "600"]);
+    // the added line is out again
+    assert_eq!(game_lines(&pc, net), ["1", ""]);
+    assert_eq!(choices(&s).see["enemies"], "normal");
+
+    // off the stretch: the default, and a line in the log
+    c.see.insert("far".into(), "=9".into());
+    installed(&mut session, &c);
+    assert_eq!(game_lines(&pc, far), ["1.6", "600"]);
+    assert!(logged(&session).contains("far: 9 is not on the pack's stretch"));
+}

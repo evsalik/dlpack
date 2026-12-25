@@ -8,6 +8,7 @@ use crate::pc;
 use dlpack_core::addons::{Slot, SlotKind};
 use dlpack_core::context::{self, Context};
 use dlpack_core::env::Env;
+use dlpack_core::exact::{self, Stretch};
 use dlpack_core::model::ModEntry;
 use dlpack_core::plan::{self, Plan};
 use dlpack_core::ps::{self, eq_ci, prop, str_of};
@@ -286,15 +287,32 @@ impl Session {
                 let known = both.iter().any(Option::is_some);
                 let sum = both.into_iter().flatten().sum();
                 out.settings.push((DISTANCE.into(), known.then_some(sum)));
+            } else if let Some((s, n)) = own_distance(&self.pack.manifest, ctx) {
+                // between 6000 and the game's own, which has no figure: the smaller one, nothing as a rule
+                let both = [share("farz"), share("ext")];
+                let known = both.iter().any(Option::is_some);
+                let at_named = known.then(|| both.into_iter().flatten().sum());
+                let figures: Vec<_> = s
+                    .neighbours(n)
+                    .into_iter()
+                    .map(|choice| at_named.filter(|_| choice == FAR))
+                    .collect();
+                if let Some(figure) = gain::between_neighbours(&figures).filter(|f| *f != 0.0) {
+                    out.settings.push((DISTANCE.into(), Some(figure)));
+                }
             }
             let picks = keep::noted(ctx, self.found(ctx, false).1.picks);
             // something is not as the pack has it, and nobody measured it
             let mut unknown = false;
             for control in switches(&self.pack.manifest) {
-                unknown |= picks
-                    .see
-                    .get(&quality::text(control, "id"))
-                    .is_some_and(|v| v == "yours");
+                let id = quality::text(control, "id");
+                let there = picks.see.get(&id);
+                unknown |= there.is_some_and(|v| v == "yours");
+                if let Some(figure) = there.and_then(|v| own_figure(&self.pack.manifest, control, v)) {
+                    unknown |= figure.is_none();
+                    out.settings.push((quality::text(control, "name"), figure));
+                    continue;
+                }
                 // "off" is the pack as it is: anything else that is in the game is named, with its figure
                 let others = quality::positions(control)
                     .into_iter()
@@ -306,10 +324,23 @@ impl Session {
             }
             let figures = row_figures(&self.pack.manifest);
             for (row, name, pick) in with_figures(&picks) {
-                let figure = figures.get(row).and_then(|f| f.get(&pick));
-                unknown |= figure.is_none() && !packs_own(row, &pick);
-                if let Some(figure) = figure.filter(|f| f.fps != 0.0) {
-                    out.settings.push((name.into(), Some(figure.fps)));
+                let own = quality::controls(&self.pack.manifest)
+                    .into_iter()
+                    .find(|c| quality::text(c, "id") == row)
+                    .and_then(|c| own_figure(&self.pack.manifest, c, &pick));
+                let fps = match own {
+                    Some(figure) => {
+                        unknown |= figure.is_none();
+                        figure
+                    }
+                    None => {
+                        let figure = figures.get(row).and_then(|f| f.get(&pick));
+                        unknown |= figure.is_none() && !packs_own(row, &pick);
+                        figure.map(|f| f.fps)
+                    }
+                };
+                if let Some(fps) = fps.filter(|f| *f != 0.0) {
+                    out.settings.push((name.into(), Some(fps)));
                 }
             }
             // measured with the draw distance, and with nothing on that costs FPS
@@ -501,10 +532,10 @@ impl Session {
         .into();
         p.hide = on_off(w.hideout_fix);
         let mip = pick_of(&w, "textures");
-        p.textures = MIP
-            .iter()
-            .find(|m| m.0 == mip)
-            .map_or(json!("yours"), |m| json!(m.1));
+        p.textures = MIP.iter().find(|m| m.0 == mip).map_or_else(
+            || json!(if mip.starts_with('=') { mip } else { "yours" }),
+            |m| json!(m.1),
+        );
         p.filter = pick_of(&w, "filter").into();
         p.shader = pick_of(&w, "shader").into();
         p.res = match w.res {
@@ -535,12 +566,12 @@ impl Session {
         };
         // without r_farz the game takes the distance from r_mapextents, so the row stands for both lines
         p.farz = match ctx.user_gi.get("r_farz").map(String::as_str) {
-            Some(FAR) => FAR,
-            _ if !lines => FAR,
-            None => "default",
-            Some(_) => "keep",
-        }
-        .into();
+            Some(FAR) => FAR.into(),
+            _ if !lines => FAR.into(),
+            None => "default".into(),
+            Some(_) => own_distance(manifest, ctx)
+                .map_or_else(|| "keep".into(), |(_, n)| format!("={}", exact::text(n))),
+        };
         for control in switches(manifest).into_iter().chain(steps(manifest)) {
             let id = quality::text(control, "id");
             let pick = pick_of(&w, &id).to_string();
@@ -631,6 +662,10 @@ impl Session {
                 .unwrap_or_default(),
             estimate: prop(&self.pack.manifest, "estimate")
                 .filter(|e| e.is_object())
+                .cloned()
+                .unwrap_or_default(),
+            exact: prop(&self.pack.manifest, "exact")
+                .filter(|e| e.is_array())
                 .cloned()
                 .unwrap_or_default(),
             row_figures: row_figures(&self.pack.manifest),
@@ -1119,6 +1154,9 @@ pub struct Setup {
     pub rows: Value,
     /// The manifest's FPS estimate of the settings, or null.
     pub estimate: Value,
+    /// The manifest's `exact`: the rows that can be set to a number. Left out without any.
+    #[serde(skip_serializing_if = "Value::is_null")]
+    pub exact: Value,
     /// Row -> choice -> percent, for the rows of `with_figures`, under the page's names. A 0 is a figure too.
     pub row_figures: BTreeMap<String, BTreeMap<String, RowFigure>>,
     /// What the settings give by themselves, measured, percent. None: the pack has no such figure.
@@ -1409,6 +1447,26 @@ fn position<'a>(control: &'a Value, id: &str) -> Option<&'a Value> {
     quality::positions(control)
         .into_iter()
         .find(|p| quality::text(p, "id") == id)
+}
+
+/// The draw distance in the game, where it is a number of the player's picking: on the pack's stretch, and not the
+/// one a named choice stands for.
+fn own_distance(manifest: &Value, ctx: &Context) -> Option<(Stretch, f64)> {
+    let s = exact::of(manifest, "farz")?;
+    let n: f64 = ctx.user_gi.get("r_farz")?.trim().parse().ok()?;
+    (s.on_step(n) && s.named(n).is_none()).then_some((s, n))
+}
+
+/// The figure of a control that stands on an exact number, "=n". None: it doesn't. `Some(None)`: no figure.
+fn own_figure(manifest: &Value, control: &Value, pick: &str) -> Option<Option<f64>> {
+    let s = exact::of(manifest, &quality::text(control, "id"))?;
+    let n = s.picked(pick)?;
+    let figures: Vec<_> = s
+        .neighbours(n)
+        .into_iter()
+        .map(|choice| position(control, choice).and_then(figure_of))
+        .collect();
+    Some(gain::between_neighbours(&figures))
 }
 
 /// A percentage that can be multiplied with.
@@ -1713,10 +1771,13 @@ pub fn apply(ctx: &Context, pack: &Pack, env: &Env, c: &Choices) -> Window {
     .into();
     w.hideout_fix = c.hide != "off";
 
+    // "=n" is checked against the pack's stretch where it is written
     let textures = MIP
         .iter()
         .find(|m| c.textures.as_u64() == Some(m.1))
-        .map_or("yours", |m| m.0);
+        .map(|m| m.0)
+        .or_else(|| c.textures.as_str().filter(|t| t.starts_with('=')))
+        .unwrap_or("yours");
     // a switch or a row of steps the page says nothing about stays as found
     let see = switches(manifest)
         .into_iter()
@@ -1740,6 +1801,7 @@ pub fn apply(ctx: &Context, pack: &Pack, env: &Env, c: &Choices) -> Window {
                     .iter()
                     .any(|p| str_of(prop(p, "id")) == position)
             })
+            || position.starts_with('=')
             || (position == "yours" && w.quality_yours.contains(&control));
         if offered {
             w.quality.insert(&control, position.to_string());
@@ -1790,6 +1852,11 @@ pub fn apply(ctx: &Context, pack: &Pack, env: &Env, c: &Choices) -> Window {
             Some(("keep", if same { "rec" } else { "keep" }))
         }
         FAR => Some(("rec", "rec")),
+        // with r_farz set the game doesn't use the map's extents: they are as with 6000
+        own if own.starts_with('=') => {
+            w.farz_own = Some(own[1..].to_string());
+            Some(("own", "rec"))
+        }
         _ => None,
     };
     if let Some((distance, extents)) = modes {
