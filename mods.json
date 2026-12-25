@@ -1,19 +1,19 @@
 {
   "schema": 1,
-  "serial": 15,
-  "minApp": "1.3.1",
-  "commit": "4f97cceb1fc53677fac25b00424a9aefd28a246c",
-  "pack": "6.9.1",
+  "serial": 16,
+  "minApp": "2.1.0",
+  "commit": "ae3284d98b8893a25ab4b22257fbe6f69d444126",
+  "pack": "6.10.0",
   "files": [
     {
       "path": "manifest.json",
-      "size": 47836,
-      "sha256": "dcc5c25111fe9077f6612b33ed801d493a448887f01319bfb861aaa2f36c8d17"
+      "size": 50640,
+      "sha256": "51d81a9b9189a014782df8deb6e0ee1a5cac1c6f65c67e3b4d3a24b5283262dd"
     },
     {
       "path": "CHANGELOG.txt",
-      "size": 80346,
-      "sha256": "8d8c60c5d3ecd546e2116730ba1485630d116e373b6bd70bf4da1b95ae5a755e"
+      "size": 80509,
+      "sha256": "6f1fd40922371bd3131e10c96e506a27cea2895c40c5a95efa4605eae04ee26b"
     },
     {
       "path": "addons/pak01_dir.vpk",

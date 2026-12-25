@@ -1,3 +1,7 @@
+6.10.0 (25 Dec)
+- New Network tab: Enemy movement and Your inputs. Both start on Normal, what the pack already had
+- The bhop mod is now called Bhop timing guide
+
 6.9.1 (25 Dec)
 - Tidied up: 8 lines are gone from autoexec.cfg. Deadlock's console doesn't know those names, so the lines did nothing and nothing changes in the game
 
