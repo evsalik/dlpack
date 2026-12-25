@@ -114,6 +114,20 @@ pub fn engine(root: &Path, server: &Server, start: Start) -> Engine {
         .with_program(program)
 }
 
+/// The setup's `key` as an old app could say it: without what it did not know of the player's own mods.
+pub fn as_said(key: &str, value: &Value) -> Value {
+    let mut said = value.clone();
+    if key == "skins" {
+        for skin in said.as_array_mut().into_iter().flatten() {
+            let skin = skin.as_object_mut().expect("a mod");
+            for new in ["recommended", "why", "title", "about", "source", "hud"] {
+                skin.remove(new);
+            }
+        }
+    }
+    said
+}
+
 /// What the game has, what was picked and not installed, and what can be undone.
 pub fn same_answers(app: &Engine, expect: &Value) {
     let mut setup = json!(app.setup().unwrap().expect("a setup"));
@@ -141,17 +155,7 @@ pub fn same_answers(app: &Engine, expect: &Value) {
         "whatsNew",
         "sol",
     ] {
-        let mut said = setup[key].clone();
-        if key == "skins" {
-            // what an old app did not say of the player's own mods
-            for skin in said.as_array_mut().into_iter().flatten() {
-                let skin = skin.as_object_mut().expect("a mod");
-                for new in ["recommended", "why", "title", "about", "source", "hud"] {
-                    skin.remove(new);
-                }
-            }
-        }
-        assert_eq!(said, expect["setup"][key], "{key}");
+        assert_eq!(as_said(key, &setup[key]), expect["setup"][key], "{key}");
     }
     let mut back = json!(app.going_back().unwrap().expect("what can be undone"));
     // the backups name the place they are in, and here it is longer
