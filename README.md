@@ -59,6 +59,19 @@ Use one or both, or neither. You also choose the snow:
 
 ![The same street three times: no snow, snow on the ground, and falling snow too](docs/pack-snow.jpg)
 
+### Network
+
+Two settings for your connection. Both start on **Normal**, so nothing changes until you move one.
+
+- **Enemy movement**: how evenly others move on your screen.
+  - **Exact**: you see enemies about 18 ms sooner, but a late or lost update can show as a small hop.
+  - **Smooth**: you see them about 16 ms later. It may help if they still hop on Normal.
+- **Your inputs**: how early your keys and aim go to the server.
+  - **Fastest**: what you do counts about 19 ms sooner, but a late input can get lost and pull you back.
+  - **Safest**: it counts about 16 ms later. It may help if you get pulled back.
+
+<sub>The milliseconds were measured in the game, on one PC, in a bot match with made-up packet loss. Not yet tried in online play. A change takes effect the next time Deadlock starts.</sub>
+
 ### See it before you pick
 
 A setting with an eye beside its name shows the game before and after. Drag the line to compare.
