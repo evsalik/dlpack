@@ -173,6 +173,24 @@ screen has to add:
 | `row_light(..)`, `row_light_strength(..)`, `explanation(..)` | The light on a row under the pointer and the uncovered explanation, for a row that is neither of the two above |
 | `motion::*` | Curves, times, elastic edges, springs: `Bez`, `Tween`, `Elastic`, `Spring`, `Gentle`, `Unroll`, `reveal`, `arrived`, `FADE_MS`, `PRESS_MS` and the rest |
 
+## Movement
+
+For a new screen. The numbers are the names of `dlpack_kit::motion`.
+
+1. Say what is true, never "animate": the kit moves it.
+2. Use a name from `motion`; a new number needs a reason in a comment. `LIGHT_MS` under the pointer
+   (`Kit::light`), `FADE_MS` for colours and dots, `PRESS_MS` for a press, `ARRIVE_MS` and `WORD_MS` for what
+   comes in.
+3. Anything that changes height rolls by the springs, and nothing sets the window's size by itself. A height
+   that jumps glides by itself: the window does that for every screen (`Kit::settle`).
+4. It leaves the way it came, faster.
+5. No bounce except switch, choice and tab line.
+6. After a key: at once.
+7. What is held stays under the pointer.
+8. Texts never lie over each other on the way.
+9. Never wait for a movement before the next click counts.
+10. Loops only while work goes on, and linear.
+
 ## How the things on the list are done
 
 - **Explanations ("What they do")**: `let unroll = kit.unroll(key, told, rows)`; give each row
