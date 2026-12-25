@@ -15,6 +15,7 @@ use dlpack_model::Action;
 use dlpack_model::action::{Cue, Focus};
 use dlpack_model::flow::{Act, Link, LinkPiece, Look, MainView, Piece, State};
 use dlpack_text::kit_look;
+use dlpack_words::Lang;
 
 use crate::button::{BUTTON_HEIGHT, GO, Go, OnAction};
 use crate::lines::{Run, Word, balance, opened, set};
@@ -41,8 +42,14 @@ const BESIDE_ARROW: f32 = 16.0;
 const PLATE_LINES: f32 = 4.0;
 /// Before the FPS at the right end of the line.
 const BEFORE_TOTAL: f32 = 14.0;
-/// The room of "Could not copy", so that nothing moves while "Copy details" says how it went.
-const COPY_ROOM: f32 = 6.9 * 13.0;
+/// The room of "Could not copy", so that nothing moves while "Copy details" says how it went. In Russian the
+/// longest of the three is "Copy details" itself.
+fn copy_room() -> f32 {
+    match dlpack_words::lang() {
+        Lang::En => 6.9 * 13.0,
+        Lang::Ru => 9.6 * 13.0,
+    }
+}
 /// How far below its place a new heading sets out, and the one that tells of a new pack.
 const RISE: f32 = 4.0;
 const ARRIVED_RISE: f32 = 8.0;
@@ -155,7 +162,11 @@ fn put_words(pieces: &[Piece], apart: bool, together: bool, parts: &mut Vec<Part
                     space,
                     lead: if first || (space && !apart) { 0.0 } else { APART },
                     glued,
-                    room: if link.act == Link::Details { COPY_ROOM } else { 0.0 },
+                    room: if link.act == Link::Details {
+                        copy_room()
+                    } else {
+                        0.0
+                    },
                     extra: kit_look(link.look()).extra(),
                     ..Word::new(part, link.label.clone())
                 });
@@ -496,7 +507,7 @@ impl RenderOnce for Head {
                     .opens(link.expanded)
                     .fade(fade);
                 if act == Link::Details {
-                    link = link.min_width(COPY_ROOM);
+                    link = link.min_width(copy_room());
                 }
                 if act == Link::Plan {
                     let letters = words.chars().take_while(char::is_ascii_digit).count();
