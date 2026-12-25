@@ -18,6 +18,7 @@
 //! | `--view <file>` | draws the view in this JSON file. No engine: nothing on this PC is read |
 //! | `--views <file>` | writes every view that is drawn into this file, a line of JSON each |
 //! | `--timing <file>` | writes when each picture of a movement was made into this file (`timing.rs`) |
+//! | `--marks <file>` | writes when each step of the start and of an install happened (`dlpack_engine::marks`) |
 //! | `--virtual` | the clock stands still, only `adv` moves it |
 //! | `--play "<steps>"` | does things by itself, steps apart by `;`: `act:<an Action as JSON>`, `adv:<ms>`, `wait:<ms>`, `quit` |
 //! | `--test` | driven from outside: lines of JSON on the standard input, answers on the standard output (`pipe.rs`) |
@@ -64,6 +65,7 @@ pub struct Args {
     pub view: Option<PathBuf>,
     pub views: Option<PathBuf>,
     pub timing: Option<PathBuf>,
+    pub marks: Option<PathBuf>,
     pub stopped_clock: bool,
     pub play: Vec<Step>,
     /// Lines on the standard input say what to do.
@@ -95,6 +97,7 @@ impl Args {
                 "--view",
                 "--views",
                 "--timing",
+                "--marks",
                 "--play",
             ];
             if !known.contains(&name) {
@@ -117,6 +120,7 @@ impl Args {
                 "--view" => a.view = path(),
                 "--views" => a.views = path(),
                 "--timing" => a.timing = path(),
+                "--marks" => a.marks = path(),
                 _ => a.play = words.split(';').filter_map(Step::parse).collect(),
             }
         }
@@ -172,6 +176,12 @@ mod tests {
     fn the_times_of_the_pictures_go_into_the_named_file() {
         assert_eq!(read(&["--timing", "t"]).timing, Some("t".into()));
         assert_eq!(read(&["--sandbox", "s"]).timing, None);
+    }
+
+    #[test]
+    fn the_marks_go_into_the_named_file() {
+        assert_eq!(read(&["--marks", "m"]).marks, Some("m".into()));
+        assert_eq!(read(&["--sandbox", "s"]).marks, None);
     }
 
     #[test]

@@ -15,6 +15,7 @@ mod update;
 mod work;
 
 use crate::Engine;
+use crate::marks;
 use dlpack_core::install::log_time;
 use dlpack_model::flow::{Act, Link, Piece};
 use dlpack_model::view::Panel;
@@ -146,7 +147,9 @@ impl Desk {
     /// What the page did first: the app's own facts, the setup, the Start menu.
     fn start(&self) {
         self.queue(|engine, post| {
+            marks::mark("read: begins");
             let about = engine.about();
+            marks::mark("read: about");
             let picks = about.picks.clone();
             let setup = engine.setup();
             post.act(Act::About(about));
@@ -162,6 +165,7 @@ impl Desk {
                 state: engine.start_menu().unwrap_or_default(),
                 refused: false,
             });
+            marks::mark("read: start menu");
             pictures::show(engine, post);
             if let Some(press) = engine.open.as_deref().and_then(press) {
                 post.send(News::Press(press));

@@ -16,6 +16,10 @@ with 1.97, and GPUI's crates stay out of that line's `Cargo.lock`. `rust-toolcha
 The window's font is Archivo, under the SIL Open Font License 1.1: the font files and the licence's text are in
 `kit/fonts/`.
 
+The exe carries the notices of other people's work: the font's licence and `licences/Rust-crates.txt`, every crate
+it is built from with its licence files. After a change of `Cargo.lock` run `python3 .github/crates.py write` (from
+the repository's root, on Linux); `python3 .github/crates.py check` fails while the list is out of date.
+
 ## Which GPUI
 
 | | |
@@ -34,6 +38,24 @@ the top edge, and missing kerning.
 
 **It is a commit, never a branch name.** GPUI is young and renames things between versions; a build must not
 change because GPUI's main moved.
+
+### The Windows part is a copy with two changes
+
+On Windows GPUI woke its drawing with `DwmFlush`, which returns at uneven moments while a window presents
+through DirectComposition. Two pictures then fell into one refresh of the screen and the first was never
+shown: on a 165 Hz screen a moving switch showed a new picture in 61 % of the refreshes, where app 1.3.3
+shows 99 %. So `vendor/gpui_platform_windows` is GPUI's crate of that name at the commit above (without its
+tests, and without the test parts of three files that name sample folders), and `Cargo.toml` here puts it in the place of GPUI's own. Two things are changed in it:
+
+| File | What | Measured |
+|---|---|---|
+| `src/vsync.rs` | the clock waits for the screen's vertical blank (`IDXGIOutput::WaitForVBlank`), `DwmFlush` only when no screen is found | a switch 97 %, a choice plate 92 % |
+| `src/platform.rs` | the clock's thread runs at high priority | 98 % and 95 %, no late picture |
+
+Starting GPUI without DirectComposition (`GPUI_DISABLE_DIRECT_COMPOSITION`) also shows every picture, but
+leaves black strips while the window grows, so it is not used. The copy is under GPUI's licence, Apache-2.0
+(`vendor/gpui_platform_windows/LICENSE-APACHE`). When moving to another GPUI, copy the crate anew and make
+the two changes again; when GPUI no longer needs them, remove the folder and the `[patch]` lines.
 
 ### The kept copy
 

@@ -4,6 +4,7 @@
 pub mod args;
 mod frame;
 mod no_window;
+mod notices;
 mod picker;
 pub mod pipe;
 pub mod screen;
@@ -18,7 +19,7 @@ mod reads;
 
 use std::sync::Arc;
 
-use dlpack_engine::Engine;
+use dlpack_engine::{Engine, marks};
 use dlpack_kit::gpui::{
     self, App, AppAccessError, Bounds, Entity, GraphicalEnvironment, Pixels, Point, TitlebarOptions,
     WindowBackgroundAppearance, WindowBounds, WindowOptions, WindowingRequest, point, prelude::*, px,
@@ -61,13 +62,17 @@ fn elsewhere() -> WindowingRequest {
 /// Runs the app until its window is closed. When none can open, the player is told and the program ends here
 /// (`no_window.rs`). `engine` None: the fixed `view` is drawn and nothing is read.
 pub fn run(args: Args, engine: Option<Arc<Engine>>, view: View) {
+    // or the linker leaves them out of the exe
+    std::hint::black_box(notices::CARRIED);
     no_window::watch(engine.clone());
     let pretend = Pretend::asked();
     let mut app = application();
     if pretend == Some(Pretend::Session) {
         app = app.with_windowing(elsewhere());
     }
+    marks::mark("window system made");
     app.run(move |cx: &mut App| {
+        marks::mark("app running");
         if pretend == Some(Pretend::Graphics) {
             panic!("failed to initialize graphics: asked for with DLP_NO_WINDOW");
         }
@@ -76,9 +81,11 @@ pub fn run(args: Args, engine: Option<Arc<Engine>>, view: View) {
             stopped_clock: args.stopped_clock,
         };
         Kit::install(cx, options).expect("the kit's fonts");
+        marks::mark("fonts in");
         // the frame lives from here on; it opens its window once there is something to show
         let frame = cx.new(|cx| Frame::new(args, engine, view, cx));
         cx.on_window_closed(|cx, _| cx.quit()).detach();
+        marks::mark("frame made");
         // kept alive by the app until then
         cx.set_global(Kept(frame));
     });
@@ -101,6 +108,7 @@ fn opening_place(screen: Bounds<Pixels>, wide: Pixels) -> Point<Pixels> {
 
 /// Opens the window with this frame in it. `at`: where the old version stood, after an update.
 fn open(frame: Entity<Frame>, at: Option<(i32, i32)>, cx: &mut App) {
+    marks::mark("window asked for");
     let size = frame::first_size();
     let mut bounds = Bounds::centered(None, size, cx);
     if let Some(screen) = cx.primary_display() {
@@ -128,7 +136,10 @@ fn open(frame: Entity<Frame>, at: Option<(i32, i32)>, cx: &mut App) {
             win::move_to(hwnd, x, y);
         }
         frame.update(cx, |frame, _| frame.opened(hwnd));
-        window.on_next_frame(|_, _| no_window::up());
+        window.on_next_frame(|_, _| {
+            marks::mark("first picture");
+            no_window::up();
+        });
         let weak = frame.downgrade();
         window.on_window_should_close(cx, move |_, cx| {
             // the desk decides: it keeps the picks first, and refuses while the game is written to
@@ -145,6 +156,7 @@ fn open(frame: Entity<Frame>, at: Option<(i32, i32)>, cx: &mut App) {
             })
             .detach();
         });
+        marks::mark("window made");
         frame
     });
     cx.spawn(async move |cx| {

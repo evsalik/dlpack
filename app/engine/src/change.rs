@@ -1,6 +1,6 @@
 //! What changes the game: an install, an undo, a removal and the clean-up of old backups. One at a time, whatever the
 //! window does, and a crash in one still ends in an answer that names the backup.
-use crate::{Engine, same::same};
+use crate::{Engine, marks, same::same};
 use dlpack_model::flow::{Cleaned, Reply, Step};
 use dlpack_shell::setup::{Choices, Session};
 use dlpack_shell::{back, run, trouble};
@@ -14,7 +14,10 @@ pub type OnStep<'a> = &'a mut dyn FnMut(Step);
 /// The shell's steps as the model takes them.
 fn steps(on: OnStep<'_>) -> impl FnMut(run::Step) {
     move |step| {
-        if let Ok(step) = same(&step) {
+        if let Ok(step) = same::<Step>(&step) {
+            if marks::on() {
+                marks::mark(&format!("install: step {:.2} {}", step.share, step.name));
+            }
             on(step);
         }
     }
@@ -53,7 +56,10 @@ impl Engine {
             }
             reply
         };
-        same(&self.change(work, run::broke_off)?)
+        marks::mark("install: begins");
+        let reply = same(&self.change(work, run::broke_off)?);
+        marks::mark("install: done");
+        reply
     }
 
     /// Undoes the last install or removal.
