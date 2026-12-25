@@ -47,11 +47,6 @@ jobs:
     # with nothing saved the window's dependencies alone compile for a good while
     timeout-minutes: 60
     env:
-      # these builds are only tested, never handed out: without link-time optimisation and with little optimisation
-      # they take far less time, and the tests run no slower
-      CARGO_PROFILE_RELEASE_LTO: 'false'
-      CARGO_PROFILE_RELEASE_CODEGEN_UNITS: '16'
-      CARGO_PROFILE_RELEASE_OPT_LEVEL: '1'
       CARGO_PROFILE_DEV_DEBUG: '0'
       CARGO_INCREMENTAL: '0'
       # cargo's own folder in the home folder, named once: the saved dependencies below keep parts of it
@@ -110,7 +105,7 @@ jobs:
         run: python ../.github/ci.py run --package shell
       - name: examples in the comments
         if: steps.plan.outputs.mode == 'app'
-        run: cargo test --release --workspace --features dlpack-shell/test-server --doc
+        run: python ../.github/ci.py docs
       # the rest also after a failed step, so that one run shows everything that fails
       - if: ${{ !cancelled() && steps.plan.outputs.mode == 'app' }}
         run: npx --yes eslint@9 shell/ui

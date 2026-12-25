@@ -4,6 +4,7 @@
   ci.py plan             what this change needs, and the names of the caches (written to $GITHUB_OUTPUT)
   ci.py build            compiles the test programs and dlp-ship and puts them in app/target/ci-programs
   ci.py run [--package]  runs those test programs, side by side but for one
+  ci.py docs             runs the examples in the comments, built as the test programs are
   ci.py lists            checks release.json and app.json against the program on the release page
   ci.py tidy             before the window's dependencies are saved: takes out what is built from this repository
 """
@@ -34,6 +35,20 @@ PACK = re.compile(r'pack/|pack\.json$|mods\.json$|previews/|previews\.json$|\.se
 
 # What the window is not built from, of all that is in app/: the tool for the pack and the page of the 1.3.x window.
 NOT_WINDOW = re.compile(r'app/cli/|app/shell/ui/|app/eslint\.config\.js$')
+
+# How the test programs are built. They are never handed out. What comes from others is compiled once and then kept,
+# so it is built for speed, and so is the core, which does most of the work in the tests. Everything else changes with
+# every commit and is built as fast as it can be. Set here and not in the workflow: the caches are named after it.
+BUILT = {
+    'profile.release.lto': 'false',
+    'profile.release.codegen-units': '16',
+    'profile.release.opt-level': '0',
+    'profile.release.package."*".opt-level': '3',
+    'profile.release.package.dlpack-core.opt-level': '1',
+}
+# test-server: the update tests play GitHub on this PC
+TESTS = ['--release', '--workspace', '--features', 'dlpack-shell/test-server',
+         *(word for key, value in BUILT.items() for word in ('--config', f'{key}={value}'))]
 
 # Test programs whose tests take turns (installs share one lock file in the temp folder), run in this many parts,
 # each with a temp folder of its own.
@@ -139,9 +154,7 @@ def plan(_):
 
 def build(_):
     shutil.rmtree(PROGRAMS, ignore_errors=True)
-    # test-server: the update tests play GitHub on this PC
-    command = ['cargo', 'test', '--release', '--workspace', '--features', 'dlpack-shell/test-server', '--no-run',
-               '--message-format=json-render-diagnostics']
+    command = ['cargo', 'test', *TESTS, '--no-run', '--message-format=json-render-diagnostics']
     done = subprocess.run(command, cwd=APP, stdout=subprocess.PIPE)
     if done.returncode:
         sys.exit(done.returncode)
@@ -171,6 +184,10 @@ def build(_):
         shutil.copy2(library, PROGRAMS / library.name)
     (PROGRAMS / 'programs.json').write_text(json.dumps(tests, indent=1), encoding='utf-8')
     print(f'{len(tests)} test programs and {tool} are in {PROGRAMS}')
+
+
+def docs(_):
+    sys.exit(subprocess.run(['cargo', 'test', *TESTS, '--doc'], cwd=APP).returncode)
 
 
 def jobs_of(program):
@@ -311,7 +328,7 @@ def main():
     sys.stdout.reconfigure(encoding='utf-8', errors='replace')
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = parser.add_subparsers(required=True)
-    for command in (plan, build, run, lists, tidy):
+    for command in (plan, build, run, docs, lists, tidy):
         p = sub.add_parser(command.__name__)
         p.set_defaults(command=command)
         if command is run:
