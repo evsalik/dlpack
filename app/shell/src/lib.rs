@@ -11,6 +11,7 @@ pub mod keep;
 pub mod pack;
 #[allow(dead_code)]
 mod pc;
+pub mod previews;
 pub mod run;
 pub mod setup;
 pub mod shortcut;
