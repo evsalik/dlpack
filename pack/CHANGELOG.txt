@@ -1,3 +1,6 @@
+6.10.2 (25 Dec)
+- Headshot-only hit flash and Alive counter updated for the new Deadlock build (6965): the game's message that the Christmas Broker is closed shows with them on
+
 6.10.1 (25 Dec)
 - The bhop mod has its old name back: whoever had it on keeps it when this pack arrives
 

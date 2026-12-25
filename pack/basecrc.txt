@@ -1132,11 +1132,11 @@ pak07_dir.vpk	panorama/styles/citadel_hud_hero_builds.vcss_c	7f74087c
 pak07_dir.vpk	panorama/styles/citadel_item_draft_panel.vcss_c	dc98c33c
 pak07_dir.vpk	panorama/styles/citadel_ui_ability_order.vcss_c	4e73f231
 pak07_dir.vpk	panorama/styles/post_game/citadel_db_post_game_scoreboard_new.vcss_c	2bd6633d
-pak08_dir.vpk	scripts/generic_data.vdata_c	a2ad3c18
+pak08_dir.vpk	scripts/generic_data.vdata_c	6b16d147
 pak09_dir.vpk	particles/generic/spirit_orb_ambient_model.vpcf_c	9d8d1ccc
 pak10_dir.vpk	panorama/styles/unit_status_v2.vcss_c	d5da8867
 pak11_dir.vpk	panorama/styles/ability_hud_elements/element_charges.vcss_c	332da3a6
-pak12_dir.vpk	panorama/layout/citadel_hud_game_announcements.vxml_c	c1a28a37
+pak12_dir.vpk	panorama/layout/citadel_hud_game_announcements.vxml_c	5f84a816
 pak13_dir.vpk	models/heroes_wip/mcginnis/mcginnis_smoke.vpcf_c	b77bb0d8
 pak13_dir.vpk	particles/abilities/abrams/abrams_ambient_book.vpcf_c	6f843e45
 pak13_dir.vpk	particles/abilities/abrams/abrams_ambient_book_cover_trace.vpcf_c	954b929c
