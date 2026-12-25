@@ -333,3 +333,17 @@ fn config_files_says_what_was_measured_by_itself() {
     let without = "About +29% FPS by themselves, part of the total above";
     assert_eq!(listed(&mut m, "Config files"), [without]);
 }
+
+/// The line that says who measured stands over a list only where it holds for every figure in it.
+#[test]
+fn who_measured_is_not_said_over_another_tests_figure() {
+    let line = "Measured on one PC. Yours can differ.";
+    let with = |setup: &mut Value| {
+        setup["measured"] = json!(line);
+        setup["elsewhere"] = json!(["Brighter lighting"]);
+    };
+    let mut m = model(with);
+    assert!(!listed(&mut m, "FPS").contains(&line.to_string()));
+    pick(&mut m, "light", "game");
+    assert!(listed(&mut m, "FPS").contains(&line.to_string()));
+}

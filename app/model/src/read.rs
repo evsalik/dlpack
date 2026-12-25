@@ -171,6 +171,7 @@ impl Pack {
             .filter(|v| v.is_finite() && *v > -100.0)
             .map(|config| (1.0 + config / 100.0) / sum);
         self.figures = r.figures.clone();
+        self.elsewhere = r.elsewhere.clone();
         self.measured = r.measured.is_some();
         if let Some(source) = r.measured.as_ref().filter(|t| !t.is_empty()) {
             self.source = source.clone();

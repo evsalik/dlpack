@@ -466,7 +466,9 @@ fn total_line(model: &Model) -> Option<Block> {
             rows.push(Piece::row(vec![Piece::text(format!("About {text}"))]));
         }
     }
-    rows.push(Piece::row(vec![Piece::text(&model.pack.source)]));
+    if !model.pack.elsewhere.iter().any(|name| model.goes_in(name)) {
+        rows.push(Piece::row(vec![Piece::text(&model.pack.source)]));
+    }
     Some(Block::Say(Say::new("FPS", rows)))
 }
 

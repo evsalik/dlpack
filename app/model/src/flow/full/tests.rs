@@ -327,6 +327,29 @@ fn the_first_install_of_a_measured_pack() {
     assert_ne!(g.source, Model::new().pack.source);
 }
 
+/// A list that holds a figure from somewhere else than the line under it says has no such line.
+#[test]
+fn a_list_with_another_tests_figure_does_not_say_who_measured() {
+    let mut m = Model::new();
+    let mut setup: Setup =
+        serde_json::from_str(include_str!("../../../tests/setups/measured-1080.json")).unwrap();
+    setup.elsewhere = vec!["Brighter lighting".to_string()];
+    read(&mut m, &setup);
+    let install = |name: &str| crate::flow::Gain {
+        first: true,
+        change: 0.5,
+        total: 0.5,
+        change_low: None,
+        total_low: None,
+        rows: rows(&[("Settings", "settings", Some(0.33)), (name, "on", Some(0.02))]),
+    };
+    assert_eq!(gained(&mut m, install("Brighter lighting")).source, "");
+    assert_eq!(
+        Some(&gained(&mut m, install("HUD++")).source),
+        setup.measured.as_ref()
+    );
+}
+
 /// A preset is one row, though the engine tells its three parts apart.
 #[test]
 fn a_changed_preset_is_one_row() {
