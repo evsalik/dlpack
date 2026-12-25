@@ -113,6 +113,36 @@ pub struct Skin {
     pub recommended: bool,
     /// Why it is recommended off, "" when it is not.
     pub why: String,
+    /// The name shown, "" in a setup that has none: then `name`, which the picks know the mod by.
+    pub title: String,
+    /// The line under the name.
+    pub about: String,
+    /// "typed", "list", "inside" or "none".
+    pub source: String,
+    /// It changes the HUD.
+    pub hud: bool,
+}
+
+impl Skin {
+    /// What the player reads.
+    pub fn shown(&self) -> &str {
+        if self.title.is_empty() {
+            &self.name
+        } else {
+            &self.title
+        }
+    }
+}
+
+/// How one of the player's own mods is shown, as the engine has it now.
+#[derive(Serialize, Deserialize, Debug, Clone, Default, PartialEq)]
+#[serde(default)]
+pub struct OwnName {
+    /// `Skin::name`.
+    pub key: String,
+    pub title: String,
+    pub about: String,
+    pub source: String,
 }
 
 impl Default for Skin {
@@ -123,6 +153,10 @@ impl Default for Skin {
             note: String::new(),
             recommended: true,
             why: String::new(),
+            title: String::new(),
+            about: String::new(),
+            source: String::new(),
+            hud: false,
         }
     }
 }

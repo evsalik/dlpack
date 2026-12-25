@@ -5,7 +5,7 @@
 mod gain;
 
 use super::memory;
-use super::say::{flat, js_round, kinds, low, points};
+use super::say::{flat, js_round, low, points};
 use super::{Block, Copied, Link, Piece, Say, SayKind, State, clean, turn_to};
 use crate::action::{Cue, Effect};
 use crate::model::Model;
@@ -419,7 +419,7 @@ pub(crate) fn full(model: &Model) -> Vec<Block> {
         .map(|k| &k.name)
         .filter(|k| s.skins.get(*k) == Some(&true))
         .collect();
-    line(&mut out, "Your mods", kinds(&kept).join(", "));
+    line(&mut out, "Your mods", model.skin_names(&kept).join(", "));
     if was.is_none() {
         line(&mut out, "To the backup", model.skins_off(s).join(", "));
     }

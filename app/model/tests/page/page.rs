@@ -904,7 +904,8 @@ impl Page {
                 | Effect::After { .. }
                 | Effect::Cue(_)
                 | Effect::UsePack(_)
-                | Effect::Focus(_) => return None,
+                | Effect::Focus(_)
+                | Effect::KeepName { .. } => return None,
             })
         };
         new.into_iter().filter_map(ask).collect()

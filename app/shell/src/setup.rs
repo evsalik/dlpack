@@ -2,6 +2,7 @@
 //! page's model), and the library's `Window` for any such set. Nothing here writes anywhere.
 use crate::gain::{self, Figure, InGame, Loaded};
 use crate::keep;
+use crate::own as own_names;
 use crate::pack::{self, Pack};
 use crate::pc;
 use dlpack_core::addons::{Slot, SlotKind};
@@ -714,9 +715,15 @@ impl Session {
         if let Some(v) = ctx.user_gi.get("r_farz") {
             setup.yours.entry("farz".into()).or_insert_with(|| v.clone());
         }
+        let shown = self.own_shown(ctx);
         setup.skins = skins(ctx)
             .into_iter()
             .map(|(file, mut skin)| {
+                if let Some((_, s)) = shown.iter().find(|(n, _)| eq_ci(n, &file)) {
+                    skin.title = s.title.clone();
+                    skin.about = s.about.clone();
+                    skin.source = s.source;
+                }
                 let tags = self.tags(ctx, &w);
                 if let Some((_, t)) = tags
                     .foreign
@@ -919,6 +926,13 @@ pub struct Skin {
     pub recommended: bool,
     /// Why it starts switched off, "" when it starts on.
     pub why: String,
+    /// The name shown, and the line under it. `name` stays what the picks know the mod by.
+    pub title: String,
+    pub about: String,
+    /// Where `title` comes from: "typed", "inside" or "none".
+    pub source: &'static str,
+    /// It changes the HUD.
+    pub hud: bool,
 }
 
 #[derive(Serialize, Debug, Clone)]
@@ -1580,7 +1594,7 @@ fn why_off(s: &Slot, installed: bool) -> String {
 }
 
 /// The player's own mods with the names the page knows them by, which are made unique.
-fn skins(ctx: &Context) -> Vec<(String, Skin)> {
+pub(crate) fn skins(ctx: &Context) -> Vec<(String, Skin)> {
     let mut seen: Vec<String> = Vec::new();
     ctx.scan
         .slots
@@ -1606,6 +1620,10 @@ fn skins(ctx: &Context) -> Vec<(String, Skin)> {
                 note: rest,
                 recommended: why.is_empty(),
                 why,
+                title: String::new(),
+                about: String::new(),
+                source: "",
+                hud: own_names::hud(s),
             };
             (s.name.clone(), skin)
         })

@@ -210,6 +210,9 @@ pub struct RowView {
     /// What the picture shows, on every row with an eye: the window reads it when the pointer comes to the eye,
     /// and still draws it while it shuts.
     pub sides: Option<Sides>,
+    /// The name of an own mod can be typed over. True while it is a box.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rename: Option<bool>,
 }
 
 /// The two halves of a row's picture: left what is in the game now, right the choice.

@@ -701,6 +701,64 @@ mod installs {
     }
 
     #[test]
+    fn a_typed_name_stays_with_its_mod_through_an_install_and_a_new_start() {
+        need_pack!();
+        let _t = turn();
+        let pc = Pc::new("own-names");
+        // on a number the pack uses: an install moves it
+        put(&pc.addon("pak13_dir.vpk"), hero("wraith", 1));
+        let session = pc.session();
+        let c = choices(&session.setup("test"));
+        let s = session.setup("test");
+        assert_eq!(
+            (s.skins[0].title.as_str(), s.skins[0].source),
+            ("Wraith skin", "none")
+        );
+        assert_eq!(s.skins[0].about, "Changes Wraith's model, pak13");
+        let names = session.keep_name("pak13", "  My   Wraith ");
+        assert_eq!(names[0].shown.title, "My Wraith");
+        assert_eq!(names[0].key, s.skins[0].name);
+
+        let after = installed(&mut pc.session(), &c);
+        assert_ne!(after.skins[0].file, "pak13");
+        assert_eq!(after.skins[0].name, s.skins[0].name, "the key stays");
+        assert_eq!(
+            (after.skins[0].title.as_str(), after.skins[0].source),
+            ("My Wraith", "typed")
+        );
+
+        let session = pc.session();
+        let file = session.setup("test").skins[0].file.clone();
+        // the name that was found is no typed one
+        session.keep_name(&file, "Wraith skin");
+        assert_eq!(pc.session().setup("test").skins[0].source, "none");
+        session.keep_name(&file, "Again");
+        session.keep_name(&file, "");
+        assert_eq!(pc.session().setup("test").skins[0].title, "Wraith skin");
+    }
+
+    #[test]
+    fn damaged_notes_are_no_error_and_a_file_written_anew_is_read_again() {
+        need_pack!();
+        let _t = turn();
+        let pc = Pc::new("own-notes");
+        let file = pc.addon("pak50_dir.vpk");
+        put(&file, hero("wraith", 1));
+        let notes = pc.root.join("own-mods.json");
+        put(&notes, "no json {");
+        let session = pc.session();
+        session.setup("test");
+        session.keep_name("pak50", "Mine");
+        assert_eq!(session.setup("test").skins[0].title, "Mine");
+        // other bytes under the same name, a moment later: not the mod that was named
+        std::thread::sleep(std::time::Duration::from_millis(20));
+        put(&file, hero("haze", 2));
+        let session = pc.session();
+        session.setup("test");
+        assert_eq!(session.own_names()[0].shown.title, "Haze skin");
+    }
+
+    #[test]
     fn a_skin_on_a_pack_number_survives_two_installs() {
         need_pack!();
         let _t = turn();

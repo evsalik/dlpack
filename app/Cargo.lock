@@ -627,6 +627,7 @@ dependencies = [
 name = "dlpack-engine"
 version = "0.1.0"
 dependencies = [
+ "crc32fast",
  "dlpack-core",
  "dlpack-model",
  "dlpack-shell",
@@ -663,6 +664,7 @@ dependencies = [
 name = "dlpack-shell"
 version = "2.1.1"
 dependencies = [
+ "crc32fast",
  "dlpack-core",
  "flate2",
  "rfd",

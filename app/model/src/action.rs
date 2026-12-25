@@ -85,6 +85,14 @@ pub enum Action {
     Peek(crate::view::RowKey),
     /// Which choices have a picture on this PC.
     Pictures(Pictures),
+    /// How the player's own mods are shown, once their files are read.
+    OwnNames(Vec<crate::setup::OwnName>),
+    /// A click on the name of an own mod: it becomes a box to type in.
+    Rename(String),
+    /// That box is left or Enter is pressed. "" gives the name that was found.
+    Renamed { key: String, text: String },
+    /// Escape in that box: what was typed is dropped.
+    RenameLeft,
 }
 
 /// The pictures that are on this PC, as the list of pictures names them: the folder (a row's id such as "light" or
@@ -103,6 +111,8 @@ pub enum Effect {
     FocusRow(String),
     /// Put the cursor into the width box and select what is in it ("Custom" was picked).
     FocusSize,
+    /// Keep the name the player typed for the mod in `file` ("pak23"). "": the found one again.
+    KeepName { file: String, text: String },
 
     // ---- for the states (flow.rs) ----
     /// The picks that are not in the game yet have changed: keep them for the next start, None: there are none

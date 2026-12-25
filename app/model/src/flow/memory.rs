@@ -570,11 +570,20 @@ fn changed(model: &Model, x: &Picks) -> Vec<Change> {
             .map(|(name, _)| name)
             .collect()
     };
-    let off = own(false);
+    // one with a name of its own stands alone, the others are counted by kind
+    let titled = |key: &String| {
+        let known = model.pack.skins.iter().find(|k| &k.name == key);
+        known.is_some_and(|k| !k.title.is_empty())
+    };
+    let (named, plain): (Vec<&String>, Vec<&String>) = own(false).into_iter().partition(|k| titled(k));
+    out.extend(named.into_iter().map(|key| {
+        let target = Target::Skins(vec![key.clone()]);
+        change(target, model.skin_shown(key), "Off")
+    }));
     out.extend(
-        say::kinds(&off)
+        say::kinds(&plain)
             .into_iter()
-            .zip(say::kind_members(&off))
+            .zip(say::kind_members(&plain))
             .map(|(name, all)| change(Target::Skins(all), &name, "Off")),
     );
     out.extend(
@@ -582,11 +591,10 @@ fn changed(model: &Model, x: &Picks) -> Vec<Change> {
             .iter()
             .map(|m| change(Target::Mod(m.name.clone(), false), &m.name, "On")),
     );
-    out.extend(
-        own(true)
-            .into_iter()
-            .map(|name| change(Target::Skins(vec![name.clone()]), name, "On")),
-    );
+    out.extend(own(true).into_iter().map(|key| {
+        let target = Target::Skins(vec![key.clone()]);
+        change(target, model.skin_shown(key), "On")
+    }));
     out
 }
 

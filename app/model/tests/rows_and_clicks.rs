@@ -530,8 +530,9 @@ fn own_mods_and_the_own_frame_limit() {
     m.apply(Action::Toggle(Panel::Yours));
     let panel = rows(&m);
     assert_eq!(panel.rows.len(), 2);
-    assert_eq!(notes(&panel.rows[0]), ["3 shared files"]);
-    assert_eq!(panel.rows[0].hint.line(), "3 shared files with HUD++");
+    // what a pack mod shares with it is said nowhere
+    assert!(notes(&panel.rows[0]).is_empty());
+    assert_eq!(panel.rows[0].hint.line(), "Stays as it is.");
     assert_eq!(panel.rows[1].hint.line(), "Moves to the backup.");
     m.apply(Action::Skin("HUD, 3 files".into()));
     assert_eq!(rows(&m).rows[1].hint.line(), "Stays as it is.");

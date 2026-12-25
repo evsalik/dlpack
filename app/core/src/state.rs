@@ -46,6 +46,8 @@ pub struct Window {
     pub ticked: CiSet,
     /// "pakNN_dir.vpk" -> keep, for the player's own mods.
     pub keep_foreign: CiMap<bool>,
+    /// "pakNN_dir.vpk" -> the name the log gives one of the player's own mods, where it has a better one.
+    pub foreign_titles: CiMap<String>,
     pub rows: Vec<quality::Row>,
     /// Row id -> keep mine.
     pub keep_mine: CiMap<bool>,
@@ -250,6 +252,7 @@ impl Window {
             listed,
             ticked,
             keep_foreign,
+            foreign_titles: CiMap::default(),
             rows,
             keep_mine,
             res_presets,
@@ -336,6 +339,7 @@ impl Window {
         Ok(State {
             mods: variants::compose_mods(manifest, &self.ticked_mods(), &choices)?,
             keep_foreign: self.keep_foreign.clone(),
+            foreign_titles: self.foreign_titles.clone(),
             res_mode: res_mode.into(),
             res_w,
             res_h,

@@ -32,6 +32,10 @@ pub struct Ui {
     pub peek: Option<crate::view::RowKey>,
     /// The choices that have a picture on this PC.
     pub pictures: crate::action::Pictures,
+    /// The own mods whose switch the player has clicked.
+    pub flipped: BTreeSet<String>,
+    /// The own mod whose name is a box right now.
+    pub naming: Option<String>,
 }
 
 impl Default for Ui {
@@ -48,6 +52,8 @@ impl Default for Ui {
             typing: None,
             peek: None,
             pictures: crate::action::Pictures::default(),
+            naming: None,
+            flipped: BTreeSet::new(),
         }
     }
 }

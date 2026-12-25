@@ -7,7 +7,21 @@ use dlpack_model::{Action, Effect};
 use std::path::PathBuf;
 use std::sync::Arc;
 
+/// Reads the own mods' names on the thread this runs on.
+fn read_own_names(engine: &Engine, post: &Post) {
+    if let Ok(names) = engine.own_names()
+        && !names.is_empty()
+    {
+        post.action(Action::OwnNames(names));
+    }
+}
+
 impl Desk {
+    /// Reads the own mods' files after everything that was asked for before: never beside an install.
+    pub(super) fn read_names(&self) {
+        self.queue(|engine, post| read_own_names(engine, post));
+    }
+
     /// Has `work` done after everything that was asked for before.
     pub(super) fn queue(&self, work: impl FnOnce(&Arc<Engine>, &Post) + Send + 'static) {
         let (engine, post) = (self.engine.clone(), self.post.clone());
@@ -24,6 +38,8 @@ impl Desk {
             // whoever hears of it may close the window
             drop(busy);
             post.act(done);
+            // an install may have moved own mods to other numbers
+            read_own_names(engine, post);
             let (engine, post) = (engine.clone(), post.clone());
             std::thread::spawn(move || pictures::fetch(&engine, &post));
         });
@@ -32,6 +48,11 @@ impl Desk {
     pub(super) fn answer(&self, effect: Effect) {
         match effect {
             Effect::Seen => self.queue(|engine, _| engine.seen()),
+            Effect::KeepName { file, text } => self.queue(move |engine, post| {
+                if let Ok(names) = engine.keep_name(&file, &text) {
+                    post.action(Action::OwnNames(names));
+                }
+            }),
             Effect::Open(place) => self.queue(move |engine, _| {
                 let _ = engine.open(place);
             }),

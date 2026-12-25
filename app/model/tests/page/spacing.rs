@@ -187,7 +187,7 @@ fn own_mods_with_long_names_are_shown_whole() {
     assert_eq!(panel.rows.len(), 3);
     for (row, (name, _, shared)) in panel.rows.iter().zip(list) {
         assert_eq!(row.name, name);
-        assert_eq!(words(row), shared, "{name}");
+        assert_eq!(words(row), "", "{name}: {shared} is said nowhere");
         assert!(switch(row).on, "{name} stays");
     }
 }

@@ -722,23 +722,12 @@ fn a_whole_kind_of_mod_off_and_on() {
 fn own_mods_can_be_switched_off() {
     let mut p = Page::open(Who::Yours);
     p.tab(Panel::Yours);
-    for (name, small, on_line) in [
-        ("Abrams skin", "", "Stays as it is."),
-        (
-            "Ivy skin",
-            "12 shared files",
-            "Particle Pruning shows on 12 shared files.",
-        ),
-        (
-            "Lash skin",
-            "40 shared files",
-            "Particle Pruning and Thicker outlines show on 40 shared files.",
-        ),
-    ] {
+    for name in ["Abrams skin", "Ivy skin", "Lash skin"] {
         let row = |p: &Page| -> RowView { p.row_at(RowKey::Skin(name.into())) };
         assert!(on(&row(&p)));
-        assert_eq!(words(&row(&p)), small);
-        assert_eq!(hint(&row(&p)), on_line);
+        // how many files a pack mod shares with it is said nowhere
+        assert_eq!(words(&row(&p)), "");
+        assert_eq!(hint(&row(&p)), "Stays as it is.");
         p.skin(name);
         assert_eq!(p.s().skins.get(name), Some(&false));
         assert!(!on(&row(&p)));

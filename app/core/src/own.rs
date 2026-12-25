@@ -118,6 +118,8 @@ pub struct Described {
     pub kinds: String,
     /// It changes the HUD.
     pub hud: bool,
+    /// Named after its heroes.
+    pub hero: bool,
 }
 
 /// The kinds of files, in the order they are named.
@@ -324,6 +326,7 @@ pub fn describe<'a>(paths: impl IntoIterator<Item = &'a str>) -> Described {
         does,
         kinds,
         hud: there[HUD],
+        hero: !heroes.is_empty(),
     }
 }
 

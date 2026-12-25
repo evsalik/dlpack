@@ -342,6 +342,7 @@ pub fn remove_with(
         // as if the pack had never been here: nothing offers to put it back
         s.set_state(None);
         s.keep_picks(None);
+        s.forget_seen();
     });
     told(session, reply)
 }

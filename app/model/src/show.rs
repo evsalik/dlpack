@@ -69,25 +69,6 @@ fn words(label: &str) -> (String, Option<String>) {
     (label.to_string(), None)
 }
 
-/// The most files one of the pack's mods shares with this one: "3 shared files".
-fn shared(note: &str) -> String {
-    let mut most = 0u64;
-    for (at, _) in note.match_indices(" shared") {
-        let digits: String = note[..at]
-            .chars()
-            .rev()
-            .take_while(char::is_ascii_digit)
-            .collect();
-        let digits: String = digits.chars().rev().collect();
-        most = most.max(digits.parse().unwrap_or(0));
-    }
-    match most {
-        0 => String::new(),
-        1 => "1 shared file".to_string(),
-        n => format!("{n} shared files"),
-    }
-}
-
 fn note(kind: NoteKind, text: impl Into<String>) -> Note {
     Note {
         kind,
@@ -152,7 +133,27 @@ impl Model {
         )
     }
 
-    /// The own mods that are switched off, those without a name of their own counted by kind.
+    /// What the player reads for the own mod the picks know as `key`.
+    pub(crate) fn skin_shown<'a>(&'a self, key: &'a str) -> &'a str {
+        let known = self.pack.skins.iter().find(|k| k.name == key);
+        known.map_or(key, Skin::shown)
+    }
+
+    /// The names of these own mods as they are shown. Those of a setup without names are counted by kind.
+    pub(crate) fn skin_names(&self, keys: &[&String]) -> Vec<String> {
+        let titled = |key: &&String| {
+            self.pack
+                .skins
+                .iter()
+                .any(|k| &k.name == *key && !k.title.is_empty())
+        };
+        let (named, plain): (Vec<&String>, Vec<&String>) = keys.iter().copied().partition(titled);
+        let mut out: Vec<String> = named.iter().map(|k| self.skin_shown(k).to_string()).collect();
+        out.extend(kinds(&plain));
+        out
+    }
+
+    /// The own mods that are switched off.
     pub fn skins_off(&self, s: &Picks) -> Vec<String> {
         let off: Vec<&String> = s
             .skins
@@ -160,7 +161,7 @@ impl Model {
             .filter(|(_, on)| !**on)
             .map(|(name, _)| name)
             .collect();
-        kinds(&off)
+        self.skin_names(&off)
     }
 
     /// The own mods that are switched other than recommended: those off, counted like `skins_off`, and those on.
@@ -172,7 +173,7 @@ impl Model {
                 if kept { &mut on } else { &mut off }.push(name);
             }
         }
-        (kinds(&off), on.into_iter().cloned().collect())
+        (self.skin_names(&off), self.skin_names(&on))
     }
 
     /// What differs from the recommended setup on a tab, a line each: "Lighting: Game default", "HUD++ off".
@@ -564,6 +565,7 @@ impl Model {
             hint: self.row_hint(d, switch, group.is_some()),
             eye: self.eye(&RowKey::Setting(d.id.clone())),
             sides: self.sides(&RowKey::Setting(d.id.clone())),
+            rename: None,
         }
     }
 
@@ -629,43 +631,53 @@ impl Model {
             hint,
             eye: self.eye(&RowKey::Mod(m.name.clone())),
             sides: self.sides(&RowKey::Mod(m.name.clone())),
+            rename: None,
         }
     }
 
     fn skin_row(&self, k: &Skin, told: &mut Vec<Told>) -> RowView {
         let on = self.s.skins.get(&k.name).copied().unwrap_or(false);
-        let kept = if k.note.is_empty() {
-            "Stays as it is."
+        let off = if k.why.is_empty() {
+            "Moves to the backup.".to_string()
         } else {
-            k.note.as_str()
+            format!("{} Moves to the backup.", k.why)
         };
-        let moved = "Moves to the backup.";
-        let text = if on { kept } else { moved };
-        // room for both, so that the window keeps its height when the switch is flipped
+        let kept = if k.hud {
+            "If the game crashes after an update, try without it."
+        } else {
+            "Stays as it is."
+        };
+        // room for all it can say, so that the window keeps its height when the switch is flipped
         told.push(Told {
             group: None,
             part: None,
-            hints: [kept, moved]
+            hints: [kept, off.as_str(), "Moves to the backup."]
                 .map(|text| Hint {
                     text: text.to_string(),
                     ..Hint::default()
                 })
                 .into(),
         });
-        let shared = shared(&k.note);
+        let text = if on {
+            kept.to_string()
+        } else if !self.ui.flipped.contains(&k.name) {
+            // the reason is told until the player has had their hand on the switch
+            off
+        } else {
+            "Moves to the backup.".to_string()
+        };
         RowView {
-            notes: if shared.is_empty() {
-                Vec::new()
-            } else {
-                vec![note(NoteKind::Plain, shared)]
-            },
+            what: Some(k.about.clone())
+                .filter(|a| !a.is_empty())
+                .map(|text| What { text, always: true }),
             hint: Hint {
-                text: text.to_string(),
+                text,
                 ..Hint::default()
             },
+            rename: Some(self.ui.naming.as_ref() == Some(&k.name)),
             ..plain_row(
                 RowKey::Skin(k.name.clone()),
-                &k.name,
+                k.shown(),
                 Control::Switch(SwitchView { on, gain: None }),
             )
         }
@@ -906,14 +918,20 @@ impl Model {
                     .map(|x| format!("{}{x}", h.text))
             })
             .collect();
+        let mut legend = legend(&rows);
+        let mut room: Vec<String> = room;
+        if topic == Topic::Yours {
+            legend.push(LegendKey {
+                marks: Vec::new(),
+                text: "Click a name to write your own.".to_string(),
+            });
+            room.push("Enter keeps it. Leave it empty for the name that was found.".to_string());
+        }
         Some(RowsPanel {
             panel,
             groups: (topic == Topic::Mods).then(|| self.groups_bar()),
             parts: (topic == Topic::Graphics).then(|| self.parts_bar()),
-            foot: Foot {
-                legend: legend(&rows),
-                room,
-            },
+            foot: Foot { legend, room },
             rows,
         })
     }
@@ -991,6 +1009,7 @@ fn plain_row(key: RowKey, name: &str, control: Control) -> RowView {
         hint: Hint::default(),
         eye: None,
         sides: None,
+        rename: None,
     }
 }
 

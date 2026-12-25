@@ -136,6 +136,7 @@ impl Model {
         self.ui.refused = None;
         self.ui.typing = None;
         self.ui.peek = None;
+        self.ui.naming = None;
         match to {
             Some(Panel::Mods) if !self.ui.led => {
                 self.ui.led = true;
@@ -147,6 +148,9 @@ impl Model {
         }
     }
 }
+
+/// The longest name a player can give an own mod.
+const NAME: usize = 60;
 
 pub(crate) fn apply(model: &mut Model, action: Action) -> Vec<Effect> {
     let mut fx = Vec::new();
@@ -221,8 +225,41 @@ pub(crate) fn apply(model: &mut Model, action: Action) -> Vec<Effect> {
         }
         Action::Skin(name) => {
             let on = model.s.skins.get(&name).copied().unwrap_or(false);
+            model.ui.flipped.insert(name.clone());
             model.s.skins.insert(name, !on);
         }
+        Action::OwnNames(names) => {
+            for n in names {
+                if let Some(k) = model.pack.skins.iter_mut().find(|k| k.name == n.key) {
+                    (k.title, k.about, k.source) = (n.title, n.about, n.source);
+                }
+            }
+        }
+        Action::Rename(key) => {
+            if model.pack.skins.iter().any(|k| k.name == key) {
+                model.ui.naming = Some(key);
+            }
+        }
+        Action::Renamed { key, text } => {
+            if model.ui.naming.as_ref() != Some(&key) {
+                return fx;
+            }
+            model.ui.naming = None;
+            let joined = text.split_whitespace().collect::<Vec<_>>().join(" ");
+            let text: String = joined.chars().take(NAME).collect();
+            if let Some(k) = model.pack.skins.iter_mut().find(|k| k.name == key)
+                && text != k.shown()
+            {
+                if !text.is_empty() {
+                    (k.title, k.source) = (text.clone(), "typed".into());
+                }
+                fx.push(Effect::KeepName {
+                    file: k.file.clone(),
+                    text,
+                });
+            }
+        }
+        Action::RenameLeft => model.ui.naming = None,
         Action::Own(key) => {
             let on = model.s.own.get(&key).copied().unwrap_or(false);
             model.s.own.insert(key, !on);
