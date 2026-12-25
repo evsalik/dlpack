@@ -1,0 +1,453 @@
+//! A setup to share: the picks as a line of text, and what a pasted one would change (the page's `copySetup`,
+//! `pasted`, `leave`, `offered`, `between`, `differs`, `leftOut`, `useSetup`, `mineBack`). The text itself is
+//! made and read by `dlpack-setup-code`.
+
+use super::{Aside, FOV, links, swapped};
+use crate::action::{Effect, Focus};
+use crate::flow::say::{capital, low};
+use crate::flow::{Block, Copied, Link, Piece, Say, SayKind, State, build};
+use crate::model::Model;
+use crate::pack::Pack;
+use crate::picks::Picks;
+use crate::view::Panel;
+use dlpack_setup_code::{self as code, Code, Problem};
+
+/// What a paste brought.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Pasted {
+    Setup(Code),
+    /// The text holds no setup for this app.
+    Not(Problem),
+    /// Windows did not let the app at the clipboard. With Ctrl+V the player hands it over.
+    Shut,
+}
+
+/// The setup that was pasted last.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Given {
+    pub what: Pasted,
+    /// What using it has changed, as it was listed then.
+    pub used: Option<Vec<Block>>,
+}
+
+/// What a used setup took the place of.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Swap {
+    /// The picks as they were before the first of several setups that were tried.
+    pub mine: Picks,
+    /// The rows and mods that are others since.
+    pub ids: Vec<String>,
+    pub aside: Option<Aside>,
+    pub given: Given,
+}
+
+/// The preset's own rows: one line when both setups have a preset.
+const PARTS: [&str; 3] = ["textures", "filter", "shader"];
+
+/// Picks as the share code reads and changes them.
+#[derive(Clone)]
+struct Sheet<'a> {
+    pack: &'a Pack,
+    /// The picks at the start: a value of theirs may be no choice of the row.
+    first: &'a Picks,
+    s: Picks,
+}
+
+impl<'a> Sheet<'a> {
+    fn new(model: &'a Model) -> Sheet<'a> {
+        Sheet {
+            pack: &model.pack,
+            first: &model.s,
+            s: model.s.clone(),
+        }
+    }
+}
+
+impl code::Setup for Sheet<'_> {
+    fn value(&self, row: &str) -> String {
+        self.pack
+            .value(&self.s, row)
+            .map_or("undefined".into(), |v| v.to_string())
+    }
+
+    fn put(&mut self, row: &str, value: &str) {
+        let choice = self
+            .pack
+            .by(row)
+            .and_then(|d| d.opts.iter().find(|o| o.id.to_string() == value))
+            .map(|o| o.id.clone());
+        let before = || {
+            self.pack
+                .value(self.first, row)
+                .filter(|v| v.to_string() == value)
+        };
+        match choice.or_else(before) {
+            Some(v) => self.pack.put(&mut self.s, row, v),
+            // the setup said nothing there, and so it does again
+            None => {
+                self.s.values.remove(row);
+            }
+        }
+    }
+
+    fn usable(&self, row: &str) -> bool {
+        self.pack.usable(&self.s, row)
+    }
+
+    fn is_on(&self, name: &str) -> bool {
+        self.s.has(name)
+    }
+
+    fn switch(&mut self, name: &str, on: bool) {
+        self.s.mods.insert(name.to_string(), on);
+    }
+
+    fn fov(&self) -> f64 {
+        self.s.fov()
+    }
+
+    fn set_fov(&mut self, fov: f64) {
+        self.s.set("fov", fov);
+    }
+}
+
+/// What the share code has to know about the pack.
+fn sheet_of(pack: &Pack) -> code::Pack {
+    code::Pack {
+        version: pack.pack.clone(),
+        rows: pack
+            .settings
+            .iter()
+            .map(|d| code::Row {
+                id: d.id.clone(),
+                name: d.name.clone(),
+                choices: d.opts.iter().map(|o| o.id.to_string()).collect(),
+                only: d.only.is_some(),
+            })
+            .collect(),
+        mods: pack
+            .mods
+            .iter()
+            .map(|m| code::Mod {
+                name: m.name.clone(),
+                is_row: pack.as_choice(&m.name).is_some(),
+                by_shape: !m.at.is_empty(),
+            })
+            .collect(),
+    }
+}
+
+/// What the picks would be with those of a code, and what of it this pack or this PC can't do.
+struct Offer {
+    next: Picks,
+    kept: Vec<String>,
+    unknown: usize,
+    newer: bool,
+    version: String,
+    no_sol: bool,
+}
+
+fn offer(model: &Model, code: &Code) -> Offer {
+    let used = code::apply(&sheet_of(&model.pack), &Sheet::new(model), code, FOV);
+    Offer {
+        next: used.next.s,
+        kept: used.kept,
+        unknown: used.unknown,
+        newer: used.newer,
+        version: used.version,
+        no_sol: used.no_sol,
+    }
+}
+
+pub(crate) fn copy_setup(model: &mut Model, fx: &mut Vec<Effect>) {
+    fx.push(Effect::Copy {
+        what: Copied::Setup,
+        text: code::write(&sheet_of(&model.pack), &Sheet::new(model), FOV),
+    });
+}
+
+/// The panels that have a tab of their own.
+fn tab(open: Option<Panel>) -> Option<Panel> {
+    open.filter(|p| *p == Panel::Full || Panel::TABS.contains(p))
+}
+
+pub(crate) fn pasted(model: &mut Model, text: Option<String>, fx: &mut Vec<Effect>) {
+    if matches!(
+        model.flow.state,
+        State::Getting | State::Nonet | State::Lost | State::Installing | State::Ask
+    ) {
+        return;
+    }
+    if model.ui.open != Some(Panel::Paste) {
+        model.flow.memory.came_from = tab(model.ui.open);
+    }
+    let what = match text.as_deref().map(code::read) {
+        None => Pasted::Shut,
+        Some(Ok(code)) => Pasted::Setup(code),
+        Some(Err(problem)) => Pasted::Not(problem),
+    };
+    model.flow.memory.given = Some(Given { what, used: None });
+    model.flow.update.older = false;
+    model.flow.state = State::Ready;
+    build(model, Some(Panel::Paste), fx);
+    if let Some(first) = links(&offered(model)).next() {
+        fx.push(Effect::Focus(Focus::Link(first)));
+    }
+}
+
+/// "Leave it", "Close", Escape: back to the tab the paste came from.
+pub(crate) fn leave(model: &mut Model, fx: &mut Vec<Effect>) {
+    let to = model.flow.memory.came_from;
+    build(model, to, fx);
+    match to {
+        Some(Panel::Full) => fx.push(Effect::Focus(Focus::Link(Link::Paste))),
+        Some(t) => fx.push(Effect::Focus(Focus::Tab(t))),
+        None => {}
+    }
+}
+
+fn pair(links: Vec<Piece>) -> Block {
+    Block::Say(Say::new("", links).kind(SayKind::Pair))
+}
+
+fn lead(text: &str) -> Block {
+    Block::Lead {
+        text: text.into(),
+        link: None,
+    }
+}
+
+/// What a pasted setup would change.
+pub(crate) fn offered(model: &Model) -> Vec<Block> {
+    let Some(given) = &model.flow.memory.given else {
+        return Vec::new();
+    };
+    let problem = |text: &str, again: bool| {
+        let mut body = vec![Piece::text(text)];
+        if again {
+            body.push(Piece::link(Link::Paste, "Try again"));
+        }
+        vec![Block::Say(Say::new("Paste setup", body))]
+    };
+    let code = match &given.what {
+        Pasted::Setup(code) => code,
+        Pasted::Not(Problem::Missing) => {
+            return problem(
+                "There is no setup in the clipboard. Copy the line your friend sent, then try again.",
+                true,
+            );
+        }
+        Pasted::Not(Problem::Broken) => {
+            return problem("This setup is incomplete. Copy the whole line again.", true);
+        }
+        Pasted::Not(Problem::Newer) => {
+            return problem("This setup is from a newer app. Update the app first.", false);
+        }
+        Pasted::Shut => return problem("Press Ctrl+V to paste the setup.", false),
+    };
+    if let Some(used) = &given.used {
+        let mut out = vec![lead("Picked. Now press Install")];
+        out.extend(used.iter().cloned());
+        out.push(pair(vec![Piece::link(Link::Mine, "Put mine back")]));
+        return out;
+    }
+    let x = offer(model, code);
+    let t = between(&model.pack, &model.s, &x.next);
+    if !t.ids.is_empty() {
+        let mut out = vec![lead("This setup changes")];
+        out.extend(differs(model, &t, &x));
+        out.push(pair(vec![
+            Piece::link(Link::Use, "Use this setup"),
+            Piece::link(Link::Leave, "Leave it"),
+        ]));
+        return out;
+    }
+    let close = Piece::link(Link::Leave, "Close");
+    match left_out(model, &x) {
+        Some(out) => vec![
+            Block::Say(Say::text(
+                "Paste setup",
+                "You already have the rest of this setup picked.",
+            )),
+            out,
+            pair(vec![close]),
+        ],
+        None => vec![Block::Say(Say::new(
+            "Paste setup",
+            vec![Piece::text("You already have this setup picked."), close],
+        ))],
+    }
+}
+
+/// The picks of one setup that are others in another one.
+#[derive(Default)]
+struct Between {
+    /// Name, from, to, the row's id.
+    from: Vec<(String, String, String, String)>,
+    on: Vec<String>,
+    off: Vec<String>,
+    /// Every row and mod that differs, also those that have no line of their own.
+    ids: Vec<String>,
+}
+
+/// Texture resolution, filtering and shader detail are one line when both have a preset.
+fn between(pack: &Pack, a: &Picks, b: &Picks) -> Between {
+    let mut t = Between::default();
+    let whole = pack.preset_of(a) != "mix" && pack.preset_of(b) != "mix";
+    for d in &pack.settings {
+        let id = d.id.as_str();
+        let (old, now) = (pack.label(a, id), pack.label(b, id));
+        if old == now {
+            continue;
+        }
+        if id != "preset" {
+            t.ids.push(id.to_string());
+        }
+        let covered = if whole {
+            PARTS.contains(&id)
+        } else {
+            id == "preset"
+        };
+        if covered {
+            continue;
+        }
+        if d.toggle {
+            let on = pack.value(b, id).is_some_and(|v| v.is("on"));
+            if on { &mut t.on } else { &mut t.off }.push(d.name.clone());
+        } else {
+            t.from
+                .push((d.name.clone(), low(&old), low(&now), id.to_string()));
+        }
+    }
+    for m in &pack.mods {
+        if pack.as_choice(&m.name).is_none() && a.has(&m.name) != b.has(&m.name) {
+            t.ids.push(m.name.clone());
+            if b.has(&m.name) { &mut t.on } else { &mut t.off }.push(m.name.clone());
+        }
+    }
+    t
+}
+
+fn differs(model: &Model, t: &Between, x: &Offer) -> Vec<Block> {
+    let mut out = Vec::new();
+    let sol_here = model.was.as_ref().is_some_and(|w| w.is("light", "sol"));
+    if !t.from.is_empty() {
+        let line = |(name, a, b, id): &(String, String, String, String)| {
+            let mut l = vec![
+                Piece::text(format!("{name} from {a} to ")),
+                Piece::strong(b.as_str()),
+            ];
+            if id == "light" && x.next.is("light", "sol") && !sol_here {
+                l.push(Piece::text(", a download of 1 GB"));
+            }
+            Piece::row(l)
+        };
+        out.push(Block::Say(Say::new(
+            "Settings",
+            t.from.iter().map(line).collect(),
+        )));
+    }
+    for (word, l) in [("On", &t.on), ("Off", &t.off)] {
+        if !l.is_empty() {
+            out.push(Block::Say(Say::text(word, l.join(", "))));
+        }
+    }
+    out.extend(left_out(model, x));
+    let mut own = if x.kept.len() > 4 {
+        vec![format!("{} picks that are not in this setup", x.kept.len())]
+    } else {
+        x.kept.clone()
+    };
+    own.extend(["resolution", "processor type", "IAD keybind"].map(String::from));
+    let shaped = model.pack.mods.iter().filter(|m| !m.at.is_empty());
+    own.extend(shaped.map(|m| m.name.clone()));
+    if model.s.own.contains_key("fps") {
+        own.push("FPS limit".into());
+    }
+    if !model.pack.skins.is_empty() {
+        own.push("your own mods".into());
+    }
+    let stays = Piece::row(vec![Piece::text(capital(&own.join(", ")))]);
+    out.push(Block::Say(Say::new("Stays as it is", vec![stays])));
+    out
+}
+
+/// What this pack or this PC can't do.
+fn left_out(model: &Model, x: &Offer) -> Option<Block> {
+    let mut l = Vec::new();
+    if x.unknown > 0 {
+        let picks = format!("{} pick{}", x.unknown, if x.unknown > 1 { "s" } else { "" });
+        l.push(if x.newer {
+            format!(
+                "{picks} from the newer pack {}. Yours is {}.",
+                x.version, model.pack.pack
+            )
+        } else {
+            format!("{picks} your pack doesn't have.")
+        });
+    }
+    if x.no_sol {
+        l.push("Project Sol can't be picked on this PC right now.".into());
+    }
+    (!l.is_empty()).then(|| Block::Say(Say::text("Left out", l.join(" "))))
+}
+
+/// Gives `x` the picks `ids` of `to`.
+fn put_all(pack: &Pack, x: &mut Picks, to: &Picks, ids: &[String]) {
+    for id in ids {
+        if pack.by(id).is_some() {
+            if let Some(v) = pack.value(to, id) {
+                pack.put(x, id, v);
+            }
+        } else if x.mods.contains_key(id) {
+            x.mods.insert(id.clone(), to.has(id));
+        }
+    }
+}
+
+/// "Put mine back" gives back every pick the setup has changed, as it was before the first of several that were
+/// tried. The rest stays as it is by then.
+pub(crate) fn use_setup(model: &mut Model, fx: &mut Vec<Effect>) {
+    let Some(mut given) = model.flow.memory.given.clone() else {
+        return;
+    };
+    let Pasted::Setup(code) = &given.what else { return };
+    let x = offer(model, code);
+    given.used = Some(differs(model, &between(&model.pack, &model.s, &x.next), &x));
+    let mut mine = model.s.clone();
+    let memory = &mut model.flow.memory;
+    let aside = match memory.swap.take() {
+        Some(swap) => {
+            put_all(&model.pack, &mut mine, &swap.mine, &swap.ids);
+            swap.aside
+        }
+        None => memory.aside.take(),
+    };
+    memory.swap = Some(Swap {
+        ids: between(&model.pack, &mine, &x.next).ids,
+        mine,
+        aside,
+        given: given.clone(),
+    });
+    memory.given = Some(given);
+    memory.aside = None;
+    model.s = x.next;
+    swapped(model, Link::Mine, fx);
+}
+
+pub(crate) fn mine_back(model: &mut Model, fx: &mut Vec<Effect>) {
+    let Some(swap) = model.flow.memory.swap.take() else {
+        return;
+    };
+    put_all(&model.pack, &mut model.s, &swap.mine, &swap.ids);
+    model.flow.memory.aside = swap.aside;
+    model.flow.memory.given = Some(Given {
+        used: None,
+        ..swap.given
+    });
+    if model.ui.open != Some(Panel::Paste) {
+        model.flow.memory.came_from = model.ui.open;
+        build(model, Some(Panel::Paste), fx);
+    }
+    swapped(model, Link::Use, fx);
+}

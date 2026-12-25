@@ -1,0 +1,10 @@
+{
+ "heading": "Your setup is ready",
+ "panel": {"panel": "paste", "blocks": [{"say": {"name": "Paste setup", "body": [{"text": "You already have this setup picked."}, {"link": {"label": "Close", "act": "leave"}}], "kind": "plain"}}]},
+ "height": 50,
+ "runs": [
+  ["Paste setup", 0, 68.23, 15, "mid", "13px 400", false],
+  ["You already have this setup picked.", 120, 320.36, 15, "ink", "13px 400", true],
+  ["Close", 120, 153.56, 35, "mid", "13px 400", true]
+ ]
+}

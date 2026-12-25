@@ -20,6 +20,8 @@ use std::path::{Path, PathBuf};
 
 /// The file that marks a practice folder: a made-up game and Steam folder an install may be tried on.
 pub const MARKER: &str = ".oracle-sandbox";
+/// The backups and the log of a practice folder, in it.
+const PRACTICE_BACKUP: &str = "backup";
 
 #[derive(Clone, Debug, Default)]
 pub struct Options {
@@ -43,11 +45,27 @@ fn read_env(options: &Options, pack: &Pack) -> Env {
     let mut env = pc::env(&pack.dir);
     if let Some(dir) = &options.sandbox {
         env.steam_path = Some(dir.join("steam"));
-        env.backup_root = dir.join("backup");
+        env.backup_root = dir.join(PRACTICE_BACKUP);
         env.temp_dir = dir.join("temp");
         env.sol_cache_dirs = vec![dir.join("sol-cache")];
+        // a check names the processor, so that a made-up PC is read the same on every machine
+        #[cfg(feature = "test-server")]
+        if let Ok(name) = std::env::var("DLP_CPU") {
+            env.cpu = Some(dlpack_core::env::Cpu {
+                manufacturer: String::new(),
+                name,
+            });
+        }
     }
     env
+}
+
+/// The folder of the backups and the log, without reading the PC or a pack. None: the practice folder is none.
+pub fn backup_root(options: &Options) -> Option<PathBuf> {
+    match &options.sandbox {
+        Some(dir) => Some(checked_sandbox(dir).ok()?.join(PRACTICE_BACKUP)),
+        None => Some(pc::backups()),
+    }
 }
 
 /// The practice folder as a full path, or why it cannot be one.
@@ -249,8 +267,13 @@ impl Session {
             // something is not as the pack has it, and nobody measured it
             let mut unknown = picks.see.values().any(|v| v == "yours");
             for control in switches(&self.pack.manifest) {
-                if let Some(on) = position(control, "on").filter(|p| written(ctx, p)) {
-                    out.settings.push((quality::text(control, "name"), figure_of(on)));
+                // "off" is the pack as it is: anything else that is in the game is named, with its figure
+                let others = quality::positions(control)
+                    .into_iter()
+                    .filter(|p| quality::text(p, "id") != "off");
+                if let Some(there) = others.into_iter().find(|p| written(ctx, p)) {
+                    out.settings
+                        .push((quality::text(control, "name"), figure_of(there)));
                 }
             }
             let figures = row_figures(&self.pack.manifest);
@@ -268,6 +291,11 @@ impl Session {
                 out.settings_low = share("low");
             }
             out.settings.extend(parts);
+            out.config_scale = config_figure(&self.pack.manifest).map(|config| {
+                let of = |key: &str| share(key).unwrap_or_default();
+                let sum = (1.0 + of("base") / 100.0) * (1.0 + (of("farz") + of("ext")) / 100.0);
+                (1.0 + config / 100.0) / sum
+            });
         }
         let state = self.state();
         let noted = noted && str_of(prop(&state, "record")) == record_id(ctx);
@@ -577,10 +605,12 @@ impl Session {
                 .cloned()
                 .unwrap_or_default(),
             row_figures: row_figures(&self.pack.manifest),
+            config: config_figure(&self.pack.manifest),
             measured: prop(&self.pack.manifest, "measured")
                 .map(|m| quality::text(m, "about"))
                 .filter(|line| !line.is_empty()),
             figures: gain::averages(&self.pack.manifest),
+            elsewhere: elsewhere(&self.pack.manifest),
             fps_now: self.in_game(true).share(),
             whats_new: self.whats_new(),
             last_picks: None,
@@ -841,6 +871,17 @@ pub struct Switch {
     pub on: String,
     /// What "on" does to the FPS, percent. None: nobody has measured it.
     pub fps: Option<f64>,
+    /// Every choice, for a control with more than "off" and "on": the window shows a row of them. In the pack's
+    /// order, the pack's own ("off") first.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub choices: Vec<SwitchChoice>,
+}
+
+#[derive(Serialize, Debug, Clone, PartialEq)]
+pub struct SwitchChoice {
+    pub id: String,
+    pub label: String,
+    pub tip: String,
 }
 
 /// What a choice does to the FPS, percent.
@@ -918,10 +959,15 @@ pub struct Setup {
     pub estimate: Value,
     /// Row -> choice -> percent, for the rows of `with_figures`, under the page's names. A 0 is a figure too.
     pub row_figures: BTreeMap<String, BTreeMap<String, RowFigure>>,
+    /// What the settings give by themselves, measured, percent. None: the pack has no such figure.
+    pub config: Option<f64>,
     /// The pack's own line on who measured its figures, and on what. None: a pack from before there was one.
     pub measured: Option<String>,
     /// The mods that have a measured figure, [name, percent], in the pack's order.
     pub figures: Vec<(String, f64)>,
+    /// The mods whose figure is not of the test that `measured` speaks of: where `tested` has its own line, those it
+    /// gives no figure for.
+    pub elsewhere: Vec<String>,
     /// What the game has now against the plain game, as a share, by the pack's figures. None: nothing of the pack is
     /// in it.
     pub fps_now: Option<f64>,
@@ -1151,6 +1197,12 @@ fn switches(manifest: &Value) -> Vec<&Value> {
         .collect()
 }
 
+/// The positions of a switch that has more than its two: empty for an ordinary one.
+fn choices_of(control: &Value) -> Vec<&Value> {
+    let all = quality::positions(control);
+    if all.len() > 2 { all } else { Vec::new() }
+}
+
 fn position<'a>(control: &'a Value, id: &str) -> Option<&'a Value> {
     quality::positions(control)
         .into_iter()
@@ -1224,6 +1276,12 @@ fn row_figures(manifest: &Value) -> BTreeMap<String, BTreeMap<String, RowFigure>
             put(&id, choice, figure_of(p), is_measured(p));
         }
     }
+    for control in switches(manifest) {
+        let row = format!("see-{}", quality::text(control, "id"));
+        for p in choices_of(control) {
+            put(&row, quality::text(p, "id"), figure_of(p), is_measured(p));
+        }
+    }
     let rows = prop(manifest, "measured").and_then(|m| prop(m, "rows"));
     for (row, choices) in quality::MEASURED_ROWS {
         for choice in choices {
@@ -1233,6 +1291,31 @@ fn row_figures(manifest: &Value) -> BTreeMap<String, BTreeMap<String, RowFigure>
         }
     }
     out
+}
+
+/// The mods with a figure that `tested.mods` doesn't have, by name. None without a line of `tested`'s own: the
+/// pack's older line then says whose the figures are.
+fn elsewhere(manifest: &Value) -> Vec<String> {
+    let tested = prop(manifest, "tested");
+    if tested.and_then(|t| prop(t, "measured")).is_none() {
+        return Vec::new();
+    }
+    let here = tested.and_then(|t| prop(t, "mods"));
+    gain::averages(manifest)
+        .into_iter()
+        .map(|(name, _)| name)
+        .filter(|name| {
+            !ModEntry::all(manifest)
+                .iter()
+                .any(|m| m.name == *name && here.and_then(|h| h.get(&m.file)).is_some())
+        })
+        .collect()
+}
+
+/// `tested.config` of the manifest.
+fn config_figure(manifest: &Value) -> Option<f64> {
+    let config = prop(manifest, "tested").and_then(|t| prop(t, "config"));
+    number(&str_of(config)).filter(|v| *v > -100.0)
 }
 
 fn switch_rows(manifest: &Value) -> Vec<Switch> {
@@ -1247,6 +1330,14 @@ fn switch_rows(manifest: &Value) -> Vec<Switch> {
             off: tip(c, "off"),
             on: tip(c, "on"),
             fps: position(c, "on").and_then(figure_of),
+            choices: choices_of(c)
+                .into_iter()
+                .map(|p| SwitchChoice {
+                    id: quality::text(p, "id"),
+                    label: quality::text(p, "label"),
+                    tip: quality::text(p, "tip"),
+                })
+                .collect(),
         })
         .collect()
 }

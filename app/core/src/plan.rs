@@ -324,6 +324,16 @@ pub fn build(ctx: &Context, manifest: &Value, state: &State, env: &Env) -> Plan 
     } else {
         ar_text = format!("{pack_ar}  (pack; was: {was_ar})");
     }
+    // A player's own "Camera FOV" stays: without it the game takes its widest, and the same field of view looks wider.
+    let camera_fov = ctx
+        .user_gi
+        .get(gameinfo::CAMERA_FOV)
+        .filter(|v| NUMBER.is_match(v));
+    let mut pack_gameinfo = ctx.pack_gameinfo.clone();
+    if let Some(v) = camera_fov {
+        pack_gameinfo = gameinfo::with_line(&pack_gameinfo, "r_aspectratio", gameinfo::CAMERA_FOV, v);
+        gi_set.insert(gameinfo::CAMERA_FOV, v.clone());
+    }
 
     let keep_row = |row: &quality::Row| {
         state
@@ -445,7 +455,7 @@ pub fn build(ctx: &Context, manifest: &Value, state: &State, env: &Env) -> Plan 
     }
 
     let set: Vec<(String, String)> = gi_set.iter().map(|(k, v)| (k.to_string(), v.clone())).collect();
-    let (gi_text, missing) = gameinfo::merge(&ctx.pack_gameinfo, &set, &comment);
+    let (gi_text, missing) = gameinfo::merge(&pack_gameinfo, &set, &comment);
     for m in missing.iter().filter(|m| !m.is_empty()) {
         notes.push(format!(
             "gameinfo.gi: the pack file has no line for {m}, so that value was not carried over."
@@ -584,6 +594,9 @@ pub fn build(ctx: &Context, manifest: &Value, state: &State, env: &Env) -> Plan 
     review.push(format!("  Resolution       {res_text}"));
     review.push(format!("  Refresh rate     {refresh_text}"));
     review.push(format!("  r_aspectratio    {ar_text}"));
+    if let Some(v) = camera_fov {
+        review.push(format!("  Camera FOV       {v}  (yours, kept)"));
+    }
     if has_video {
         let kept: Vec<String> = always
             .iter()

@@ -31,8 +31,16 @@ fn temp(tag: &str) -> PathBuf {
 
 fn pack_dir() -> PathBuf {
     static DIR: OnceLock<PathBuf> = OnceLock::new();
-    DIR.get_or_init(|| common::unpack_zip(zip_bytes().unwrap(), &temp("pack")).unwrap())
-        .clone()
+    DIR.get_or_init(|| {
+        let dir = common::unpack_zip(zip_bytes().unwrap(), &temp("pack")).unwrap();
+        // the newer figures this app lays over the others change with every test of the pack: the tests that
+        // are about them write their own
+        let mut manifest = manifest_of(&dir);
+        manifest.as_object_mut().unwrap().remove("tested");
+        put(&dir.join("manifest.json"), manifest.to_string());
+        dir
+    })
+    .clone()
 }
 
 /// What the test pack's manifest says, so that no test names a version or a number a later pack changes.
@@ -670,6 +678,150 @@ mod installs {
         // after a game update Valve's gameinfo.gi is back
         put(&pc.citadel().join("gameinfo.gi"), STOCK_GI);
         check("after a game update");
+    }
+
+    /// The field of view a player picks is the only one in the game's file, wherever their own line stood before. Not
+    /// picked, the last line in a ConVars block counts, and what the game's file can't say shows the pack's own.
+    #[test]
+    fn a_picked_field_of_view_is_the_only_one() {
+        need_pack!();
+        let _t = turn();
+        let ratio = "r_aspectratio".to_string();
+        let own = |lines: &str| STOCK_GI.replace("\t\t\"fps_max\"", &format!("{lines}\t\t\"fps_max\""));
+        let block = "\tConVars\r\n\t{\r\n\t\tr_aspectratio \"1.9\"\r\n\t}\r\n";
+        let addons = |text: &str| {
+            text.replace(
+                "\t\t\tGame\t\t\t\tcitadel\r\n",
+                "\t\t\tGame\t\t\t\tcitadel/addons\r\n\t\t\tGame\t\t\t\tcitadel\r\n",
+            )
+        };
+        let pack = std::fs::read_to_string(pack_dir().join("gameinfo.gi")).unwrap();
+        let packs = gameinfo::values(Some(&pack), std::slice::from_ref(&ratio))
+            .get(&ratio)
+            .cloned()
+            .unwrap();
+        let by_hand = pack.replace(&format!("{ratio} \"{packs}\""), &format!("{ratio} \"1.9\""));
+        let packs: f64 = packs.parse().unwrap();
+        let line = own("\t\tr_aspectratio \"1.9\"\r\n");
+        let cases = [
+            ("no line", STOCK_GI.to_string(), "", packs),
+            ("a line", line.clone(), "", 1.9),
+            ("no quotes", own("\t\tr_aspectratio 1.9 // mine\r\n"), "", 1.9),
+            ("1.90", own("\t\t\"r_aspectratio\"\t\"1.90\"\r\n"), "", 1.9),
+            ("1.875", own("\t\tr_aspectratio \"1.875\"\r\n"), "", 1.875),
+            ("a comma", own("\t\tr_aspectratio \"1,9\"\r\n"), "", packs),
+            (
+                "2.2, then 1.9",
+                own("\t\tr_aspectratio \"2.2\"\r\n\t\tr_aspectratio \"1.9\"\r\n"),
+                "",
+                1.9,
+            ),
+            (
+                "1.9, then 2.2",
+                own("\t\tr_aspectratio \"1.9\"\r\n\t\tr_aspectratio \"2.2\"\r\n"),
+                "",
+                2.2,
+            ),
+            (
+                "a block before",
+                STOCK_GI.replace("\tConVars\r\n", &format!("{block}\tConVars\r\n")),
+                "",
+                1.9,
+            ),
+            (
+                "a block after",
+                STOCK_GI.replace("\t}\r\n}\r\n", &format!("\t}}\r\n{block}}}\r\n")),
+                "",
+                1.9,
+            ),
+            (
+                "outside the block",
+                STOCK_GI.replace("\tConVars\r\n", "\tr_aspectratio \"1.9\"\r\n\tConVars\r\n"),
+                "",
+                packs,
+            ),
+            (
+                "with a default",
+                own("\t\t\"r_aspectratio\"\r\n\t\t{\r\n\t\t\t\"default\" \"1.9\"\r\n\t\t}\r\n"),
+                "",
+                packs,
+            ),
+            ("mods, a line", addons(&line), "", 1.9),
+            ("mods, no line", addons(STOCK_GI), "", packs),
+            ("the pack's, by hand", by_hand, "", 1.9),
+            (
+                "autoexec only",
+                STOCK_GI.to_string(),
+                "r_aspectratio 1.9\r\n",
+                packs,
+            ),
+            ("autoexec too", line, "r_aspectratio 2.15\r\n", 1.9),
+        ];
+        for (what, gi, auto, shown) in cases {
+            let pc = Pc::new("ratio");
+            put(&pc.citadel().join("gameinfo.gi"), gi);
+            if !auto.is_empty() {
+                put(&pc.citadel().join("cfg/autoexec.cfg"), auto);
+            }
+            let mut session = pc.session();
+            let mut c = choices(&session.setup("test"));
+            assert_eq!(c.fov, shown, "{what}");
+            c.fov = 1.9;
+            installed(&mut session, &c);
+            let text = std::fs::read_to_string(pc.citadel().join("gameinfo.gi")).unwrap();
+            let lines: Vec<f64> = gameinfo::entries(&text)
+                .iter()
+                .filter(|e| !e.commented && e.key == ratio)
+                .map(|e| e.value.parse().unwrap())
+                .collect();
+            assert_eq!(lines, [1.9], "{what}");
+            session.reload();
+            assert_eq!(choices(&session.setup("test")).fov, 1.9, "{what}");
+        }
+    }
+
+    /// The game's "Camera FOV" makes the view wider or narrower at the same field of view. A player's own line for it
+    /// stays, also at the next install, and nobody else gets one.
+    #[test]
+    fn the_players_own_camera_fov_stays() {
+        need_pack!();
+        let _t = turn();
+        let camera = "citadel_camera_hero_fov".to_string();
+        let ratio = "r_aspectratio".to_string();
+        let names = [camera.clone(), ratio.clone()];
+        for (own, stays) in [(Some("80"), true), (Some("wide"), false), (None, false)] {
+            let pc = Pc::new("camera");
+            let line = own.map_or(String::new(), |v| format!("\t\t{camera} \"{v}\"\r\n"));
+            let gi = STOCK_GI.replace(
+                "\t\t\"fps_max\"",
+                &format!("\t\t{ratio} \"1.9\"\r\n{line}\t\t\"fps_max\""),
+            );
+            put(&pc.citadel().join("gameinfo.gi"), gi);
+            let mut session = pc.session();
+            for time in ["first install", "second install"] {
+                let mut c = choices(&session.setup("test"));
+                c.fov = 1.9;
+                installed(&mut session, &c);
+                let text = std::fs::read_to_string(pc.citadel().join("gameinfo.gi")).unwrap();
+                let got = gameinfo::values(Some(&text), &names);
+                assert_eq!(
+                    got.get(&ratio).map(String::as_str),
+                    Some("1.9"),
+                    "{own:?}, {time}"
+                );
+                assert_eq!(
+                    got.get(&camera).map(String::as_str),
+                    own.filter(|_| stays),
+                    "{own:?}, {time}"
+                );
+                assert_eq!(
+                    text.matches(&camera).count(),
+                    usize::from(stays),
+                    "{own:?}, {time}"
+                );
+                session.reload();
+            }
+        }
     }
 
     #[test]
@@ -1400,6 +1552,53 @@ fn rows(gain: &Gain) -> Vec<String> {
 
 #[cfg(not(feature = "practice-only"))]
 #[test]
+fn what_was_measured_for_this_app_is_laid_over_the_older_figures() {
+    need_pack!();
+    let _turn = turn();
+    let pc = Pc::new("tested");
+    let (file, ..) = FIGURES[0];
+    let set = measured_pack("tested-a", 1, |m| {
+        m["tested"] = json!({
+            "config": 32.8,
+            "estimate": { "base": 5 },
+            "measured": { "about": "Measured here." },
+            "mods": { file: { "gain": figure(20.0, 20.0) } },
+        });
+    });
+    let mut session = pc.session_with(set.pack());
+    let setup = session.setup("test");
+    // the parts `tested` doesn't name stay
+    assert_eq!(setup.estimate, json!({ "base": 5, "farz": 2, "ext": 1 }));
+    assert_eq!(setup.measured.as_deref(), Some("Measured here."));
+    assert_eq!(setup.config, Some(32.8));
+    assert!(setup.figures.iter().any(|f| f.1 == 20.0), "{:?}", setup.figures);
+    // every other mod's figure is from somewhere else than the line says
+    assert_eq!(setup.elsewhere.len(), setup.figures.len() - 1);
+    assert!(
+        setup
+            .figures
+            .iter()
+            .filter(|f| f.1 == 20.0)
+            .all(|f| !setup.elsewhere.contains(&f.0))
+    );
+
+    let c = choices(&setup);
+    let reply = install(&mut session, &c);
+    assert!(reply.ok, "{}: {}", reply.title, reply.why);
+    let g = *reply.gain.unwrap();
+    // one row for the settings, with what was measured of them; the total is the sum as ever
+    assert!(
+        rows(&g).contains(&"settings Settings 0.328".to_string()),
+        "{:?}",
+        rows(&g)
+    );
+    let mods = setup.figures.iter().fold(1.0, |f, m| f * (1.0 + m.1 / 100.0));
+    let sum: f64 = 1.05 * 1.03 * mods - 1.0;
+    assert_eq!(g.total, (sum * 10_000.0).round() / 10_000.0);
+}
+
+#[cfg(not(feature = "practice-only"))]
+#[test]
 fn each_install_shows_what_it_changed() {
     need_pack!();
     let _turn = turn();
@@ -1877,6 +2076,46 @@ fn switch_pack(tag: &str) -> Set {
     });
     small_things_at_1_6(&set);
     set
+}
+
+#[cfg(not(feature = "practice-only"))]
+#[test]
+fn a_third_position_makes_a_row_of_choices() {
+    need_pack!();
+    let _turn = turn();
+    let pc = Pc::new("three");
+    let with = switch_pack("three");
+    with.manifest(|m| {
+        let far = m["quality"]["controls"]
+            .as_array_mut()
+            .unwrap()
+            .iter_mut()
+            .find(|c| c["id"] == "far")
+            .unwrap();
+        let positions = far["positions"].as_array_mut().unwrap();
+        positions.insert(
+            1,
+            json!({ "id": "fewer", "label": "Most FPS", "tip": "Gone sooner.", "fps": "3", "video": {},
+                "gameinfo": { "r_size_cull_threshold": "2.4" } }),
+        );
+    });
+    let game = || std::fs::read_to_string(pc.citadel().join("gameinfo.gi")).unwrap();
+    let mut session = pc.session_with(with.pack());
+    let s = session.setup("test");
+    let ids: Vec<_> = s.switches[0].choices.iter().map(|c| c.id.as_str()).collect();
+    assert_eq!(ids, ["off", "fewer", "on"]);
+    assert!(s.switches[1].choices.is_empty());
+    let figure = &s.row_figures["see-far"]["fewer"];
+    assert_eq!((figure.fps, figure.measured), (3.0, false));
+    assert_eq!(choices(&s).see["far"], "off");
+    installed(&mut session, &choices(&s));
+
+    let mut c = choices(&session.setup("test"));
+    c.see.insert("far".into(), "fewer".into());
+    let g = *install(&mut session, &c).gain.unwrap();
+    assert_eq!(rows(&g), ["settings Small things 0.03"]);
+    assert!(game().contains("r_size_cull_threshold \"2.4\""));
+    assert_eq!(choices(&session.setup("test")).see["far"], "fewer");
 }
 
 #[cfg(not(feature = "practice-only"))]

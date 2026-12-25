@@ -1,0 +1,5 @@
+# GPUI at the pinned commit asks for Rust 1.100. The test window that passed on Windows was
+# built with exactly this one.
+[toolchain]
+channel = "1.100.1"
+components = ["rustfmt", "clippy"]

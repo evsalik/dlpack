@@ -110,7 +110,7 @@ fn beta_3_takes_the_new_app_and_it_starts_clean() {
         .collect();
     // the program holds its four newest entries, so beta.3's own is long gone from them
     assert!(
-        since.len() == 4 && since.iter().all(|v| v.starts_with("1.")),
+        since.len() == 4 && since.iter().all(|v| !v.contains("beta")),
         "{since:?}"
     );
     store.seen(APP);

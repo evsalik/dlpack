@@ -1,0 +1,45 @@
+# The window of app 2.0: drawn with GPUI, no WebView2. A workspace of its own, because GPUI needs
+# a newer Rust than the 1.3.x line is released with, and its crates stay out of that line's
+# Cargo.lock. README.md here says which GPUI this is and how to move to another.
+[workspace]
+members = ["kit", "text", "lists", "flows", "pictures", "program", "settings"]
+# GPUI's code, not ours: built as a dependency, not checked as a member
+exclude = ["vendor"]
+resolver = "3"
+
+[workspace.package]
+edition = "2024"
+publish = false
+
+[workspace.dependencies]
+# One commit of GPUI's main branch, never a branch name: see README.md before changing it.
+# Without its default features: a program asks for what it draws on (x11 on Linux), and on
+# Windows it takes gpui_platform_windows without "windows-manifest", so that the app's own
+# manifest stays the only one in the exe.
+gpui = { git = "https://github.com/zed-industries/gpui", rev = "cdd4e3f8a47e338e8a0f0142f8072668e9612cc6", default-features = false }
+gpui_platform = { git = "https://github.com/zed-industries/gpui", rev = "cdd4e3f8a47e338e8a0f0142f8072668e9612cc6", default-features = false }
+gpui_platform_windows = { git = "https://github.com/zed-industries/gpui", rev = "cdd4e3f8a47e338e8a0f0142f8072668e9612cc6", default-features = false }
+
+# GPUI's Windows backend with our two changes (README.md, "Which GPUI") takes the place of the one in
+# GPUI's repository.
+[patch."https://github.com/zed-industries/gpui"]
+gpui_platform_windows = { path = "vendor/gpui_platform_windows" }
+
+[profile.release]
+opt-level = "z"
+lto = true
+codegen-units = 1
+# an engine crash must reach the window, which then names the backup
+panic = "unwind"
+strip = true
+
+# Reading a picture is the one thing here that takes the processor a while: it is built for speed,
+# in the build one works with too. The exe does not grow by it.
+[profile.release.package]
+image.opt-level = 3
+image-webp.opt-level = 3
+
+[profile.dev.package]
+image.opt-level = 3
+image-webp.opt-level = 3
+dlpack-pictures.opt-level = 3

@@ -99,10 +99,7 @@ fn game_runs() -> Reply {
 /// The guards before anything in the game changes. The lock is held as long as the answer lives.
 pub(crate) fn ready(session: &Session, running: &dyn Fn() -> bool) -> Result<File, Reply> {
     if run::PRACTICE_ONLY && session.options.sandbox.is_none() {
-        return Err(refuse(
-            "Nothing was changed",
-            "This test build only installs into a practice folder.",
-        ));
+        return Err(refuse("Nothing was changed", run::PRACTICE_WORDS));
     }
     let lock = run::lock()?;
     if back::unfinished(&session.env) {
