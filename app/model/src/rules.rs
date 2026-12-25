@@ -283,6 +283,9 @@ impl Pack {
         let Some(v) = v else {
             return "undefined".to_string();
         };
+        if let Some((exact, n)) = self.own_at(s, id) {
+            return exact.show(n);
+        }
         d.opts
             .iter()
             .find(|o| o.id.same(&v))
@@ -312,6 +315,14 @@ impl Pack {
     /// Sets a row to one of its choices.
     pub fn put(&self, s: &mut Picks, id: &str, v: Val) {
         let Some(d) = self.by(id) else { return };
+        // a number of one's own is taken where the row's stretch has it
+        let v = match &d.exact {
+            Some(exact) if crate::exact::own_number(&v).is_some() => match exact.accept(&v) {
+                Some(v) => v,
+                None => return,
+            },
+            _ => v,
+        };
         let name = d.mod_name.clone().unwrap_or_default();
         if let Some(see) = &d.see {
             s.see.insert(see.clone(), v.to_string());

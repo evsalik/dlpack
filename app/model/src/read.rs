@@ -66,6 +66,8 @@ impl Pack {
             pack.settings[at].opts.retain(|o| !o.id.is("sol"));
         }
 
+        pack.read_exact(&setup.exact);
+
         // the page failed on a found game without picks: here it reads as no game
         let Some(mut picks) = setup.choices.clone().filter(|_| setup.found) else {
             return (pack, None);
@@ -122,7 +124,8 @@ impl Pack {
             return;
         };
         let d = &mut self.settings[at];
-        if d.opts.iter().any(|o| o.id.same(value)) {
+        let own = d.exact.as_ref().is_some_and(|e| e.accept(value).is_some());
+        if own || d.opts.iter().any(|o| o.id.same(value)) {
             return;
         }
         let mut label = match raw {
@@ -421,6 +424,7 @@ fn blank(id: String, topic: Topic) -> Setting {
         see: None,
         cost: 0.0,
         fps: None,
+        exact: None,
     }
 }
 

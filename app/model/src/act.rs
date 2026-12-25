@@ -105,6 +105,7 @@ impl Model {
         let mut see = self.read.see.clone();
         see.extend(std::mem::take(&mut x.see));
         x.see = see;
+        self.pack.settle_own(&mut x, Some(&self.read));
         x
     }
 

@@ -184,6 +184,7 @@ pub(crate) fn seeing(model: &Model, x: &Picks) -> Picks {
             x.skins.entry(k.clone()).or_insert(*v);
         }
     }
+    model.pack.settle_own(&mut x, model.flow.world.found.as_ref());
     x
 }
 
@@ -191,6 +192,12 @@ pub(crate) fn seeing(model: &Model, x: &Picks) -> Picks {
 fn choice<'a>(d: &'a Setting, v: &Value) -> Option<&'a Val> {
     let v: Val = serde_json::from_value(v.clone()).ok()?;
     d.opts.iter().map(|o| &o.id).find(|id| id.same(&v))
+}
+
+/// A number of one's own that the row's stretch still takes.
+fn own(d: &Setting, v: &Value) -> Option<Val> {
+    let v: Val = serde_json::from_value(v.clone()).ok()?;
+    d.exact.as_ref()?.accept(&v)
 }
 
 /// The entries of `last[key]` that pass. Nothing where there is no such list.
@@ -224,8 +231,8 @@ pub(crate) fn recall(model: &mut Model) {
     let mut out = Picks::default();
     for (k, v) in last.as_object().into_iter().flatten() {
         let row = pack.by(k).filter(|d| !d.generic && d.see.is_none());
-        if let Some(id) = row.and_then(|d| choice(d, v)) {
-            out.set(k, id.clone());
+        if let Some(id) = row.and_then(|d| choice(d, v).cloned().or_else(|| own(d, v))) {
+            out.set(k, id);
             continue;
         }
         let range = match k.as_str() {
@@ -266,7 +273,7 @@ pub(crate) fn recall(model: &mut Model) {
     });
     out.see = some(&last, "see", |k, v| {
         let d = pack.by(&format!("see-{k}")).filter(|_| s.see.contains_key(k))?;
-        choice(d, v).map(Val::to_string)
+        choice(d, v).cloned().or_else(|| own(d, v)).map(|v| v.to_string())
     });
     out.touched = out.mods.keys().map(|k| (k.clone(), true)).collect();
     let s = merge(model, &out, &Picks::default(), &model.s);
