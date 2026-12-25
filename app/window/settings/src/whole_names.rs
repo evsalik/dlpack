@@ -2,7 +2,7 @@
 
 use std::collections::HashMap;
 
-use dlpack_kit::{ARCHIVO_400, ARCHIVO_500, ARCHIVO_600, Type};
+use dlpack_kit::{ARCHIVO_400, ARCHIVO_500, ARCHIVO_600, Type, gap_in};
 use dlpack_model::view::{Control, RowKey, RowView};
 use dlpack_model::{Action, Model, Panel, Val};
 use harfrust::{FontRef, ShaperData, UnicodeBuffer};
@@ -126,4 +126,27 @@ fn a_row_that_waits_for_another_switch_has_its_whole_name() {
         assert!(snow.is_some_and(|row| row.waits && !row.notes.is_empty()));
         check(&mut m, "without the Low detail map");
     }
+}
+
+/// The main tabs are 26 apart where there is room, and "Full list" ends where the rows end.
+#[test]
+fn the_line_of_tabs_has_room_for_network_beside_the_players_own_mods() {
+    let mut setup: Value =
+        serde_json::from_str(include_str!("../../../model/tests/setups/installed-1080.json"))
+            .expect("a setup");
+    setup["steps"] = json!([{ "id": "x", "name": "X", "tab": "network", "start": "a",
+        "positions": [{ "id": "a", "label": "A", "tip": "." }] }]);
+    setup["skins"] = json!([{ "name": "Ivy skin", "file": "pak80_dir.vpk", "note": "" }]);
+    setup["choices"]["skins"] = json!({ "Ivy skin": true });
+    let mut model = Model::new();
+    model.apply(Action::Load {
+        setup: serde_json::from_value(setup).expect("the engine's setup"),
+        picks: None,
+    });
+    let width = fonts();
+    let tabs: Vec<_> = model.view().tabs.into_iter().filter(|tab| !tab.hidden).collect();
+    assert_eq!(tabs.len(), 7);
+    let widths: Vec<f32> = tabs.iter().map(|tab| width(&tab.label, Type::NAME)).collect();
+    let gap = gap_in(crate::ROW, &widths, 26.0);
+    assert!(gap > 25.0, "{gap} px apart");
 }

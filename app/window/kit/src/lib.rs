@@ -45,7 +45,7 @@ pub use scale::{Place, Placed, dots, screen, spot, tall, z, zoom};
 pub use slider::{Best, Slider, SliderRow};
 pub use state::{Key, Kit, KitOptions, wrap_words};
 pub use switch::{Note, Switch, SwitchRow, explanation, row_light, row_light_strength};
-pub use tabs::{Dot, Tab, Tabs};
+pub use tabs::{Dot, Tab, Tabs, gap_in};
 pub use text::{
     ARCHIVO_400, ARCHIVO_500, ARCHIVO_600, ARCHIVO_650, ARCHIVO_650_NARROW, Type, figure, text, wrapped,
 };
