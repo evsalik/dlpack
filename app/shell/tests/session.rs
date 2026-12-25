@@ -2097,7 +2097,7 @@ fn switch_pack(tag: &str) -> Set {
     let props = switch("props", "Loose props", "r_propsmaxdist", "600", "1200");
     let set = measured_pack(tag, 1, move |m| {
         let controls = m["quality"]["controls"].as_array_mut().unwrap();
-        controls.retain(|c| c["switch"] != json!(true));
+        controls.retain(|c| c["switch"] != json!(true) && c["tab"].is_null());
         controls.extend([far, props]);
     });
     small_things_at_1_6(&set);
@@ -2153,7 +2153,7 @@ fn a_switch_shows_again_what_the_pack_hides() {
     let with = switch_pack("switches");
     let without = measured_pack("no-switches", 1, |m| {
         let controls = m["quality"]["controls"].as_array_mut().unwrap();
-        controls.retain(|c| c["switch"] != json!(true));
+        controls.retain(|c| c["switch"] != json!(true) && c["tab"].is_null());
     });
     small_things_at_1_6(&without);
     let game = || std::fs::read_to_string(pc.citadel().join("gameinfo.gi")).unwrap();
@@ -2243,6 +2243,147 @@ fn a_switch_shows_again_what_the_pack_hides() {
     assert_eq!(game(), own);
     installed(&mut session, &c);
     assert_eq!(game(), default);
+}
+
+/// Two packs around the day a row came onto a tab and its line changed: before, the line was "0" and nobody could pick
+/// it. The second line changes with it and has no row.
+#[cfg(not(feature = "practice-only"))]
+fn packs_around_a_new_row(tag: &str) -> [Set; 2] {
+    let at = |id: &str, line: &str, value: &str| json!({ "id": id, "label": id, "tip": format!("It is {id}."), "video": {}, "gameinfo": { line: value } });
+    let smooth = "cl_smoothtime";
+    let row = json!({ "id": "glide", "name": "Glide", "tab": "network", "default": "game", "tip": "How it glides.",
+        "match": [smooth], "was": { smooth: "0.01" },
+        "positions": [at("jump", smooth, "0.01"), at("game", smooth, "0.2"), at("slow", smooth, "0.4")] });
+    let send = "cl_async_usercmd_send";
+    let quiet = json!({ "id": "sending", "name": "Sending", "default": "game", "match": [send], "was": { send: "true" },
+        "positions": [at("game", send, "false")] });
+    [
+        ("before", vec![], "0.01", "true"),
+        ("after", vec![row, quiet], "0.2", "false"),
+    ]
+    .map(|(when, rows, time, sends)| {
+        let set = measured_pack(&format!("{tag}-{when}"), 1, |m| {
+            let controls = m["quality"]["controls"].as_array_mut().unwrap();
+            controls.retain(|c| c["tab"].is_null() && c["was"].is_null());
+            controls.extend(rows);
+        });
+        let file = set.pack().join("gameinfo.gi");
+        let text = std::fs::read_to_string(&file).unwrap();
+        put(&file, with_line(&with_line(&text, smooth, time), send, sends));
+        set
+    })
+}
+
+/// gameinfo.gi with another value in the one line of this name.
+#[cfg(not(feature = "practice-only"))]
+fn with_line(text: &str, name: &str, value: &str) -> String {
+    let (line, old) = (
+        text.lines().find(|l| names_line(l, name)).unwrap(),
+        line_in(text, name),
+    );
+    let new = line.replacen(&format!("\"{old}\""), &format!("\"{value}\""), 1);
+    text.replacen(line, &new, 1)
+}
+
+#[cfg(not(feature = "practice-only"))]
+fn names_line(line: &str, name: &str) -> bool {
+    line.split_whitespace()
+        .next()
+        .is_some_and(|w| w.trim_matches('"') == name)
+}
+
+/// The value of this name in gameinfo.gi, which has exactly one line for it.
+#[cfg(not(feature = "practice-only"))]
+fn line_in(text: &str, name: &str) -> String {
+    let mut lines = text.lines().filter(|l| names_line(l, name));
+    let line = lines.next().unwrap();
+    assert!(lines.next().is_none(), "two lines for {name}");
+    let value = line.split_whitespace().nth(1).unwrap();
+    value.trim_matches('"').to_string()
+}
+
+#[cfg(not(feature = "practice-only"))]
+#[test]
+fn a_new_default_reaches_whoever_never_chose_and_nobody_else() {
+    need_pack!();
+    let _turn = turn();
+    let [before, after] = packs_around_a_new_row("steps");
+    let file = |pc: &Pc| pc.citadel().join("gameinfo.gi");
+    let game = |pc: &Pc| {
+        let text = std::fs::read_to_string(file(pc)).unwrap();
+        ["cl_smoothtime", "cl_async_usercmd_send"].map(|name| line_in(&text, name))
+    };
+    let by_hand = |pc: &Pc, name: &str, value: &str| {
+        let text = std::fs::read_to_string(file(pc)).unwrap();
+        put(&file(pc), with_line(&text, name, value));
+    };
+    let see = |s: &Setup| choices(s).see.get("glide").cloned();
+    let found = |s: &Setup| s.choices["see"].get("glide").cloned();
+
+    // a first install has the new values, and an old pack no row at all
+    let pc = Pc::new("steps-first");
+    assert!(pc.session_with(before.pack()).setup("test").steps.is_empty());
+    let mut session = pc.session_with(after.pack());
+    let s = session.setup("test");
+    let row = &s.steps[0];
+    assert_eq!(
+        (s.steps.len(), row.tab.as_str(), row.start.as_str()),
+        (1, "network", "game")
+    );
+    let ids: Vec<&str> = row.positions.iter().map(|p| p.id.as_str()).collect();
+    assert_eq!(ids, ["jump", "game", "slow"]);
+    installed(&mut session, &choices(&s));
+    assert_eq!(game(&pc), ["0.2", "false"]);
+
+    // an update: the row is not said to be anywhere, so that it is new, and its lines move
+    let pc = Pc::new("steps-update");
+    let mut session = pc.session_with(before.pack());
+    let s = session.setup("test");
+    installed(&mut session, &choices(&s));
+    assert_eq!(game(&pc), ["0.01", "true"]);
+    let mut session = pc.session_with(after.pack());
+    let s = session.setup("test");
+    assert_eq!(found(&s), None);
+    let s = installed(&mut session, &choices(&s));
+    assert_eq!(game(&pc), ["0.2", "false"]);
+    assert_eq!(see(&s).as_deref(), Some("game"));
+
+    // from now on the old values are a choice like any other, picked or written by hand
+    let mut c = choices(&s);
+    c.see.insert("glide".into(), "jump".into());
+    installed(&mut session, &c);
+    by_hand(&pc, "cl_async_usercmd_send", "true");
+    session.reload();
+    let s = session.setup("test");
+    assert_eq!(see(&s).as_deref(), Some("jump"));
+    installed(&mut session, &choices(&s));
+    assert_eq!(game(&pc), ["0.01", "true"]);
+
+    // a game update puts Valve's file back: the pick is remembered
+    put(&file(&pc), STOCK_GI);
+    session.reload();
+    let s = session.setup("test");
+    assert_eq!(see(&s).as_deref(), Some("jump"));
+    installed(&mut session, &choices(&s));
+    assert_eq!(game(&pc)[0], "0.01");
+
+    // values of the player's own in the old pack stay through the update, and are shown
+    let pc = Pc::new("steps-own");
+    let mut session = pc.session_with(before.pack());
+    let s = session.setup("test");
+    installed(&mut session, &choices(&s));
+    by_hand(&pc, "cl_smoothtime", "0.33");
+    by_hand(&pc, "cl_async_usercmd_send", "2");
+    let mut session = pc.session_with(after.pack());
+    let s = session.setup("test");
+    assert_eq!(see(&s).as_deref(), Some("yours"));
+    assert_eq!(s.yours.get("glide").map(String::as_str), Some("0.33"));
+    let s = installed(&mut session, &choices(&s));
+    assert_eq!(game(&pc), ["0.33", "2"]);
+    let mut c = choices(&s);
+    c.see.insert("glide".into(), "slow".into());
+    installed(&mut session, &c);
+    assert_eq!(game(&pc), ["0.4", "2"]);
 }
 
 /// Without r_farz the game takes the distance from r_mapextents, so one row moves both lines.
@@ -2417,7 +2558,8 @@ mod keeping {
         c.fov = 2.2;
         c.cpu = "4".into();
         c.farz = "default".into();
-        c.see.values_mut().for_each(|pick| *pick = "on".into());
+        let switches = c.see.values_mut().filter(|pick| *pick == "off");
+        switches.for_each(|pick| *pick = "on".into());
         c.voice = 50;
         c.thick = "2".into();
         c.flash = "classic".into();

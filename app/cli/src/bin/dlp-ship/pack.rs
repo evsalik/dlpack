@@ -385,6 +385,64 @@ fn check_figures(manifest: &Value, problems: &mut Vec<String>) {
     }
 }
 
+/// The lines of gameinfo.gi a control writes or looks at, in small letters.
+fn lines_of(control: &Value) -> BTreeSet<String> {
+    let writes = list(control, "positions")
+        .into_iter()
+        .filter_map(|p| p.get("gameinfo")?.as_object())
+        .flat_map(|o| o.keys().map(String::as_str));
+    writes
+        .chain(list(control, "match").into_iter().filter_map(Value::as_str))
+        .map(str::to_lowercase)
+        .collect()
+}
+
+/// A control with a `tab` is a row of choices there, and its explanations are always on the screen. `was`: what packs
+/// before this control wrote for its lines.
+fn check_steps(c: &Value, called: &str, personal: &BTreeSet<String>, problems: &mut Vec<String>) {
+    if let Some(was) = c.get("was") {
+        let lines = lines_of(c);
+        let good = |o: &serde_json::Map<String, Value>| {
+            !o.is_empty()
+                && o.iter()
+                    .all(|(k, v)| v.is_string() && lines.contains(&k.to_lowercase()))
+        };
+        if !was.as_object().is_some_and(good) {
+            problems.push(format!(
+                "{called}: \"was\" has the earlier values of lines this control writes, in quotes."
+            ));
+        }
+    }
+    let Some(tab) = c.get("tab") else { return };
+    if tab != "network" {
+        problems.push(format!(
+            "{called}: \"tab\" is \"network\", the only tab for such a row."
+        ));
+    }
+    if c.get("switch").is_some() {
+        problems.push(format!("{called}: a switch has no \"tab\"."));
+        return;
+    }
+    let bare = |v: &Value, words: &[&str]| words.iter().any(|w| text(v, w).is_empty());
+    if bare(c, &["id", "name", "tip"])
+        || list(c, "positions")
+            .iter()
+            .any(|p| bare(p, &["id", "label", "tip"]))
+    {
+        problems.push(format!(
+            "{called}: a row on a tab needs an id, a name and a tip, and each position an id, a label and a tip."
+        ));
+    }
+    if list(c, "positions").len() < 2 {
+        problems.push(format!("{called}: a row on a tab needs at least two positions."));
+    }
+    for line in lines_of(c).intersection(personal) {
+        problems.push(format!(
+            "{called}: {line} is also in gameinfoPersonal, so it stays as the player has it whatever is picked."
+        ));
+    }
+}
+
 /// The Graphics controls the window shows as an on/off switch: it finds nothing to show or to go back to in any
 /// other shape.
 fn check_switches(manifest: &Value, problems: &mut Vec<String>) {
@@ -409,6 +467,7 @@ fn check_switches(manifest: &Value, problems: &mut Vec<String>) {
             .into_iter()
             .find(|s| !s.is_empty())
             .unwrap_or_default();
+        check_steps(c, called, &personal, problems);
         match c.get("switch") {
             None | Some(Value::Bool(false)) => continue,
             Some(Value::Bool(true)) => {}
@@ -440,15 +499,7 @@ fn check_switches(manifest: &Value, problems: &mut Vec<String>) {
         if text(c, "default") != "off" {
             problems.push(format!("{called}: a switch has \"off\" as its default."));
         }
-        let writes = positions
-            .iter()
-            .filter_map(|p| p.get("gameinfo")?.as_object())
-            .flat_map(|o| o.keys().map(String::as_str));
-        let lines: BTreeSet<String> = writes
-            .chain(list(c, "match").into_iter().filter_map(Value::as_str))
-            .map(str::to_lowercase)
-            .collect();
-        for line in lines.intersection(&personal) {
+        for line in lines_of(c).intersection(&personal) {
             problems.push(format!(
                 "{called}: {line} is also in gameinfoPersonal, so it stays as the player has it and the switch \
                  could never be turned off again."
@@ -784,6 +835,17 @@ mod tests {
         let one = |changes: Value| pack(json!([with(changes)]), json!(["fps_max"]));
         // no switch: its positions, its default and its lines are its own business
         let plain = json!({"id": "filter", "default": "bi", "positions": [{"id": "bi", "gameinfo": {"fps_max": "0"}}]});
+        // a row of choices on a tab
+        let row = |changes: Value| {
+            let mut c = with(json!({"switch": null, "tab": "network", "positions": [
+                {"id": "off", "label": "Less", "tip": "Little.", "gameinfo": {"glow": "0"}},
+                {"id": "on", "label": "More", "tip": "Much.", "gameinfo": {"glow": "1"}},
+            ]}));
+            c.as_object_mut()
+                .unwrap()
+                .extend(changes.as_object().unwrap().clone());
+            pack(json!([c]), json!(["fps_max"]))
+        };
         for good in [
             json!({}),
             json!({"quality": {}}),
@@ -796,6 +858,8 @@ mod tests {
             ]})),
             one(json!({"switch": false, "default": "high"})),
             one(json!({"switch": null, "default": "high"})),
+            one(json!({"was": {"Glow": "0"}})),
+            row(json!({})),
         ] {
             assert_eq!(wrong(&good), [""; 0], "{good}");
         }
@@ -828,6 +892,23 @@ mod tests {
                 pack(json!([{"id": "Glow"}, with(json!({}))]), json!([])),
                 "there twice",
             ),
+            (row(json!({"tab": "sound"})), "the only tab"),
+            (row(json!({"tip": ""})), "needs an id, a name and a tip, and each"),
+            (
+                row(json!({"positions": [
+                    {"id": "off", "label": "Less"}, {"id": "on", "label": "More", "tip": "Much."},
+                ]})),
+                "each position",
+            ),
+            (
+                row(json!({"positions": [{"id": "off", "label": "Less", "tip": "Little."}]})),
+                "at least two",
+            ),
+            (row(json!({"match": ["fps_max"]})), "gameinfoPersonal"),
+            (one(json!({"tab": "network"})), "a switch has no"),
+            (one(json!({"was": {"fog": "1"}})), "earlier values"),
+            (one(json!({"was": {"glow": 1}})), "earlier values"),
+            (one(json!({"was": {}})), "earlier values"),
         ] {
             let problems = wrong(&bad);
             assert!(
