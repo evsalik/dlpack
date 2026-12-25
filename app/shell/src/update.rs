@@ -9,7 +9,7 @@
 //! The app's list is release.json. 7.0.0-beta.3, from before the app had numbers of its own, reads app.json and
 //! hands over to this app: see [`Store::drawn_answer`].
 use crate::{fetch, pack};
-use dlpack_core::download::Downloader;
+use dlpack_core::download::{Downloader, Response};
 use semver::Version;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -17,14 +17,17 @@ use sha2::{Digest, Sha256};
 use std::ffi::OsString;
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
-use std::time::{Duration, Instant};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 /// The repository's files: by branch or by commit.
 pub const REPO_RAW: &str = "https://raw.githubusercontent.com/evsalik/dlpack/";
 pub const RAW_BASE: &str = "https://raw.githubusercontent.com/evsalik/dlpack/main/";
 pub const RELEASE_BASE: &str = "https://github.com/evsalik/dlpack/releases/download/";
 /// GitHub's API for the main branch's files: current at once, where a raw file may be minutes old. 60 an hour
-/// without an account, so only a press of the check button uses it.
+/// without an account for one address, so only the check at a start and a press of the check button use it: see
+/// [`Look`].
 pub const API_BASE: &str = "https://api.github.com/repos/evsalik/dlpack/contents/";
 
 /// The list of app versions. (app.json is what 7.0.0-beta.3 reads; this app never does.)
@@ -35,6 +38,10 @@ pub const APP_CHANGELOG: &str = include_str!(concat!(env!("CARGO_MANIFEST_DIR"),
 
 const LIST_LIMIT: u64 = 64 * 1024;
 const APP_LIMIT: u64 = 200 * 1024 * 1024;
+/// How long the API has for its answer. It takes a third of a second, and the raw file is there if it doesn't.
+const API_WAIT: Duration = Duration::from_secs(3);
+/// After the API refused (the hourly limit) it is not asked again for this many seconds.
+const API_REST: u64 = 60 * 60;
 
 /// What the page is told (APP.update). `state` is one of the design's: checking, current, downloading, restart,
 /// pack, offline, failed, closed.
@@ -102,6 +109,8 @@ pub struct Memory {
     pub report: Option<String>,
     /// The entry in the Start menu was made, or the player decided about it: an install doesn't make it any more.
     pub start_menu: bool,
+    /// When GitHub's API last refused to answer, in seconds since 1970. 0: never.
+    pub api_refused: u64,
 }
 
 /// What this app reads of 7.0.0-beta.3's updates.json. It never writes that file, so going back to beta.3 finds it
@@ -117,11 +126,22 @@ struct Beta3 {
 #[derive(Clone, Debug)]
 pub struct Store {
     pub dir: PathBuf,
+    /// Set once a check has run: later ones that nobody asked for read the raw files.
+    looked: Arc<AtomicBool>,
 }
 
 impl Store {
     pub fn new(dir: PathBuf) -> Store {
-        Store { dir }
+        Store {
+            dir,
+            looked: Arc::default(),
+        }
+    }
+
+    /// Whether the API's refusal is less than an hour old. One from the future (the clock was set back) is not.
+    fn api_rests(&self) -> bool {
+        let at = self.memory().api_refused;
+        at != 0 && seconds().checked_sub(at).is_some_and(|age| age < API_REST)
     }
 
     fn file(&self) -> PathBuf {
@@ -287,26 +307,84 @@ pub fn get_list(net: &dyn Downloader, name: &str, limit: u64) -> Result<Vec<u8>,
     get_text(net, &format!("{RAW_BASE}{name}"), limit)
 }
 
-/// A list and what it says. When the player asked, GitHub's API is read first; if that gives nothing usable (no
-/// answer, the hourly limit), the raw file is read and `stale` is set: it may be some minutes old.
-pub fn read_latest<T>(
-    net: &dyn Downloader,
-    name: &str,
-    limit: u64,
+fn seconds() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs())
+}
+
+/// One check's way to the lists. The first check of a run and every press of the button read GitHub's API first,
+/// which is current at once. Other checks read the raw files, which may be some minutes old.
+pub struct Look<'a> {
+    store: &'a Store,
     asked: bool,
-    stale: &mut bool,
-    parse: impl Fn(&[u8]) -> Result<T, NoList>,
-) -> Result<T, NoList> {
-    if asked && let Ok(found) = get_text(net, &format!("{API_BASE}{name}"), limit).and_then(|b| parse(&b)) {
-        return Ok(found);
+    /// Whether the API is still to be asked.
+    api: bool,
+    /// A list the player asked for could only be read from the raw files.
+    pub stale: bool,
+}
+
+impl<'a> Look<'a> {
+    pub fn new(store: &'a Store, asked: bool) -> Look<'a> {
+        let first = !store.looked.swap(true, Ordering::SeqCst);
+        Look {
+            store,
+            asked,
+            api: (asked || first) && !store.api_rests(),
+            stale: false,
+        }
     }
-    let found = parse(&get_list(net, name, limit)?)?;
-    *stale |= asked;
-    Ok(found)
+
+    /// A list on the main branch and what it says. Whatever goes wrong with the API, the raw file is read.
+    pub fn read<T>(
+        &mut self,
+        net: &dyn Downloader,
+        name: &str,
+        limit: u64,
+        parse: impl Fn(&[u8]) -> Result<T, NoList>,
+    ) -> Result<T, NoList> {
+        if self.api
+            && let Some(found) = self.ask_api(net, name, limit, &parse)
+        {
+            return Ok(found);
+        }
+        let found = parse(&get_list(net, name, limit)?)?;
+        self.stale |= self.asked;
+        Ok(found)
+    }
+
+    fn ask_api<T>(
+        &mut self,
+        net: &dyn Downloader,
+        name: &str,
+        limit: u64,
+        parse: &impl Fn(&[u8]) -> Result<T, NoList>,
+    ) -> Option<T> {
+        let answer = net.get_within(&format!("{API_BASE}{name}"), API_WAIT);
+        let refused = |e: &String| e.contains("(403)") || e.contains("(429)");
+        if answer.as_ref().err().is_some_and(refused) {
+            let _ = self.store.change(|m| m.api_refused = seconds());
+            self.api = false;
+            return None;
+        }
+        match text_of(answer, limit) {
+            Ok(bytes) => parse(&bytes).ok(),
+            // no answer in time: the next list is not waited for as well
+            Err(NoList::Offline) => {
+                self.api = false;
+                None
+            }
+            Err(_) => None,
+        }
+    }
 }
 
 fn get_text(net: &dyn Downloader, url: &str, limit: u64) -> Result<Vec<u8>, NoList> {
-    let response = net.get(url, 0).map_err(|e| {
+    text_of(net.get(url, 0), limit)
+}
+
+fn text_of(answer: Result<Response<'_>, String>, limit: u64) -> Result<Vec<u8>, NoList> {
+    let response = answer.map_err(|e| {
         // the downloader's message names the status, or has none when no server answered
         if e.contains("(404)") {
             NoList::Missing
@@ -437,8 +515,9 @@ pub fn check(store: &Store, net: &(dyn Downloader + Sync), have: &Have, on: &mut
     check_with(store, net, have, false, on);
 }
 
-/// [`check`], with `asked` when the player pressed the button: then the newest lists are asked for, not the copies
-/// GitHub keeps for some minutes. The check on start leaves it false.
+/// [`check`], with `asked` when the player pressed the button. The first check of a run and every press ask for
+/// the newest lists, not the copies GitHub keeps for some minutes: see [`Look`]. Only a press says so when it could
+/// not get them.
 pub fn check_with(
     store: &Store,
     net: &(dyn Downloader + Sync),
@@ -453,11 +532,10 @@ pub fn check_with(
     }
     let mut problem = report.map(Update::failed);
     let mut missing = 0;
-    // a list that was asked for and could only be read from the raw files
-    let mut stale = false;
+    let mut look = Look::new(store, asked);
 
     if have.app_updates {
-        match check_app(store, net, have.app, asked, &mut stale, on) {
+        match check_app(store, net, have.app, &mut look, on) {
             Ok(Some(version)) => return on(Update::of("restart", "app", &version)),
             Ok(None) => {}
             Err(NoList::Missing) => missing += 1,
@@ -469,11 +547,11 @@ pub fn check_with(
     }
 
     let found = match have.mods {
-        Some(serial) => check_mods(store, net, have.app, serial, asked, &mut stale, on),
+        Some(serial) => check_mods(store, net, have.app, serial, &mut look, on),
         None => Ok(None),
     };
     let current = || Update {
-        stale: stale.then_some(true),
+        stale: look.stale.then_some(true),
         ..Update::state("current")
     };
     let last = match found {
@@ -498,12 +576,11 @@ fn check_app(
     store: &Store,
     net: &dyn Downloader,
     current: &str,
-    asked: bool,
-    stale: &mut bool,
+    look: &mut Look<'_>,
     on: &mut dyn FnMut(Update),
 ) -> Result<Option<String>, NoList> {
     let waiting = store.staged_app(current).map(|(v, _)| v);
-    let listed = match read_latest(net, APP_LIST, LIST_LIMIT, asked, stale, parse_list) {
+    let listed = match look.read(net, APP_LIST, LIST_LIMIT, parse_list) {
         // without a connection, what was downloaded before can still be put in place
         Err(e) => return waiting.map(|v| Ok(Some(v))).unwrap_or(Err(e)),
         Ok(listed) => listed,
@@ -541,15 +618,14 @@ fn check_mods(
     net: &(dyn Downloader + Sync),
     app: &str,
     shown: u64,
-    asked: bool,
-    stale: &mut bool,
+    look: &mut Look<'_>,
     on: &mut dyn FnMut(Update),
 ) -> Result<Option<String>, NoList> {
     // one that was downloaded earlier and is not shown yet
     let ready = fetch::current(store)
         .filter(|(i, _)| i.serial > shown)
         .map(|(i, _)| i.pack);
-    let index = match fetch::wanted_latest(store, net, app, asked, stale) {
+    let index = match fetch::wanted_latest(store, net, app, look) {
         Err(e) => return ready.map(|v| Ok(Some(v))).unwrap_or(Err(e)),
         Ok(fetch::Wanted::NeedsApp(why)) => return Err(NoList::Failed(why)),
         Ok(fetch::Wanted::Get(index)) if index.serial > shown => index,
@@ -774,9 +850,9 @@ pub struct Redirect<D> {
 }
 
 #[cfg(any(not(window), feature = "test-server"))]
-impl<D: Downloader> Downloader for Redirect<D> {
-    fn get(&self, url: &str, from: u64) -> Result<dlpack_core::download::Response<'_>, String> {
-        let url = if let Some(rest) = url.strip_prefix(RAW_BASE) {
+impl<D: Downloader> Redirect<D> {
+    fn to(&self, url: &str) -> Result<String, String> {
+        Ok(if let Some(rest) = url.strip_prefix(RAW_BASE) {
             format!("{}raw/{rest}", self.server)
         } else if let Some(rest) = url.strip_prefix(API_BASE) {
             format!("{}api/{rest}", self.server)
@@ -786,8 +862,18 @@ impl<D: Downloader> Downloader for Redirect<D> {
             format!("{}releases/{rest}", self.server)
         } else {
             return Err("not an address of the project".into());
-        };
-        self.inner.get(&url, from)
+        })
+    }
+}
+
+#[cfg(any(not(window), feature = "test-server"))]
+impl<D: Downloader> Downloader for Redirect<D> {
+    fn get(&self, url: &str, from: u64) -> Result<Response<'_>, String> {
+        self.inner.get(&self.to(url)?, from)
+    }
+
+    fn get_within(&self, url: &str, time: Duration) -> Result<Response<'_>, String> {
+        self.inner.get_within(&self.to(url)?, time)
     }
 
     fn pause(&self, _: Duration) {

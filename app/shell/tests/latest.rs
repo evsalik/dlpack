@@ -1,10 +1,11 @@
-//! The app's version rules, and what a press of the check button asks for. A server on this PC plays GitHub.
+//! The app's version rules, and which lists a check asks for. A server on this PC plays GitHub.
 mod common;
 use common::server::{Server, sha, temp};
 use dlpack_core::download::HttpDownloader;
 use dlpack_shell::update::{self, Have, Redirect, Store, Update};
 use std::collections::BTreeMap;
 use std::net::TcpListener;
+use std::time::{Duration, Instant};
 
 #[test]
 fn the_app_s_own_numbers_are_later_than_its_first_releases() {
@@ -67,25 +68,165 @@ fn list_of(version: &str) -> String {
 }
 
 #[test]
-fn a_press_reads_the_newest_lists_and_a_start_does_not() {
-    let store = Store::new(temp("asked"));
+fn a_start_and_a_press_read_the_newest_lists() {
+    for asked in [false, true] {
+        let store = Store::new(temp(&format!("newest {asked}")));
+        let server = Server::new();
+        server.put("raw/release.json", list_of("1.0.0"));
+        server.put("api/release.json", list_of("1.0.1"));
+        server.put("releases/v1.0.1/app.exe", *b"MZ new");
+        let seen = run(&store, &server, "1.0.0", None, asked);
+        assert_eq!(last(&seen).state, "restart", "{seen:?}");
+        assert_eq!(last(&seen).version.as_deref(), Some("1.0.1"));
+        assert_eq!(
+            server.take_asked(),
+            ["api/release.json", "releases/v1.0.1/app.exe"]
+        );
+    }
+}
+
+#[test]
+fn a_start_gets_mods_the_raw_list_does_not_show_yet() {
+    let store = Store::new(temp("start mods"));
     let server = Server::new();
+    server.put("api/release.json", list_of("1.0.0"));
+    server.publish(&small_pack("6.5.0-beta.8"), 1, "");
+    server.put(
+        "api/mods.json",
+        server.publish_files(&small_pack("6.5.0-beta.9"), 2, ""),
+    );
+    let seen = run(&store, &server, "1.0.0", Some(1), false);
+    assert_eq!(
+        (last(&seen).state, last(&seen).version.as_deref()),
+        ("pack", Some("6.5.0-beta.9")),
+        "{seen:?}"
+    );
+    let asked = server.take_asked();
+    assert!(!asked.iter().any(|p| p.starts_with("raw/")), "{asked:?}");
+}
+
+#[test]
+fn only_the_first_check_of_a_run_asks_the_api_by_itself() {
+    let store = Store::new(temp("once"));
+    let server = Server::new();
+    server.put("api/release.json", list_of("1.0.0"));
     server.put("raw/release.json", list_of("1.0.0"));
-    server.put("api/release.json", list_of("1.0.1"));
-    server.put("releases/v1.0.1/app.exe", *b"MZ new");
-
-    // on start: the raw files only
-    let seen = run(&store, &server, "1.0.0", None, false);
-    assert_eq!((last(&seen).state, last(&seen).stale), ("current", None));
+    run(&store, &server, "1.0.0", None, false);
+    assert_eq!(server.take_asked(), ["api/release.json"]);
+    // a later check nobody asked for, of the same run, with a copy of the store
+    run(&store.clone(), &server, "1.0.0", None, false);
     assert_eq!(server.take_asked(), ["raw/release.json"]);
+    run(&store, &server, "1.0.0", None, true);
+    assert_eq!(server.take_asked(), ["api/release.json"]);
+}
 
-    let seen = run(&store, &server, "1.0.0", None, true);
-    assert_eq!(last(&seen).state, "restart", "{seen:?}");
-    assert_eq!(last(&seen).version.as_deref(), Some("1.0.1"));
+/// The app's and the mods' lists on the raw side, and both on the API's.
+fn published() -> Server {
+    let server = Server::new();
+    server.publish(&small_pack("6.5.0-beta.8"), 1, "");
+    server.put("raw/release.json", list_of("1.0.0"));
+    server.put("api/release.json", list_of("1.0.0"));
+    server.put("api/mods.json", server.get("raw/mods.json").unwrap());
+    server
+}
+
+#[test]
+fn a_refusal_leaves_the_api_alone_for_an_hour() {
+    for status in ["403 Forbidden", "429 Too Many Requests"] {
+        let dir = temp(&format!("limit {}", &status[..3]));
+        let server = published();
+        server.refuse("api/release.json", status);
+        // the start: the raw files, and nothing is said
+        let seen = run(&Store::new(dir.clone()), &server, "1.0.0", Some(1), false);
+        assert_eq!(
+            (last(&seen).state, last(&seen).stale),
+            ("current", None),
+            "{seen:?}"
+        );
+        assert_eq!(
+            server.take_asked(),
+            ["api/release.json", "raw/release.json", "raw/mods.json"]
+        );
+        // the next start, and a press, which says the lists may be old
+        let store = Store::new(dir.clone());
+        run(&store, &server, "1.0.0", Some(1), false);
+        assert_eq!(server.take_asked(), ["raw/release.json", "raw/mods.json"]);
+        let seen = run(&store, &server, "1.0.0", Some(1), true);
+        assert_eq!(last(&seen).stale, Some(true), "{seen:?}");
+        assert_eq!(server.take_asked(), ["raw/release.json", "raw/mods.json"]);
+    }
+}
+
+#[test]
+fn the_api_is_asked_again_after_the_hour_and_after_a_clock_set_back() {
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_secs();
+    for (name, refused, api) in [
+        ("old", now - 3601, true),
+        ("fresh", now - 3000, false),
+        ("future", now + 86_400, true),
+    ] {
+        let store = Store::new(temp(name));
+        store.change(|m| m.api_refused = refused).unwrap();
+        let server = published();
+        run(&store, &server, "1.0.0", None, false);
+        let first = if api {
+            "api/release.json"
+        } else {
+            "raw/release.json"
+        };
+        assert_eq!(server.take_asked(), [first], "{name}");
+    }
+}
+
+#[test]
+fn a_slow_api_is_given_up_for_both_lists() {
+    let store = Store::new(temp("slow"));
+    let server = published();
+    server.delay("api/release.json", Duration::from_secs(20));
+    let started = Instant::now();
+    let seen = run(&store, &server, "1.0.0", Some(1), false);
+    let took = started.elapsed();
+    assert_eq!(
+        (last(&seen).state, last(&seen).stale),
+        ("current", None),
+        "{seen:?}"
+    );
+    assert!(
+        took >= Duration::from_secs(3) && took < Duration::from_secs(10),
+        "{took:?}"
+    );
     assert_eq!(
         server.take_asked(),
-        ["api/release.json", "releases/v1.0.1/app.exe"]
+        ["api/release.json", "raw/release.json", "raw/mods.json"]
     );
+    // slow is not a refusal: nothing is remembered
+    assert_eq!(store.memory().api_refused, 0);
+}
+
+#[test]
+fn a_start_without_a_connection_is_offline_and_remembers_nothing() {
+    let store = Store::new(temp("start offline"));
+    let gone = TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap();
+    let net = Redirect {
+        inner: HttpDownloader,
+        server: format!("http://{gone}/"),
+    };
+    let have = Have {
+        app: "1.0.0",
+        mods: Some(1),
+        app_updates: true,
+    };
+    let mut seen = Vec::new();
+    update::check(&store, &net, &have, &mut |u| seen.push(u));
+    assert_eq!(
+        (last(&seen).state, last(&seen).stale),
+        ("offline", None),
+        "{seen:?}"
+    );
+    assert_eq!(store.memory().api_refused, 0);
 }
 
 #[test]
@@ -203,7 +344,11 @@ fn a_final_app_is_not_offered_an_older_beta() {
         put_release(&server, stable, Some("1.0.0-beta.4"));
         let found = last(&run(&store, &server, "1.0.0", None, false));
         assert_eq!(found.state, "current", "{stable:?}: {found:?}");
-        assert_eq!(server.take_asked(), ["raw/release.json"], "nothing is downloaded");
+        assert_eq!(
+            server.take_asked(),
+            ["api/release.json", "raw/release.json"],
+            "nothing is downloaded"
+        );
     }
 }
 
