@@ -12,6 +12,7 @@
 //! | `"close"` | the window's X |
 //! | `"view"` | as `"painted"`, and the line that comes back holds the whole `View` under `view` |
 //! | `"boxes"` | as `"painted"`, and the line holds under `boxes` every line of text drawn and where (`kit::TextBox`) |
+//! | `"spots"` | as `"boxes"`, and the line also holds under `spots` every part that answers the pointer (`kit::Spot`), under `stops` the Tab stops in their order and under `focus` the one that has the keyboard |
 //! | `{"clock": "stopped"}`, `{"clock": "running"}` | the clock stands where it is, or runs on from there |
 //! | `{"adv": <ms>}` | moves a stopped clock on |
 //! | `{"wait": <ms>}` | lets real time pass before the line comes back |
@@ -26,6 +27,9 @@
 //!  "window": {"width": 840, "height": 573, "x": 860, "y": 40, "scale": 1.5, "design": [560, 382]},
 //!  "clock": {"now": 1520.0, "stopped": false}, "moving": true, "drawn": true}
 //! ```
+//!
+//! `acts` comes on top where a click or a key of a real mouse or keyboard did something since the line before: the
+//! Actions the window's parts sent, those of `{"act": ..}` not among them.
 //!
 //! `re` counts the lines that came in, from 1. A line with `"re": null` comes by itself whenever the window
 //! shows something new that no line asked for: the first picture, a step of an install. `main`, `open`,
@@ -54,6 +58,7 @@ pub enum In {
     Close,
     View,
     Boxes,
+    Spots,
     Clock(Pace),
     Adv(f64),
     Wait(u64),
@@ -87,6 +92,8 @@ pub struct Waiting {
     pub whole: bool,
     /// The boxes of the text drawn go into it too.
     pub boxes: bool,
+    /// And the parts that answer the pointer and the keyboard.
+    pub spots: bool,
     /// Not before nothing moves any more.
     pub rest: bool,
     /// Not before this moment.
@@ -102,6 +109,7 @@ impl Waiting {
             re,
             whole: false,
             boxes: false,
+            spots: false,
             rest: false,
             until: None,
             since: Instant::now(),
@@ -155,6 +163,10 @@ pub struct Said<'a> {
     pub view: Option<Value>,
     /// The text drawn and where, if it was asked for.
     pub boxes: Option<Value>,
+    /// `spots`, `stops` and `focus`, if they were asked for.
+    pub spots: Option<Value>,
+    /// What the player did by mouse and keys since the line before.
+    pub acts: Vec<Value>,
 }
 
 impl Said<'_> {
@@ -180,6 +192,12 @@ impl Said<'_> {
         if let Some(boxes) = self.boxes {
             line["boxes"] = boxes;
         }
+        if let (Some(line), Some(Value::Object(spots))) = (line.as_object_mut(), self.spots) {
+            line.extend(spots);
+        }
+        if !self.acts.is_empty() {
+            line["acts"] = json!(self.acts);
+        }
         line.to_string()
     }
 }
@@ -201,6 +219,8 @@ pub struct Pipe {
     pub news: bool,
     /// What the desk asked of the window since the last line out.
     pub asks: Vec<Value>,
+    /// What came from the window's own parts since the last line out: what a real click or key did.
+    pub acts: Vec<Value>,
     pub seen: Option<Seen>,
     /// How many pictures were drawn so far.
     pub pictures: u64,
@@ -217,6 +237,7 @@ impl Pipe {
             waiting: None,
             news: false,
             asks: Vec::new(),
+            acts: Vec::new(),
             seen: None,
             pictures: 0,
             out,
@@ -342,6 +363,7 @@ mod tests {
     fn the_windows_own_words() {
         assert_eq!(In::read(r#""view""#), Ok(In::View));
         assert_eq!(In::read(r#""boxes""#), Ok(In::Boxes));
+        assert_eq!(In::read(r#""spots""#), Ok(In::Spots));
         assert_eq!(In::read(r#"{"clock":"stopped"}"#), Ok(In::Clock(Pace::Stopped)));
         assert_eq!(In::read(r#"{"clock":"running"}"#), Ok(In::Clock(Pace::Running)));
         assert_eq!(In::read(r#"{"adv":120}"#), Ok(In::Adv(120.0)));
@@ -375,6 +397,8 @@ mod tests {
             drawn: true,
             view: None,
             boxes: None,
+            spots: None,
+            acts: Vec::new(),
         };
         assert_eq!(
             said.line(),
@@ -399,6 +423,8 @@ mod tests {
             drawn: false,
             view: Some(json!({"tabs": []})),
             boxes: None,
+            spots: None,
+            acts: Vec::new(),
         };
         assert_eq!(
             said.line(),

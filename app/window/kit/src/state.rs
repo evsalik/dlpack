@@ -22,14 +22,18 @@ impl Key {
     pub fn new(id: &ElementId) -> Self {
         let mut h = std::collections::hash_map::DefaultHasher::new();
         id.hash(&mut h);
-        Self(h.finish())
+        let key = Self(h.finish());
+        crate::boxes::name_key(key, || id.to_string());
+        key
     }
 
     /// Another key that belongs to this one: the nth choice of a group, the hover of a row.
     pub fn part(self, n: u64) -> Self {
         let mut h = std::collections::hash_map::DefaultHasher::new();
         (self.0, n).hash(&mut h);
-        Self(h.finish())
+        let key = Self(h.finish());
+        crate::boxes::name_key(key, || format!("{}#{n}", crate::boxes::name_of(self)));
+        key
     }
 }
 
@@ -111,6 +115,9 @@ struct State {
     rings: Rings,
     /// The text of the picture being drawn, noted for the screen walk (`boxes.rs`).
     texts: Vec<crate::TextBox>,
+    /// The parts of that picture that answer the pointer, and the stop that has the focus.
+    spots: Vec<crate::Spot>,
+    focused: Option<Key>,
     walked: Walked,
 }
 
@@ -169,6 +176,8 @@ impl State {
         Self {
             clock,
             texts: Vec::new(),
+            spots: Vec::new(),
+            focused: None,
             keys: false,
             walk: false,
             acted_at: -1000.0,
@@ -319,6 +328,8 @@ impl Kit {
         s.drawn_at = now;
         s.walked.next_picture();
         s.texts.clear();
+        s.spots.clear();
+        s.focused = None;
         s.rings = Rings {
             last: s.rings.now.take(),
             ..Rings::default()
@@ -732,10 +743,11 @@ impl Kit {
     /// The stop `key` is in this picture, `focused` or not. Every part that is a stop says so, in the order
     /// of the window.
     pub(crate) fn stop_drawn(&self, key: Key, focused: bool) {
-        let walked = &mut self.0.borrow_mut().walked;
-        walked.now.push(key);
+        let mut s = self.0.borrow_mut();
+        s.walked.now.push(key);
         if focused {
-            walked.stood = Some(key);
+            s.walked.stood = Some(key);
+            s.focused = Some(key);
         }
     }
 
@@ -759,6 +771,23 @@ impl Kit {
     /// The text of the last picture, if it is watched ([`crate::watch_text`]).
     pub fn text_boxes(&self) -> Vec<crate::TextBox> {
         self.0.borrow().texts.clone()
+    }
+
+    pub(crate) fn note_spot(&self, spot: crate::Spot) {
+        self.0.borrow_mut().spots.push(spot);
+    }
+
+    /// The parts of the last picture that answer the pointer, if they are watched ([`crate::watch_text`]).
+    pub fn spots(&self) -> Vec<crate::Spot> {
+        self.0.borrow().spots.clone()
+    }
+
+    /// The ids of the Tab stops of the last picture in their order, and of the one that has the focus. Also only
+    /// while they are watched.
+    pub fn stops(&self) -> (Vec<String>, Option<String>) {
+        let s = self.0.borrow();
+        let stops = s.walked.now.iter().map(|key| crate::boxes::name_of(*key));
+        (stops.collect(), s.focused.map(crate::boxes::name_of))
     }
 
     /// The stop `key` shows the ring in this picture.

@@ -32,7 +32,7 @@ mod tip;
 pub use dlpack_motion as motion;
 pub use gpui;
 
-pub use boxes::{TextBox, watch_text};
+pub use boxes::{Spot, TextBox, watch_text};
 pub use column::Column;
 pub use coming::coming;
 pub use eye::Eye;
