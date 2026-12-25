@@ -260,7 +260,10 @@ mod tests {
         let own = |m: &&Value| m.get("choice").is_none() && m.get("group").is_none();
         let mods = pack::list(&manifest, "mods").into_iter().filter(own).count();
         assert!(mods >= 16);
-        assert_eq!(rows.ids().count(), 12 + 4 + mods);
+        let switches = pack::list(&manifest["quality"], "controls");
+        let switches = switches.iter().filter(|c| c["switch"] == true).count();
+        assert!(switches >= 4);
+        assert_eq!(rows.ids().count(), 12 + switches + mods);
         for row in rows.ids().filter(|r| *r != "fov") {
             for choice in rows.row(row).unwrap().1 {
                 assert!(rows.own_files(row, choice).is_some(), "{row}/{choice}");
