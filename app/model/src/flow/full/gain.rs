@@ -128,13 +128,13 @@ pub(super) fn gained(model: &Model, g: &Gain) -> GainView {
         beside.push(Piece::strong("FPS is as before"));
     } else {
         words.push(Piece::text(if g.first {
-            "About this much more FPS than the plain game".to_string()
+            "About this much more FPS than without the pack".to_string()
         } else {
             format!("FPS from this {what}")
         }));
         if let Some(low) = some(if g.first { g.total_low } else { g.change_low }) {
             words.push(Piece::Break);
-            words.push(Piece::text(format!("1% low about {}", points(low))));
+            words.push(Piece::text(format!("Slowest moments about {}", points(low))));
         }
     }
     let left = (all > rows.len()).then(|| format!("and {} more", all - rows.len()));
@@ -180,10 +180,10 @@ pub(super) fn against(g: &Gain) -> Option<String> {
         return None;
     }
     let fps = if none {
-        "the same FPS as".to_string()
+        "the same FPS".to_string()
     } else {
-        format!("{} FPS against", points(g.total))
+        format!("{} FPS", points(g.total))
     };
-    let low = some(g.total_low).map_or_else(String::new, |low| format!(", 1% low {}", points(low)));
-    Some(format!("About {fps} the plain game{low}"))
+    let low = some(g.total_low).map_or_else(String::new, |low| format!(", slowest moments {}", points(low)));
+    Some(format!("About {fps} compared with no pack{low}"))
 }

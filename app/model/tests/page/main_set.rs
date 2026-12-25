@@ -1138,7 +1138,7 @@ fn the_finished_screen() {
     assert_eq!(p.state(), State::Done);
     let figure = p.figure().expect("the gain");
     assert_eq!(figure.number, "FPS is as before");
-    assert_eq!(p.in_all(), "About +49% FPS against the plain game");
+    assert_eq!(p.in_all(), "About +49% FPS compared with no pack");
     let bars: Vec<(&str, &str)> = figure
         .bars
         .iter()

@@ -131,7 +131,7 @@ fn first() -> GainView {
         trend: Trend::More,
         sign: "+".into(),
         figure: "52".into(),
-        words: vec![Piece::text("About this much more FPS than the plain game")],
+        words: vec![Piece::text("About this much more FPS than without the pack")],
         bars: bars.collect(),
         source: SOURCE.into(),
         ..GainView::default()
@@ -147,7 +147,7 @@ pub fn view(name: &str) -> Option<MainView> {
             let mut gain = first();
             gain.figure = "76".into();
             gain.words
-                .extend([Piece::Break, Piece::text("1% low about +54%")]);
+                .extend([Piece::Break, Piece::text("Slowest moments about +54%")]);
             gain.source = "Measured on one PC, the mods by CompLock. Yours can differ.".into();
             done(PACK, 17, 0, "", gain)
         }
@@ -221,7 +221,7 @@ pub fn view(name: &str) -> Option<MainView> {
             gain.source = "Measured on one PC, the mods by CompLock. Yours can differ.".into();
             let mut main = done("pack 6.7.1", 17, 3, "+76% FPS against", gain);
             if let Some(Block::Facts { parts, .. }) = main.panel.as_mut().map(|p| &mut p.blocks[1]) {
-                parts[2] = vec![Piece::text("About +76% FPS against the plain game, 1% low +54%")];
+                parts[2] = vec![Piece::text("About +76% FPS compared with no pack, slowest moments +54%")];
             }
             main
         }

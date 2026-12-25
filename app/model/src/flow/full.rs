@@ -225,11 +225,11 @@ pub(crate) fn tally_tip(model: &Model) -> String {
         return String::new();
     }
     if model.pack.fps_now.is_none() {
-        return "Against the plain game".to_string();
+        return "Compared with no pack".to_string();
     }
     let all = model.total().filter(|x| !flat(*x));
     let all = all.map_or_else(String::new, |x| {
-        format!(". In all about {} against the plain game", points(x))
+        format!(". In all about {} compared with no pack", points(x))
     });
     format!("Against your game as it is now{all}")
 }
@@ -470,14 +470,14 @@ fn total_line(model: &Model) -> Option<Block> {
         Some(x) if !now && !flat(x) => {
             rows.push(about([
                 Piece::Strong(points(x)),
-                Piece::text(" against the plain game"),
+                Piece::text(" compared with no pack"),
             ]));
         }
         Some(x) => {
             let text = if flat(x) {
-                "the same as the plain game".to_string()
+                "the same as without the pack".to_string()
             } else {
-                format!("{} against the plain game", points(x))
+                format!("{} compared with no pack", points(x))
             };
             rows.push(Piece::row(vec![Piece::text(format!("About {text}"))]));
         }

@@ -316,9 +316,9 @@ fn the_first_install_of_a_measured_pack() {
     );
     assert_eq!((g.sign.as_str(), g.figure.as_str()), ("+", "76"));
     let words = [
-        Piece::text("About this much more FPS than the plain game"),
+        Piece::text("About this much more FPS than without the pack"),
         Piece::Break,
-        Piece::text("1% low about +54%"),
+        Piece::text("Slowest moments about +54%"),
     ];
     assert_eq!(g.words, words);
     let expected = [
@@ -429,21 +429,21 @@ fn the_total_is_said_once() {
             0.184,
             0.7618,
             Some(0.5412),
-            Some("About +76% FPS against the plain game, 1% low +54%"),
+            Some("About +76% FPS compared with no pack, slowest moments +54%"),
         ),
         (
             false,
             0.0,
             0.5,
             None,
-            Some("About +50% FPS against the plain game"),
+            Some("About +50% FPS compared with no pack"),
         ),
         (
             false,
             -0.07,
             0.0,
             Some(0.0),
-            Some("About the same FPS as the plain game"),
+            Some("About the same FPS compared with no pack"),
         ),
     ] {
         let gain = crate::flow::Gain {
