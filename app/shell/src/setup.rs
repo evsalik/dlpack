@@ -147,8 +147,24 @@ impl Session {
     /// What was noted at the last install made with this app.
     pub(crate) fn state(&self) -> Value {
         let text = self.state_file().and_then(|f| ps::read_text(&f));
-        text.and_then(|t| serde_json::from_str(&t).ok())
-            .unwrap_or_default()
+        let mut state = text
+            .and_then(|t| serde_json::from_str(&t).ok())
+            .unwrap_or_default();
+        self.renamed(&mut state);
+        state
+    }
+
+    /// A mod the pack has renamed (`was`: its name before) is noted under the old name by earlier installs. It is
+    /// read under the new one, or it would count as a mod the player never had and be switched off.
+    pub(crate) fn renamed(&self, noted: &mut Value) {
+        let names: Vec<(String, String)> = ps::list(prop(&self.pack.manifest, "mods"))
+            .into_iter()
+            .map(|m| (str_of(prop(m, "was")), str_of(prop(m, "name"))))
+            .filter(|(was, _)| !was.is_empty())
+            .collect();
+        if !names.is_empty() {
+            rename(noted, &names);
+        }
     }
 
     /// Puts older notes back, or none: then no pack was installed, as far as the app knows.
@@ -770,6 +786,29 @@ const FAR: &str = "6000";
 const DISTANCE: &str = "Draw distance";
 
 const MIP: [(&str, u64); 5] = [("min", 4), ("vlow", 3), ("low", 2), ("med", 1), ("high", 0)];
+
+/// Every key and text that is an old name, in all of a note.
+fn rename(noted: &mut Value, names: &[(String, String)]) {
+    let now = |text: &str| names.iter().find(|n| n.0 == text).map(|n| n.1.clone());
+    match noted {
+        Value::String(text) => {
+            if let Some(new) = now(text) {
+                *text = new;
+            }
+        }
+        Value::Array(list) => list.iter_mut().for_each(|v| rename(v, names)),
+        Value::Object(map) => {
+            *map = std::mem::take(map)
+                .into_iter()
+                .map(|(key, mut v)| {
+                    rename(&mut v, names);
+                    (now(&key).unwrap_or(key), v)
+                })
+                .collect();
+        }
+        _ => {}
+    }
+}
 
 /// The choices, under the names the page uses.
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Default)]

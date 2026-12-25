@@ -1,8 +1,9 @@
 use crate::common::{self, need_pack};
-use crate::pc::{Pc, put, turn};
-use dlpack_engine::Engine;
+use crate::pc::{Pc, pack_dir, put, turn};
+use dlpack_engine::{Engine, Start};
 use dlpack_model::flow::{Reply, Step};
 use dlpack_shell::run;
+use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, mpsc};
 
@@ -139,4 +140,49 @@ fn old_backups_go_by_the_names_that_were_shown() {
     let cleaned = engine.clean_backups(&old.names).unwrap();
     assert_eq!((cleaned.removed, cleaned.left, cleaned.why.as_str()), (2, 0, ""));
     assert_eq!((backups().count, backups().old), (6, None));
+}
+
+#[test]
+fn a_mod_the_pack_renames_stays_on() {
+    need_pack!();
+    let _turn = turn();
+    let pc = Pc::new("renamed mod");
+    let engine = pc.with_pack();
+    let mut picks = engine.setup().unwrap().unwrap().choices.unwrap().for_engine();
+    assert_eq!(picks["mods"]["Kill sounds"], false);
+    picks["mods"]["Kill sounds"] = true.into();
+    assert!(engine.install(&picks, &mut |_| {}).unwrap().ok);
+
+    // the same pack, but for the name of that mod
+    let renamed = pc.root.join("renamed pack");
+    copy(&pack_dir(), &renamed);
+    let manifest = renamed.join("manifest.json");
+    let text = std::fs::read_to_string(&manifest).unwrap();
+    let (old, new) = (
+        r#""name": "Kill sounds""#,
+        r#""name": "Kill noises", "was": "Kill sounds""#,
+    );
+    assert_eq!(text.matches(old).count(), 1);
+    put(&manifest, text.replace(old, new));
+
+    let engine = Engine::new(Start {
+        pack: Some(renamed),
+        ..pc.start()
+    });
+    let setup = engine.setup().unwrap().unwrap();
+    let choices = setup.choices.as_ref().unwrap().for_engine();
+    assert_eq!(choices["mods"]["Kill noises"], true);
+    assert!(setup.whats_new.iter().all(|n| n.name != "Kill noises"));
+}
+
+fn copy(from: &Path, to: &Path) {
+    std::fs::create_dir_all(to).unwrap();
+    for entry in std::fs::read_dir(from).unwrap().flatten() {
+        let into = to.join(entry.file_name());
+        if entry.path().is_dir() {
+            copy(&entry.path(), &into);
+        } else {
+            std::fs::copy(entry.path(), into).unwrap();
+        }
+    }
 }
