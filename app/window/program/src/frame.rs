@@ -10,18 +10,20 @@ use std::time::{Duration, Instant};
 
 use dlpack_engine::{Ask, Desk, Engine, marks};
 use dlpack_kit::gpui::{
-    self, App, ClipboardItem, ClipboardKind, Context, ElementId, KeyDownEvent, MouseButton, MouseDownEvent,
-    MouseMoveEvent, MouseUpEvent, Render, ScrollDelta, ScrollEvent, Task, WeakEntity, Window, canvas, div,
-    prelude::*, px, size,
+    self, App, ClipboardItem, ClipboardKind, Context, DisplayId, ElementId, KeyDownEvent, MouseButton,
+    MouseDownEvent, MouseMoveEvent, MouseUpEvent, Render, ScrollDelta, ScrollEvent, Task, WeakEntity, Window,
+    canvas, div, prelude::*, px, size,
 };
+use dlpack_kit::motion::LEAVE_PANEL_MS;
 use dlpack_kit::{
-    BASE, Dot, Key, Kit, MID, PANEL, Place, Tab, Tabs, Touch, col, rings_watched, root, tall, z, zoom,
+    BASE, Dot, Key, Kit, MID, PANEL, Place, Tab, Tabs, Touch, Unheard, col, rings_watched, root, tall, z,
+    zoom,
 };
 use dlpack_lists::{PasteAnywhere, clipboard_text};
 use dlpack_model::action::{Cue, Focus};
-use dlpack_model::flow::Act;
+use dlpack_model::flow::{Act, State};
 use dlpack_model::view::{Panel, TabView};
-use dlpack_model::{Action, View};
+use dlpack_model::{Action, GraphicsPart, Group, View};
 use dlpack_pictures::Album;
 use dlpack_text::{BAR_EDGE, BAR_WIDTH, THUMB, THUMB_HOVER, WHEEL_LINE};
 
@@ -84,6 +86,33 @@ pub struct Frame {
     pipe: Option<Pipe>,
     /// The stop in the panel whose focus ring the panel was last moved for.
     ringed: Option<Key>,
+    /// What the last picture was, to see the height jump.
+    before: Option<Before>,
+    /// The panel of the last picture, and one that was shut, with the time it was.
+    on_screen: Option<OnScreen>,
+    pub(crate) leaving: Option<(OnScreen, f64)>,
+}
+
+/// What a picture was of. A height that is another one than the last picture's glides, if this is another
+/// picture or nothing rolls that would account for it.
+struct Before {
+    /// The window's height by what is drawn, as far as its screen has room.
+    height: f32,
+    what: (Option<Panel>, State, Option<Group>, Option<GraphicsPart>),
+    /// The monitor and its scale: on another one everything is at once where it belongs.
+    place: (Option<DisplayId>, u32),
+}
+
+/// A panel as it was drawn: what it takes to draw it once more.
+#[derive(Clone)]
+pub(crate) struct OnScreen {
+    panel: Panel,
+    view: Rc<View>,
+    /// Its place in the window and how high it is seen.
+    top: f32,
+    shown: f32,
+    /// How far it was scrolled.
+    at: f32,
 }
 
 impl Frame {
@@ -157,6 +186,9 @@ impl Frame {
             scroll: Scrolled::default(),
             pipe,
             ringed: None,
+            before: None,
+            on_screen: None,
+            leaving: None,
             desk,
         };
         if !args.play.is_empty() {
@@ -325,6 +357,106 @@ impl Frame {
             .detach();
     }
 
+    /// The height to show for `goal`: after a jump it comes from where it was.
+    fn glide(&mut self, goal: f32, open: Option<Panel>, view: &View, window: &Window, cx: &App) -> f32 {
+        let (kit, key) = (Kit::of(cx), Key::from("frame-window"));
+        let rows = view.rows.as_ref();
+        let now = Before {
+            height: goal,
+            what: (
+                open,
+                view.main.state,
+                rows.and_then(|rows| {
+                    rows.groups
+                        .as_ref()?
+                        .tabs
+                        .iter()
+                        .find(|tab| tab.open)
+                        .map(|tab| tab.group)
+                }),
+                rows.and_then(|rows| {
+                    rows.parts
+                        .as_ref()?
+                        .tabs
+                        .iter()
+                        .find(|tab| tab.open)
+                        .map(|tab| tab.part)
+                }),
+            ),
+            place: (
+                window.display(cx).map(|display| display.id()),
+                window.scale_factor().to_bits(),
+            ),
+        };
+        match self.before.replace(now) {
+            Some(was) if !kit.keys() => {
+                let now = self.before.as_ref().expect("just put there");
+                let jumped = (was.height - goal).abs() > 1.0 && (was.what != now.what || !kit.rolling());
+                if was.place != now.place {
+                    kit.settle_stop(key);
+                } else if jumped {
+                    kit.settle_jump(key, was.height - goal);
+                }
+            }
+            // the first picture, and everything after a key
+            _ => kit.settle_stop(key),
+        }
+        (goal + kit.settle(key)).max(LEAST)
+    }
+
+    /// A panel that was shut with the pointer stays for a moment; another panel or a key ends that at once.
+    fn leave(&mut self, open: Option<Panel>, tabs: bool, state: State, kit: &Kit) {
+        let was = self.on_screen.take();
+        if open.is_some() || !tabs || kit.keys() {
+            self.leaving = None;
+            return;
+        }
+        // not when the whole window is about something else now: the panel's place is not the same there
+        if let Some(was) = was.filter(|was| was.view.main.state == state) {
+            self.leaving = Some((was, kit.now()));
+        }
+        if let Some((gone, since)) = &self.leaving
+            && (kit.now() - since >= LEAVE_PANEL_MS || gone.view.main.state != state)
+        {
+            self.leaving = None;
+        }
+    }
+
+    /// The panel that leaves, `ms` after it was shut: it fades under the window's edge, hears nothing and
+    /// takes nothing.
+    fn gone(
+        &mut self,
+        gone: &OnScreen,
+        ms: f64,
+        height: f32,
+        window: &mut Window,
+        cx: &mut Context<Frame>,
+    ) -> Unheard {
+        let quiet: Send = Rc::new(|_, _, _| ());
+        let drawn = self
+            .screens
+            .draw_panel(gone.panel, &gone.view, Coming::There, &quiet, window, cx);
+        let whole = div()
+            .absolute()
+            .left(z(0.0))
+            .top(z(-gone.at))
+            .w(z(WIDTH))
+            .h(z(drawn.height))
+            .child(drawn.element);
+        let place = div()
+            .absolute()
+            .left(z(0.0))
+            .w(z(WIDTH))
+            .h(tall(gone.shown.max(height - gone.top)))
+            .bg(col(PANEL))
+            .overflow_hidden()
+            .opacity((1.0 - ms / LEAVE_PANEL_MS).clamp(0.0, 1.0) as f32)
+            .child(whole)
+            // over it, so that the pointer finds nothing to light or to press
+            .child(div().absolute().left(z(0.0)).top(z(0.0)).size_full().occlude());
+        Unheard::new("frame-gone", place.at(gone.top))
+    }
+
     /// The window stands somewhere else, in the screen's pixels.
     pub fn moved(&mut self, x: i32, y: i32) {
         if let Some(desk) = &mut self.desk {
@@ -454,7 +586,7 @@ impl Frame {
             .as_ref()
             .and_then(|pipe| pipe.seen)
             .is_some_and(|seen| !seen.settled);
-        kit.moving() || self.scroll.moving(kit.now()) || unsettled
+        kit.moving() || self.scroll.moving(kit.now()) || self.leaving.is_some() || unsettled
     }
 
     /// The picture with this number has been on the screen: what waited for it is said on the pipe.
@@ -760,6 +892,7 @@ impl Render for Frame {
             self.scroll.reset();
         }
         let coming = self.coming(open, cx);
+        self.leave(open, with_tabs, view.main.state, &kit);
         let panel = open.map(|panel| self.screens.draw_panel(panel, &view, coming, &send, window, cx));
 
         let frame = cx.entity().downgrade();
@@ -859,6 +992,13 @@ impl Render for Frame {
                         .on_scroll(cx.listener(|frame, wheel: &ScrollEvent, _, cx| frame.wheel(wheel, cx)));
                 }
                 all = all.child(place.at(top));
+                self.on_screen = Some(OnScreen {
+                    panel: open.expect("a panel is drawn"),
+                    view: view.clone(),
+                    top,
+                    shown,
+                    at,
+                });
                 if let Some(handle) = self.scroll.handle(now) {
                     all = all.child(self.bar(top, shown, handle, cx));
                 }
@@ -868,9 +1008,21 @@ impl Render for Frame {
             None => top + UNDER_HEAD,
         };
 
-        self.fit(height, window, cx);
+        // a height that jumps is shown as one that glides: the window follows what is shown
+        let goal = height.min(self.tallest(window, cx));
+        let shown = self.glide(goal, open, &view, window, cx);
+        // while the window is higher than the panel, the panel's ground reaches its foot
+        if open.is_some() && shown > goal {
+            let ground = div().absolute().left(z(0.0)).w(z(WIDTH)).h(tall(shown - goal));
+            all = all.child(ground.bg(col(PANEL)).at(goal));
+        }
+        if let Some((gone, since)) = self.leaving.clone() {
+            all = all.child(self.gone(&gone, kit.now() - since, shown, window, cx));
+            window.request_animation_frame();
+        }
+
+        self.fit(shown, window, cx);
         if self.pipe.is_some() {
-            let goal = height.min(self.tallest(window, cx));
             self.seen(goal, window, cx);
         }
         if let Some(desk) = &mut self.desk {
@@ -882,7 +1034,7 @@ impl Render for Frame {
             });
             let _ = desk;
         }
-        whole.child(all.h(z(height)).at_corner(down as f32))
+        whole.child(all.h(z(shown)).at_corner(down as f32))
     }
 }
 

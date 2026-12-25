@@ -315,6 +315,8 @@ fn the_tab_key_goes_from_the_tabs_to_the_parts_and_on_to_the_rows_of_one(cx: &mu
 
 /// How high the window is, in px of the design, once it has stopped moving.
 fn height(frame: &Entity<Frame>, view: &View, cx: &mut VisualTestContext) -> f32 {
+    // as after a key: there at once, with nothing to wait for
+    cx.update(|_, cx| Kit::of(cx).key_down("x"));
     show(frame, view, cx);
     cx.update(|window, _| f32::from(window.viewport_size().height))
 }
