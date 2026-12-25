@@ -3,6 +3,8 @@
 # Cargo.lock. README.md here says which GPUI this is and how to move to another.
 [workspace]
 members = ["kit", "text", "lists", "flows", "pictures", "program", "settings"]
+# GPUI's code, not ours: built as a dependency, not checked as a member
+exclude = ["vendor"]
 resolver = "3"
 
 [workspace.package]
@@ -17,6 +19,11 @@ publish = false
 gpui = { git = "https://github.com/zed-industries/gpui", rev = "cdd4e3f8a47e338e8a0f0142f8072668e9612cc6", default-features = false }
 gpui_platform = { git = "https://github.com/zed-industries/gpui", rev = "cdd4e3f8a47e338e8a0f0142f8072668e9612cc6", default-features = false }
 gpui_platform_windows = { git = "https://github.com/zed-industries/gpui", rev = "cdd4e3f8a47e338e8a0f0142f8072668e9612cc6", default-features = false }
+
+# GPUI's Windows backend with our two changes (README.md, "Which GPUI") takes the place of the one in
+# GPUI's repository.
+[patch."https://github.com/zed-industries/gpui"]
+gpui_platform_windows = { path = "vendor/gpui_platform_windows" }
 
 [profile.release]
 opt-level = "z"
