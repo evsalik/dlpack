@@ -2392,6 +2392,28 @@ fn one_held_file_does_not_stop_the_others() {
     );
 }
 
+/// The same with a real lock: another program has the mod open and lets nobody replace or delete it.
+#[cfg(windows)]
+#[test]
+fn a_mod_that_a_program_holds_goes_back_once_it_is_let_go() {
+    use std::os::windows::fs::OpenOptionsExt;
+    let pc = Pc::new("cut-really-held");
+    let before = pc.files();
+    cut_late(&pc);
+    let held = std::fs::File::options()
+        .read(true)
+        .share_mode(1)
+        .open(pc.citadel("addons/pak01_dir.vpk"))
+        .unwrap();
+    for _ in 0..2 {
+        assert!(back::recover_install(&pc.env, Some(&pc.root.join("game"))).is_err());
+    }
+    assert!(std::fs::read(pc.citadel("gameinfo.gi")).unwrap() == valve::GAMEINFO);
+    drop(held);
+    pc.start_again();
+    same(&pc.files(), &before);
+}
+
 /// Cut off after the write protection was lifted and before the text was written.
 #[test]
 fn write_protection_comes_back_when_the_text_is_the_same() {
