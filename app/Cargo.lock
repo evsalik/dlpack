@@ -685,6 +685,9 @@ dependencies = [
 [[package]]
 name = "dlpack-words"
 version = "0.1.0"
+dependencies = [
+ "serde_json",
+]
 
 [[package]]
 name = "dom_query"
