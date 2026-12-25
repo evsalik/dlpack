@@ -443,7 +443,10 @@ impl Session {
             c.picks.mods.insert(m.name.clone(), on);
         }
         for (name, label) in skins(ctx) {
-            let keep = w.keep_foreign.iter().any(|(k, v)| eq_ci(k, &name) && *v);
+            // with the pack in the game, a mod of the player's that is there was kept or put there by the player.
+            // One that cannot be read may be a broken file and keeps the window's answer.
+            let readable = ctx.scan.slots.iter().any(|s| eq_ci(&s.name, &name) && s.readable);
+            let keep = (installed && readable) || w.keep_foreign.iter().any(|(k, v)| eq_ci(k, &name) && *v);
             c.picks.skins.insert(label.name, keep);
         }
         for m in &w.listed {

@@ -594,6 +594,28 @@ mod installs {
     }
 
     #[test]
+    fn a_mod_of_the_players_in_a_game_with_the_pack_starts_on() {
+        need_pack!();
+        let _t = turn();
+        let pc = Pc::new("own-on");
+        let mut session = pc.session();
+        let c = choices(&session.setup("test"));
+        installed(&mut session, &c);
+        // put there by hand afterwards; a HUD mod starts switched off on a game without the pack
+        let hud = vpk(&["panorama/layout/hud_mine.vxml_c".to_string()]);
+        put(&pc.addon("pak60_dir.vpk"), &hud);
+        let mut session = pc.session();
+        let s = session.setup("test");
+        let c = choices(&s);
+        assert_eq!(c.skins.len(), 1, "{:?}", c.skins);
+        assert!(c.skins.values().all(|k| *k), "{:?}", c.skins);
+        let after = installed(&mut session, &c);
+        assert_eq!(std::fs::read(pc.addon("pak60_dir.vpk")).unwrap(), hud);
+        // and is still on at the start after that
+        assert!(choices(&after).skins.values().all(|k| *k), "{}", after.choices);
+    }
+
+    #[test]
     fn a_skin_on_a_pack_number_survives_two_installs() {
         need_pack!();
         let _t = turn();
