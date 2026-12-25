@@ -205,9 +205,9 @@ jobs:
             ~/${{ env.CARGO_FOLDER }}/git/db
           key: ${{ steps.keys.outputs.deps }}
 
-  # The app's tests, dealt out to two machines. Both compile everything: that is quicker than waiting for one of them.
+  # The app's tests, dealt out to three machines. All compile everything: that is quicker than waiting for one of them.
   app:
-    name: app tests ${{ matrix.part }} of 2
+    name: app tests ${{ matrix.part }} of 3
     needs: plan
     if: needs.plan.outputs.app == 'true'
     # Windows: the app is built for it, and it needs no extra packages there
@@ -217,7 +217,7 @@ jobs:
       # one run shows everything that fails
       fail-fast: false
       matrix:
-        part: [1, 2]
+        part: [1, 2, 3]
     defaults:
       run:
         working-directory: app
@@ -258,10 +258,10 @@ jobs:
         run: python ../.github/ci.py build
       - name: tests
         if: needs.plan.outputs.mode == 'app'
-        run: python ../.github/ci.py run --part ${{ matrix.part }}/2
+        run: python ../.github/ci.py run --part ${{ matrix.part }}/3
       - name: tests with the pack
         if: needs.plan.outputs.mode == 'mods'
-        run: python ../.github/ci.py run --part ${{ matrix.part }}/2 --package shell
+        run: python ../.github/ci.py run --part ${{ matrix.part }}/3 --package shell
       # the rest once, and also after a failed step
       - name: examples in the comments
         if: ${{ !cancelled() && matrix.part == 2 && needs.plan.outputs.mode == 'app' && steps.build.outcome == 'success' }}

@@ -59,7 +59,7 @@ TESTS = ['--release', '--workspace', '--features', 'dlpack-shell/test-server',
 # each with a temp folder of its own.
 PARTS = {'session': 8, 'dlp-ship': 3}
 # About how many seconds a test program takes on GitHub's Windows machine, all its parts together (medians of the runs
-# of 25 Dec 2026). The longest start first, and two machines share them out by it. One that is not here counts as 5.
+# of 25 Dec 2026). The longest start first, and three machines share them out by it. One that is not here counts as 5.
 SECONDS = {'dlp-ship': 250, 'session': 205, 'ship': 110, 'engine': 40, 'dlpack_core': 28, 'progress': 22, 'step': 18,
            'trouble': 11, 'swap': 10, 'fetch': 7, 'wait': 6}
 # On how many machines the passwords check searches the history: the matrix of the job "keys" in checks.yml.
