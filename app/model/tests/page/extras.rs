@@ -104,7 +104,7 @@ fn the_heading_says_what_happened() {
             "dropped",
             pc(mine, "gameinfo", Value::Null),
             "The pack is switched off",
-            "Install puts it back. 2 changes from recommended",
+            "Usual after a game update. Install puts it back. 2 changes from recommended",
             None,
         ),
         (
@@ -118,21 +118,21 @@ fn the_heading_says_what_happened() {
             "dropped, all as recommended",
             pc(Who::Same, "gameinfo", Value::Null),
             "The pack is switched off",
-            "Install puts it back.",
+            "Usual after a game update. Install puts it back.",
             None,
         ),
         (
             "dropped, a newer pack too",
             not_known(mine),
             "The pack is switched off",
-            "Install puts it back. 2 changes from recommended",
+            "Usual after a game update. Install puts it back. 2 changes from recommended",
             None,
         ),
         (
             "dropped, last picks",
             pc(mine, "gameinfo", last()),
             "The pack is switched off",
-            "Install puts it back. Drop last picks 4 changes",
+            "Usual after a game update. Install puts it back. Drop last picks 4 changes",
             None,
         ),
         (
@@ -205,7 +205,10 @@ fn a_wrong_game_folder_says_why() {
     ] {
         let mut p = without_a_game();
         assert_eq!(p.state(), State::Lost);
-        assert_eq!(p.sub(), "Choose the folder named Deadlock.");
+        assert_eq!(
+            p.sub(),
+            "In Steam: right-click Deadlock, Manage, Browse local files. That is the folder."
+        );
         p.asked();
         p.go();
         assert!(p.asked().contains(&Ask::ChooseFolder));
@@ -288,7 +291,7 @@ fn install_puts_a_dropped_pack_back() {
     p.install(after, worked());
     assert_eq!(p.state(), State::Done);
     p.press("Change something");
-    assert_eq!(p.heading(), "Your setup is ready");
+    assert_eq!(p.heading(), "The pack is in your game");
     assert!(p.model.was.is_some());
     assert_eq!(p.s().dropped.as_deref().unwrap_or(""), "");
 }
@@ -332,7 +335,7 @@ fn the_last_picks_can_be_dropped() {
     p.press("Drop them");
     assert_eq!(p.val("fov"), "1.8");
     assert!(p.s().has("No UI blur"));
-    assert_eq!(p.heading(), "Your setup is ready");
+    assert_eq!(p.heading(), "The pack is in your game");
     assert_eq!(p.sub(), "2 changes from recommended");
     assert_eq!(kept(&mut p).last(), Some(&None));
     assert_eq!(p.open_panel(), Some(Panel::Mods));
@@ -348,7 +351,7 @@ fn last_picks_that_no_longer_exist_are_left_out() {
         "own": {"fps": true}, "odd": {"a": 1}, "fresh": true, "dropped": "mods"});
     let mut p = Page::with(pc(Who::Mine, "", odd));
     let plain = Page::with(pc(Who::Mine, "", Value::Null));
-    assert_eq!(p.heading(), "Your setup is ready");
+    assert_eq!(p.heading(), "The pack is in your game");
     assert_eq!(p.s(), plain.s());
     assert_eq!(kept(&mut p).last(), Some(&None));
 }
@@ -387,7 +390,7 @@ fn an_install_ends_the_last_picks() {
     assert_eq!(p.state(), State::Done);
     assert_eq!(kept(&mut p).last(), Some(&None));
     p.press("Change something");
-    assert_eq!(p.heading(), "Your setup is ready");
+    assert_eq!(p.heading(), "The pack is in your game");
 }
 
 /// extras.js 3: before the first install the 4:3 mod goes with the resolution. Then only the resolution was
@@ -426,7 +429,7 @@ fn the_picks_of_a_restart_win() {
     let mut p = Page::empty();
     p.load_after_restart(pc(Who::Mine, "", last()), picks);
     assert_eq!(p.val("fov"), "1.9");
-    assert_eq!(p.heading(), "Your setup is ready");
+    assert_eq!(p.heading(), "The pack is in your game");
 }
 
 /// extras.js 3: on a PC whose mods are still to be downloaded they come back once there is something to read,

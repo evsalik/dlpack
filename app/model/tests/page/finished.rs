@@ -304,7 +304,7 @@ fn without_figures_the_screen_still_stands() {
     let mut p = p;
     p.press("Change something");
     assert_eq!(p.state(), State::Ready);
-    assert_eq!(p.heading(), "Your setup is ready");
+    assert_eq!(p.heading(), "The pack is in your game");
 }
 
 /// After parity, 3: a first install of a pack without any figure says that FPS is as before, without a number. The

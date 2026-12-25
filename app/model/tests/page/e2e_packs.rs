@@ -597,7 +597,7 @@ fn a_switch_among_the_last_picks() {
     assert_eq!(p.heading(), "Your last picks are back");
     assert_eq!(state(&p), ["on", "on", "off", "on"]);
     p.press("Drop them");
-    assert_eq!(p.heading(), "Your setup is ready");
+    assert_eq!(p.heading(), "The pack is in your game");
     assert_eq!(state(&p), ["on", "off", "off", "on"]);
 }
 
