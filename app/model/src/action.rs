@@ -61,7 +61,7 @@ pub enum Action {
     Mod(String),
     /// One of the player's own mods, by the name shown.
     Skin(String),
-    /// A setting of the player's own ("fps": keep the own frame limit).
+    /// A setting of the player's own ("fps": keep the own frame limit, "scale": the own render scale).
     Own(String),
     /// A slider with steps (the voice volume): the step it is dragged to, from 0.
     Slide { id: String, step: usize },

@@ -754,6 +754,20 @@ impl Model {
                         ..plain_row(RowKey::Own("fps".to_string()), &name, control)
                     });
                 }
+                if let (Some(on), Some(percent)) = (s.own.get("scale"), p.render_scale) {
+                    let name = format!("Keep your render scale of {percent}%");
+                    let control = Control::Switch(SwitchView { on: *on, gain: None });
+                    let hint = Hint {
+                        text: "Off draws every pixel: sharper, but slower on a weak graphics card."
+                            .to_string(),
+                        ..Hint::default()
+                    };
+                    rows.push(RowView {
+                        hint,
+                        shown: ui.part == GraphicsPart::Main,
+                        ..plain_row(RowKey::Own("scale".to_string()), &name, control)
+                    });
+                }
                 add("preset", Kind::Choice, &mut rows, &mut told);
                 for id in DETAIL {
                     add(id, Kind::Choice, &mut rows, &mut told);

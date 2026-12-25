@@ -33,6 +33,11 @@ impl Pack {
         pack.path = setup.path.clone();
         pack.backup = setup.backup.clone();
         pack.fps_limit = setup.fps_limit.clone();
+        let scale = setup
+            .render_scale
+            .as_deref()
+            .and_then(|v| v.trim().parse::<f64>().ok());
+        pack.render_scale = scale.map(|v| (v * 100.0).round() as u32);
         pack.sol_colors = setup.sol_colors.clone();
 
         pack.offered(&design, "solv", &setup.sol_versions, |v| {

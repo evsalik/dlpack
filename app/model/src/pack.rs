@@ -239,6 +239,8 @@ pub struct Pack {
     pub sol_stale: bool,
     /// The player's own FPS limit, when it differs from the pack's.
     pub fps_limit: Option<String>,
+    /// The player's own render scale as a whole percentage, when it is below 100.
+    pub render_scale: Option<u32>,
     /// The app's version as the title bar shows it.
     pub version: String,
     /// The pack version in use, and the one in the game ("" when not known).

@@ -24,6 +24,8 @@ pub struct Setup {
     pub backup: String,
     /// The player's own FPS limit, when it differs from the pack's.
     pub fps_limit: Option<String>,
+    /// The player's own render scale, when it is below 1.
+    pub render_scale: Option<String>,
     /// Whether Project Sol can be picked.
     pub sol: bool,
     /// A Sol map in the game is for an older version of the game's map.
