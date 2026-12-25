@@ -198,6 +198,8 @@ pub enum Link {
     Folder,
     /// The switch "Start clean" of the first start.
     Clean,
+    /// "Русский", "English" in the versions panel: the other language.
+    Language,
 }
 
 /// What a link looks like in the window. **A plate does something. Words with an arrow lead somewhere or
@@ -250,7 +252,8 @@ impl Link {
             | Link::Steam
             | Link::Menu
             | Link::Log
-            | Link::Folder => Does(None),
+            | Link::Folder
+            | Link::Language => Does(None),
         }
     }
 }
@@ -581,6 +584,7 @@ fn link(model: &mut Model, link: Link, fx: &mut Vec<Effect>) {
         Link::Log => fx.push(Effect::Open(crate::action::Place::Log)),
         Link::Folder => fx.push(Effect::ChooseFolder),
         Link::Clean => clean::flip(model, fx),
+        Link::Language => update::language(model, fx),
     }
 }
 

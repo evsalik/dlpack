@@ -20,6 +20,7 @@ use dlpack_core::install::log_time;
 use dlpack_model::flow::{Act, Link, Piece};
 use dlpack_model::view::Panel;
 use dlpack_model::{Action, Effect, Model, View};
+use dlpack_words::Lang;
 use keep::Unkept;
 use later::Later;
 use line::Line;
@@ -302,6 +303,11 @@ impl Desk {
         match effect {
             Effect::After { ms, act } => self.later.add(self.now() + u64::from(ms), *act),
             Effect::Keep(picks) => self.keep(picks),
+            Effect::Language(code) => {
+                if let (Some(store), Some(lang)) = (self.engine.mods.store.as_ref(), Lang::from_code(&code)) {
+                    dlpack_shell::language::keep(&store.dir, lang);
+                }
+            }
             Effect::Cue(cue) => self.asks.push(Ask::Cue(cue)),
             Effect::Focus(focus) => self.asks.push(Ask::Focus(focus)),
             Effect::FocusRow(row) => self.asks.push(Ask::FocusRow(row)),

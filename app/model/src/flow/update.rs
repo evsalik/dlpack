@@ -16,6 +16,7 @@ use crate::action::{Cue, Effect};
 use crate::model::Model;
 use crate::setup::Setup;
 use crate::view::Panel;
+use dlpack_words::Lang;
 pub(crate) use panels::{about, changes, news};
 
 /// How long good news stands in the title bar before it fades, ms: "You have the latest pack" and a pack that has
@@ -254,6 +255,17 @@ pub(crate) fn built(model: &mut Model) {
         say_status(model);
         list(model);
     }
+}
+
+/// The other language, at once: what the versions panel holds is said again.
+pub(crate) fn language(model: &mut Model, fx: &mut Vec<Effect>) {
+    let to = match dlpack_words::lang() {
+        Lang::En => Lang::Ru,
+        Lang::Ru => Lang::En,
+    };
+    dlpack_words::set(to);
+    built(model);
+    fx.push(Effect::Language(to.code().to_string()));
 }
 
 fn list(model: &mut Model) {

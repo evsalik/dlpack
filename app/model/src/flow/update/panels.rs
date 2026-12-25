@@ -244,6 +244,17 @@ pub(crate) fn about(model: &Model) -> Vec<Block> {
             vec![Piece::text(words), Piece::link(Link::Menu, act)],
         )));
     }
+    if world.about.language {
+        // each language is named in its own words
+        let (now, other) = match dlpack_words::lang() {
+            dlpack_words::Lang::En => ("English", "Русский"),
+            dlpack_words::Lang::Ru => ("Русский", "English"),
+        };
+        out.push(Block::Say(Say::new(
+            dlpack_words::t("Language"),
+            vec![Piece::text(now), Piece::link(Link::Language, other)],
+        )));
+    }
     out.extend(back::ways(model));
     out
 }

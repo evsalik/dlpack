@@ -16,6 +16,8 @@ pub struct About {
     pub updated_from: String,
     /// Windows draws the window's edge.
     pub framed: bool,
+    /// The versions panel offers the choice of language.
+    pub language: bool,
     /// What was picked before the app restarted into this version. With a setup it comes in `Action::Load`; this is
     /// for a first start, which has none.
     #[serde(skip_serializing_if = "Option::is_none")]

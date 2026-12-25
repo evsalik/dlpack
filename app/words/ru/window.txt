@@ -1,0 +1,2 @@
+# English<TAB>Russian; see ../src/lib.rs
+Language	Язык

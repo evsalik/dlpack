@@ -117,6 +117,8 @@ pub enum Effect {
     FocusSize,
     /// Keep the name the player typed for the mod in `file` ("pak23"). "": the found one again.
     KeepName { file: String, text: String },
+    /// Another language was picked in the versions panel: keep it, "en" or "ru".
+    Language(String),
 
     // ---- for the states (flow.rs) ----
     /// The picks that are not in the game yet have changed: keep them for the next start, None: there are none
