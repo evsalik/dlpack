@@ -1861,6 +1861,46 @@ fn switch_pack(tag: &str) -> Set {
 
 #[cfg(not(feature = "practice-only"))]
 #[test]
+fn a_third_position_makes_a_row_of_choices() {
+    need_pack!();
+    let _turn = turn();
+    let pc = Pc::new("three");
+    let with = switch_pack("three");
+    with.manifest(|m| {
+        let far = m["quality"]["controls"]
+            .as_array_mut()
+            .unwrap()
+            .iter_mut()
+            .find(|c| c["id"] == "far")
+            .unwrap();
+        let positions = far["positions"].as_array_mut().unwrap();
+        positions.insert(
+            1,
+            json!({ "id": "fewer", "label": "Most FPS", "tip": "Gone sooner.", "fps": "3", "video": {},
+                "gameinfo": { "r_size_cull_threshold": "2.4" } }),
+        );
+    });
+    let game = || std::fs::read_to_string(pc.citadel().join("gameinfo.gi")).unwrap();
+    let mut session = pc.session_with(with.pack());
+    let s = session.setup("test");
+    let ids: Vec<_> = s.switches[0].choices.iter().map(|c| c.id.as_str()).collect();
+    assert_eq!(ids, ["off", "fewer", "on"]);
+    assert!(s.switches[1].choices.is_empty());
+    let figure = &s.row_figures["see-far"]["fewer"];
+    assert_eq!((figure.fps, figure.measured), (3.0, false));
+    assert_eq!(choices(&s).see["far"], "off");
+    installed(&mut session, &choices(&s));
+
+    let mut c = choices(&session.setup("test"));
+    c.see.insert("far".into(), "fewer".into());
+    let g = *install(&mut session, &c).gain.unwrap();
+    assert_eq!(rows(&g), ["settings Small things 0.03"]);
+    assert!(game().contains("r_size_cull_threshold \"2.4\""));
+    assert_eq!(choices(&session.setup("test")).see["far"], "fewer");
+}
+
+#[cfg(not(feature = "practice-only"))]
+#[test]
 fn a_switch_shows_again_what_the_pack_hides() {
     need_pack!();
     let _turn = turn();

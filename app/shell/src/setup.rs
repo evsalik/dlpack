@@ -259,8 +259,13 @@ impl Session {
             // something is not as the pack has it, and nobody measured it
             let mut unknown = picks.see.values().any(|v| v == "yours");
             for control in switches(&self.pack.manifest) {
-                if let Some(on) = position(control, "on").filter(|p| written(ctx, p)) {
-                    out.settings.push((quality::text(control, "name"), figure_of(on)));
+                // "off" is the pack as it is: anything else that is in the game is named, with its figure
+                let others = quality::positions(control)
+                    .into_iter()
+                    .filter(|p| quality::text(p, "id") != "off");
+                if let Some(there) = others.into_iter().find(|p| written(ctx, p)) {
+                    out.settings
+                        .push((quality::text(control, "name"), figure_of(there)));
                 }
             }
             let figures = row_figures(&self.pack.manifest);
@@ -851,6 +856,17 @@ pub struct Switch {
     pub on: String,
     /// What "on" does to the FPS, percent. None: nobody has measured it.
     pub fps: Option<f64>,
+    /// Every choice, for a control with more than "off" and "on": the window shows a row of them. In the pack's
+    /// order, the pack's own ("off") first.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub choices: Vec<SwitchChoice>,
+}
+
+#[derive(Serialize, Debug, Clone, PartialEq)]
+pub struct SwitchChoice {
+    pub id: String,
+    pub label: String,
+    pub tip: String,
 }
 
 /// What a choice does to the FPS, percent.
@@ -1161,6 +1177,12 @@ fn switches(manifest: &Value) -> Vec<&Value> {
         .collect()
 }
 
+/// The positions of a switch that has more than its two: empty for an ordinary one.
+fn choices_of(control: &Value) -> Vec<&Value> {
+    let all = quality::positions(control);
+    if all.len() > 2 { all } else { Vec::new() }
+}
+
 fn position<'a>(control: &'a Value, id: &str) -> Option<&'a Value> {
     quality::positions(control)
         .into_iter()
@@ -1234,6 +1256,12 @@ fn row_figures(manifest: &Value) -> BTreeMap<String, BTreeMap<String, RowFigure>
             put(&id, choice, figure_of(p), is_measured(p));
         }
     }
+    for control in switches(manifest) {
+        let row = format!("see-{}", quality::text(control, "id"));
+        for p in choices_of(control) {
+            put(&row, quality::text(p, "id"), figure_of(p), is_measured(p));
+        }
+    }
     let rows = prop(manifest, "measured").and_then(|m| prop(m, "rows"));
     for (row, choices) in quality::MEASURED_ROWS {
         for choice in choices {
@@ -1257,6 +1285,14 @@ fn switch_rows(manifest: &Value) -> Vec<Switch> {
             off: tip(c, "off"),
             on: tip(c, "on"),
             fps: position(c, "on").and_then(figure_of),
+            choices: choices_of(c)
+                .into_iter()
+                .map(|p| SwitchChoice {
+                    id: quality::text(p, "id"),
+                    label: quality::text(p, "label"),
+                    tip: quality::text(p, "tip"),
+                })
+                .collect(),
         })
         .collect()
 }

@@ -162,6 +162,17 @@ pub struct Switch {
     pub on: String,
     /// What "on" does to the FPS, percent. None: nobody has measured it.
     pub fps: Option<f64>,
+    /// More than "off" and "on": the row shows these, the pack's own first. Empty for an ordinary switch.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub choices: Vec<SwitchChoice>,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, Default, PartialEq)]
+#[serde(default)]
+pub struct SwitchChoice {
+    pub id: String,
+    pub label: String,
+    pub tip: String,
 }
 
 /// What a choice does to the FPS, percent.

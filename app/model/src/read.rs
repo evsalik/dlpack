@@ -438,8 +438,15 @@ fn switch(x: &Switch) -> Setting {
         about: x.tip.clone(),
         start: Val::text("off"),
         rec: Rec::Is(Val::text("off")),
-        opts: vec![made("off", "Off", &x.off), made("on", "On", &x.on)],
-        toggle: true,
+        opts: if x.choices.is_empty() {
+            vec![made("off", "Off", &x.off), made("on", "On", &x.on)]
+        } else {
+            x.choices
+                .iter()
+                .map(|c| made(&c.id, &plain(&c.label), &c.tip))
+                .collect()
+        },
+        toggle: x.choices.is_empty(),
         // the page asked "is there one" of the id: an empty one made no switch of the row
         see: some(&x.id),
         cost: figure.unwrap_or(0.0),

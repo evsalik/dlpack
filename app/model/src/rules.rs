@@ -367,6 +367,11 @@ impl Pack {
     fn cost(&self, s: &Picks, d: &Setting) -> f64 {
         let value = self.value(s, &d.id);
         if d.see.is_some() {
+            // a row of more than two has a figure on each choice, a switch only the one for "on"
+            let picked = value.as_ref().and_then(|v| d.opts.iter().find(|o| o.id.same(v)));
+            if let Some(cost) = picked.and_then(|o| o.cost) {
+                return cost;
+            }
             let on = value.is_some_and(|v| v.is("on"));
             return if on { d.cost } else { 0.0 };
         }
