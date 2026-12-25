@@ -5,6 +5,7 @@ use dlpack_kit::motion::{ARRIVE_DROP, ARRIVE_MS, arrive_wait, arrived};
 use dlpack_kit::{Fade, Key, Kit, Place, Type, tall, z};
 use dlpack_model::view::{Control, Hint, Note as Said, NoteKind, RowKey, RowView};
 
+use crate::tune::{DRAWER, drawer_id};
 use crate::{Peek, Send};
 
 /// Parts of a row that are remembered between two pictures, beside what the kit remembers.
@@ -22,9 +23,14 @@ pub struct Draw<'a> {
     pub cut: Vec<String>,
     /// Where the rows will be once the pictures under them have opened and shut.
     pub ends: Ends,
+    /// The drawer of the row drawn last: its panel's key, whether it is open and the height it takes now.
+    pub(crate) drawer: Option<(Key, bool, f32)>,
     /// How many rows have come in together so far.
     late: usize,
 }
+
+/// A picture under an open drawer, as one thing to follow with it.
+const PICTURE: u64 = 0x5e04;
 
 /// The rows of a panel with every picture as high as it is going to be. The same call adds a row or a
 /// picture here and to the column.
@@ -42,12 +48,32 @@ impl Ends {
         self.foot += height;
     }
 
+    /// The drawer of the last row, whose height had `room` of it: open it will be `tall`.
+    pub fn drawer(&mut self, key: Key, open: bool, tall: f32, room: f32) {
+        self.foot -= room;
+        if open {
+            self.foot += tall;
+            self.peek = Some(Peek {
+                key,
+                top: self.row,
+                foot: self.foot,
+                whole: 0.0,
+                share: (room / tall).clamp(0.0, 1.0),
+            });
+        }
+    }
+
     /// The picture under the last row, `tall` when it is open; `share` of it is there now.
     pub fn picture(&mut self, key: Key, open: bool, tall: f32, share: f32) {
         if !open {
             return;
         }
         self.foot += tall;
+        // under an open drawer both are to be seen, and whichever opened last is followed
+        let (key, share) = match self.peek.filter(|peek| peek.top == self.row) {
+            Some(drawer) => (drawer.key.part(PICTURE), drawer.share.min(share)),
+            None => (key, share),
+        };
         self.peek = Some(Peek {
             key,
             top: self.row,
@@ -78,8 +104,22 @@ impl<'a> Draw<'a> {
             cx,
             cut: Vec::new(),
             ends: Ends::default(),
+            drawer: None,
             late: 0,
         }
+    }
+
+    /// A row of this height has been put into the column.
+    pub(crate) fn ended(&mut self, height: f32) {
+        self.ends.row(height);
+        if let Some((key, open, room)) = self.drawer.take() {
+            self.ends.drawer(key, open, DRAWER, room);
+        }
+    }
+
+    /// Remembers the drawer of the row that is being drawn, for [`Draw::ended`].
+    pub(crate) fn has_drawer(&mut self, row: &RowView, open: bool, room: f32) {
+        self.drawer = Some((Key::new(&drawer_id(row)), open, room));
     }
 
     /// One row and its height. None for a row that is not there now; a row that comes to the
@@ -264,5 +304,29 @@ mod tests {
         };
         assert_eq!(ends.peek(14.0, 30.0), Some(wanted));
         assert_eq!(Ends::default().peek(14.0, 30.0), None);
+    }
+
+    #[test]
+    fn a_drawer_counts_as_open_from_the_start_and_as_gone_while_it_shuts() {
+        let (drawer, picture) = (Key::from("drawer"), Key::from("picture"));
+        let mut ends = Ends::default();
+        // a quarter of it is there
+        ends.row(42.0 + 15.5);
+        ends.drawer(drawer, true, 62.0, 15.5);
+        let peek = ends.peek(14.0, 30.0).unwrap();
+        assert_eq!((peek.key, peek.top, peek.foot), (drawer, 14.0, 14.0 + 104.0));
+        assert_eq!((peek.whole, peek.share), (14.0 + 104.0 + 30.0, 0.25));
+        // the picture under it opens: both are one thing now
+        ends.picture(picture, true, 300.0, 0.1);
+        let both = ends.peek(14.0, 30.0).unwrap();
+        assert!(both.key != drawer && both.key != picture);
+        assert_eq!((both.top, both.foot, both.share), (14.0, 14.0 + 404.0, 0.1));
+        // one that shuts takes nothing
+        let mut ends = Ends::default();
+        ends.row(42.0 + 30.0);
+        ends.drawer(drawer, false, 62.0, 30.0);
+        ends.row(42.0);
+        assert_eq!(ends.foot, 84.0);
+        assert_eq!(ends.peek(14.0, 30.0), None);
     }
 }
