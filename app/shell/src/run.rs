@@ -69,6 +69,9 @@ pub const LOG_NAME: &str = "install-log.txt";
 
 /// The builds that go to review only install into a practice folder.
 pub const PRACTICE_ONLY: bool = cfg!(feature = "practice-only");
+/// What such a build answers an install outside a practice folder. The release script looks for these words,
+/// here and in the program it is about to publish.
+pub const PRACTICE_WORDS: &str = "This test build only installs into a practice folder.";
 
 pub(crate) fn refuse(title: &str, why: impl Into<String>) -> Reply {
     Reply {
