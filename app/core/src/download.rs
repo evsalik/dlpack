@@ -195,6 +195,29 @@ mod tests {
     }
 
     #[test]
+    fn a_time_limit_covers_the_body_too() {
+        let server = TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}/a", server.local_addr().unwrap());
+        std::thread::spawn(move || {
+            let (mut s, _) = server.accept().unwrap();
+            let _ = BufReader::new(s.try_clone().unwrap())
+                .lines()
+                .map(Result::unwrap)
+                .take_while(|l| !l.is_empty())
+                .count();
+            s.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 10\r\nConnection: close\r\n\r\nhalf")
+                .unwrap();
+            std::thread::sleep(std::time::Duration::from_secs(30));
+        });
+        let started = std::time::Instant::now();
+        let mut got = HttpDownloader
+            .get_within(&url, std::time::Duration::from_secs(1))
+            .unwrap();
+        assert!(got.body.read_to_end(&mut Vec::new()).is_err());
+        assert!(started.elapsed() < std::time::Duration::from_secs(10));
+    }
+
+    #[test]
     fn knows_a_body_the_server_cut_short_from_other_failures() {
         let server = TcpListener::bind("127.0.0.1:0").unwrap();
         let url = format!("http://{}/a", server.local_addr().unwrap());
