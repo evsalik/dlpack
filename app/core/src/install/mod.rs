@@ -629,6 +629,13 @@ impl Run<'_> {
         })
     }
 
+    /// Only what is on the disk may be noted as done: the power can go right after it.
+    fn settle(&self, record: &Record) {
+        if let Err(e) = cut::settle_all(record) {
+            self.log_error("Making sure that every file is on the disk", &e);
+        }
+    }
+
     fn end_cut_list(&self) {
         if let Err(e) = cut::end(&self.env.backup_root) {
             self.log_error("Closing the list of this install", &e);
@@ -673,6 +680,7 @@ impl Run<'_> {
             self.progress("Putting your files back...", 50.0);
             restore_problems = backup::restore(&record);
             restored = restore_problems.is_empty();
+            self.settle(&record);
             // should neither work, the list stays and the next start tries to put everything back once more
             let mut noted = false;
             if !restored {
@@ -693,6 +701,7 @@ impl Run<'_> {
             if let Err(e) = self.write_install_record() {
                 self.log_error("Remembering the picks for the next install", &e);
             }
+            self.settle(&record);
             if let Err(e) = self.note_undo(&record, maps, false) {
                 self.log_error("Noting how to undo this install", &e);
             }

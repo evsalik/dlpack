@@ -198,6 +198,15 @@ pub(super) fn placing(root: &Path, temp: &Path, target: &Path) -> Result<(), Str
     write(root, &note)
 }
 
+/// What the install wrote is on the disk before a note says that it has ended.
+pub(super) fn settle_all(record: &Record) -> Result<(), String> {
+    for (path, _) in record.touched().iter().filter(|(p, _)| p.is_file()) {
+        fsops::step("settle", path)?;
+        settle(path)?;
+    }
+    Ok(())
+}
+
 /// The install has ended, one way or the other.
 pub(super) fn end(root: &Path) -> Result<(), String> {
     delete(&list_in(root))

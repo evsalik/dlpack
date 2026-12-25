@@ -2554,6 +2554,35 @@ fn half_a_mod_does_not_stay_in_the_game() {
     assert!(pc.log().contains("It is kept as "), "{}", pc.log());
 }
 
+/// The power can go right after the note that says the install has ended.
+#[test]
+fn every_file_is_on_the_disk_before_the_install_is_noted_as_done() {
+    let pc = Pc::new("cut-settle");
+    let settled = Rc::new(RefCell::new(Vec::new()));
+    let list = settled.clone();
+    hooks::set(move |what, path| {
+        if what == "settle" {
+            list.borrow_mut().push(path.to_path_buf());
+        }
+        assert!(
+            what != "write" || !path.ends_with(journal::UNDO) || list.borrow().len() > 7,
+            "noted too early"
+        );
+        Ok(())
+    });
+    pc.install(sol("today"));
+    hooks::clear();
+    for name in [
+        "gameinfo.gi",
+        "addons/pak01_dir.vpk",
+        "deadlockpack_install.json",
+        "deadlockpack_maps.json",
+    ] {
+        assert!(settled.borrow().contains(&pc.citadel(name)), "{name}");
+    }
+    assert!(settled.borrow().contains(&pc.video()));
+}
+
 #[test]
 fn the_list_of_a_game_that_has_moved_is_kept_under_another_name() {
     let pc = Pc::new("cut-moved");
