@@ -589,7 +589,47 @@ pub(crate) fn read_setup(model: &mut Model, setup: &Setup) {
     let (pack, found) = Pack::read(setup, &model.flow.world.about.version);
     model.pack = pack;
     model.flow.world.found = found;
+    follow_renames(model);
     known(model, setup);
+}
+
+/// A pack that renames mods has taken the place of another: everything the window holds by a mod's name moves to
+/// the new one, or the mod would count as a new one and be off. Picks that are handed in from outside (from
+/// before a restart) get the same where they are read (`seeing`), and the engine does it to its own notes.
+fn follow_renames(model: &mut Model) {
+    let names = model.pack.renamed.clone();
+    if names.is_empty() {
+        return;
+    }
+    let flow = &mut model.flow;
+    let mut held = vec![&mut model.s, &mut model.read];
+    held.extend(model.was.as_mut());
+    held.extend(flow.start.seen_view.as_mut());
+    held.extend(flow.memory.kept.as_mut());
+    if let Some(aside) = &mut flow.memory.aside {
+        held.extend([&mut aside.mine, &mut aside.after]);
+    }
+    if let Some(swap) = &mut flow.memory.swap {
+        held.push(&mut swap.mine);
+        if let Some(aside) = &mut swap.aside {
+            held.extend([&mut aside.mine, &mut aside.after]);
+        }
+    }
+    held.into_iter().for_each(|x| x.rename(&names));
+    for (was, now) in &names {
+        // a list names a mod, or the row of a mod with choices
+        let (row, new_row) = (format!("opt:{was}"), format!("opt:{now}"));
+        for id in flow.memory.swap.iter_mut().flat_map(|s| &mut s.ids) {
+            if id == was {
+                id.clone_from(now);
+            } else if *id == row {
+                id.clone_from(&new_row);
+            }
+        }
+        if model.ui.met.remove(was) {
+            model.ui.met.insert(now.clone());
+        }
+    }
 }
 
 /// What a setup says besides its rows and the picks in the game.

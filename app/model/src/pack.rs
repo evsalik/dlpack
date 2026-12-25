@@ -230,6 +230,9 @@ pub struct Pack {
     pub skins: Vec<Skin>,
     /// The mod behind the rows that are no mod's choice: low, light, voice.
     pub row_mod: BTreeMap<String, String>,
+    /// Mods the pack has renamed, (the name before, the name now).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub renamed: Vec<(String, String)>,
     /// The Sol colour choices as the pack names them.
     pub sol_colors: Vec<SolColor>,
     /// A Sol map in the game is for an older version of the game's map.

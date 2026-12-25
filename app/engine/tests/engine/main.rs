@@ -18,6 +18,7 @@ mod news;
 mod pc;
 mod pictures;
 mod read;
+mod renamed;
 #[cfg(unix)]
 mod restart;
 mod shown;

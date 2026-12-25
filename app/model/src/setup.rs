@@ -73,6 +73,9 @@ pub struct Setup {
     pub whats_new: Vec<News>,
     /// Picks from the last start that were not installed, as the window gave them.
     pub last_picks: Option<Value>,
+    /// Mods the pack has renamed (`was` in its manifest), [the name before, the name now]. Picks held from before
+    /// may still say the old one.
+    pub renamed: Vec<(String, String)>,
 }
 
 /// One version in a changelog: [version, lines, day].
