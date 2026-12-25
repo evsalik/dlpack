@@ -1,6 +1,6 @@
 {
   "title": "Deadlock Pack",
-  "version": "6.9.1 (2026-12-25)",
+  "version": "6.10.0 (2026-12-25)",
   "categories": [
     {
       "id": "qol",
@@ -650,7 +650,7 @@
     },
     {
       "file": "pak17_dir.vpk",
-      "name": "Bhop timing and strafe guide",
+      "name": "Bhop timing guide", "was": "Bhop timing and strafe guide",
       "description": "Grades your bunny hops, short hops and air dashes with a sound and text, and shows a needle for how to steer an air strafe, in matches too. Needs the game's speedometer switched on; the needle also needs a minimap. Options: BHOP TIMING in the Esc menu. No hop sound for scroll wheel jumps. By wouwei (CC BY-NC-ND 4.0).",
       "short": "Hop timing sounds and an air strafe needle.",
       "default": false,
@@ -1192,6 +1192,84 @@
             },
             "autoexec": {
               "r_ssao": "1"
+            }
+          }
+        ]
+      },
+      {
+        "id": "enemies",
+        "name": "Enemy movement",
+        "tab": "network",
+        "default": "normal",
+        "tip": "How evenly other players move on your screen. If they hop, go to the right.",
+        "match": [
+          "cl_clock_buffer_ticks"
+        ],
+        "positions": [
+          {
+            "id": "exact",
+            "label": "Exact",
+            "tip": "No update in reserve. You see enemies about 18 ms sooner than on Normal, but every late or lost update can show as a small hop.",
+            "video": {},
+            "gameinfo": {
+              "cl_clock_buffer_ticks": "0"
+            }
+          },
+          {
+            "id": "normal",
+            "label": "Normal",
+            "tip": "One update in reserve, the game's own value. It hides most single losses, so on a good connection enemies already move evenly.",
+            "video": {},
+            "gameinfo": {
+              "cl_clock_buffer_ticks": "1"
+            }
+          },
+          {
+            "id": "smooth",
+            "label": "Smooth",
+            "tip": "Two updates in reserve. It may help if enemies still hop on Normal, on a connection that loses updates. You see them about 16 ms later.",
+            "video": {},
+            "gameinfo": {
+              "cl_clock_buffer_ticks": "2"
+            }
+          }
+        ]
+      },
+      {
+        "id": "inputs",
+        "name": "Your inputs",
+        "tab": "network",
+        "default": "normal",
+        "tip": "How early your keys and aim are sent to the server. If you get pulled back, go to the right.",
+        "match": [
+          "cl_tickpacket_desired_queuelength"
+        ],
+        "positions": [
+          {
+            "id": "fastest",
+            "label": "Fastest",
+            "tip": "No input in reserve. What you do counts about 19 ms sooner than on Normal, but an input that comes late can get lost and pull you back.",
+            "video": {},
+            "gameinfo": {
+              "cl_tickpacket_desired_queuelength": "0"
+            }
+          },
+          {
+            "id": "normal",
+            "label": "Normal",
+            "tip": "One input in reserve, the game's own value. Small delays on the way to the server go unnoticed, and the wait stays very short.",
+            "video": {},
+            "gameinfo": {
+              "cl_tickpacket_desired_queuelength": "1"
+            }
+          },
+          {
+            "id": "safe",
+            "label": "Safest",
+            "tip": "Two inputs in reserve. It may help if you get pulled back on an uneven connection. What you do counts about 16 ms later than on Normal.",
+            "video": {},
+            "gameinfo": {
+              "cl_tickpacket_desired_queuelength": "2"
             }
           }
         ]
