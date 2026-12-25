@@ -27,6 +27,7 @@ mod tabs;
 mod text;
 mod theme;
 mod tip;
+mod unheard;
 
 pub use dlpack_motion as motion;
 pub use gpui;
@@ -55,3 +56,4 @@ pub use text::{
 };
 pub use theme::*;
 pub use tip::tip;
+pub use unheard::Unheard;
