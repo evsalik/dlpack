@@ -14,10 +14,30 @@ pub struct Entry {
     pub commented: bool,
 }
 
-static KV: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r#"^"?([^"\s{}]+)"?(?:\s+"?([^"]*?)"?)?$"#).expect("regex"));
-static TAIL: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\s*//.*$").expect("regex"));
 static INDENT: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^\s*").expect("regex"));
+
+/// `^"?([^"\s{}]+)"?(?:\s+"?([^"]*?)"?)?$` by hand: it is asked of every line at every start.
+fn key_value(body: &str) -> Option<(&str, Option<&str>)> {
+    let body = body.strip_prefix('"').unwrap_or(body);
+    let end = body
+        .find(|c: char| matches!(c, '"' | '{' | '}') || c.is_whitespace())
+        .unwrap_or(body.len());
+    let (key, rest) = body.split_at(end);
+    let rest = rest.strip_prefix('"').unwrap_or(rest);
+    if key.is_empty() {
+        return None;
+    }
+    if rest.is_empty() {
+        return Some((key, None));
+    }
+    let value = rest.trim_start();
+    if value.len() == rest.len() {
+        return None;
+    }
+    let value = value.strip_prefix('"').unwrap_or(value);
+    let value = value.strip_suffix('"').unwrap_or(value);
+    (!value.contains('"')).then_some((key, Some(value)))
+}
 
 /// Get-GameInfoEntries (L410).
 pub fn entries(text: &str) -> Vec<Entry> {
@@ -30,12 +50,10 @@ pub fn entries(text: &str) -> Vec<Entry> {
             continue;
         }
         let commented = s.starts_with("//");
-        let stripped;
         let body = if commented {
             ps::trim(s.trim_start_matches('/'))
         } else {
-            stripped = TAIL.replace_all(s, "");
-            let body = ps::trim(&stripped);
+            let body = s.find("//").map_or(s, |comment| ps::trim(&s[..comment]));
             if body == "{" {
                 path.push(pending.take().unwrap_or_else(|| "?".into()));
                 continue;
@@ -46,9 +64,11 @@ pub fn entries(text: &str) -> Vec<Entry> {
             }
             body
         };
-        let Some(m) = KV.captures(body) else { continue };
-        let key = m[1].to_string();
-        let Some(value) = m.get(2) else {
+        let Some((key, value)) = key_value(body) else {
+            continue;
+        };
+        let key = key.to_string();
+        let Some(value) = value else {
             if !commented {
                 pending = Some(key);
             }
@@ -57,7 +77,7 @@ pub fn entries(text: &str) -> Vec<Entry> {
         out.push(Entry {
             path: path.join("/"),
             key,
-            value: value.as_str().to_string(),
+            value: value.to_string(),
             line: i,
             commented,
         });
@@ -165,6 +185,28 @@ mod tests {
         assert!(text.contains("\t\t\"r_farz\"\t\"7000\" // far\r\n") && text.contains("\t\t//fps_max 0\r\n"));
         assert_eq!(missing, ["nope"]);
         assert_eq!(values(Some(&text), &["r_farz".into(), "fps_max".into()]).len(), 1);
+    }
+
+    #[test]
+    fn a_line_is_split_as_the_expression_says() {
+        for (line, split) in [
+            ("ConVars", Some(("ConVars", None))),
+            ("\"ConVars\"", Some(("ConVars", None))),
+            ("fps_max 0", Some(("fps_max", Some("0")))),
+            ("\"r_farz\"\t\"6000\"", Some(("r_farz", Some("6000")))),
+            ("Game \"citadel/addons\"", Some(("Game", Some("citadel/addons")))),
+            ("name Игра с пробелами", Some(("name", Some("Игра с пробелами")))),
+            ("a\u{a0}b", Some(("a", Some("b")))),
+            ("empty \"\"", Some(("empty", Some("")))),
+            ("half \"open", Some(("half", Some("open")))),
+            ("\"a\"\"b\"", None),
+            ("a \"b\" \"c\"", None),
+            ("{ a", None),
+            ("\"\"", None),
+            ("", None),
+        ] {
+            assert_eq!(key_value(line), split, "{line}");
+        }
     }
 
     #[test]

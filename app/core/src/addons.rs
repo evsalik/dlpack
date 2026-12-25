@@ -195,8 +195,7 @@ pub fn mod_label<'a>(paths: impl IntoIterator<Item = &'a str>) -> String {
     });
     static ABILITY: LazyLock<Regex> =
         LazyLock::new(|| Regex::new(r"^particles/abilities/([^/]+)/").expect("regex"));
-    static WEAPON: LazyLock<Regex> =
-        LazyLock::new(|| Regex::new(r"weapon|_gun|/gun|_wpn|pistol|rifle|shotgun").expect("regex"));
+    const WEAPON: [&str; 7] = ["weapon", "_gun", "/gun", "_wpn", "pistol", "rifle", "shotgun"];
 
     let mut count = 0;
     let mut heroes: Vec<(String, Hero)> = Vec::new();
@@ -208,7 +207,10 @@ pub fn mod_label<'a>(paths: impl IntoIterator<Item = &'a str>) -> String {
         let mut hero = None;
         match MODEL.captures(&s) {
             Some(m) if !["_prefabs", "items", "gen_man"].contains(&&m[1]) => {
-                hero = Some((hero_name(&m[1]), if WEAPON.is_match(&s) { 1 } else { 0 }))
+                hero = Some((
+                    hero_name(&m[1]),
+                    usize::from(WEAPON.iter().any(|w| s.contains(w))),
+                ))
             }
             _ => {
                 if let Some(m) = ABILITY.captures(&s) {
