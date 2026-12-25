@@ -301,7 +301,7 @@ impl Frame {
     /// The window follows what is drawn, `height` px of the design, as far as its screen has room.
     fn fit(&mut self, height: f32, window: &mut Window, cx: &mut Context<Frame>) {
         let height = height.min(self.tallest(window, cx));
-        let wanted = size(px((WIDTH * zoom()).round()), px((height * zoom()).ceil()));
+        let wanted = inside(height, zoom());
         if self.hwnd == 0 {
             if window.viewport_size() != wanted {
                 window.resize(wanted);
@@ -879,6 +879,13 @@ impl Render for Frame {
     }
 }
 
+/// The window's inside for what is drawn `height` px of the design high. The page of app 1.3.x adds up
+/// whole px of the design. What is added up here is snapped to the screen's own pixels and can end a third of
+/// a px above or below that, so the nearest whole one is taken first.
+fn inside(height: f32, zoom: f32) -> gpui::Size<gpui::Pixels> {
+    size(px((WIDTH * zoom).round()), px((height.round() * zoom).ceil()))
+}
+
 /// While the bar's handle is held, the pointer moves the panel wherever it is, in the window or outside it.
 fn follow_pointer(frame: WeakEntity<Frame>, window: &mut Window) {
     let up = frame.clone();
@@ -908,4 +915,23 @@ pub fn first_size() -> gpui::Size<gpui::Pixels> {
         px(WIDTH * zoom()),
         px((TITLE + 70.0 + ABOVE_TABS + TABS + UNDER_TABS) * zoom()),
     )
+}
+
+#[cfg(test)]
+mod height_tests {
+    use super::*;
+
+    #[test]
+    fn the_window_is_as_high_as_the_page_of_app_1_3() {
+        // heights measured at 150 %: Graphics, Map, and Graphics with everything shown, which the page has at 771
+        for (drawn, page) in [
+            (382.6667, 383.0),
+            (418.6667, 419.0),
+            (771.3334, 771.0),
+            (456.0, 456.0),
+        ] {
+            assert_eq!(f32::from(inside(drawn, 1.0).height), page, "{drawn}");
+        }
+        assert_eq!(f32::from(inside(771.3334, 1.25).height), 964.0);
+    }
 }
