@@ -8,6 +8,7 @@ use dlpack_kit::{
 };
 use dlpack_model::view::{ChoiceView, RowView, SizeView};
 use dlpack_model::{Action, Side};
+use dlpack_words::t;
 
 use crate::row::{Draw, hint, part};
 
@@ -66,8 +67,8 @@ impl Draw<'_> {
 
     fn side(&self, row: &RowView, side: Side, size: &SizeView) -> NumberBox {
         let (id, name, given) = match side {
-            Side::Width => (width_id(&row.key), "Width", &size.width),
-            Side::Height => (part(&row.key, "height"), "Height", &size.height),
+            Side::Width => (width_id(&row.key), t("Width"), &size.width),
+            Side::Height => (part(&row.key, "height"), t("Height"), &size.height),
         };
         let (typing, done) = (self.send.clone(), self.send.clone());
         let mut number = NumberBox::new(id, given.clone())

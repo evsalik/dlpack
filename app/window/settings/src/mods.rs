@@ -9,6 +9,7 @@ use dlpack_kit::motion::{ARRIVE_MS, ARRIVE_SLIDE, arrived};
 use dlpack_kit::{Column, Dot, Key, Kit, Link, Look, Place, SwitchRow, Tab, Tabs, Type, coming, z};
 use dlpack_model::view::{Control, GroupTab, GroupsBar, LinkView, RowView};
 use dlpack_model::{Action, Group};
+use dlpack_words::t;
 
 use crate::row::{Draw, hint, id};
 use crate::switch::laid;
@@ -33,7 +34,7 @@ pub fn bar(view: &GroupsBar, send: &Send, kit: &Kit, window: &Window) -> AnyElem
     let open = view.tabs.iter().position(|tab| tab.open);
     let groups: Vec<Group> = view.tabs.iter().map(|tab| tab.group).collect();
     let tabs = Tabs::thin("settings-groups")
-        .called("Kind of mod")
+        .called(t("Kind of mod"))
         .tabs(view.tabs.iter().map(tab))
         .open(open)
         .rule(-PAD, ROW + 2.0 * PAD)
@@ -55,7 +56,7 @@ pub fn bar(view: &GroupsBar, send: &Send, kit: &Kit, window: &Window) -> AnyElem
         .lit(view.telling)
         .opens(Some(view.telling));
     // "All off" and "All on" are one plate's width, and "What they do" does not move with them
-    let all_words = ["All off", "All on", &view.all.label]
+    let all_words = [t("All off"), t("All on"), &view.all.label]
         .map(|words| kit.width(window, words, Type::SMALL))
         .into_iter()
         .fold(0.0, f32::max);

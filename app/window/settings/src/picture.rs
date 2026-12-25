@@ -7,6 +7,7 @@ use dlpack_kit::{Eye, Fade, GamePicture, GentlePanel, Key, Kit, Side, z, zoom};
 use dlpack_model::view::{RowKey, RowView, Sides};
 use dlpack_model::{Action, Val, folder_of};
 use dlpack_pictures::{Album, Pixels, Shown};
+use dlpack_words::tf;
 
 use crate::Send;
 use crate::row::{Draw, part};
@@ -129,7 +130,7 @@ impl Draw<'_> {
             share: self.fade.share * there,
             ..self.fade
         };
-        let eye = Eye::new(id, format!("See {} in the game", row.name))
+        let eye = Eye::new(id, tf!("See {name} in the game", name = row.name))
             .open(open)
             .waiting(row.waits)
             .fade(fade)
@@ -182,7 +183,7 @@ impl Draw<'_> {
         let id = part(&row.key, "game");
         let left = Side::new(left, sides.left_words);
         if sides.right.is_some() {
-            let name = format!("{}, before and after", row.name);
+            let name = tf!("{name}, before and after", name = row.name);
             return GamePicture::new(id, name, left).against(Side::new(right, sides.right_words));
         }
         let alone = GamePicture::new(id, row.name.clone(), left);
