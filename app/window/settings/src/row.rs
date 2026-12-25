@@ -5,6 +5,7 @@ use dlpack_kit::motion::{ARRIVE_DROP, ARRIVE_MS, arrive_wait, arrived};
 use dlpack_kit::{Fade, Key, Kit, Place, Type, tall, z};
 use dlpack_model::view::{Control, Hint, Note as Said, NoteKind, RowKey, RowView};
 
+use crate::switch::NAME_FREE;
 use crate::{Peek, Send};
 
 /// Parts of a row that are remembered between two pictures, beside what the kit remembers.
@@ -109,7 +110,7 @@ impl<'a> Draw<'a> {
 
     /// The name as it fits into `room` px beside its notes and `behind` px right behind it, and the row's hint.
     pub fn name(&mut self, row: &RowView, behind: f32, room: f32) -> (SharedString, Option<SharedString>) {
-        let room = name_room(row, behind, room, &self.measure());
+        let room = shown_room(row, behind, room, &self.measure());
         let (name, cut) = self.fitting(&row.name, room);
         if !cut {
             return (name, hint(&row.hint));
@@ -186,6 +187,16 @@ pub fn name_room(row: &RowView, behind: f32, room: f32, width: Measure) -> f32 {
     let beside = if row.half { behind } else { behind + beside };
     let free = if row.eye.is_some() { FREE_BY_EYE } else { FREE };
     room - beside - free
+}
+
+/// How wide the name on the row may be. An own mod's name is a thing of its own to press and stops a
+/// little short of the switch: what is drawn and what the foot line is told go by this one width.
+pub(crate) fn shown_room(row: &RowView, behind: f32, room: f32, width: Measure) -> f32 {
+    if row.rename.is_some() {
+        room - NAME_FREE
+    } else {
+        name_room(row, behind, room, width)
+    }
 }
 
 /// Something `height` high, drawn this far to the right and down of its place.
