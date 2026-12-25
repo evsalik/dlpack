@@ -2,7 +2,7 @@
 
 use std::collections::HashMap;
 
-use dlpack_kit::{ARCHIVO_400, ARCHIVO_500, ARCHIVO_600, Type, gap_in};
+use dlpack_kit::{ARCHIVO_400, ARCHIVO_500, ARCHIVO_600, Type, gap_in, wrap_words};
 use dlpack_model::view::{Control, RowKey, RowView};
 use dlpack_model::{Action, Group, Model, Panel, Val};
 use harfrust::{FontRef, ShaperData, UnicodeBuffer};
@@ -193,4 +193,56 @@ fn the_line_of_tabs_has_room_for_network_beside_the_players_own_mods() {
     let widths: Vec<f32> = tabs.iter().map(|tab| width(&tab.label, Type::NAME)).collect();
     let gap = gap_in(crate::ROW, &widths, 26.0);
     assert!(gap > 25.0, "{gap} px apart");
+}
+
+/// Whatever is picked in the pack's own rows on the Network tab, no name is cut and the panel stays as high as it is:
+/// one line on the row, two on the choice.
+#[test]
+fn the_packs_network_rows_fit() {
+    let manifest: Value =
+        serde_json::from_str(include_str!("../../../../pack/manifest.json")).expect("the pack's manifest");
+    let controls = manifest["quality"]["controls"].as_array().expect("controls");
+    let mut rows: Vec<Value> = controls
+        .iter()
+        .filter(|c| c["tab"] == "network")
+        .cloned()
+        .collect();
+    // a checkout whose pack has no Network rows yet has nothing to measure
+    if rows.is_empty() {
+        return;
+    }
+    assert_eq!(rows.len(), 2);
+    for row in &mut rows {
+        row["start"] = row["default"].clone();
+    }
+    let mut setup: Value =
+        serde_json::from_str(include_str!("../../../model/tests/setups/installed-1080.json"))
+            .expect("a setup");
+    setup["steps"] = json!(rows);
+    let width = fonts();
+    let lines = |text: &str| wrap_words(text, crate::ROW, |s| width(s, Type::NOTE)).len();
+    // the engine names none of them, so each says "New" beside its name
+    let mut model = Model::new();
+    model.apply(Action::Load {
+        setup: serde_json::from_value(setup).expect("the engine's setup"),
+        picks: None,
+    });
+    model.apply(Action::Toggle(Panel::Network));
+    for row in &rows {
+        for at in row["positions"].as_array().expect("positions") {
+            let id = format!("see-{}", row["id"].as_str().expect("an id"));
+            let value = Val::text(at["id"].as_str().expect("an id"));
+            model.apply(Action::Pick { id, value });
+            for row in model.view().rows.expect("the tab").rows {
+                let Control::Choice(view) = &row.control else {
+                    panic!("no choices")
+                };
+                let choices: Vec<_> = view.options.iter().map(choice).collect();
+                let room = name_room(&row, 0.0, beside_choices(&choices, &width), &width);
+                assert!(room >= width(&row.name, Type::NAME), "{} is cut", row.name);
+                let what = row.what.expect("an explanation").text;
+                assert_eq!(lines(&what), 3, "{what}");
+            }
+        }
+    }
 }
