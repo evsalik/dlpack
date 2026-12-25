@@ -45,6 +45,13 @@ fn path_of(v: &Value) -> PathBuf {
 /// Writes the list. Call it when all copies are made and before anything in the game changes.
 pub(super) fn begin(run: &Run, record: &Record) -> Result<(), String> {
     let (ctx, plan, root) = (run.ctx, run.plan, &run.env.backup_root);
+    // (the app sees to it before it lets an install begin)
+    if unfinished(root) {
+        return Err(format!(
+            "{} is about another install that has not ended.",
+            list_in(root).display()
+        ));
+    }
     let mods: Vec<(PathBuf, PathBuf)> = plan
         .mods
         .iter()
@@ -171,7 +178,17 @@ pub(super) fn begin(run: &Run, record: &Record) -> Result<(), String> {
         "maps": maps,
         "made": record.made.iter().map(|p| ps::show(p)).collect::<Vec<_>>(),
     });
-    write(&run.env.backup_root, &list)
+    // (it can be there and not surely on the disk)
+    write(root, &list).inspect_err(|_| never_began(run, record))
+}
+
+/// The install stopped before its first change. A list that stayed would undo what the player does from here on.
+pub(super) fn never_began(run: &Run, record: &Record) {
+    if let Err(e) = end(&run.env.backup_root) {
+        run.log_error("Closing the list of this install", &e);
+        // then this says that there is nothing to put back
+        super::backup::close_failed(run, record);
+    }
 }
 
 fn write(root: &Path, note: &Value) -> Result<(), String> {

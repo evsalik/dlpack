@@ -2630,6 +2630,147 @@ fn the_list_of_a_game_that_has_moved_is_kept_under_another_name() {
 
 // ---- what must not happen after that, and what one failing step leaves ----
 
+fn count_steps(hook: impl Fn(usize, &str, &Path) -> Result<(), String> + 'static) -> Rc<Cell<usize>> {
+    let steps = Rc::new(Cell::new(0));
+    let count = steps.clone();
+    hooks::set(move |what, path| {
+        count.set(count.get() + 1);
+        hook(count.get(), what, path)
+    });
+    steps
+}
+
+/// Without empty folders.
+fn files_differ(a: &Files, b: &Files) -> Vec<String> {
+    let mut names = differ(a, b);
+    names.retain(|p| !p.ends_with('/'));
+    names
+}
+
+/// An install that fails at its check and is killed at every step while it puts everything back itself.
+#[test]
+fn killed_while_a_failed_install_puts_itself_back() {
+    for own_map in [false, true] {
+        for n in 1.. {
+            let pc = Pc::new("cut2-fail-kill");
+            if own_map {
+                put(&pc.map(), b"an own map");
+            }
+            let before = pc.files();
+            let bad = Rc::new(Cell::new(0));
+            let after = bad.clone();
+            hooks::set(move |what, _| {
+                if what == "verify" && after.get() == 0 {
+                    after.set(1);
+                    return Err("no".into());
+                }
+                if after.get() > 0 {
+                    after.set(after.get() + 1);
+                    assert!(after.get() != n + 1, "the program ends");
+                }
+                Ok(())
+            });
+            let run = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| pc.try_install(sol("today"))));
+            hooks::clear();
+            if run.is_ok() {
+                assert!(n > 5, "{n}");
+                break;
+            }
+            pc.start_again();
+            assert_eq!(
+                files_differ(&pc.files(), &before),
+                Vec::<String>::new(),
+                "step {n}, {own_map}"
+            );
+            assert!(!back::unfinished(&pc.env));
+        }
+    }
+}
+
+/// Killed at every step with a map of the player's own in the way.
+#[test]
+fn killed_with_an_own_map_there() {
+    cut_at_every_step("cut2-own-map", |pc| put(&pc.map(), b"an own map"), sol("red"));
+}
+
+/// One step fails (no kill): afterwards the install is in, or nothing has changed, and no list is left.
+#[test]
+fn one_failed_step_leaves_no_half_state() {
+    let mut lists = Vec::new();
+    for own_map in [false, true] {
+        for n in 1.. {
+            let pc = Pc::new("cut2-one-fails");
+            if own_map {
+                put(&pc.map(), b"an own map");
+            }
+            let before = pc.files();
+            let at = Rc::new(RefCell::new(String::new()));
+            let name = at.clone();
+            let steps = count_steps(move |i, what, path| {
+                if i == n {
+                    *name.borrow_mut() = format!("{what} {}", path.file_name().unwrap().to_string_lossy());
+                    return Err("no".into());
+                }
+                Ok(())
+            });
+            let out = pc.try_install(sol("today"));
+            hooks::clear();
+            if steps.get() < n {
+                break;
+            }
+            let good = matches!(&out, Outcome::Finished(f) if !f.failed);
+            if back::unfinished(&pc.env) {
+                lists.push(format!("{} (installed: {good})", at.borrow()));
+            }
+            if !good {
+                assert_eq!(
+                    files_differ(&pc.files(), &before),
+                    Vec::<String>::new(),
+                    "{}",
+                    at.borrow()
+                );
+            }
+            let now = pc.files();
+            pc.start_again();
+            let changed = files_differ(&pc.files(), &now);
+            assert!(
+                changed.iter().all(|c| c.contains(".dlp_")),
+                "{} {changed:?}",
+                at.borrow()
+            );
+        }
+    }
+    // the list outlives its install only when it can't be deleted, or when an old map still waits for that
+    assert!(
+        lists
+            .iter()
+            .all(|l| l.starts_with("remove ") && (l.contains("installing") || l.contains(".dlp_old"))),
+        "{lists:#?}"
+    );
+}
+
+/// The install stopped before its first change, and says "Nothing was changed". Its list must not take the player's
+/// later settings away.
+#[test]
+fn an_install_that_never_began_leaves_no_list() {
+    let pc = Pc::new("cut2-never-began");
+    hooks::set(
+        |what, path| match what == "remove" && path.ends_with(journal::UNDONE) {
+            true => Err("held".into()),
+            false => Ok(()),
+        },
+    );
+    assert!(matches!(pc.try_install(|_| {}), Outcome::Stopped(_)));
+    hooks::clear();
+    let theirs = VIDEO.replace("2560", "1280");
+    put(&pc.video(), &theirs);
+    pc.start_again();
+    assert!(
+        std::fs::read_to_string(pc.video()).unwrap() == theirs,
+        "the player's new settings are gone from the game"
+    );
+}
+
 /// One file that can't be flushed must not leave the ones after it unflushed.
 #[test]
 fn one_file_that_cant_be_flushed_does_not_stop_the_others() {
@@ -2707,6 +2848,20 @@ fn an_old_map_that_stays_held_blocks_nothing() {
         "{}",
         pc.log()
     );
+}
+
+/// The list of another install is never written over.
+#[test]
+fn an_install_does_not_begin_while_another_one_has_not_ended() {
+    let pc = Pc::new("cut2-two");
+    let before = pc.files();
+    cut_late(&pc);
+    let (now, list) = (pc.files(), cut_list(&pc).1);
+    assert!(matches!(pc.try_install(|_| {}), Outcome::Stopped(_)));
+    same(&pc.files(), &now);
+    assert_eq!(cut_list(&pc).1, list);
+    pc.start_again();
+    same(&pc.files(), &before);
 }
 
 /// The last place that still deletes a map that waits: an undo that brings a map back.
