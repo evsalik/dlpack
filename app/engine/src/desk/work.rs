@@ -8,7 +8,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 /// Reads the own mods' names on the thread this runs on.
-fn read_own_names(engine: &Engine, post: &Post) {
+pub(super) fn read_own_names(engine: &Engine, post: &Post) {
     if let Ok(names) = engine.own_names()
         && !names.is_empty()
     {
