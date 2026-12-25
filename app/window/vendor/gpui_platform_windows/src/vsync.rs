@@ -1,3 +1,4 @@
+// Changed copy of GPUI's file (Apache-2.0): the clock waits for the screen's vertical blank, DwmFlush only when no screen is found. See ../CHANGES.md.
 use std::{
     cell::{Cell, RefCell},
     sync::LazyLock,

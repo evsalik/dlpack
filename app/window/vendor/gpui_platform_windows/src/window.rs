@@ -1,3 +1,4 @@
+// Changed copy of GPUI's file (Apache-2.0): its tests are not copied. See ../CHANGES.md.
 #![deny(unsafe_op_in_unsafe_fn)]
 
 mod direct_manipulation;

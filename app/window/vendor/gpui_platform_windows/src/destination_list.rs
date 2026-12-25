@@ -1,3 +1,4 @@
+// Changed copy of GPUI's file (Apache-2.0): its tests are not copied. See ../CHANGES.md.
 use std::{path::PathBuf, sync::Arc};
 
 use itertools::Itertools;
