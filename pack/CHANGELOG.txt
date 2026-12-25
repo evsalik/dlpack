@@ -1,3 +1,6 @@
+6.7.2 (24 Dec)
+- Tidied up: 105 lines are gone from gameinfo.gi because Deadlock no longer has those settings. They did nothing, so nothing changes in the game
+
 6.7.1 (24 Dec)
 - New FPS figures only: this update itself doesn't make the game faster, the extra FPS came with 6.6.2
 - The total is measured now, before it was an estimate: about 76% more FPS than the plain game instead of 52%. Measured on one PC, 374 FPS against 212, 1% lows 184 against 118. The single mods' figures are still CompLock's
