@@ -236,6 +236,38 @@ fn all_figures_multiply() {
     assert_eq!(percent(&m), Some(54.35));
 }
 
+/// A control of the pack with a third position is a row of choices, each with its figure, and the total counts the
+/// one that is picked.
+#[test]
+fn a_row_of_three_counts_what_is_picked() {
+    let mut m = model(|s| {
+        s["switches"][0]["choices"] = json!([
+            {"id": "off", "label": "Pack", "tip": "as it is."},
+            {"id": "fewer", "label": "Most FPS", "tip": "gone sooner."},
+            {"id": "on", "label": "Game's own", "tip": "as in the game."}
+        ]);
+        s["rowFigures"]["see-far"] = json!({
+            "fewer": {"fps": 3, "measured": false}, "on": {"fps": -6, "measured": false}
+        });
+    });
+    let far: Vec<_> = labels(&mut m, Panel::Graphics)
+        .into_iter()
+        .filter(|(name, _)| name.starts_with("see-far"))
+        .collect();
+    assert_eq!(
+        far,
+        those(&[
+            ("see-far fewer", "about +3% FPS"),
+            ("see-far on", "about −6% FPS")
+        ])
+    );
+    assert_eq!(percent(&m), Some(76.18));
+    pick(&mut m, "see-far", "fewer");
+    assert_eq!(percent(&m), Some(81.46));
+    pick(&mut m, "see-far", "on");
+    assert_eq!(percent(&m), Some(65.61));
+}
+
 /// The rows of the map say their figures themselves, so "Config files" leaves them out. Snow lies on the simple map
 /// only.
 #[test]
