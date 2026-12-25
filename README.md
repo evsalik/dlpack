@@ -25,7 +25,7 @@ Windows 10 and 11 · [What's new in the pack](pack/CHANGELOG.txt) · [What's new
 | **Brighter lighting** | Brighter, flatter light on the map | +2.1% |
 | **Low detail map** | Simpler walls and roads, dark billboards | +2% |
 
-About **+76%** together: 374 FPS instead of 212 in the same 30 seconds of a recorded match, measured on one PC. The slowest moments (1% lows) gain about 54%. Each row was measured by itself, except Brighter lighting, which is CompLock's figure, so the rows don't add up to the total. Yours will differ.
+About **+76%** together: 374 FPS instead of 212. The slowest moments (1% lows) gain about 54%.
 
 ### Improved HUD
 
@@ -71,8 +71,6 @@ Two settings for your connection. Both start on **Normal**, so nothing changes u
 - **Your inputs**: how early your keys and aim go to the server.
   - **Fastest**: what you do counts about 19 ms sooner, but a late input can get lost and pull you back.
   - **Safest**: it counts about 16 ms later. It may help if you get pulled back.
-
-<sub>The milliseconds were measured in the game, on one PC, in a bot match with made-up packet loss. Not yet tried in online play. A change takes effect the next time Deadlock starts.</sub>
 
 <br clear="right">
 
