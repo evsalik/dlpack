@@ -272,14 +272,7 @@ jobs:
           key: ${{ steps.keys.outputs.deps }}
           restore-keys: ${{ steps.keys.outputs.deps-prefix }}
       - name: tests
-        # the program by itself: the examples of the other crates ask for GPUI's manifest, and in one build with them
-        # it would get that one beside its own. Both run, whatever the first says
-        shell: bash
-        run: |
-          failed=0
-          cargo test --workspace --exclude dlpack-window --no-fail-fast || failed=1
-          cargo test -p dlpack-window --no-fail-fast || failed=1
-          exit $failed
+        run: cargo test --workspace --no-fail-fast
       # kept for later runs: only from main, and only when everything above passed
       - name: leave only the dependencies
         id: trim
