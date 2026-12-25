@@ -1,3 +1,13 @@
+2.2.0 (25 Dec)
+- A new player gets a short introduction on the first start
+- "Start clean" takes out the config and commands you had from before
+- "Only my changes" in the Full list shows what you changed, and what each costs in FPS
+- Graphics is in three parts: Main, Detail, Show more
+- Your own mods are shown by their names, and you can write your own
+- Your own mods start switched on, except where one would not work
+- Buttons look like buttons now, with arrows where they lead somewhere and icons for the common ones
+- The app starts sooner, and pictures take less memory
+
 2.1.1 (25 Dec)
 - A mod that a new pack renames stays switched on while the app is open
 
