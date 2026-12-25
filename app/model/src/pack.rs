@@ -202,6 +202,9 @@ pub struct Pack {
     pub settings: Vec<Setting>,
     pub mods: Vec<Mod>,
     pub estimate: Estimate,
+    /// The settings were measured by themselves: "Config files" shows their sum times this. None: the sum itself.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub config_scale: Option<f64>,
     /// The mods that have a measured figure, [name, percent].
     pub figures: Vec<(String, f64)>,
     /// Who measured the figures, and on what: the line under a total.
