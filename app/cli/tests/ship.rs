@@ -124,6 +124,34 @@ impl Repo {
         file.to_str().unwrap().to_string()
     }
 
+    /// A folder with these pictures ("thick/off"), all of this size.
+    fn shots(&self, folder: &str, size: (u32, u32), names: &[&str]) -> String {
+        let dir = self.root.join(folder);
+        for name in names {
+            let file = dir.join(format!("{name}.png"));
+            std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+            let mut encoder = png::Encoder::new(std::fs::File::create(file).unwrap(), size.0, size.1);
+            encoder.set_color(png::ColorType::Rgb);
+            encoder
+                .add_text_chunk("Software".into(), "a made-up program".into())
+                .unwrap();
+            let shade = name.len() as u8 * 9;
+            let data = vec![shade; (size.0 * size.1 * 3) as usize];
+            encoder.write_header().unwrap().write_image_data(&data).unwrap();
+        }
+        dir.to_str().unwrap().to_string()
+    }
+
+    /// previews.json as committed.
+    fn previews(&self) -> Value {
+        serde_json::from_str(&git(&self.dir, &["show", "HEAD:previews.json"])).unwrap()
+    }
+
+    fn check_says(&self, why: &str) {
+        let (ok, said) = self.ship(&["--check"]);
+        assert!(!ok && said.contains(why), "should say {why:?}: {said}");
+    }
+
     fn ship(&self, args: &[&str]) -> (bool, String) {
         let out = Command::new(env!("CARGO_BIN_EXE_dlp-ship"))
             .arg("--repo")
@@ -560,4 +588,274 @@ fn the_first_final_app_takes_the_betas_place_and_beta_3_still_gets_there() {
     let release = read("release.json");
     assert_eq!(release["stable"]["version"], "1.0.0");
     assert_eq!(release["beta"]["version"], "1.1.0-beta.1");
+}
+
+const SIZE: (u32, u32) = (1280, 720);
+const THICK: [&str; 3] = ["thick/off", "thick/1.5", "thick/2"];
+
+#[test]
+fn pictures_are_listed_with_the_files_they_show() {
+    let repo = Repo::new("pictures");
+    let shots = repo.shots("shots", SIZE, &THICK);
+    // notes beside the pictures are no mistake
+    std::fs::write(repo.root.join("shots/thick/notes.txt"), "tick 5").unwrap();
+    let said = repo.ok(&["previews", &shots, "--build", "6956"]);
+    for part in [
+        "thick",
+        "(new)",
+        "Picture list 1: 3 pictures",
+        "Committed, not pushed.",
+    ] {
+        assert!(said.contains(part), "{said}");
+    }
+    let list = repo.previews();
+    assert_eq!((&list["schema"], &list["serial"]), (&json!(1), &json!(1)));
+    let index = repo.index();
+    let sha = |path: &str| {
+        let files = index["files"].as_array().unwrap();
+        files.iter().find(|f| f["path"] == path).unwrap()["sha256"].clone()
+    };
+    let with = [
+        json!({}),
+        json!({ "addons/pak03_dir.vpk": sha("addons/pak03_dir.vpk") }),
+        json!({ "width/pak03_2x.vpk": sha("width/pak03_2x.vpk") }),
+    ];
+    for ((f, name), with) in list["files"].as_array().unwrap().iter().zip(THICK).zip(with) {
+        assert_eq!(f["path"], format!("{name}.webp"));
+        assert_eq!((&f["build"], &f["with"]), (&json!(6956), &with));
+        let bytes = std::fs::read(repo.dir.join("previews").join(format!("{name}.webp"))).unwrap();
+        assert_eq!(f["size"], bytes.len());
+        assert!(!bytes.windows(4).any(|w| w == b"made"));
+    }
+    let commit = list["commit"].as_str().unwrap();
+    git(
+        &repo.dir,
+        &["cat-file", "-e", &format!("{commit}:previews/thick/2.webp")],
+    );
+    // mods.json never names them: older apps would call it damaged
+    assert!(!index.to_string().contains("webp"));
+    assert!(repo.ok(&["--check"]).contains("list 1, 3 pictures"));
+    repo.refused(
+        &["previews", &shots, "--build", "6956"],
+        "exactly these pictures already",
+    );
+
+    // fewer steps the next time: the row is taken over whole
+    let less = repo.shots("less", SIZE, &THICK[..2]);
+    repo.ok(&["previews", &less, "--build", "6960"]);
+    assert_eq!(repo.previews()["files"].as_array().unwrap().len(), 2);
+    assert!(!repo.dir.join("previews/thick/2.webp").exists());
+    let wide = repo.shots("wide", (1792, 1008), &["fov/3"]);
+    repo.ok(&["previews", &wide, "--build", "6960", "--drop", "thick"]);
+    let list = repo.previews();
+    assert_eq!(
+        (&list["serial"], &list["files"][0]["path"]),
+        (&json!(3), &json!("fov/3.webp"))
+    );
+    let title = || git(&repo.dir, &["log", "-1", "--format=%s", "--", "previews"]);
+    assert_eq!(title(), "previews: fov; thick off");
+    repo.ok(&["previews", "--drop", "all"]);
+    assert_eq!(title(), "previews: all off");
+    assert_eq!(repo.previews()["files"], json!([]));
+    repo.ok(&["--check"]);
+}
+
+#[test]
+fn pictures_that_may_not_ship_change_nothing() {
+    let repo = Repo::new("bad pictures");
+    let refused = |folder: &str, size, names: &[&str], why: &str| {
+        let dir = repo.shots(folder, size, names);
+        repo.refused(&["previews", &dir, "--build", "6956"], why);
+        dir
+    };
+    refused("a", (1920, 1080), &THICK, "must be exactly 1280x720");
+    refused("b", SIZE, &["fov/3"], "must be exactly 1792x1008");
+    refused("c", SIZE, &["thick/off", "thin/on"], "no row \"thin\"");
+    refused("d", SIZE, &["thick/off", "thick/2x"], "no choice \"2x\"");
+    refused("e", SIZE, &["thick/1.5", "thick/2"], "the picture off is missing");
+    refused("f", SIZE, &["thick/off"], "one more choice");
+    refused("g", SIZE, &["shots/thick/off"], "one folder deep");
+    // in the app, but not in this pack
+    refused("h", SIZE, &["thick/off", "thick/1"], "no file for thick/1");
+    refused("Stand-in/pictures", SIZE, &THICK, "never published");
+    let good = refused("i", SIZE, &[], "i");
+    let _ = std::fs::create_dir_all(&good);
+    repo.refused(&["previews", &good, "--build", "6956"], "There is no picture in");
+    let good = repo.shots("i", SIZE, &THICK);
+    std::fs::write(repo.root.join("i/thick/1.webp"), "RIFF").unwrap();
+    repo.refused(
+        &["previews", &good, "--build", "6956"],
+        "only .png files are taken",
+    );
+    std::fs::remove_file(repo.root.join("i/thick/1.webp")).unwrap();
+
+    // what is asked for is not whole
+    repo.refused(&["previews", &good], "--build 6956");
+    repo.refused(&["previews", &good, "--build", "new"], "not new");
+    repo.refused(&["previews"], "Give the folder");
+    repo.refused(&["previews", "--build", "6956"], "goes with a folder");
+    repo.refused(&["previews", "--drop", "thin"], "no row \"thin\"");
+    repo.refused(
+        &["previews", &good, "--build", "6956", "--note", "x"],
+        "goes alone",
+    );
+    repo.refused(&["--drop", "thick"], "go with previews");
+    repo.refused(&["--check", "--looks", "same"], "--looks goes with");
+    repo.refused(&["--reindex", "--looks", "fine"], "same or different");
+
+    // nothing is written into previews/ by hand
+    repo.write("previews/thick/off.webp", "by hand");
+    repo.refused(&["previews", &good, "--build", "6956"], "changed by hand");
+    let orb = repo.new_file("orb.vpk", b"two");
+    repo.refused(
+        &["--mod", "Orbs", "--file", &orb, "--note", "x"],
+        "changed by hand",
+    );
+}
+
+#[test]
+fn check_catches_pictures_that_do_not_belong_to_the_list_or_the_pack() {
+    let repo = Repo::new("check pictures");
+    let shots = repo.shots("shots", SIZE, &THICK);
+    repo.ok(&["previews", &shots, "--build", "6956"]);
+    let good = repo.head();
+    let file = repo.dir.join("previews/thick/2.webp");
+    let commit = || git(&repo.dir, &["commit", "-qam", "by hand"]);
+    let back = || git(&repo.dir, &["reset", "-q", "--hard", &good]);
+
+    let mut bytes = std::fs::read(&file).unwrap();
+    bytes.extend(b"EXIF\x04\0\0\0mark");
+    std::fs::write(&file, bytes).unwrap();
+    commit();
+    repo.check_says("not the picture previews.json lists");
+    repo.check_says("behind the picture");
+    repo.check_says("previews/ changed after previews.json was written");
+    // a new list does not make it good
+    repo.refused(&["--reindex"], "behind the picture");
+    back();
+    std::fs::remove_file(&file).unwrap();
+    commit();
+    repo.check_says("previews/thick/2.webp is in previews.json, but not there");
+    back();
+    repo.write("previews/thick/extra.webp", "x");
+    git(&repo.dir, &["add", "-A"]);
+    commit();
+    repo.check_says("previews/thick/extra.webp is not in previews.json");
+    back();
+    // publishing the same pictures again repairs them, also when the list was made to name the broken one
+    std::fs::write(&file, "by hand").unwrap();
+    commit();
+    let mut list = repo.previews();
+    list["commit"] = json!(repo.head());
+    repo.write("previews.json", &list.to_string());
+    commit();
+    repo.check_says("not the picture previews.json lists");
+    repo.ok(&["previews", &shots, "--build", "6956"]);
+    repo.ok(&["--check"]);
+    back();
+    // a publish that fails after it took pictures off puts them back
+    let more = repo.shots("more", SIZE, &["farz/6000", "farz/default"]);
+    repo.ok(&["previews", &more, "--build", "6956"]);
+    std::fs::write(repo.dir.join("previews/farz/6000.webp"), "by hand").unwrap();
+    commit();
+    let line = repo.new_file("line.vpk", b"1.6");
+    let change = ["--mod", "Outlines", "--file", &line, "--note", "x"];
+    repo.refused(&[&change[..], &["--looks", "different"]].concat(), "not a WebP");
+    assert!(repo.dir.join("previews/thick/off.webp").exists());
+    back();
+    let mut list = repo.previews();
+    list["files"].as_array_mut().unwrap().remove(0);
+    repo.write("previews.json", &list.to_string());
+    commit();
+    repo.check_says("the picture off is missing");
+    back();
+    repo.write("previews.json", "{");
+    commit();
+    repo.check_says("previews.json is damaged");
+    back();
+
+    // a mod that was changed around dlp-ship: the list still names the file it was taken with
+    let old = std::fs::read(repo.dir.join("pack/addons/pak01_dir.vpk.gz")).unwrap();
+    std::fs::write(repo.dir.join("pack/width/pak03_2x.vpk.gz"), old).unwrap();
+    commit();
+    repo.check_says("Run dlp-ship and publish the change");
+    repo.refused(&["--reindex"], "--looks same");
+    repo.ok(&["--reindex", "--looks", "same"]);
+    repo.ok(&["--check"]);
+    assert_eq!(repo.previews()["files"].as_array().unwrap().len(), 3);
+
+    // taking it back needs a number above the last: apps ignore a lower one
+    let serial = repo.previews()["serial"].as_u64().unwrap();
+    git(&repo.dir, &["revert", "--no-edit", "HEAD"]);
+    repo.check_says("previews.json: the serial must be higher");
+    repo.check_says("--reindex --looks same");
+    repo.ok(&["--reindex", "--looks", "same"]);
+    assert_eq!(repo.previews()["serial"], serial + 1);
+    // and so does squashing every commit into one
+    git(&repo.dir, &["checkout", "-q", "--orphan", "squashed"]);
+    git(&repo.dir, &["commit", "-qm", "all"]);
+    git(&repo.dir, &["branch", "-q", "-M", "main"]);
+    repo.check_says("previews.json names commit");
+    repo.ok(&["--reindex"]);
+    assert_eq!(repo.previews()["serial"], serial + 2);
+    repo.ok(&["--check"]);
+}
+
+#[test]
+fn a_change_to_what_pictures_show_is_asked_about() {
+    use std::io::Write;
+    let repo = Repo::new("looks");
+    let shots = repo.shots("shots", SIZE, &THICK);
+    repo.ok(&["previews", &shots, "--build", "6956"]);
+    let wide = repo.new_file("wide.vpk", b"2.1");
+    let change = [
+        "--mod",
+        "Outlines",
+        "--variant",
+        "2x",
+        "--file",
+        &wide,
+        "--note",
+        "x",
+    ];
+    repo.refused(&change, "--looks same");
+    let answer = |file: &str, answers: &[u8]| {
+        let mut child = Command::new(env!("CARGO_BIN_EXE_dlp-ship"))
+            .arg("--repo")
+            .arg(&repo.dir)
+            .arg("--no-push")
+            .arg(file)
+            .stdin(std::process::Stdio::piped())
+            .stdout(std::process::Stdio::piped())
+            .spawn()
+            .unwrap();
+        child.stdin.take().unwrap().write_all(answers).unwrap();
+        let out = child.wait_with_output().unwrap();
+        let said = String::from_utf8_lossy(&out.stdout).into_owned();
+        assert!(out.status.success() && said.contains("Committed"), "{said}");
+        said
+    };
+    // mod 1 has no pictures: its own file, no figure, one line of changes, yes, close
+    let orb = repo.new_file("orb.vpk", b"two");
+    let said = answer(&orb, b"1\n\n\nBetter\n\ny\n\n");
+    assert!(!said.contains("look different"), "{said}");
+    // mod 2 has: its own file, no figure, one line, something unclear, no, yes, close
+    let line = repo.new_file("line.vpk", b"1.6");
+    let said = answer(&line, b"2\n\n\nCleaner\n\nmaybe\nn\ny\n\n");
+    assert!(
+        said.contains("of: thick.") && said.matches("Does it look different now?").count() == 2,
+        "{said}"
+    );
+    let list = repo.previews();
+    assert_eq!(
+        (&list["serial"], list["files"].as_array().unwrap().len()),
+        (&json!(2), 3)
+    );
+    repo.ok(&["--check"]);
+    // and now it does
+    let line = repo.new_file("line.vpk", b"1.7");
+    answer(&line, b"2\n\n\nThicker\n\ny\ny\n\n");
+    assert_eq!(repo.previews()["files"], json!([]));
+    assert!(!repo.dir.join("previews").exists());
+    repo.ok(&["--check"]);
 }

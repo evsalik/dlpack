@@ -17,3 +17,6 @@ sha2 = "0.11"
 # dlp-ship: what goes into pack/ and mods.json
 flate2 = { version = "1", default-features = false, features = ["zlib-rs"] }
 serde = { version = "1", features = ["derive"] }
+# dlp-ship previews: a PNG in, a WebP out
+png = "0.18"
+webp = { version = "0.3", default-features = false }

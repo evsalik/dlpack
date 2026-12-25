@@ -6,14 +6,18 @@ mod git;
 mod hub;
 mod index;
 mod pack;
+mod picture;
+mod previews;
 mod publish;
 mod release;
+mod rows;
 mod ship;
 #[cfg(test)]
 mod ship_tests;
 
 use edit::{Bump, Fps, Label, NewMod};
 use git::Git;
+use previews::{Looks, Off};
 use publish::{Change, Job};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -35,9 +39,23 @@ A new FPS figure for the mod (left out: it keeps the one it has):
   --fps +7.9% --fps-low +8.1% --fps-build 6938 --fps-source \"Who measured it, on what\"
   --fps ~+1% is an estimate, --fps 0 takes the figure away
 
+When the setting pictures of the app show what changes, it asks whether that looks different in the game now. In a
+script say it yourself:
+  --looks same        the pictures stay
+  --looks different   they go until there are new ones
+
 Also: --note can be given more than once. --tab map|graphics|sound  --tip \"...\"
 --base-label \"...\"  --min-app 1.1.0  --repo <folder>  --no-push (commit only, no pull request)
---check (mods.json matches pack/)  --reindex (new mods.json for the committed pack)  --compress
+--check (mods.json and previews.json match pack/ and previews/)
+--reindex (new lists for the pack and the pictures as committed)  --compress
+
+The setting pictures, taken in the game on that build:
+
+  dlp-ship previews <folder> --build 6956     the folder holds <row>/<choice>.png, such as light/game.png
+  dlp-ship previews --drop snow               takes a row's pictures off (--drop all: every row's)
+
+The pictures of a row take the place of all it had. They are 1280x720, fov/3.png alone is 1792x1008. The app shows a
+row's pictures when there is one of the game's own choice (off, for a switch) and one more.
 
 A change goes to GitHub as a pull request and is live once its checks pass (usually a few minutes). That needs
 gh, signed in (gh auth login). If a check fails, the pull request stays open: run dlp-ship again for the same
@@ -66,6 +84,12 @@ struct Args {
     reindex: bool,
     compress: bool,
     release: Option<PathBuf>,
+    looks: Option<Looks>,
+    /// `dlp-ship previews`, its folder of pictures, the game build they were taken on and the rows to take off.
+    previews: bool,
+    pictures: Option<PathBuf>,
+    build: Option<u32>,
+    off: Off,
     /// A file dropped onto the program.
     dropped: Option<PathBuf>,
 }
@@ -80,6 +104,41 @@ impl Args {
             || self.reindex
             || self.compress
             || self.release.is_some()
+            || self.previews
+    }
+
+    /// What is given that does not go together.
+    fn odd(&self) -> Result<(), String> {
+        let no = |why: &str| Err(why.to_string());
+        if self.previews {
+            let other = self.mod_.is_some()
+                || self.new.is_some()
+                || self.file.is_some()
+                || self.dropped.is_some()
+                || self.release.is_some()
+                || !self.notes.is_empty()
+                || self.config
+                || self.check
+                || self.reindex
+                || self.compress
+                || self.looks.is_some();
+            return match (&self.pictures, self.build) {
+                _ if other => no("previews goes alone, with a folder and --build, or with --drop."),
+                (Some(_), None) => no("Say which game build the pictures were taken on: --build 6956."),
+                (None, Some(_)) => no("--build goes with a folder: dlp-ship previews <folder> --build 6956."),
+                (None, None) if !self.off.all && self.off.rows.is_empty() => {
+                    no("Give the folder with the pictures: dlp-ship previews <folder> --build 6956.")
+                }
+                _ => Ok(()),
+            };
+        }
+        if self.build.is_some() || self.off.all || !self.off.rows.is_empty() {
+            return no("--build and --drop go with previews: dlp-ship previews <folder> --build 6956.");
+        }
+        if self.looks.is_some() && (self.check || self.compress || self.release.is_some()) {
+            return no("--looks goes with a change to the pack, or with --reindex.");
+        }
+        Ok(())
     }
 }
 
@@ -132,15 +191,36 @@ fn parse(args: impl Iterator<Item = std::ffi::OsString>) -> Result<Args, String>
                     other => return Err(format!("--bump is patch or minor, not {other}.")),
                 });
             }
+            "--looks" => {
+                a.looks = Some(match text()?.as_str() {
+                    "same" => Looks::Same,
+                    "different" => Looks::Different,
+                    other => return Err(format!("--looks is same or different, not {other}.")),
+                });
+            }
+            "--build" => {
+                let v = text()?;
+                let number = v.parse().ok().filter(|n| *n > 0);
+                a.build = Some(number.ok_or(format!("--build is the game's number, like 6956, not {v}."))?);
+            }
+            "--drop" => match text()?.as_str() {
+                "all" => a.off.all = true,
+                row => a.off.rows.push(row.to_string()),
+            },
+            "previews" if !a.previews => a.previews = true,
             "--no-push" => a.no_push = true,
             "--check" => a.check = true,
             "--reindex" => a.reindex = true,
             "--compress" => a.compress = true,
             "--help" | "-h" | "/?" => return Err(USAGE.into()),
             _ if name.to_lowercase().ends_with(".vpk") => a.dropped = Some(flag.clone().into()),
+            _ if a.previews && a.pictures.is_none() && !name.starts_with('-') => {
+                a.pictures = Some(flag.clone().into());
+            }
             _ => return Err(format!("Unknown: {name}\n\n{USAGE}")),
         }
     }
+    a.odd()?;
     Ok(a)
 }
 
@@ -188,23 +268,27 @@ fn find_repo(given: Option<PathBuf>, may_ask: bool) -> Result<PathBuf, String> {
     Ok(dir)
 }
 
+fn after(pushed: bool) -> &'static str {
+    if pushed {
+        "Published. Apps see it within about 5 minutes."
+    } else {
+        "Committed, not pushed."
+    }
+}
+
 fn published(index: &index::Index, pushed: bool) {
     let download: u64 = index
         .files
         .iter()
         .map(|f| f.gz.as_ref().map_or(f.size, |g| g.size))
         .sum();
-    let after = if pushed {
-        "Published. Apps see it within about 5 minutes."
-    } else {
-        "Committed, not pushed."
-    };
     println!(
-        "\nIndex {} for pack {}: {} files, {:.1} MB in all.\n{after}",
+        "\nIndex {} for pack {}: {} files, {:.1} MB in all.\n{}",
         index.serial,
         index.pack,
         index.files.len(),
-        download as f64 / 1e6
+        download as f64 / 1e6,
+        after(pushed)
     );
 }
 
@@ -250,6 +334,7 @@ fn job_from(mut args: Args) -> Result<Job, String> {
         notes: args.notes,
         min_app: args.min_app,
         bump: args.bump,
+        looks: args.looks,
         push: !args.no_push,
     })
 }
@@ -273,11 +358,29 @@ fn run(args: Args) -> Result<(), String> {
         return Ok(());
     }
     if args.check {
-        let index = publish::check(&git)?;
+        let (index, pictures) = publish::check(&git)?;
         println!(
             "mods.json matches pack/: index {}, {} files.",
             index.serial,
             index.files.len()
+        );
+        if let Some(list) = pictures {
+            println!(
+                "previews.json matches previews/ and the pack: list {}, {} pictures.",
+                list.serial,
+                list.files.len()
+            );
+        }
+        return Ok(());
+    }
+    if args.previews {
+        let folder = args.pictures.as_deref().zip(args.build);
+        let list = previews::publish(&git, folder, args.off, push, &hub)?;
+        println!(
+            "\nPicture list {}: {} pictures.\n{}",
+            list.serial,
+            list.files.len(),
+            after(push)
         );
         return Ok(());
     }
@@ -289,7 +392,7 @@ fn run(args: Args) -> Result<(), String> {
     }
     if args.reindex {
         published(
-            &publish::reindex(&git, args.min_app.as_deref(), push, &hub)?,
+            &publish::reindex(&git, args.min_app.as_deref(), args.looks, push, &hub)?,
             push,
         );
         return Ok(());
