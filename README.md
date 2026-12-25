@@ -118,7 +118,7 @@ Open "Full list" and press "Copy setup". Your friend presses "Paste setup" there
 - [Project Sol](https://github.com/Mesh82023/Deadlock-Project-Sol) by Mesh82023, downloaded from its author's page.
 - Brighter lighting by BreadRollius, HP bars by jcStani, soul orb glow by laund_, teleporters by Mixboat, Sinner's Sacrifice lights by HoppCX. Souls missing is based on Improved Quickbuy by luxus.
 
-Mods in `pack/` belong to their authors.
+**Licence:** our own code is [MIT](LICENSE), our own mods, pictures and texts are [CC BY 4.0](LICENSE-CC-BY-4.0). Other people's mods and files keep their own terms: see [what is whose](THIRD-PARTY.md).
 
 ---
 
