@@ -199,7 +199,6 @@ pub fn line(
     let read = kit.tween(Key::from("title-line"), read, BYE_MS, Bez::EASE, coming.is_some());
     let there = coming.unwrap_or(1.0) * read;
     if main.title.bye && there == 0.0 {
-        // read and gone: the bar can be dragged there again
         return None;
     }
     let fade = Fade::new(there, BASE);
@@ -210,8 +209,6 @@ pub fn line(
     let wide: f32 = parts.iter().map(|part| part.room).sum();
     let mut line = div()
         .id("title-line")
-        // Windows takes a press on the bar for itself, to move the window: not one on a link
-        .occlude()
         .absolute()
         .left(z(END - wide - BEHIND.0))
         .w(z(wide + BEHIND.0 + BEHIND.1))

@@ -1,10 +1,14 @@
 //! The title bar: the app's name and version (a press opens the versions), what is said about updates, the
-//! round arrow that looks for them, minimise and close. The rest of the bar moves the window.
+//! round arrow that looks for them, minimise and close. All of the bar but its three buttons moves the window
+//! (`title/pull.rs`).
 //!
 //! 560 x 36 px of the design. Every size in here is measured on the page of app 1.3.x.
 
 mod arrow;
 mod line;
+#[cfg(test)]
+mod moves;
+mod pull;
 mod version;
 
 use dlpack_kit::gpui::{
@@ -41,6 +45,7 @@ pub struct Title {
     turn: arrow::Turn,
     said: line::Said,
     before: version::Before,
+    pull: pull::Pull,
 }
 
 impl Title {
@@ -183,7 +188,6 @@ fn about(
         .aria_label(format!("Deadlock Pack {}", title.version).trim_end().to_string())
         .reached(&focus.handle)
         .opened_by_reader(Some(title.open), press.clone())
-        .occlude()
         .absolute()
         .left(z(PAD))
         .top(z(0.0))
@@ -221,6 +225,7 @@ fn about(
                 .at(TEXT_TOP + number.down),
         )
         .cursor_pointer()
+        // the window comes along only once the pointer has gone a little way
         .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
         .on_click(move |_, window, cx| press(window, cx))
         .touch(key, cx)
@@ -236,15 +241,16 @@ pub fn bar(
     cx: &mut App,
 ) -> Stateful<Div> {
     let title = &main.title;
-    let mut bar = div()
+    let bar = div()
         .id("title-bar")
         .absolute()
         .left(z(0.0))
         .top(z(0.0))
         .w(z(WIDTH))
-        .h(z(HEIGHT))
-        // on Windows too: with `window_control_area` it would begin a second move of its own at the same press
-        .on_mouse_down(MouseButton::Left, |_, window, _| window.start_window_move())
+        .h(z(HEIGHT));
+    let mut bar = kept
+        .pull
+        .moves(bar)
         .child(about(&kept.before, title, send, window, cx));
     let end = PAD + widths(&title.version, window, cx).1;
     if let Some(line) = line::line(&kept.said, main, end, send, window, cx) {
