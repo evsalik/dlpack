@@ -4,6 +4,7 @@ use std::borrow::Cow;
 
 use gpui::{App, Div, FontFeatureTag, FontFeatures, Pixels, Rgba, SharedString, div, prelude::*};
 
+use crate::boxes::noted;
 use crate::scale::{screen, z, zoom};
 
 /// The families of the files in `fonts/`. A weight is a family of its own here.
@@ -141,12 +142,18 @@ impl Type {
 /// One line of text in a style and a colour. It never wraps. Its baseline is on the row of the screen
 /// that the 1.3.x page had it on, at every scaling.
 pub fn text(s: impl Into<SharedString>, ty: Type, colour: Rgba) -> Div {
+    let words = s.into();
+    noted(line(words.clone(), ty, colour), &words, false)
+}
+
+/// [`text`] without the note for the screen walk.
+fn line(words: SharedString, ty: Type, colour: Rgba) -> Div {
     let d = div()
         .font_family(ty.family)
         .text_size(z(ty.size))
         .text_color(colour)
         .whitespace_nowrap()
-        .child(s.into());
+        .child(words);
     let d = match ty.line_for_the_page(zoom(), screen()) {
         None => d.line_height(z(ty.line)),
         // the letters move, the room the line takes stays
@@ -161,17 +168,19 @@ pub fn text(s: impl Into<SharedString>, ty: Type, colour: Rgba) -> Div {
 
 /// Text that wraps inside the width its parent gives it.
 pub fn wrapped(s: impl Into<SharedString>, ty: Type, colour: Rgba) -> Div {
+    let words: SharedString = s.into();
     let d = div()
         .font_family(ty.family)
         .text_size(z(ty.size))
         .line_height(z(ty.line))
         .text_color(colour)
-        .child(s.into());
-    if ty.even_figures {
+        .child(words.clone());
+    let d = if ty.even_figures {
         d.font_features(even_figures())
     } else {
         d
-    }
+    };
+    noted(d, &words, true)
 }
 
 /// The big figure: GPUI has no letter spacing, so every character is an element of its own,
@@ -179,13 +188,21 @@ pub fn wrapped(s: impl Into<SharedString>, ty: Type, colour: Rgba) -> Div {
 pub fn figure(s: &str, ty: Type, colour: Rgba, spacing: f32) -> Div {
     let mut row = div().flex().flex_row().flex_none();
     for (i, ch) in s.chars().enumerate() {
-        let mut one = text(ch.to_string(), ty, colour).flex_none();
+        let mut one = line(ch.to_string().into(), ty, colour).flex_none();
         if i > 0 {
             one = one.ml(z(spacing));
         }
         row = row.child(one);
     }
-    row
+    // as one piece: the figure's letters stand closer than their boxes, which is not an overlap
+    noted(
+        row.font_family(ty.family)
+            .text_size(z(ty.size))
+            .line_height(z(ty.line))
+            .text_color(colour),
+        &SharedString::from(s.to_string()),
+        false,
+    )
 }
 
 pub(crate) fn even_figures() -> FontFeatures {
