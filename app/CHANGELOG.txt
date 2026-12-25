@@ -1,4 +1,4 @@
-2.2.0 (25 Dec)
+2.2.0 (26 Dec)
 - A new player gets a short introduction on the first start
 - "Start clean" takes out the config and commands you had from before
 - "Only my changes" in the Full list shows what you changed, and what each costs in FPS
