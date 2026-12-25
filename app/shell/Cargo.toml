@@ -4,6 +4,7 @@ version = "1.3.3"
 edition = "2024"
 description = "Deadlock Pack Installer"
 publish = false
+license = "MIT"
 
 [lib]
 name = "dlpack_shell"
