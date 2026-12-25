@@ -1,19 +1,19 @@
 {
   "schema": 1,
-  "serial": 13,
+  "serial": 15,
   "minApp": "1.3.1",
-  "commit": "82b1ff7a914486240e84b9066f66a97a398365be",
-  "pack": "6.8.0",
+  "commit": "4f97cceb1fc53677fac25b00424a9aefd28a246c",
+  "pack": "6.9.1",
   "files": [
     {
       "path": "manifest.json",
-      "size": 47071,
-      "sha256": "d035958418769c6505ea659c366cd5561b10c30473fb0552b3947fa7947cd0e8"
+      "size": 47836,
+      "sha256": "dcc5c25111fe9077f6612b33ed801d493a448887f01319bfb861aaa2f36c8d17"
     },
     {
       "path": "CHANGELOG.txt",
-      "size": 79974,
-      "sha256": "eb95bf9df1e4721b769e1db5a9ea853b5852b27ff8aea0c97bd282312eb9bfbf"
+      "size": 80346,
+      "sha256": "8d8c60c5d3ecd546e2116730ba1485630d116e373b6bd70bf4da1b95ae5a755e"
     },
     {
       "path": "addons/pak01_dir.vpk",
@@ -184,6 +184,23 @@
       }
     },
     {
+      "path": "addons/pak17_dir.vpk",
+      "size": 848171,
+      "sha256": "2cd42f78dc7cb1c98f0521ef87fb2de926d3be3baae794b7c125b1949a9aff7d",
+      "gz": {
+        "size": 281568,
+        "sha256": "428da2369e98050cfa4328a38adca39b8feb033076f86c83e4a0aaf5b4ffc034"
+      },
+      "tree": {
+        "size": 4152,
+        "sha256": "3a5c6812dbbdb71ddd64d4a401921a8cfaf2cdcbc6ed1c300987fd9e35c586e5",
+        "gz": {
+          "size": 2001,
+          "sha256": "4266168fecb4b27c889054c30e4863891122fdfcaed6618e38356ad9fce4ae26"
+        }
+      }
+    },
+    {
       "path": "addons/pak25_dir.vpk",
       "size": 89049,
       "sha256": "83e62068bf9f619d1c8873930162d3851343f591c1ce464e77bcb714a88cbc0b",
@@ -272,13 +289,13 @@
     },
     {
       "path": "autoexec.cfg",
-      "size": 3544,
-      "sha256": "123f783694d23db96db3b90c19c850c74531ee94f4ed0012841031f72dbdf3cf"
+      "size": 2800,
+      "sha256": "a110bc775de10b350372ede723e28a1a315847f9fd8da5b67ac00d54bfddeba6"
     },
     {
       "path": "basecrc.txt",
-      "size": 625624,
-      "sha256": "5496d93d662237979e7713e19ac26b4756bcb23251b0ec590ee7c9f62420979a"
+      "size": 625743,
+      "sha256": "b5cecef1879aa55e1ae4a2fb5f91512a242acc81712e5a4808404c16ee0ff780"
     },
     {
       "path": "flash/pak08_classic.vpk",

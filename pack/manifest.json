@@ -1,6 +1,6 @@
 {
   "title": "Deadlock Pack",
-  "version": "6.8.0 (2026-12-25)",
+  "version": "6.9.1 (2026-12-25)",
   "categories": [
     {
       "id": "qol",
@@ -644,6 +644,24 @@
           "version": 1,
           "lines": [
             "Hero voice lines quieter: voice lines, pain and effort sounds and hero pick lines. Pings and the announcer stay as they are. Picked with the Voice lines buttons."
+          ]
+        }
+      ]
+    },
+    {
+      "file": "pak17_dir.vpk",
+      "name": "Bhop timing and strafe guide",
+      "description": "Grades your bunny hops, short hops and air dashes with a sound and text, and shows a needle for how to steer an air strafe, in matches too. Needs the game's speedometer switched on; the needle also needs a minimap. Options: BHOP TIMING in the Esc menu. No hop sound for scroll wheel jumps. By wouwei (CC BY-NC-ND 4.0).",
+      "short": "Hop timing sounds and an air strafe needle.",
+      "default": false,
+      "recommended": false,
+      "category": "qol",
+      "version": 1,
+      "changes": [
+        {
+          "version": 1,
+          "lines": [
+            "Hop timing sounds and an air strafe needle, by wouwei."
           ]
         }
       ]
