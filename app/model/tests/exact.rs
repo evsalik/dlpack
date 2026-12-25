@@ -614,3 +614,97 @@ fn the_voices_have_a_box_with_finer_steps() {
     typed(&mut m, "");
     assert_eq!(voice(&m).entry.unwrap().refused, None);
 }
+
+/// "Copy setup" as the window does it.
+fn copied(m: &mut Model) -> String {
+    m.apply(Action::Toggle(Panel::Full));
+    let fx = m.apply(Action::Flow(Act::Link(Link::Copy)));
+    let text = fx.into_iter().find_map(|e| match e {
+        Effect::Copy { text, .. } => Some(text),
+        _ => None,
+    });
+    text.expect("a text for the clipboard")
+}
+
+/// "Paste setup", then "Use this setup". What the window said before the second press.
+fn pasted(m: &mut Model, text: &str) -> String {
+    m.apply(Action::Flow(Act::Paste(Some(text.to_string()))));
+    let panel = m.view().main.panel.expect("the pasted setup");
+    let said = serde_json::to_string(&panel).unwrap();
+    m.apply(Action::Flow(Act::Link(Link::Use)));
+    said
+}
+
+#[test]
+fn a_share_code_carries_a_number_of_ones_own() {
+    let mut from = model();
+    let plain = copied(&mut from);
+    pick(&mut from, "farz", "=7500");
+    let code = copied(&mut from);
+    assert_ne!(code, plain);
+
+    // into the same app
+    let mut to = model();
+    pick(&mut to, "farz", "default");
+    let said = pasted(&mut to, &code);
+    assert!(said.contains("7500") && !said.contains("Left out"), "{said}");
+    assert_eq!(at(&to, "farz"), "=7500");
+    assert_eq!(to.share_code(), code);
+
+    // into one whose pack has no stretch: the named choice, and two things it does not have
+    let mut to = load(setup(Value::Null, |_| {}));
+    pick(&mut to, "farz", "default");
+    let said = pasted(&mut to, &code);
+    assert!(said.contains("2 picks your pack doesn't have."), "{said}");
+    assert_eq!(at(&to, "farz"), "6000");
+
+    // a code without a number of one's own takes one back to its choice
+    let mut to = model();
+    pick(&mut to, "farz", "=7500");
+    let said = pasted(&mut to, &plain);
+    assert!(!said.contains("Left out"), "{said}");
+    assert_eq!(at(&to, "farz"), "6000");
+
+    // a pasted number is given back by "Put mine back"
+    let mut to = model();
+    pick(&mut to, "farz", "=9000");
+    pasted(&mut to, &code);
+    assert_eq!(at(&to, "farz"), "=7500");
+    to.apply(Action::Flow(Act::Link(Link::Mine)));
+    assert_eq!(at(&to, "farz"), "=9000");
+}
+
+/// What the code says beside the number is the closest named choice, the recommended one of two as close.
+#[test]
+fn a_code_names_the_closest_choice() {
+    let two = json!({"id": "farz", "line": "r_farz", "from": 6000, "to": 12000, "step": 100,
+        "at": {"6000": 6000, "default": 12000}});
+    let without = |n: &str| {
+        let mut m = load(setup(json!([two]), |_| {}));
+        pick(&mut m, "farz", n);
+        let code = m.share_code();
+        let mut to = load(setup(Value::Null, |_| {}));
+        pasted(&mut to, &code);
+        at(&to, "farz")
+    };
+    assert_eq!(without("=8000"), "6000");
+    assert_eq!(without("=9000"), "6000");
+    assert_eq!(without("=10000"), "default");
+}
+
+/// The list of everything an install puts in names the number.
+#[test]
+fn the_full_list_says_the_number() {
+    let mut m = load(setup(json!([far()]), |s| {
+        s["choices"]["farz"] = json!("=7500");
+    }));
+    m.apply(Action::Toggle(Panel::Full));
+    let panel = m.view().main.panel.unwrap();
+    let said = panel.blocks.iter().any(|b| {
+        let Block::Say(say) = b else { return false };
+        say.body
+            .iter()
+            .any(|p| matches!(p, Piece::Chip(c) if plain(&c.pieces) == "Draw distance 7500"))
+    });
+    assert!(said, "{panel:?}");
+}
