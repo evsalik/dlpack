@@ -1,11 +1,14 @@
 //! A row that is a switch.
 
+use std::borrow::Cow;
+
 use dlpack_kit::gpui::{AnyElement, prelude::*};
 use dlpack_kit::{Key, Link, NameBox, Switch, SwitchRow, Type, coming};
 use dlpack_model::Action;
-use dlpack_model::view::{RowKey, RowView, SwitchView};
+use dlpack_model::view::{Control, RowKey, RowView, SwitchView};
 
-use crate::row::{Draw, Measure, id, notes, part};
+use crate::picture::{behind_width, drawn_eye};
+use crate::row::{Draw, Measure, id, name_room, notes, part};
 
 impl Draw<'_> {
     pub fn switch(&mut self, row: &RowView, view: &SwitchView) -> (f32, AnyElement) {
@@ -109,6 +112,30 @@ pub fn beside_switch(row: &RowView, view: &SwitchView, width: Measure) -> f32 {
         SwitchRow::FULL_WIDTH
     };
     whole - Switch::WIDTH - gain
+}
+
+/// Whether the whole name of a half row's switch fits into its half. `ring` is the width of the ring behind
+/// the name of a mod that is on its way.
+fn fits_half(row: &RowView, view: &SwitchView, ring: Option<f32>, width: Measure) -> bool {
+    let behind = match drawn_eye(row) {
+        Some(_) => Some(behind_width(row.waits, ring.unwrap_or(0.0))),
+        None => ring,
+    };
+    let behind = behind.map_or(0.0, |wide| 4.0 + wide);
+    let room = name_room(row, behind, beside_switch(row, view, width), width);
+    width(&row.name, Type::NAME) <= room
+}
+
+/// The row as the list lays it out: a half one whose name would be cut takes a whole line to itself.
+pub(crate) fn laid<'a>(row: &'a RowView, ring: Option<f32>, width: Measure) -> Cow<'a, RowView> {
+    match &row.control {
+        Control::Switch(view) if row.half && !fits_half(row, view, ring, width) => {
+            let mut whole = row.clone();
+            whole.half = false;
+            Cow::Owned(whole)
+        }
+        _ => Cow::Borrowed(row),
+    }
 }
 
 /// What a click on the switch of this row does.

@@ -1,15 +1,17 @@
 //! The Mods panel: three kinds of mod, "What they do", and rows of which two can stand side by
 //! side.
 
+use std::borrow::Cow;
 use std::rc::Rc;
 
 use dlpack_kit::gpui::{AnyElement, SharedString, Window, div, prelude::*};
 use dlpack_kit::motion::{ARRIVE_MS, ARRIVE_SLIDE, arrived};
-use dlpack_kit::{Column, Dot, Key, Kit, Link, Look, Place, SwitchRow, Tab, Tabs, Type, z};
+use dlpack_kit::{Column, Dot, Key, Kit, Link, Look, Place, SwitchRow, Tab, Tabs, Type, coming, z};
 use dlpack_model::view::{Control, GroupTab, GroupsBar, LinkView, RowView};
 use dlpack_model::{Action, Group};
 
-use crate::row::{Draw, hint};
+use crate::row::{Draw, hint, id};
+use crate::switch::laid;
 use crate::{PAD, ROW, Send};
 
 /// The bar with the kinds of mod is this high, from the panel's top edge to the first row.
@@ -87,7 +89,7 @@ fn tab(view: &GroupTab) -> Tab {
 
 /// One line of the list: a row, or two half ones beside one another.
 struct Line<'a> {
-    rows: Vec<(&'a RowView, Rc<[SharedString]>)>,
+    rows: Vec<(Cow<'a, RowView>, Rc<[SharedString]>)>,
 }
 
 impl Line<'_> {
@@ -113,7 +115,8 @@ impl Draw<'_> {
         let mut nth = 1;
         for (n, line) in lines.into_iter().enumerate() {
             // a line of two half rows has a picture for each of them
-            let on_line: Vec<&RowView> = line.rows.iter().map(|(row, _)| *row).collect();
+            let on_line = line.rows.iter().map(|(row, _)| row.clone());
+            let on_line: Vec<Cow<RowView>> = on_line.collect();
             let (share, right, down) = at(nth);
             nth += line.rows.len();
             let whole = self.fade;
@@ -123,7 +126,7 @@ impl Draw<'_> {
             self.ends.row(height);
             column = column.row(height, crate::row::beside(element, right, down, height));
             for row in on_line {
-                let Some((height, element)) = self.picture(row) else {
+                let Some((height, element)) = self.picture(&row) else {
                     continue;
                 };
                 column = column.row(height, element);
@@ -156,6 +159,8 @@ impl Draw<'_> {
     fn lines<'v>(&mut self, rows: &'v [RowView]) -> Vec<Line<'v>> {
         let mut lines: Vec<Line> = Vec::new();
         for row in rows.iter().filter(|row| row.shown) {
+            let ring = coming(Key::new(&id(&row.key)), row.coming, true, self.fade, self.cx);
+            let row = laid(row, ring.map(|(_, wide)| wide), &self.measure());
             let width = match (&row.control, row.half) {
                 (Control::Switch(_), true) => SwitchRow::text_width(SwitchRow::HALF_WIDTH),
                 (Control::Switch(_), false) => SwitchRow::text_width(SwitchRow::FULL_WIDTH),
