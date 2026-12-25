@@ -1,11 +1,14 @@
-# Runs on every pull request, and once more on main after the merge. main only takes pull requests on which both
-# jobs are green. It requires them by their names, so do not rename them, and never skip a whole job.
+# Runs on every pull request, and once more on main after the merge. main only takes pull requests on which
+# "app lint and tests" and "keys and passwords, in every commit" are green. It requires them by their names, so do not
+# rename them, and never skip either.
 #
-# A change to the pack compiles nothing: it runs the test programs and dlp-ship that a run on main saved for exactly
-# this app/. Only runs on main save anything, so nothing a pull request builds reaches another run.
+# The work is done side by side: a Linux machine for all that only reads the code, Windows machines for all that runs
+# it. "app lint and tests" looks at how they ended. A job that the change cannot reach is left out:
+#   only the pack changed             the app's tests with the pack, with test programs a run on main saved
+#   only app/window changed           not the app's own tests: nothing outside that folder is built from it
+#   only release lists and texts      only the lists
 #
-# The window of app 2.0 (app/window) is a workspace of its own with a Rust of its own. Its steps are part of the
-# second job and run when a change can reach it.
+# Only runs on main save anything, so nothing a pull request builds reaches another run.
 name: checks
 
 on:
@@ -25,6 +28,12 @@ concurrency:
   group: checks-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
   cancel-in-progress: true
 
+env:
+  CARGO_PROFILE_DEV_DEBUG: '0'
+  CARGO_INCREMENTAL: '0'
+  # cargo's own folder in the home folder, named once: the saved dependencies below keep parts of it
+  CARGO_FOLDER: .cargo
+
 jobs:
   secrets:
     name: keys and passwords, in every commit
@@ -40,17 +49,119 @@ jobs:
       - run: python -m pip install --disable-pip-version-check detect-secrets==1.5.0
       - run: python .github/secrets_check.py
 
-  lint:
-    name: app lint and tests
+  plan:
+    name: what this change needs
+    runs-on: ubuntu-latest
+    outputs:
+      mode: ${{ steps.plan.outputs.mode }}
+      app: ${{ steps.plan.outputs.app }}
+      window: ${{ steps.plan.outputs.window }}
+      style: ${{ steps.plan.outputs.style }}
+      lists: ${{ steps.plan.outputs.lists }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # the merge and what was there before it
+          fetch-depth: 2
+          persist-credentials: false
+      - id: plan
+        run: python3 .github/ci.py plan
+
+  # All that reads the code and runs none of it. clippy looks at it as for Windows, so it sees the same code there.
+  style:
+    name: style and lint
+    needs: plan
+    if: needs.plan.outputs.style == 'true' || needs.plan.outputs.lists == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: the release lists match the released program
+        if: needs.plan.outputs.lists == 'true'
+        run: python3 ../.github/ci.py lists
+      - name: names of the saved dependencies
+        id: keys
+        if: ${{ !cancelled() && needs.plan.outputs.style == 'true' }}
+        run: python3 ../.github/ci.py keys style
+      - name: saved dependencies
+        id: deps
+        if: ${{ !cancelled() && needs.plan.outputs.style == 'true' }}
+        uses: actions/cache/restore@v6
+        with:
+          path: |
+            app/target
+            app/window/target
+            ~/${{ env.CARGO_FOLDER }}/registry/index
+            ~/${{ env.CARGO_FOLDER }}/registry/cache
+            ~/${{ env.CARGO_FOLDER }}/git/db
+          key: ${{ steps.keys.outputs.deps }}
+          restore-keys: ${{ steps.keys.outputs.deps-prefix }}
+      # each also after a failed one, so that one run shows everything that fails
+      - if: ${{ !cancelled() && needs.plan.outputs.style == 'true' }}
+        run: cargo fmt --all --check
+      - name: window, fmt
+        if: ${{ !cancelled() && needs.plan.outputs.style == 'true' }}
+        working-directory: app/window
+        run: cargo fmt --check
+      - if: ${{ !cancelled() && needs.plan.outputs.style == 'true' }}
+        run: npx --yes eslint@9 shell/ui
+      # a few crates bring C code, which their build scripts compile for Windows
+      - name: what clippy needs to look at the code as for Windows
+        id: windows
+        if: ${{ !cancelled() && needs.plan.outputs.style == 'true' }}
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends gcc-mingw-w64-x86-64 g++-mingw-w64-x86-64 > /dev/null
+          rustup target add x86_64-pc-windows-gnu
+          cd window && rustup target add x86_64-pc-windows-gnu
+      - name: clippy
+        if: ${{ !cancelled() && steps.windows.outcome == 'success' }}
+        run: >-
+          cargo clippy --workspace --all-targets --features dlpack-shell/test-server --target x86_64-pc-windows-gnu
+          -- -D warnings
+      - name: window, clippy
+        if: ${{ !cancelled() && steps.windows.outcome == 'success' }}
+        working-directory: app/window
+        run: cargo clippy --workspace --all-targets --target x86_64-pc-windows-gnu -- -D warnings
+      - name: leave only the dependencies
+        id: trim
+        if: >-
+          success() && github.ref == 'refs/heads/main' && needs.plan.outputs.style == 'true'
+          && steps.deps.outputs.cache-hit != 'true'
+        run: |
+          python3 ../.github/ci.py tidy app
+          python3 ../.github/ci.py tidy window
+      - name: save the dependencies
+        if: success() && steps.trim.outcome == 'success'
+        uses: actions/cache/save@v6
+        with:
+          path: |
+            app/target
+            app/window/target
+            ~/${{ env.CARGO_FOLDER }}/registry/index
+            ~/${{ env.CARGO_FOLDER }}/registry/cache
+            ~/${{ env.CARGO_FOLDER }}/git/db
+          key: ${{ steps.keys.outputs.deps }}
+
+  # The app's tests, dealt out to two machines. Both compile everything: that is quicker than waiting for one of them.
+  app:
+    name: app tests ${{ matrix.part }} of 2
+    needs: plan
+    if: needs.plan.outputs.app == 'true'
     # Windows: the app is built for it, and it needs no extra packages there
     runs-on: windows-latest
-    # with nothing saved the window's dependencies alone compile for a good while
-    timeout-minutes: 60
-    env:
-      CARGO_PROFILE_DEV_DEBUG: '0'
-      CARGO_INCREMENTAL: '0'
-      # cargo's own folder in the home folder, named once: the saved dependencies below keep parts of it
-      CARGO_FOLDER: .cargo
+    timeout-minutes: 40
+    strategy:
+      # one run shows everything that fails
+      fail-fast: false
+      matrix:
+        part: [1, 2]
     defaults:
       run:
         working-directory: app
@@ -60,23 +171,20 @@ jobs:
           # all of it: dlp-ship --check looks for the commit mods.json names
           fetch-depth: 0
           persist-credentials: false
-      # app: everything. mods: only the pack changed. lists: only the release lists and texts.
-      # window: whether the change reaches app/window. Then this step also brings the Rust that folder names.
-      - name: what this change needs
-        id: plan
-        run: python ../.github/ci.py plan
-
+      - name: names of what is saved
+        id: keys
+        run: python ../.github/ci.py keys app
       - name: saved test programs
         id: programs
-        if: steps.plan.outputs.mode != 'lists'
         uses: actions/cache/restore@v6
         with:
           path: app/target/ci-programs
-          key: ${{ steps.plan.outputs.programs }}
+          key: ${{ steps.keys.outputs.programs }}
+      # a change to the pack compiles nothing when a run on main saved the programs of exactly this app
       - name: whether to compile
         id: need
         shell: bash
-        run: echo "compile=${{ steps.plan.outputs.mode == 'app' || (steps.plan.outputs.mode == 'mods' && steps.programs.outputs.cache-hit != 'true') }}" >> "$GITHUB_OUTPUT"
+        run: echo "compile=${{ needs.plan.outputs.mode == 'app' || steps.programs.outputs.cache-hit != 'true' }}" >> "$GITHUB_OUTPUT"
       - name: saved dependencies
         id: deps
         if: steps.need.outputs.compile == 'true'
@@ -86,89 +194,43 @@ jobs:
             app/target
             ~/${{ env.CARGO_FOLDER }}/registry/index
             ~/${{ env.CARGO_FOLDER }}/registry/cache
-          key: ${{ steps.plan.outputs.deps }}
-          restore-keys: ${{ steps.plan.outputs.deps-prefix }}
-
-      - if: steps.plan.outputs.mode == 'app'
-        run: cargo fmt --all --check
-      - if: steps.plan.outputs.mode == 'app'
-        run: cargo clippy --workspace --all-targets --features dlpack-shell/test-server -- -D warnings
+          key: ${{ steps.keys.outputs.deps }}
+          restore-keys: ${{ steps.keys.outputs.deps-prefix }}
       - name: compile the test programs
         id: build
         if: steps.need.outputs.compile == 'true'
         run: python ../.github/ci.py build
       - name: tests
-        if: steps.plan.outputs.mode == 'app'
-        run: python ../.github/ci.py run
+        if: needs.plan.outputs.mode == 'app'
+        run: python ../.github/ci.py run --part ${{ matrix.part }}/2
       - name: tests with the pack
-        if: steps.plan.outputs.mode == 'mods'
-        run: python ../.github/ci.py run --package shell
+        if: needs.plan.outputs.mode == 'mods'
+        run: python ../.github/ci.py run --part ${{ matrix.part }}/2 --package shell
+      # the rest once, and also after a failed step
       - name: examples in the comments
-        if: steps.plan.outputs.mode == 'app'
+        if: ${{ !cancelled() && matrix.part == 2 && needs.plan.outputs.mode == 'app' && steps.build.outcome == 'success' }}
         run: python ../.github/ci.py docs
-      # the rest also after a failed step, so that one run shows everything that fails
-      - if: ${{ !cancelled() && steps.plan.outputs.mode == 'app' }}
-        run: npx --yes eslint@9 shell/ui
       # mods.json lists exactly the files in pack/, and the commit it names holds them
       - name: dlp-ship --check
-        if: ${{ !cancelled() && steps.plan.outputs.mode != 'lists' && steps.build.outcome != 'failure' }}
+        if: ${{ !cancelled() && matrix.part == 2 && steps.build.outcome != 'failure' }}
         shell: bash
         run: target/ci-programs/dlp-ship --check --repo ..
-      - name: the release lists match the released program
-        if: ${{ !cancelled() && steps.plan.outputs.lists == 'true' }}
-        run: python ../.github/ci.py lists
 
-      # The window of app 2.0. Its own Rust (app/window/rust-toolchain.toml) is taken by cargo by itself in that
-      # folder. Like the rest, also after a failed step.
-      - name: saved dependencies of the window
-        id: window-deps
-        if: ${{ !cancelled() && steps.plan.outputs.window == 'true' }}
-        uses: actions/cache/restore@v6
-        with:
-          path: |
-            app/window/target
-            ~/${{ env.CARGO_FOLDER }}/registry/index
-            ~/${{ env.CARGO_FOLDER }}/registry/cache
-            ~/${{ env.CARGO_FOLDER }}/git/db
-          key: ${{ steps.plan.outputs.window-deps }}
-          restore-keys: |
-            ${{ steps.plan.outputs.window-deps-lock }}
-            ${{ steps.plan.outputs.window-deps-rust }}
-      - name: window, fmt
-        if: ${{ !cancelled() && steps.plan.outputs.window == 'true' }}
-        working-directory: app/window
-        run: cargo fmt --check
-      - name: window, clippy
-        if: ${{ !cancelled() && steps.plan.outputs.window == 'true' }}
-        working-directory: app/window
-        run: cargo clippy --workspace --all-targets -- -D warnings
-      - name: window, tests
-        if: ${{ !cancelled() && steps.plan.outputs.window == 'true' }}
-        working-directory: app/window
-        # the program by itself: the examples of the other crates ask for GPUI's manifest, and in one build with them
-        # it would get that one beside its own. Both run, whatever the first says
-        shell: bash
-        run: |
-          failed=0
-          cargo test --workspace --exclude dlpack-window --no-fail-fast || failed=1
-          cargo test -p dlpack-window --no-fail-fast || failed=1
-          exit $failed
-
-      # kept for later runs: only from main, and only when everything above passed
+      # kept for later runs: only from main, once, and only when everything above passed
       - name: save the test programs
-        if: success() && github.ref == 'refs/heads/main' && steps.need.outputs.compile == 'true' && steps.programs.outputs.cache-hit != 'true'
+        if: >-
+          success() && matrix.part == 1 && github.ref == 'refs/heads/main' && steps.need.outputs.compile == 'true'
+          && steps.programs.outputs.cache-hit != 'true'
         uses: actions/cache/save@v6
         with:
           path: app/target/ci-programs
-          key: ${{ steps.plan.outputs.programs }}
+          key: ${{ steps.keys.outputs.programs }}
       - name: leave only the dependencies
         id: trim
-        if: success() && github.ref == 'refs/heads/main' && steps.plan.outputs.mode == 'app' && steps.deps.outputs.cache-hit != 'true'
-        shell: bash
-        run: |
-          cargo clean -p dlpack-core -p dlpack-shell -p dlp-plan
-          cargo clean --release -p dlpack-core -p dlpack-shell -p dlp-plan
-          rm -rf target/ci-programs
+        if: >-
+          success() && matrix.part == 1 && github.ref == 'refs/heads/main' && steps.need.outputs.compile == 'true'
+          && steps.deps.outputs.cache-hit != 'true'
+        run: python ../.github/ci.py tidy app
       - name: save the dependencies
         if: success() && steps.trim.outcome == 'success'
         uses: actions/cache/save@v6
@@ -177,13 +239,56 @@ jobs:
             app/target
             ~/${{ env.CARGO_FOLDER }}/registry/index
             ~/${{ env.CARGO_FOLDER }}/registry/cache
-          key: ${{ steps.plan.outputs.deps }}
-      - name: leave only the window's dependencies
-        id: window-trim
-        if: success() && github.ref == 'refs/heads/main' && steps.plan.outputs.window == 'true' && steps.window-deps.outputs.cache-hit != 'true'
-        run: python ../.github/ci.py tidy
-      - name: save the window's dependencies
-        if: success() && steps.window-trim.outcome == 'success'
+          key: ${{ steps.keys.outputs.deps }}
+
+  # The window of app 2.0 (app/window) is a workspace of its own with a Rust of its own (rust-toolchain.toml), which
+  # cargo takes by itself in that folder.
+  window:
+    name: window tests
+    needs: plan
+    if: needs.plan.outputs.window == 'true'
+    runs-on: windows-latest
+    # with nothing saved its dependencies alone compile for a good while
+    timeout-minutes: 40
+    defaults:
+      run:
+        working-directory: app/window
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+      # also brings that Rust
+      - name: names of the saved dependencies
+        id: keys
+        run: python ../../.github/ci.py keys window
+      - name: saved dependencies
+        id: deps
+        uses: actions/cache/restore@v6
+        with:
+          path: |
+            app/window/target
+            ~/${{ env.CARGO_FOLDER }}/registry/index
+            ~/${{ env.CARGO_FOLDER }}/registry/cache
+            ~/${{ env.CARGO_FOLDER }}/git/db
+          key: ${{ steps.keys.outputs.deps }}
+          restore-keys: ${{ steps.keys.outputs.deps-prefix }}
+      - name: tests
+        # the program by itself: the examples of the other crates ask for GPUI's manifest, and in one build with them
+        # it would get that one beside its own. Both run, whatever the first says
+        shell: bash
+        run: |
+          failed=0
+          cargo test --workspace --exclude dlpack-window --no-fail-fast || failed=1
+          cargo test -p dlpack-window --no-fail-fast || failed=1
+          exit $failed
+      # kept for later runs: only from main, and only when everything above passed
+      - name: leave only the dependencies
+        id: trim
+        if: success() && github.ref == 'refs/heads/main' && steps.deps.outputs.cache-hit != 'true'
+        run: python ../../.github/ci.py tidy window
+      - name: save the dependencies
+        if: success() && steps.trim.outcome == 'success'
         uses: actions/cache/save@v6
         with:
           path: |
@@ -191,4 +296,19 @@ jobs:
             ~/${{ env.CARGO_FOLDER }}/registry/index
             ~/${{ env.CARGO_FOLDER }}/registry/cache
             ~/${{ env.CARGO_FOLDER }}/git/db
-          key: ${{ steps.plan.outputs.window-deps }}
+          key: ${{ steps.keys.outputs.deps }}
+
+  # main asks for this one by its name. always(): left out, GitHub would take it for green
+  lint:
+    name: app lint and tests
+    needs: [plan, style, app, window]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+      - run: python3 .github/ci.py verdict
+        env:
+          NEEDS: ${{ toJSON(needs) }}
