@@ -334,7 +334,7 @@ fn no_name_of_a_pack_mod_is_cut() {
                 let room = match &laid.control {
                     Control::Choice(view) => {
                         let choices: Vec<_> = view.options.iter().map(choice).collect();
-                        beside_choices(&choices, &width)
+                        beside_choices(&choices, view.tune.is_some(), &width)
                     }
                     Control::Switch(view) => beside_switch(&laid, view, &width),
                     other => panic!("{} is {other:?}", row.name),
