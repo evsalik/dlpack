@@ -380,14 +380,14 @@ pub fn read(game: &Path, manifest: &Value, env: &Env) -> Context {
         Err(e) => (Scan::default(), Some(e)),
     };
 
-    // The pack was never on this PC: none of its three marks. Valve's gameinfo.gi says nothing either way: a game
-    // update leaves it behind, and a config from somewhere else does not.
+    // The pack was never on this PC: neither of its two marks. Valve's gameinfo.gi says nothing either way: a game
+    // update leaves it behind, and a config from somewhere else does not. Mods say nothing either: players have the
+    // pack's mods from their makers too, whatever the scan takes them for.
     let first_install = !ps::truthy(install_record.as_ref())
         && !user_autoexec
             .as_deref()
             .unwrap_or_default()
-            .contains("// >>> Deadlock pack start")
-        && !scan.slots.iter().any(|s| s.kind == addons::SlotKind::Pack);
+            .contains("// >>> Deadlock pack start");
 
     Context {
         game_path: game.to_path_buf(),

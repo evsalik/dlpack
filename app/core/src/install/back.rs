@@ -325,12 +325,12 @@ fn removal(ctx: &Context, manifest: &Value, env: &Env, keep_own: bool) -> Option
     let map_record = maps::map_record_path(&ctx.citadel);
     let block = ctx.user_autoexec.as_deref().is_some_and(autoexec::has_block);
     let maps: Vec<maps::MapRow> = rows().filter(|r| r.class.is_sol()).cloned().collect();
-    if !(record.is_file()
-        || map_record.is_file()
-        || block
-        || !maps.is_empty()
-        || of(SlotKind::Pack).next().is_some())
-    {
+    // (the pack's mods alone are no mark of it, see `Context::first_install`, unless a failed install left them)
+    let half = || {
+        let last = journal::chain(&env.backup_root, &ctx.game_path);
+        last.first().is_some_and(|(_, note)| note.mixed)
+    };
+    if !(record.is_file() || map_record.is_file() || block || !maps.is_empty() || half()) {
         return None;
     }
     let mut files = Vec::new();

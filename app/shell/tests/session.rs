@@ -3018,6 +3018,66 @@ mod going_back {
         assert!(!back::undo(&mut session, &mut |_| {}).ok);
     }
 
+    /// The pack's file of a mod, as a player has it who got that mod from its maker.
+    pub(super) fn packs_copy(session: &Session, file: &str) -> Vec<u8> {
+        std::fs::read(session.pack.dir.join("addons").join(file)).unwrap()
+    }
+
+    /// The files under `dir` whose names start with `start`.
+    fn files_named(dir: &Path, start: &str) -> Vec<PathBuf> {
+        let mut out = Vec::new();
+        for e in std::fs::read_dir(dir).into_iter().flatten().flatten() {
+            if e.path().is_dir() {
+                out.extend(files_named(&e.path(), start));
+            } else if e.file_name().to_string_lossy().starts_with(start) {
+                out.push(e.path());
+            }
+        }
+        out
+    }
+
+    #[test]
+    fn a_mod_of_the_packs_put_in_by_hand_is_still_a_first_start() {
+        need_pack!();
+        let _t = turn();
+        let pc = Pc::new("by-hand");
+        let mut session = pc.session();
+        // HUD++ and an optional mod of the pack's, both from elsewhere, on numbers the pack does not use
+        let (hud, extra) = (
+            packs_copy(&session, "pak02_dir.vpk"),
+            packs_copy(&session, "pak14_dir.vpk"),
+        );
+        put(&pc.addon("pak80_dir.vpk"), &hud);
+        put(&pc.addon("pak81_dir.vpk"), &extra);
+        session.reload();
+        let before = pc.files();
+        let s = session.setup("test");
+        assert_eq!(s.choices["fresh"], json!(true), "{}", s.choices);
+        assert_eq!(s.choices["dropped"], json!(""));
+        assert_eq!(s.pack_in_game, "");
+        // the recommended setup, not what the two files would say
+        let c = choices(&s);
+        assert_eq!(c.low, "on", "{}", s.choices);
+        for name in ["HUD++", "No camera shake"] {
+            assert_eq!(c.mods.get(name), Some(&true), "{name}: {}", s.choices);
+        }
+        assert_eq!(c.mods.get("Souls missing for Quickbuy"), Some(&false));
+        // there is nothing to remove: the pack was never here
+        assert!(ways(&mut session).remove.is_none());
+
+        installed(&mut session, &c);
+        assert_eq!(std::fs::read(pc.addon("pak02_dir.vpk")).unwrap(), hud);
+        assert!(!pc.addon("pak80_dir.vpk").exists() && !pc.addon("pak81_dir.vpk").exists());
+        // and their own two files are in the backup
+        let kept: Vec<Vec<u8>> = files_named(&session.env.backup_root, "pak8")
+            .iter()
+            .map(|p| std::fs::read(p).unwrap())
+            .collect();
+        assert!(kept.contains(&hud) && kept.contains(&extra));
+        undo(&mut session);
+        same(&pc, &before);
+    }
+
     #[test]
     fn undoing_an_update_brings_the_older_pack_back() {
         need_pack!();
