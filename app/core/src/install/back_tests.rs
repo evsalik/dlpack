@@ -323,6 +323,34 @@ fn undo_puts_back_exactly_what_was_there() {
     assert!(!again.ok && again.untouched);
 }
 
+/// The map mod is put together while the backup is made.
+#[test]
+fn a_mod_that_is_built_is_whole_and_a_failed_one_changes_nothing() {
+    let mut pc = Pc::new("built");
+    let snow = pc.env.pack_dir.join("snow/g.vpk");
+    put(&snow, vpk(&[("materials/ground.vmat_c", b"plain snow")]));
+    pc.manifest["mods"][1]["snowFiles"] = json!(["particles/two.vpcf_c"]);
+    pc.manifest["mods"][1]["groundSnow"] = json!("snow/g.vpk");
+    let before = pc.files();
+    pc.install(|w| w.snow_mode = "all".into());
+    // the snow's file takes the place of the one that hides it
+    let want = vpk(&[("materials/ground.vmat_c", b"plain snow")]);
+    assert_eq!(std::fs::read(pc.citadel("addons/pak02_dir.vpk")).unwrap(), want);
+    assert!(!pc.env.temp_dir.join("DeadlockPack-snow/pak02_dir.vpk").exists());
+    ok(pc.undo());
+    same(&pc.files(), &before);
+    put(&snow, "not a vpk");
+    match pc.try_install(|w| w.snow_mode = "ground".into()) {
+        Outcome::Finished(f) => {
+            assert!(f.failed && f.restored, "{f:?}");
+            let why = f.error.unwrap();
+            assert!(why.ends_with("is not a VPK file"), "{why}");
+        }
+        other => panic!("{other:?}"),
+    }
+    same(&pc.files(), &before);
+}
+
 #[test]
 fn each_undo_goes_one_install_further_back() {
     let pc = Pc::new("chain");

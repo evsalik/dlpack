@@ -383,7 +383,13 @@ impl Run<'_> {
     }
 
     /// Everything between the backup and the check (the script's first `try`).
-    fn write_files(&mut self, record: &mut Record, built: &mut [Option<PathBuf>]) -> Result<(), String> {
+    /// `made`: the bytes of the mods that are built for this install.
+    fn write_files(
+        &mut self,
+        record: &mut Record,
+        built: &mut [Option<PathBuf>],
+        mut made: Vec<Option<Result<Vec<u8>, String>>>,
+    ) -> Result<(), String> {
         let (ctx, plan) = (self.ctx, self.plan);
         fsops::step("begin", &ctx.addons_dir)?;
         // addons: remove, move the player's mods off the pack's numbers, then copy the pack's mods
@@ -404,11 +410,11 @@ impl Run<'_> {
             record.moves.push(mv.clone());
         }
         for (i, m) in plan.mods.iter().enumerate() {
-            let source = if variants::is_built(m) {
+            let source = if let Some(data) = made.get_mut(i).and_then(Option::take) {
                 let dir = pj(&self.env.temp_dir, "DeadlockPack-snow");
                 fsops::make_dir(&dir)?;
                 let out = pj(&dir, &m.file);
-                let data = variants::build_map_mod(m, &self.env.pack_dir)?;
+                let data = data?;
                 fsops::step("write", &out)?;
                 std::fs::write(&out, data).map_err(|e| fsops::explain(&out, e))?;
                 if let Some(slot) = built.get_mut(i) {
@@ -635,13 +641,30 @@ impl Run<'_> {
         }
         self.bar.phase = Phase::Prep;
         self.progress("Backing up your files...", 0.0);
-        let mut record = backup::new_backup(self)?;
+        // the map mod is put together meanwhile: that reads the pack and writes nothing
+        let (plan, env) = (self.plan, self.env);
+        let build = || {
+            let build = |m| variants::is_built(m).then(|| variants::build_map_mod(m, &env.pack_dir));
+            plan.mods.iter().map(build).collect::<Vec<_>>()
+        };
+        let (made, record) = std::thread::scope(|s| {
+            let made = std::thread::Builder::new().spawn_scoped(s, build);
+            let record = backup::new_backup(self);
+            let made = match made.map(|t| t.join()) {
+                Ok(Ok(made)) => made,
+                Ok(Err(crash)) => std::panic::resume_unwind(crash),
+                // (Windows gives no more threads)
+                Err(_) => build(),
+            };
+            (made, record)
+        });
+        let mut record = record?;
         // (as in the script: a map of another mod that is backed up later is not in this number)
         let backup_count = record.count;
         self.progress("Installing the mods...", 30.0);
 
         let mut built: Vec<Option<PathBuf>> = vec![None; self.plan.mods.len()];
-        let mut error = self.write_files(&mut record, &mut built).err();
+        let mut error = self.write_files(&mut record, &mut built, made).err();
         let mut failed = error.is_some();
 
         // verify: read everything back
