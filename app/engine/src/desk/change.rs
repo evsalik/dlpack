@@ -39,8 +39,13 @@ impl Desk {
                     Act::Installed { run, reply, setup }
                 });
             }
-            Effect::Undo { run } => self.go_back(run, |engine, step| engine.undo(step)),
+            // as before an install: a write still due would land after it, and the picks would be back
+            Effect::Undo { run } => {
+                self.flush();
+                self.go_back(run, |engine, step| engine.undo(step));
+            }
             Effect::Remove { run, own } => {
+                self.flush();
                 let post = self.post.clone();
                 self.go_back(run, move |engine, step| {
                     let reply = engine.remove(own, step);
