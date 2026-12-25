@@ -371,6 +371,25 @@ fn a_changed_file_stops_the_install_and_is_fetched_again() {
 }
 
 #[test]
+fn every_changed_file_is_found_and_the_others_stay() {
+    let server = Server::new();
+    let files = pack("1.0.0");
+    server.publish(&files, 1, "");
+    let store = Store::new(temp("repair-two"));
+    assert_eq!(end(&fetch_events(&store, &server)), &Fetch::Ready);
+    let pack = fetch::current(&store).unwrap().1.join("pack");
+    for name in [BIG, SMALL] {
+        let mut bytes = files[name].clone();
+        bytes[0] ^= 1;
+        std::fs::write(pack.join(name), bytes).unwrap();
+    }
+    assert_eq!(fetch::check_for_install(&pack), Err(NotReady::Damaged));
+    let mut left = files.clone();
+    left.retain(|name, _| ![BIG, SMALL].contains(&name.as_str()));
+    assert_eq!(files_of(&pack), left);
+}
+
+#[test]
 fn a_list_for_a_newer_app_waits_for_the_app() {
     let server = Server::new();
     server.publish(&pack("1.0.0"), 1, ",\"minApp\":\"7.1.0\"");

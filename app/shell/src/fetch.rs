@@ -10,6 +10,7 @@ use crate::update::{self, NoList, Store};
 use dlpack_core::download::Downloader;
 use dlpack_core::model::ModEntry;
 use dlpack_core::ps::{self, prop, str_of};
+use dlpack_core::side::by_side;
 use flate2::read::GzDecoder;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -933,11 +934,9 @@ pub fn run(
 
 fn verify_files<'a>(set: &Path, index: &'a Index) -> Vec<&'a FileEntry> {
     let pack = set.join("pack");
-    index
-        .files
-        .iter()
-        .filter(|f| !matches(&pack.join(&f.path), f.size, &f.sha256))
-        .collect()
+    let whole = by_side(&index.files, |f| matches(&pack.join(&f.path), f.size, &f.sha256));
+    let files = index.files.iter().zip(whole);
+    files.filter(|(_, whole)| !whole).map(|(f, _)| f).collect()
 }
 
 /// Why a pack folder must not be installed from.
