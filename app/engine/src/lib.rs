@@ -45,12 +45,17 @@ pub struct Start {
     pub drawn: Option<PathBuf>,
     /// --open: what is pressed as soon as the window is up, "install", "plan", "about" or a tab.
     pub open: Option<String>,
+    /// --news, for tests only: a changelog of the app that stands instead of its own, the first entry's
+    /// version as the version shown. A screen walk compares pictures, and these words change with every release.
+    pub news: Option<PathBuf>,
 }
 
 pub struct Engine {
     mods: Mods,
     drawn: Option<PathBuf>,
     open: Option<String>,
+    /// The version and changelog shown, where they are not the program's own.
+    shown: Option<(String, Vec<dlpack_shell::pack::Entry>)>,
     /// None where this start of the app leaves the Start menu alone.
     menu: Option<StartMenu>,
     /// Is Deadlock running?
@@ -86,6 +91,11 @@ impl Engine {
             mods,
             drawn: start.drawn,
             open: start.open,
+            shown: start.news.and_then(|file| {
+                let text = std::fs::read_to_string(file).ok()?;
+                let news = dlpack_shell::pack::parse_changelog(&text);
+                Some((news.first()?.0.clone(), news))
+            }),
             menu,
             running: Box::new(game_running),
             every: EVERY,

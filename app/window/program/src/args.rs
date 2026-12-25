@@ -22,6 +22,7 @@
 //! | `--virtual` | the clock stands still, only `adv` moves it |
 //! | `--play "<steps>"` | does things by itself, steps apart by `;`: `act:<an Action as JSON>`, `adv:<ms>`, `wait:<ms>`, `quit` |
 //! | `--test` | driven from outside: lines of JSON on the standard input, answers on the standard output (`pipe.rs`) |
+//! | `--news <file>` | with `--test` only: shown as the app's changelog and version, so that pictures stay the same |
 
 use std::path::PathBuf;
 
@@ -99,6 +100,7 @@ impl Args {
                 "--timing",
                 "--marks",
                 "--play",
+                "--news",
             ];
             if !known.contains(&name) {
                 continue;
@@ -121,8 +123,13 @@ impl Args {
                 "--views" => a.views = path(),
                 "--timing" => a.timing = path(),
                 "--marks" => a.marks = path(),
+                "--news" => a.start.news = path(),
                 _ => a.play = words.split(';').filter_map(Step::parse).collect(),
             }
+        }
+        // a released app shows its own version and changelog, whoever starts it
+        if !a.test {
+            a.start.news = None;
         }
         a
     }

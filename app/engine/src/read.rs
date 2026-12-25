@@ -10,9 +10,13 @@ impl Engine {
     /// are given out only once.
     pub fn about(&self) -> About {
         let store = self.mods.store.as_ref();
+        let (version, news) = match &self.shown {
+            Some((version, news)) => (version.clone(), news.clone()),
+            None => (VERSION.into(), update::app_news()),
+        };
         About {
-            version: VERSION.into(),
-            app_news: same(&update::app_news()).unwrap_or_default(),
+            version,
+            app_news: same(&news).unwrap_or_default(),
             updated_from: store.map(|s| s.updated_from(VERSION)).unwrap_or_default(),
             framed: false,
             picks: self.picks_of_before().map(Box::new),
