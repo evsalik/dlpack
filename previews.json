@@ -1,0 +1,251 @@
+{
+  "schema": 1,
+  "serial": 1,
+  "commit": "748bdadce88851f4f57c47283981ff81fcde9195",
+  "files": [
+    {
+      "path": "light/game.webp",
+      "size": 58904,
+      "sha256": "2024490728c67cc1476158d6139f68b96e50d29b827287ae362eb3faf9ccc485",
+      "build": 6956,
+      "with": {}
+    },
+    {
+      "path": "light/brighter.webp",
+      "size": 62318,
+      "sha256": "56082169b896fc57d7ce3bbc193a5fc6679334f586f1b991f4671ae2e8bf9bf7",
+      "build": 6956,
+      "with": {
+        "addons/pak05_dir.vpk": "24063f386e5ac8fa77cc2484125c66482d38cd10738e88accebaa6c17917e9bf"
+      }
+    },
+    {
+      "path": "light/sol.webp",
+      "size": 75004,
+      "sha256": "6b9feec2938337ff3f14ae32838aca42412ee7f14fc72b8ef758922c5771454d",
+      "build": 6956,
+      "with": {
+        "maps/sol_lowdetail.vpk": "e6d70ab87a6839064115b4dd1fe594fc4317332c4e3737af3939d6033392046c",
+        "maps/sol_own.vpk": "ac1ac00fe829d6b13af36cbab35e8c5dd2af63ef92d52965c67ae3b52d1dc77b"
+      }
+    },
+    {
+      "path": "low/off.webp",
+      "size": 75834,
+      "sha256": "78281b6ec0cdbb6943314916f62540d4b258f86f5d40da7a552f7964639018b8",
+      "build": 6956,
+      "with": {}
+    },
+    {
+      "path": "low/on.webp",
+      "size": 62318,
+      "sha256": "56082169b896fc57d7ce3bbc193a5fc6679334f586f1b991f4671ae2e8bf9bf7",
+      "build": 6956,
+      "with": {
+        "addons/pak04_dir.vpk": "0cf44eaf2435a397e91dc3231c62e7c1e54d2917ad3188091a53aa8316c4d4b0",
+        "snow/pak04_ground.vpk": "25a66dea0e0ae2a07dac09c942255791addd9244987084c90c7cf5d17255f099"
+      }
+    },
+    {
+      "path": "fov/3.webp",
+      "size": 94306,
+      "sha256": "58d1c47b418ef1bd2adaf970e6f18d89d0a8059b83b485e37ec61e0efb327eda",
+      "build": 6956,
+      "with": {}
+    },
+    {
+      "path": "snow/off.webp",
+      "size": 37094,
+      "sha256": "b841600103983666d290e28df0fddee17db272e82fc03775fe083d2dfef235eb",
+      "build": 6956,
+      "with": {
+        "addons/pak04_dir.vpk": "0cf44eaf2435a397e91dc3231c62e7c1e54d2917ad3188091a53aa8316c4d4b0"
+      }
+    },
+    {
+      "path": "snow/ground.webp",
+      "size": 42442,
+      "sha256": "332c06e4eaed0ce0d9062db7eac4f54573410ba46fc08692f4325c9d18560abb",
+      "build": 6956,
+      "with": {
+        "snow/pak04_ground.vpk": "25a66dea0e0ae2a07dac09c942255791addd9244987084c90c7cf5d17255f099"
+      }
+    },
+    {
+      "path": "snow/falling.webp",
+      "size": 47582,
+      "sha256": "6abf1f76dd2a04757730c677deeafe17853bf527b1f7f23be75d605b76e27e35",
+      "build": 6956,
+      "with": {
+        "snow/pak04_ground.vpk": "25a66dea0e0ae2a07dac09c942255791addd9244987084c90c7cf5d17255f099"
+      }
+    },
+    {
+      "path": "see-far/off.webp",
+      "size": 55376,
+      "sha256": "ecd5b545d013f6493e89747eee0c71274e5a35f8f69b1ef095b669de13ca01c8",
+      "build": 6956,
+      "with": {}
+    },
+    {
+      "path": "see-far/on.webp",
+      "size": 56090,
+      "sha256": "b44f33f699ca6201b84aae5b08b8270ba5647310eeb75fc95c422a3eedca392c",
+      "build": 6956,
+      "with": {}
+    },
+    {
+      "path": "see-heroes/off.webp",
+      "size": 35856,
+      "sha256": "d6970114e680c34b539bbbdfdd327c96c208ef612ca138121beaaffa41c2168e",
+      "build": 6956,
+      "with": {}
+    },
+    {
+      "path": "see-heroes/on.webp",
+      "size": 35034,
+      "sha256": "03aec481bc797b53f21ae1588b7a469cfb541d3828830d899c6fdbc70086b74d",
+      "build": 6956,
+      "with": {}
+    },
+    {
+      "path": "farz/6000.webp",
+      "size": 53918,
+      "sha256": "a2b6775f44c685d0c717087049452ea61aa1c26ef7f21b857771c359df6a9be1",
+      "build": 6956,
+      "with": {}
+    },
+    {
+      "path": "farz/default.webp",
+      "size": 61518,
+      "sha256": "d8871066d8c561e834e2dd407142a92fe9f9b434cf8bdff52b2a1e4104b6c3fd",
+      "build": 6956,
+      "with": {}
+    },
+    {
+      "path": "preset/comp.webp",
+      "size": 42920,
+      "sha256": "a5832133a23001e145bf0e4fc21c0da001253060037607a3d19972b713fa1ca3",
+      "build": 6956,
+      "with": {}
+    },
+    {
+      "path": "preset/bal.webp",
+      "size": 46066,
+      "sha256": "efab74e2fdf75c826c6bad470e2c9975babfc527c621f3841d1a2e6ade7e241f",
+      "build": 6956,
+      "with": {}
+    },
+    {
+      "path": "preset/qual.webp",
+      "size": 47664,
+      "sha256": "7a20b41890a77a9440593d1ab2af9dd379378ee69dc4c81e2255a132704374bc",
+      "build": 6956,
+      "with": {}
+    },
+    {
+      "path": "textures/4.webp",
+      "size": 32808,
+      "sha256": "a439d9470982543024c50ca76c9d4fd34d0ce6232bd43edfa4af4dfa487e4242",
+      "build": 6956,
+      "with": {}
+    },
+    {
+      "path": "textures/3.webp",
+      "size": 33944,
+      "sha256": "86e27df20f0e46b0e94f4b9ca8bf0db876706c26eea076b7d68e3319f0085591",
+      "build": 6956,
+      "with": {}
+    },
+    {
+      "path": "textures/2.webp",
+      "size": 35288,
+      "sha256": "6d9cd2f2941406d554d80c9c6b6d57cad030d8d2116d7a7a57ba28f9a5efc53b",
+      "build": 6956,
+      "with": {}
+    },
+    {
+      "path": "textures/1.webp",
+      "size": 35264,
+      "sha256": "358fb4c92eca23c721fe1767a8d5ad34dd12c3ecce3b2bbfee27cdf924724cdc",
+      "build": 6956,
+      "with": {}
+    },
+    {
+      "path": "textures/0.webp",
+      "size": 35402,
+      "sha256": "fdcfb692979082ef661ce2b6a7d4e23c81c97e52d3cc98d82b7f92db5ac4740f",
+      "build": 6956,
+      "with": {}
+    },
+    {
+      "path": "shader/low.webp",
+      "size": 45916,
+      "sha256": "3fdfd3cebb0df2d40b32bf8f5812e36fc3e2f54e056daf1f191dec7fd5a0dd7f",
+      "build": 6956,
+      "with": {}
+    },
+    {
+      "path": "shader/med.webp",
+      "size": 47898,
+      "sha256": "1c49af7bdc35320898b9c89dce73b4839839d4ff63d1a6ca512e0d91dfc43312",
+      "build": 6956,
+      "with": {}
+    },
+    {
+      "path": "shader/high.webp",
+      "size": 47664,
+      "sha256": "7a20b41890a77a9440593d1ab2af9dd379378ee69dc4c81e2255a132704374bc",
+      "build": 6956,
+      "with": {}
+    },
+    {
+      "path": "mod-hud/off.webp",
+      "size": 58078,
+      "sha256": "7eb52fbe0af9a2a094e94038d98f5acdb02598398d22724e4f7e8a49e1d2b390",
+      "build": 6956,
+      "with": {}
+    },
+    {
+      "path": "mod-hud/on.webp",
+      "size": 56222,
+      "sha256": "7a52d30f8619ce3eb2b2dab4d58feba1591a21f02c6885cef73bc85aa58d6601",
+      "build": 6956,
+      "with": {
+        "addons/pak02_dir.vpk": "b853e12a0558a80faa64420fd581a908ce1d9ded946bc1413c6de6848edb2d17"
+      }
+    },
+    {
+      "path": "mod-flat-hp-bars/off.webp",
+      "size": 59346,
+      "sha256": "26275fca13d5c391d358e27c846d3a5e73e24591d3cb817430f3a7341aa6b31c",
+      "build": 6956,
+      "with": {}
+    },
+    {
+      "path": "mod-flat-hp-bars/on.webp",
+      "size": 61222,
+      "sha256": "305afaf40418f9ab6de4b0a1c57282a1ab9d6a94d06dae9a33d5877f5dd753ac",
+      "build": 6956,
+      "with": {
+        "addons/pak10_dir.vpk": "32338fadcebdae9bbfd44aa6d95e4d446df32b3220d57cd0f3e27ef6372576f9"
+      }
+    },
+    {
+      "path": "mod-particle-pruning/off.webp",
+      "size": 63122,
+      "sha256": "8d73d78574d0f27aea9d134d875b1c082c1b2c1b2a2ff217adad29bb32965baa",
+      "build": 6956,
+      "with": {}
+    },
+    {
+      "path": "mod-particle-pruning/on.webp",
+      "size": 50662,
+      "sha256": "9831bf4519256169060f315f65b85d23c75d38e8f34f38109d4b57f1d4a62b31",
+      "build": 6956,
+      "with": {
+        "addons/pak13_dir.vpk": "40d41819b0b17349bd5d10909f32b4dea8aedb2c66e03ca9a20205f735ea860e"
+      }
+    }
+  ]
+}
