@@ -705,9 +705,11 @@ impl Run<'_> {
             if let Err(e) = self.note_undo(&record, maps, false) {
                 self.log_error("Noting how to undo this install", &e);
             }
-            // (only now: until the note is written, a cut off install goes back, and needs the old maps)
-            sol::complete_maps(self, &record);
-            self.end_cut_list();
+            // (only now: until the note is written, a cut off install goes back, and needs the old maps. With the note
+            // there, a list that stays has the next start delete the ones that can't be deleted now)
+            if sol::complete_maps(self, &record) {
+                self.end_cut_list();
+            }
         }
         self.advance(100.0);
         Ok(Finished {

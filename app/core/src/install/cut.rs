@@ -44,7 +44,7 @@ fn path_of(v: &Value) -> PathBuf {
 
 /// Writes the list. Call it when all copies are made and before anything in the game changes.
 pub(super) fn begin(run: &Run, record: &Record) -> Result<(), String> {
-    let (ctx, plan) = (run.ctx, run.plan);
+    let (ctx, plan, root) = (run.ctx, run.plan, &run.env.backup_root);
     let mods: Vec<(PathBuf, PathBuf)> = plan
         .mods
         .iter()
@@ -156,7 +156,9 @@ pub(super) fn begin(run: &Run, record: &Record) -> Result<(), String> {
             let target = &step.row.target;
             // one left over from an earlier time would be taken for this install's. (Without a map in its place it
             // stays: `recover` knows by "there" that it is not this install's)
-            swap::keep_old_map(target)?;
+            if target.is_file() {
+                swap::keep_old_map(root, target)?;
+            }
             maps.push(json!({ "path": ps::show(target), "there": target.is_file() }));
         }
     }
@@ -400,7 +402,7 @@ impl Recovery<'_> {
     }
 }
 
-fn log(root: &Path, text: &str) {
+pub(super) fn log(root: &Path, text: &str) {
     super::log_to(&root.join(super::LOG_NAME), text);
 }
 
@@ -465,10 +467,18 @@ pub(super) fn recover(root: &Path, game: Option<&Path>) -> Result<bool, String> 
         end(root)?;
         return Ok(false);
     }
-    // all of it was written, checked and noted: only the maps that were replaced still wait
+    // all of it was written, checked and noted: only the maps that were replaced still wait. One that can't be deleted
+    // now either is no reason to keep the player from anything
     if journal::Journal::read(&dir, journal::UNDO).is_some() {
         for m in maps.iter().filter(|m| ps::truthy(ps::prop(m, "there"))) {
-            delete(&beside(&path_of(m), ".dlp_old"))?;
+            let old = beside(&path_of(m), ".dlp_old");
+            if let Err(e) = delete(&old) {
+                let text = format!(
+                    "{} is an old map that nothing needs. It could not be deleted: {e}",
+                    old.display()
+                );
+                log(root, &text);
+            }
         }
         end(root)?;
         return Ok(false);

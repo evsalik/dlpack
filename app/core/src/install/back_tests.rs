@@ -2651,3 +2651,74 @@ fn one_file_that_cant_be_flushed_does_not_stop_the_others() {
     hooks::clear();
     assert!(tried.get() > 1, "only one file was tried");
 }
+
+/// A map that waits and could not be deleted at the end of a good install is the install's own: it must not become a
+/// .dlp_kept that nothing ever deletes (1 GB each).
+#[test]
+fn a_map_held_at_the_end_of_an_install_is_deleted_later() {
+    let pc = Pc::new("cut2-held-map");
+    pc.install(sol("today"));
+    hooks::set(
+        |what, path| match what == "remove" && path.to_string_lossy().ends_with(".dlp_old") {
+            true => Err("held".into()),
+            false => Ok(()),
+        },
+    );
+    pc.install(sol("red"));
+    hooks::clear();
+    pc.start_again();
+    pc.install(sol("today"));
+    let left: Vec<String> = pc.files().into_keys().filter(|k| k.contains(".dlp_")).collect();
+    assert_eq!(left, Vec::<String>::new());
+}
+
+/// An old map that can't be deleted at the next start either: the player can go on, and the log names it.
+#[test]
+fn an_old_map_that_stays_held_blocks_nothing() {
+    let pc = Pc::new("cut2-stays-held");
+    pc.install(sol("today"));
+    let hold = || {
+        hooks::set(
+            |what, path| match what == "remove" && path.to_string_lossy().ends_with(".dlp_old") {
+                true => Err("held".into()),
+                false => Ok(()),
+            },
+        )
+    };
+    hold();
+    pc.install(sol("red"));
+    hooks::clear();
+    assert!(back::unfinished(&pc.env));
+    hold();
+    pc.start_again();
+    hooks::clear();
+    assert!(!back::unfinished(&pc.env));
+    assert!(
+        pc.log()
+            .contains("an old map that nothing needs. It could not be deleted"),
+        "{}",
+        pc.log()
+    );
+    // the next install gives it another name, and says so too
+    pc.install(sol("today"));
+    assert!(
+        pc.log()
+            .contains("waited there from an earlier time. It is kept as "),
+        "{}",
+        pc.log()
+    );
+}
+
+/// The last place that still deletes a map that waits: an undo that brings a map back.
+#[test]
+fn an_undo_that_brings_a_map_back_keeps_one_that_waits() {
+    let pc = Pc::new("cut2-exception");
+    pc.install(sol("today"));
+    pc.install(|_| {});
+    assert!(!pc.map().exists());
+    let old = pc.citadel("addons/maps/dl_midtown.vpk.dlp_old");
+    put(&old, b"the only one");
+    ok(pc.undo());
+    assert!(pc.map().is_file());
+    assert!(pc.files().values().any(|b| b == b"the only one"));
+}

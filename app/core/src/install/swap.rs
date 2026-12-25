@@ -146,8 +146,9 @@ pub fn apply(
     let mut fresh = Vec::new();
     let result = (|| {
         for c in changes {
+            // (also without one in its place: it would go at the end, as if this run had put it there)
             if c.path.parent().is_some_and(|d| d.ends_with("maps")) {
-                keep_old_map(&c.path)?;
+                keep_old_map(root, &c.path)?;
             }
             // left over from a run that `recover` could not finish: the file itself is still there
             if c.path.is_file() {
@@ -223,11 +224,11 @@ pub fn unfinished(root: &Path) -> bool {
     list_in(root).is_file()
 }
 
-/// A map that waits beside one that is in its place, from a run that nobody finished. Maps are not copied before they
-/// change places, so it can be the only one there is: it gets a name that nothing deletes.
-pub(super) fn keep_old_map(path: &Path) -> Result<(), String> {
+/// A map that waits, from a run that nobody finished. Maps are not copied before they change places, so it can be the
+/// only one there is: it gets a name that nothing deletes.
+pub(super) fn keep_old_map(root: &Path, path: &Path) -> Result<(), String> {
     let old = beside(path, OLD);
-    if !(path.is_file() && old.is_file()) {
+    if !old.is_file() {
         return Ok(());
     }
     let to = std::iter::once(".dlp_kept".to_string())
@@ -235,7 +236,14 @@ pub(super) fn keep_old_map(path: &Path) -> Result<(), String> {
         .map(|end| beside(path, &end))
         .find(|to| !to.exists())
         .unwrap_or_default();
-    rename(&old, &to)
+    rename(&old, &to)?;
+    let text = format!(
+        "{} waited there from an earlier time. It is kept as {}.",
+        old.display(),
+        to.display()
+    );
+    super::cut::log(root, &text);
+    Ok(())
 }
 
 /// The same file in a folder of `set_aside` already: it was held when it should have gone.

@@ -631,8 +631,9 @@ pub fn install_maps(run: &mut Run, record: &mut Record) -> Result<(), String> {
     Ok(())
 }
 
-/// `Complete-SolMaps` (L2524): after a good install the replaced map files go.
-pub fn complete_maps(run: &Run, record: &Record) {
+/// `Complete-SolMaps` (L2524): after a good install the replaced map files go. False: not all of them could.
+pub fn complete_maps(run: &Run, record: &Record) -> bool {
+    let mut all = true;
     for (_, old) in &record.map_old {
         let delete = || -> Result<(), String> {
             if old.exists() {
@@ -643,6 +644,7 @@ pub fn complete_maps(run: &Run, record: &Record) {
         };
         if let Err(e) = delete() {
             run.log_error(&format!("Deleting {}", old.display()), &e);
+            all = false;
         }
     }
     if let Some(dir) = &record.maps_dir_empty
@@ -650,4 +652,5 @@ pub fn complete_maps(run: &Run, record: &Record) {
     {
         let _ = std::fs::remove_dir(dir);
     }
+    all
 }
