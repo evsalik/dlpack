@@ -337,7 +337,7 @@ impl Pack {
         }
     }
 
-    /// "Put everything back": every row and mod the pack recommends something for goes to that.
+    /// "Use everything recommended": every row and mod the pack recommends something for goes to that.
     pub fn reset(&self, s: &mut Picks) {
         // the preset goes back with its three rows
         for d in self.settings.iter().filter(|d| d.id != "preset") {
