@@ -31,8 +31,16 @@ fn temp(tag: &str) -> PathBuf {
 
 fn pack_dir() -> PathBuf {
     static DIR: OnceLock<PathBuf> = OnceLock::new();
-    DIR.get_or_init(|| common::unpack_zip(zip_bytes().unwrap(), &temp("pack")).unwrap())
-        .clone()
+    DIR.get_or_init(|| {
+        let dir = common::unpack_zip(zip_bytes().unwrap(), &temp("pack")).unwrap();
+        // the newer figures this app lays over the others change with every test of the pack: the tests that
+        // are about them write their own
+        let mut manifest = manifest_of(&dir);
+        manifest.as_object_mut().unwrap().remove("tested");
+        put(&dir.join("manifest.json"), manifest.to_string());
+        dir
+    })
+    .clone()
 }
 
 /// What the test pack's manifest says, so that no test names a version or a number a later pack changes.
