@@ -114,7 +114,7 @@ struct Told {
 impl Model {
     /// Behind "Fine-tune".
     pub fn is_fine(&self, id: &str) -> bool {
-        FINE.contains(&id) || self.pack.by(id).is_some_and(|d| d.see.is_some())
+        FINE.contains(&id) || self.pack.by(id).is_some_and(Setting::hides)
     }
 
     /// Something this player's pack did not have when it was last installed: its row says "New". `id` is a row's
@@ -122,7 +122,8 @@ impl Model {
     pub fn is_new(&self, id: &str) -> bool {
         let Some(was) = &self.was else { return false };
         match self.pack.by(id) {
-            Some(d) if d.see.is_some() => false,
+            Some(d) if d.hides() => false,
+            Some(Setting { see: Some(see), .. }) => !was.see.contains_key(see),
             None => !was.mods.contains_key(id),
             Some(d) => match d.mod_name.as_deref().filter(|name| !name.is_empty()) {
                 Some(name) => !was.mods.contains_key(name),
@@ -251,7 +252,7 @@ impl Model {
     /// recommendation (its note does).
     fn row_hint(&self, d: &Setting, switch: bool, in_group: bool) -> Hint {
         let (p, s) = (&self.pack, &self.s);
-        if d.see.is_some() {
+        if d.hides() {
             let said = |o: &Opt| format!(" {}: {}", o.label, o.tip);
             let v = p.value(s, &d.id);
             let now = d
@@ -313,7 +314,7 @@ impl Model {
                 0 => "As you play now.".to_string(),
                 hz => format!("As you play now, at {hz} Hz."),
             }
-        } else if d.see.is_some() {
+        } else if d.hides() {
             capital(&o.tip)
         } else {
             o.tip.clone()
@@ -335,6 +336,21 @@ impl Model {
             now: now.to_string(),
             may,
         }
+    }
+
+    /// What always stands under an explained row. A row only the pack knows says what is picked, too.
+    fn explains(&self, d: &Setting, value: Option<&Val>) -> String {
+        let picked = d.see.as_ref().and_then(|_| {
+            let o = d.opts.iter().find(|o| value.is_some_and(|v| o.id.same(v)))?;
+            // a value of the player's own is in its label already
+            let name = if o.id.is("yours") {
+                String::new()
+            } else {
+                format!("{}: ", o.label)
+            };
+            Some(format!("\n{name}{}", o.tip))
+        });
+        d.about.clone() + &picked.unwrap_or_default()
     }
 
     fn options(&self, d: &Setting, v: &str, here: Option<&str>) -> Vec<OptionView> {
@@ -438,7 +454,7 @@ impl Model {
 
         let what = match kind {
             Kind::Choice if d.explained => Some(What {
-                text: d.about.clone(),
+                text: self.explains(d, value.as_ref()),
                 always: true,
             }),
             Kind::Choice if d.topic == Topic::Mods => Some(What {
@@ -454,11 +470,7 @@ impl Model {
                 on: v == "on",
                 gain: gain(
                     d.fps.as_deref(),
-                    Some(if d.see.is_some() {
-                        "no FPS cost"
-                    } else {
-                        "no FPS gain"
-                    }),
+                    Some(if d.hides() { "no FPS cost" } else { "no FPS gain" }),
                 ),
             }),
             Kind::Choice => Control::Choice(ChoiceView {
@@ -708,7 +720,7 @@ impl Model {
                     });
                 }
                 add("preset", Kind::Choice, &mut rows, &mut told);
-                let sees: Vec<&Setting> = p.settings.iter().filter(|d| d.see.is_some()).collect();
+                let sees: Vec<&Setting> = p.settings.iter().filter(|d| d.hides()).collect();
                 let more = if sees.is_empty() {
                     "Five more settings, for when the preset is not enough."
                 } else {
@@ -755,6 +767,11 @@ impl Model {
                         let kind = if d.toggle { Kind::Switch } else { Kind::Choice };
                         rows.push(self.setting_row(d, kind, &mut told));
                     }
+                }
+            }
+            Topic::Network => {
+                for d in p.settings.iter().filter(|d| d.topic == topic) {
+                    add(&d.id, Kind::Choice, &mut rows, &mut told);
                 }
             }
             Topic::Sound => {
@@ -842,6 +859,12 @@ impl Model {
     }
 
     fn tabs(&self) -> Vec<TabView> {
+        let network = self.pack.settings.iter().any(|d| d.topic == Topic::Network);
+        let title = |t: Topic| match t {
+            // the line has no room for the whole name beside "Network"
+            Topic::Sound if network => "Sound",
+            _ => t.title(),
+        };
         let tab = |panel: Panel, label: &str, mine: Vec<String>, news: Vec<String>| TabView {
             panel,
             label: label.to_string(),
@@ -855,9 +878,12 @@ impl Model {
                 .chain(mine.iter().cloned())
                 .collect(),
         };
+        // a pack from before 2.1.0 has nothing for it
+        let there = |t: &Topic| *t != Topic::Network || network;
         let mut tabs: Vec<TabView> = Topic::ALL
             .into_iter()
-            .map(|t| tab(Panel::of(t), t.title(), self.mine(t), self.news(t, None)))
+            .filter(there)
+            .map(|t| tab(Panel::of(t), title(t), self.mine(t), self.news(t, None)))
             .collect();
         tabs.push(tab(Panel::Full, "Full list", Vec::new(), Vec::new()));
         tabs

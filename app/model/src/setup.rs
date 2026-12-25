@@ -51,6 +51,8 @@ pub struct Setup {
     pub map_mods: MapMods,
     /// What the pack hides for FPS and a switch shows again, in the pack's order.
     pub switches: Vec<Switch>,
+    /// The rows of choices the pack puts on a tab, in its order.
+    pub steps: Vec<Steps>,
     /// The manifest's `rows`: what the pack recommends in the rows that are no mod, or null.
     pub rows: Value,
     /// The manifest's FPS estimate of the settings ({base, farz, ext}), or null.
@@ -174,6 +176,28 @@ pub struct Switch {
 #[derive(Serialize, Deserialize, Debug, Clone, Default, PartialEq)]
 #[serde(default)]
 pub struct SwitchChoice {
+    pub id: String,
+    pub label: String,
+    pub tip: String,
+}
+
+/// A row of choices the pack puts on a tab.
+#[derive(Serialize, Deserialize, Debug, Clone, Default, PartialEq)]
+#[serde(default)]
+pub struct Steps {
+    pub id: String,
+    pub name: String,
+    pub tip: String,
+    /// The tab the row is on: "network".
+    pub tab: String,
+    /// What a first install starts with, and what is recommended.
+    pub start: String,
+    pub positions: Vec<Step>,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, Default, PartialEq)]
+#[serde(default)]
+pub struct Step {
     pub id: String,
     pub label: String,
     pub tip: String,

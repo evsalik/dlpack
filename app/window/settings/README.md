@@ -1,6 +1,6 @@
 # The panels with settings
 
-Map, Graphics, Sound and keys, Mods and Your mods, drawn with the kit (`../kit`) from the model's
+Map, Graphics, Network, Sound and keys, Mods and Your mods, drawn with the kit (`../kit`) from the model's
 `RowsPanel` (`app/model`). No logic is in here: which rows there are, what they say and what a click does is
 decided in the model. The looks are those of the 1.3.x page.
 

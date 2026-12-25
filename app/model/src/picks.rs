@@ -27,7 +27,8 @@ pub struct Picks {
     pub dropped: Option<String>,
     /// Mod name -> switched on.
     pub mods: BTreeMap<String, bool>,
-    /// Switch id -> "off", "on" or "yours": what the pack hides and can show again.
+    /// Switch id -> "off", "on" or "yours": what the pack hides and can show again. And the id of a row the pack
+    /// puts on a tab -> its choice or "yours".
     pub see: BTreeMap<String, String>,
     /// Mod name -> the picked choice, for the mods the pack gives choices of their own.
     pub options: BTreeMap<String, String>,

@@ -4,7 +4,7 @@
 use crate::flow::say::js_round;
 use crate::pack::{Estimate, Group, Mod, Opt, PRESETS, Pack, Rec, Setting, Topic};
 use crate::picks::{Picks, YOURS_MIP};
-use crate::setup::{ChoiceMod, ModInfo, Setup, SolColor, Switch};
+use crate::setup::{ChoiceMod, ModInfo, Setup, SolColor, Steps, Switch};
 use crate::val::Val;
 use serde_json::Value;
 use std::collections::BTreeMap;
@@ -81,7 +81,14 @@ impl Pack {
             let yours = |see: &String| picks.see.get(see).is_some_and(|v| v == "yours");
             if d.see.as_ref().is_some_and(yours) {
                 let id = d.id.clone();
-                pack.offer(&id, Some(&Val::text("yours")), None);
+                // a row of choices says which value it is, as the rows of Graphics do
+                let raw = d
+                    .see
+                    .as_ref()
+                    .filter(|_| !d.hides())
+                    .and_then(|see| setup.yours.get(see));
+                let raw = raw.cloned();
+                pack.offer(&id, Some(&Val::text("yours")), raw.as_deref());
                 pack.settings[at].toggle = false;
             }
         }
@@ -127,7 +134,7 @@ impl Pack {
         if label != "Yours" {
             label = format!("Yours: {label}");
         }
-        let tip = if d.see.is_some() {
+        let tip = if d.hides() {
             "as you have it now."
         } else {
             "As you have it now."
@@ -145,6 +152,7 @@ impl Pack {
         let behind = behind.map_or(0, |at| at + 1);
         self.settings
             .splice(behind..behind, r.switches.iter().map(switch));
+        self.settings.extend(r.steps.iter().filter_map(steps));
 
         self.mods = r.mods.iter().map(|m| listed(m, design, &r.old)).collect();
 
@@ -460,6 +468,25 @@ fn switch(x: &Switch) -> Setting {
         fps: figure.map(|n| percent(n).unwrap_or_else(|| "0".to_string())),
         ..blank(format!("see-{}", plain(&x.id)), Topic::Graphics)
     }
+}
+
+/// A row of choices the pack puts on a tab. None for a tab this window doesn't have.
+fn steps(x: &Steps) -> Option<Setting> {
+    let topic = Topic::of(&x.tab).filter(|t| *t == Topic::Network)?;
+    Some(Setting {
+        name: x.name.clone(),
+        about: x.tip.clone(),
+        start: Val::text(&x.start),
+        rec: Rec::Is(Val::text(&x.start)),
+        opts: x
+            .positions
+            .iter()
+            .map(|p| made(&p.id, &p.label, &p.tip))
+            .collect(),
+        explained: true,
+        see: Some(x.id.clone()),
+        ..blank(format!("see-{}", x.id), topic)
+    })
 }
 
 /// A mod of the pack's list. A pack that says which tab a mod is in also says its group and its text; for any

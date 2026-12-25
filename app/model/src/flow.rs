@@ -666,7 +666,9 @@ fn panel(model: &Model) -> Option<TextPanel> {
         Panel::News => update::news(model),
         Panel::Ask => back::ask(model),
         Panel::Went => back::went(model),
-        Panel::Map | Panel::Graphics | Panel::Sound | Panel::Mods | Panel::Yours => return None,
+        Panel::Map | Panel::Graphics | Panel::Network | Panel::Sound | Panel::Mods | Panel::Yours => {
+            return None;
+        }
     };
     Some(TextPanel { panel, blocks })
 }

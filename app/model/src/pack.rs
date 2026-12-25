@@ -13,15 +13,17 @@ use std::collections::BTreeMap;
 pub enum Topic {
     Map,
     Graphics,
+    Network,
     Sound,
     Mods,
     Yours,
 }
 
 impl Topic {
-    pub const ALL: [Topic; 5] = [
+    pub const ALL: [Topic; 6] = [
         Topic::Map,
         Topic::Graphics,
+        Topic::Network,
         Topic::Sound,
         Topic::Mods,
         Topic::Yours,
@@ -32,6 +34,7 @@ impl Topic {
         match self {
             Topic::Map => "Map",
             Topic::Graphics => "Graphics",
+            Topic::Network => "Network",
             Topic::Sound => "Sound and keys",
             Topic::Mods => "Mods",
             Topic::Yours => "Your mods",
@@ -42,6 +45,7 @@ impl Topic {
         match self {
             Topic::Map => "map",
             Topic::Graphics => "graphics",
+            Topic::Network => "network",
             Topic::Sound => "sound",
             Topic::Mods => "mods",
             Topic::Yours => "yours",
@@ -151,12 +155,20 @@ pub struct Setting {
     pub explained: bool,
     /// A row the pack added ("opt:<mod name>"): its pick is kept in `Picks::options`, under its mod's name.
     pub generic: bool,
-    /// A switch for something the pack hides: its id in the pack, the pick is in `Picks::see`.
+    /// A row that only the pack knows: its id there, the pick is in `Picks::see`. On Graphics it is a switch for
+    /// something the pack hides, on another tab a row of choices.
     pub see: Option<String>,
     /// What switching it on does to the FPS, percent.
     pub cost: f64,
     /// The gain of a switch, as a row shows it. "0": measured as nothing.
     pub fps: Option<String>,
+}
+
+impl Setting {
+    /// A switch for something the pack hides, behind "Fine-tune".
+    pub fn hides(&self) -> bool {
+        self.see.is_some() && self.topic == Topic::Graphics
+    }
 }
 
 /// A mod that is a switch.

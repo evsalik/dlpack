@@ -18,7 +18,7 @@ cargo run -p dlpack-window -- --view <a View as JSON>
 | Title bar: name and version, the line about updates, round arrow, minimise, close | 0 to 36 | the window (`src/title.rs`) |
 | Head: heading, the line under it, FPS total, big button | from 36, as high as it says (70 with one line under the heading) | a screen |
 | Tabs | 14 under the head, 48 high, only while `view.main.tabs` | the window |
-| Panel | under the tabs; 24 under the head where there are no tabs. As high as it says | a screen for each of the fourteen `Panel`s |
+| Panel | under the tabs; 24 under the head where there are no tabs. As high as it says | a screen for each of the fifteen `Panel`s |
 
 The window's height is the sum: with a panel open it ends where the panel ends, without one 8 under the
 tabs, without tabs 28 under the head. The window follows that height by itself, picture by picture.
@@ -58,7 +58,7 @@ is added to the workspace's members and to this crate's dependencies).
 
 - The head is drawn in every picture and reads `view.main`: `state`, `waits`, `back`, `heading`, `sub`,
   `total`, `button`.
-- A panel is drawn while it is the open one. The five with settings (`Panel::TABS`) read `view.rows`, which
+- A panel is drawn while it is the open one. The six with settings (`Panel::TABS`) read `view.rows`, which
   is then `Some` and has that panel's rows. The nine of text read `view.main.panel` (its `blocks`) and
   `view.main.hint` for the foot line.
 - `screens::open_panel(view)` says which panel is open.

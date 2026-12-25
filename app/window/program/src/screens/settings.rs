@@ -1,4 +1,4 @@
-//! The five panels with settings. Their crate is `app/window/settings`.
+//! The six panels with settings. Their crate is `app/window/settings`.
 
 use dlpack_engine::Ask;
 use dlpack_kit::gpui::{App, Window};
