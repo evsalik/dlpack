@@ -1,6 +1,6 @@
 {
   "title": "Deadlock Pack",
-  "version": "6.7.1 (2026-12-24)",
+  "version": "6.7.3 (2026-12-25)",
   "categories": [
     {
       "id": "qol",
@@ -212,11 +212,10 @@
       "description": "jcStani's flat health bars for heroes, yellow for enemies, with a large HP number. Names, stamina pips, the kill streak flame and the Assassinate text are left out, so there is less over each head. Troopers and bosses keep the game's own bars.",
       "short": "Flat bars, yellow for enemies, with a large HP number.",
       "default": true,
-      "fps": "~+1%",
-      "fpsKind": "est",
-      "fpsNote": "Simpler HP bars over every hero; probably under 1% (estimate, not measured).",
+      "fps": "0",
+      "fpsKind": "measured",
+      "fpsNote": "DeadlockPack test, build 6959: no difference that can be measured (margin 1.1%).",
       "category": "qol",
-      "section": "fps",
       "version": 1,
       "changes": [
         {
@@ -986,7 +985,8 @@
               "r_size_cull_threshold": "0.8",
               "r_propsmaxdist": "1200",
               "citadel_camera_see_distance_max": "20000"
-            }
+            },
+            "fpsKind": "measured"
           }
         ]
       },
@@ -1291,5 +1291,62 @@
         "cl_particle_max_count": "800"
       }
     }
-  ]
+  ],
+  "tested": {
+    "config": 32.8,
+    "estimate": {
+      "base": 21.2,
+      "farz": 4,
+      "ext": 0,
+      "low": 14.2
+    },
+    "measured": {
+      "about": "Measured on one PC. Yours can differ."
+    },
+    "mods": {
+      "pak02_dir.vpk": {
+        "fps": "+8%",
+        "fpsKind": "measured",
+        "fpsNote": "DeadlockPack test, build 6959: +8.2% average (margin 1.2), +9.2% 1% lows (margin 4.4).",
+        "gain": {
+          "average": 8,
+          "low": 9,
+          "source": "DeadlockPack test",
+          "build": 6959
+        }
+      },
+      "pak13_dir.vpk": {
+        "fps": "+11%",
+        "fpsKind": "measured",
+        "fpsNote": "DeadlockPack test, build 6959: +11.4% average (margin 1.1), +11.2% 1% lows (margin 4.5).",
+        "gain": {
+          "average": 11,
+          "low": 11,
+          "source": "DeadlockPack test",
+          "build": 6959
+        }
+      },
+      "pak15_dir.vpk": {
+        "fps": "+12%",
+        "fpsKind": "measured",
+        "fpsNote": "DeadlockPack test, build 6959: +12.2% average (margin 1.1), +7.9% 1% lows (margin 4.3).",
+        "gain": {
+          "average": 12,
+          "low": 8,
+          "source": "DeadlockPack test",
+          "build": 6959
+        }
+      },
+      "pak04_dir.vpk": {
+        "fps": "+2%",
+        "fpsKind": "measured",
+        "fpsNote": "DeadlockPack test, build 6959: +1.7% average (margin 0.7), +0.6% 1% lows (margin 3.0).",
+        "gain": {
+          "average": 2,
+          "source": "DeadlockPack test",
+          "build": 6959
+        }
+      }
+    }
+  }
 }
