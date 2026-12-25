@@ -880,7 +880,7 @@ bullet_tracer_path_debug "0"
 // ============================================================
 // 07. LOD / CULLING / GEOMETRY / PROPS
 // ============================================================
-r_size_cull_threshold "2.4"
+r_size_cull_threshold "1.6"
 r_size_cull_threshold_fade "0"
 r_propsmaxdist "600"
 r_translucent "true"
