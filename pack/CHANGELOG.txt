@@ -1,3 +1,7 @@
+6.7.3 (25 Dec)
+- No game setting changes: this update doesn't make the game faster
+- Flat HP bars made no FPS difference that could be measured, so they moved from More FPS to Quality of life
+
 6.7.2 (24 Dec)
 - Tidied up: 105 lines are gone from gameinfo.gi because Deadlock no longer has those settings. They did nothing, so nothing changes in the game
 
