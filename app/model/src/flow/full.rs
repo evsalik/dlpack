@@ -4,6 +4,7 @@
 
 mod gain;
 
+use super::memory;
 use super::say::{flat, js_round, kinds, low, points};
 use super::{Block, Copied, Link, Piece, Say, SayKind, State, clean, turn_to};
 use crate::action::{Cue, Effect};
@@ -113,8 +114,13 @@ impl Model {
     /// engine makes of what is in the game, made of what Install will put in. None when nothing that is picked has a
     /// figure. Only a pack that was measured can say that it makes no difference.
     fn sum(&self) -> Option<f64> {
-        let sets = self.pack.config_fps(&self.s, &[]);
-        let figures = || self.pack.figures.iter().filter(|(name, _)| self.goes_in(name));
+        self.sum_of(&self.s)
+    }
+
+    /// The same of any picks.
+    pub(super) fn sum_of(&self, s: &Picks) -> Option<f64> {
+        let sets = self.pack.config_fps(s, &[]);
+        let figures = || self.pack.figures.iter().filter(|(name, _)| self.goes_in(s, name));
         if (sets == 0.0 || sets.is_nan()) && figures().next().is_none() && !self.pack.measured {
             return None;
         }
@@ -139,8 +145,7 @@ impl Model {
 
     /// Whether an install of what is picked puts this mod into the game. The map's two and the voices are rows of
     /// their own.
-    fn goes_in(&self, name: &str) -> bool {
-        let s = &self.s;
+    fn goes_in(&self, s: &Picks, name: &str) -> bool {
         let of = |id: &str| row_mod(self, id) == Some(name);
         if of("low") {
             s.is("low", "on")
@@ -388,6 +393,7 @@ pub(crate) fn full(model: &Model) -> Vec<Block> {
     };
 
     let mut out = Vec::new();
+    out.extend(memory::switch(model, false));
     out.extend(total_line(model));
     if was.is_some() {
         if changes.is_empty() {
@@ -476,7 +482,12 @@ fn total_line(model: &Model) -> Option<Block> {
             rows.push(Piece::row(vec![Piece::text(format!("About {text}"))]));
         }
     }
-    if !model.pack.elsewhere.iter().any(|name| model.goes_in(name)) {
+    if !model
+        .pack
+        .elsewhere
+        .iter()
+        .any(|name| model.goes_in(&model.s, name))
+    {
         rows.push(Piece::row(vec![Piece::text(&model.pack.source)]));
     }
     Some(Block::Say(Say::new("FPS", rows)))

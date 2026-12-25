@@ -174,11 +174,10 @@ pub(crate) fn apply(model: &mut Model, action: Action) -> Vec<Effect> {
         }
         Action::Pending(names) => model.ui.pending = names,
         Action::Toggle(panel) => {
-            let to = if model.ui.open == Some(panel) {
-                None
-            } else {
-                Some(panel)
-            };
+            // "Full list" is lit for the changes alone, too: a click on it shuts them
+            let lit =
+                model.ui.open == Some(panel) || panel == Panel::Full && model.ui.open == Some(Panel::Plan);
+            let to = if lit { None } else { Some(panel) };
             model.open(to);
         }
         Action::Group(group) => {

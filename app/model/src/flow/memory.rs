@@ -1,5 +1,5 @@
-//! Picks that are not in the game yet: kept for the next start and recalled there, set aside by "Use everything
-//! recommended" and put back (the page's `unsaved`, `keep`, `recall`, `forget`, `merge`, `seeing`, `changesOf`,
+//! Picks that are not in the game yet: kept for the next start and recalled there, set aside by "Put everything
+//! back" and brought back (the page's `unsaved`, `keep`, `recall`, `forget`, `merge`, `seeing`, `changesOf`,
 //! `useRecommended`, `putBack`). A setup to share is in `memory/paste.rs`.
 
 mod paste;
@@ -7,7 +7,7 @@ mod paste;
 mod tests;
 
 use super::say::{self, Labels};
-use super::{Block, Link, Piece, Say, SayKind, State, clean};
+use super::{Block, ChangeRow, Link, LinkPiece, MineBar, Piece, Say, SayKind, State, clean};
 use crate::action::{Cue, Effect, Focus};
 use crate::model::Model;
 use crate::pack::Setting;
@@ -24,7 +24,7 @@ const FOV: (f64, f64) = (1.6, 3.0);
 /// What a typed side of the picture may be.
 const SIDE: (f64, f64) = (480.0, 16384.0);
 
-/// What "Use everything recommended" has set aside: the picks as they were, and the setup right after it.
+/// What "Put everything back" has set aside: the picks as they were, and the setup right after it.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Aside {
     pub mine: Picks,
@@ -78,10 +78,10 @@ impl Model {
             && self.pack.mod_named(name).is_some_and(|m| !m.at.is_empty())
     }
 
-    /// "Use everything recommended" has set picks aside that can come back.
+    /// "Put everything back" has set picks aside that can come back.
     pub fn was_picked(&self) -> bool {
         self.mine_again()
-            .is_some_and(|mine| changes_of(self, &mine) != changes_of(self, &self.s))
+            .is_some_and(|mine| changed(self, &mine) != changed(self, &self.s))
     }
 
     /// Every line of the list as it stood when it was set aside. What was picked meanwhile in other rows stays.
@@ -301,7 +301,7 @@ pub(crate) fn forget(model: &mut Model, fx: &mut Vec<Effect>) {
     fx.push(Effect::Focus(Focus::Go));
 }
 
-/// "Use everything recommended" keeps what was picked, own mods too, so it can come back.
+/// "Put everything back" keeps what was picked, own mods too, so it can come back.
 pub(crate) fn use_recommended(model: &mut Model, fx: &mut Vec<Effect>) {
     let mine = match &model.flow.memory.aside {
         Some(aside) => merge(model, &model.s, &aside.after, &aside.mine),
@@ -336,60 +336,221 @@ fn swapped(model: &Model, act: Link, fx: &mut Vec<Effect>) {
 
 /// The links of a list, top to bottom.
 fn links(blocks: &[Block]) -> impl Iterator<Item = Link> {
-    let bodies = blocks.iter().filter_map(|b| match b {
-        Block::Say(s) => Some(&s.body),
-        _ => None,
-    });
-    bodies.flatten().filter_map(|p| match p {
-        Piece::Link(l) => Some(l.act),
-        _ => None,
+    blocks.iter().flat_map(|b| {
+        let of = |p: &Piece| match p {
+            Piece::Link(l) => Some(l.act),
+            _ => None,
+        };
+        match b {
+            Block::Say(s) => s.body.iter().filter_map(of).collect(),
+            Block::Act(l) => vec![l.act],
+            _ => Vec::new(),
+        }
     })
 }
 
-/// Only what differs from the recommended setup, and the way back to it.
+/// "Full list" with "Only my changes" on: what differs from the recommended setup, each with its way back, and the
+/// old picks after "Put everything back".
 pub(crate) fn plan(model: &Model) -> Vec<Block> {
-    let list = |x: &Picks, name: &str, link: Piece, kind: SayKind| {
-        let mut body = changes_of(model, x);
-        (!body.is_empty()).then(|| {
-            body.push(link);
-            Block::Say(Say::new(name, body).kind(kind))
-        })
-    };
-    let reset = Piece::link(Link::Reset, "Use everything recommended");
-    let mut out: Vec<Block> = list(&model.s, "Your picks", reset, SayKind::Plain)
-        .into_iter()
-        .collect();
+    let mut out: Vec<Block> = switch(model, true).into_iter().collect();
+    let now = changed(model, &model.s);
+    let any = !now.is_empty();
+    for (n, change) in now.into_iter().enumerate() {
+        let fps = cost(model, &change.target);
+        let put = u16::try_from(n).ok().map(|n| piece(Link::Put(n), "Put back"));
+        out.push(change.row(fps, put, false));
+    }
+    if any {
+        out.push(Block::Act(piece(Link::Reset, "Put everything back")));
+    }
     if let Some(aside) = model.flow.memory.aside.as_ref().filter(|_| model.was_picked()) {
-        let undo = Piece::link(Link::Undo, "Put mine back");
-        out.extend(list(&aside.mine, "Your old picks", undo, SayKind::Past));
+        out.push(Block::Lead {
+            text: "Your old picks".to_string(),
+            link: None,
+        });
+        let old = changed(model, &aside.mine).into_iter();
+        out.extend(old.map(|c| c.row(String::new(), None, true)));
+        out.push(Block::Act(piece(Link::Undo, "Put mine back")));
     }
     out
 }
 
-/// What `x` has other than recommended, line by line (the page's `changesOf`).
-fn changes_of(model: &Model, x: &Picks) -> Vec<Piece> {
+/// The switch over "Full list". None while there is nothing it could show alone.
+pub(crate) fn switch(model: &Model, on: bool) -> Option<Block> {
+    if nothing_changed(model) {
+        return None;
+    }
+    let text = if !on {
+        "Everything an install puts into the game"
+    } else if changed(model, &model.s).is_empty() {
+        "Everything is as recommended"
+    } else {
+        "Everything else is as recommended"
+    };
+    Some(Block::Mine(MineBar {
+        text: text.to_string(),
+        label: "Only my changes".to_string(),
+        on,
+    }))
+}
+
+/// Nothing differs from what is recommended, and no old picks wait to come back.
+pub(crate) fn nothing_changed(model: &Model) -> bool {
+    changed(model, &model.s).is_empty() && !model.was_picked()
+}
+
+fn piece(act: Link, label: &str) -> LinkPiece {
+    LinkPiece {
+        label: label.to_string(),
+        act,
+        expanded: None,
+    }
+}
+
+/// What one line of the changes stands for.
+#[derive(Debug, Clone, PartialEq)]
+enum Target {
+    /// A row, by its id.
+    Row(String),
+    /// A mod that is a switch, and what is recommended.
+    Mod(String, bool),
+    /// Own mods that go to the backup: one, or all of one kind.
+    Skins(Vec<String>),
+}
+
+#[derive(Debug, Clone, PartialEq)]
+struct Change {
+    target: Target,
+    name: String,
+    now: String,
+    rec: String,
+}
+
+impl Change {
+    fn row(self, fps: String, put: Option<LinkPiece>, past: bool) -> Block {
+        Block::Change(ChangeRow {
+            said: format!("{}, recommended {}", self.now, self.rec),
+            name: self.name,
+            fps,
+            put,
+            past,
+        })
+    }
+}
+
+/// What `x` has other than recommended, one by one: the rows, the mods that are off, the own mods that go, the
+/// mods that are on (the page's `changesOf`).
+fn changed(model: &Model, x: &Picks) -> Vec<Change> {
     let pack = &model.pack;
-    let mut out: Vec<Piece> = pack
+    let change = |target, name: &str, now: &str, rec: &str| Change {
+        target,
+        name: name.to_string(),
+        now: now.to_string(),
+        rec: rec.to_string(),
+    };
+    // "On" and "Off" are small letters behind "recommended"
+    let small = |word: String| match word.as_str() {
+        "On" | "Off" => word.to_lowercase(),
+        _ => word,
+    };
+    let mut out: Vec<Change> = pack
         .changes(x)
-        .iter()
+        .into_iter()
         .map(|id| {
-            Piece::row(vec![
-                Piece::text(format!("{} ", pack.by(id).map_or("", |d| &d.name))),
-                Piece::strong(pack.label(x, id)),
-                Piece::text(", recommended "),
-                Piece::strong(pack.rec_label(id)),
-            ])
+            let name = pack.by(&id).map_or("", |d| &d.name);
+            let (now, rec) = (pack.label(x, &id), small(pack.rec_label(&id)));
+            change(Target::Row(id.clone()), name, &now, &rec)
         })
         .collect();
-    let mut names = |word: &str, l: Vec<String>| {
-        if !l.is_empty() {
-            out.push(Piece::row(vec![Piece::text(word), Piece::strong(l.join(", "))]));
-        }
-    };
-    let mut off: Vec<String> = pack.off(x).iter().map(|m| m.name.clone()).collect();
+    out.extend(
+        pack.off(x)
+            .iter()
+            .map(|m| change(Target::Mod(m.name.clone(), true), &m.name, "Off", "on")),
+    );
     let skins: Vec<&String> = x.skins.iter().filter(|(_, on)| !**on).map(|(k, _)| k).collect();
-    off.extend(say::kinds(&skins));
-    names("Off ", off);
-    names("On ", pack.added(x).iter().map(|m| m.name.clone()).collect());
+    out.extend(
+        say::kinds(&skins)
+            .into_iter()
+            .zip(say::kind_members(&skins))
+            .map(|(name, all)| change(Target::Skins(all), &name, "Off", "on")),
+    );
+    out.extend(
+        pack.added(x)
+            .iter()
+            .map(|m| change(Target::Mod(m.name.clone(), false), &m.name, "On", "off")),
+    );
     out
+}
+
+/// `s` with one change taken back.
+fn revert(model: &Model, s: &mut Picks, target: &Target) {
+    let pack = &model.pack;
+    match target {
+        Target::Row(id) => {
+            if let Some(d) = pack.by(id) {
+                pack.reset_row(s, d);
+            }
+        }
+        Target::Mod(name, on) => {
+            s.mods.insert(name.clone(), *on);
+        }
+        Target::Skins(names) => {
+            for name in names {
+                s.skins.insert(name.clone(), true);
+            }
+        }
+    }
+    pack.follow(s);
+}
+
+/// What a change costs: how far the FPS of what is picked is from that with it taken back. "about" where the figure
+/// is not one mod's own: a preset is three rows, and "~" in the pack marks an estimate.
+fn cost(model: &Model, target: &Target) -> String {
+    let mut back = model.s.clone();
+    revert(model, &mut back, target);
+    let of = |s: &Picks| 1.0 + model.sum_of(s).unwrap_or(0.0);
+    let x = of(&model.s) / of(&back) - 1.0;
+    if say::flat(x) || !x.is_finite() {
+        return own_figure(model, target);
+    }
+    let pack = &model.pack;
+    let estimate = |fps: Option<&str>| fps.is_some_and(|f| f.starts_with('~'));
+    let of_mod = |name: &str| estimate(pack.mod_named(name).map(|m| m.fps.as_str()));
+    let about = match target {
+        Target::Row(id) => {
+            id == "preset"
+                || pack.by(id).is_some_and(|d| {
+                    estimate(d.fps.as_deref())
+                        || d.opts.iter().any(|o| estimate(o.fps.as_deref()))
+                        || d.mod_name.as_deref().is_some_and(of_mod)
+                })
+        }
+        Target::Mod(name, _) => of_mod(name),
+        Target::Skins(_) => false,
+    };
+    let about = if about { "about " } else { "" };
+    format!("{about}{} FPS", say::points(x))
+}
+
+/// An estimate the total does not count ("~+1%"): the mod's own figure, as its row shows it, the other way round
+/// for one that is off.
+fn own_figure(model: &Model, target: &Target) -> String {
+    let Target::Mod(name, recommended) = target else {
+        return String::new();
+    };
+    let Some(figure) = model.pack.mod_named(name).and_then(|m| m.fps.strip_prefix("~+")) else {
+        return String::new();
+    };
+    let sign = if *recommended { "\u{2212}" } else { "+" };
+    format!("about {sign}{figure} FPS")
+}
+
+/// "Put back" beside the nth change.
+pub(crate) fn put_one(model: &mut Model, n: u16) {
+    let Some(change) = changed(model, &model.s).into_iter().nth(usize::from(n)) else {
+        return;
+    };
+    let mut s = model.s.clone();
+    revert(model, &mut s, &change.target);
+    model.s = s;
 }

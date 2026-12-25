@@ -8,7 +8,7 @@
 //! |---|---|
 //! | `flow/start.rs` | the first start, installing, waiting, the heading and the big button in every state |
 //! | `flow/full.rs` | "Full list": what Install changes, "New", the FPS total, the finished screen |
-//! | `flow/memory.rs` | picks kept and recalled, "Use everything recommended", "Put mine back", a pasted setup |
+//! | `flow/memory.rs` | picks kept and recalled, "Only my changes", "Put everything back", "Put mine back", a pasted setup |
 //! | `flow/update.rs` | every update sentence, the title bar, the versions panel, "What's new" |
 //! | `flow/back.rs` | undo, removal, clean-up: what is possible, the question, what was done |
 //! | `flow/say.rs` | small words many of them need: numbers, counts, days |
@@ -33,6 +33,11 @@ pub mod text;
 pub(crate) mod trace;
 pub mod update;
 
+/// The runs of the page say the changes its own way: one module for the tests of this crate that replay them.
+#[cfg(test)]
+#[path = "../tests/parity/as_page.rs"]
+mod as_page;
+
 use crate::action::{Action, Effect};
 use crate::model::Model;
 use crate::pack::Pack;
@@ -45,7 +50,8 @@ pub use engine::{
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 pub use text::{
-    BarView, Block, Chip, GainView, LinkPiece, NewsView, Piece, Say, SayKind, SwitchRow, TextPanel, Trend,
+    BarView, Block, ChangeRow, Chip, GainView, LinkPiece, MineBar, NewsView, Piece, Say, SayKind, SwitchRow,
+    TextPanel, Trend,
 };
 
 /// Where the window stands.
@@ -152,10 +158,14 @@ pub enum Link {
     Check,
     /// "Restart to update the app", "Restart now".
     Restart,
-    /// "Use everything recommended".
+    /// "Put everything back": what is recommended, everywhere.
     Reset,
-    /// "Put mine back", after "Use everything recommended".
+    /// "Put mine back", after "Put everything back".
     Undo,
+    /// The switch "Only my changes" of "Full list".
+    Only,
+    /// "Put back" beside a change: its place in the list of changes.
+    Put(u16),
     /// "Drop them", "Drop last picks".
     Forget,
     /// "Change something", "Pack 6.7.0 is ready" in the title bar: back to the settings.
@@ -498,6 +508,8 @@ fn link(model: &mut Model, link: Link, fx: &mut Vec<Effect>) {
         Link::Restart => update::restart(model, fx),
         Link::Reset => memory::use_recommended(model, fx),
         Link::Undo => memory::put_back(model, fx),
+        Link::Only => only(model, fx),
+        Link::Put(n) => memory::put_one(model, n),
         Link::Forget => memory::forget(model, fx),
         Link::Again => turn_to(model, State::Ready, None, fx),
         Link::Hold => start::hold(model, fx),
@@ -517,6 +529,16 @@ fn link(model: &mut Model, link: Link, fx: &mut Vec<Effect>) {
     }
 }
 
+/// "Only my changes": "Full list" shows the changes alone, or all of it again. The tab stays open.
+fn only(model: &mut Model, fx: &mut Vec<Effect>) {
+    let to = match model.ui.open {
+        Some(Panel::Plan) => Panel::Full,
+        _ => Panel::Plan,
+    };
+    before_build(model);
+    build(model, Some(to), fx);
+}
+
 /// The Escape key (the page's keydown handler, in its order).
 fn escape(model: &mut Model, fx: &mut Vec<Effect>) {
     let state = model.flow.state;
@@ -524,7 +546,9 @@ fn escape(model: &mut Model, fx: &mut Vec<Effect>) {
         Some(Panel::Paste) => memory::leave(model, fx),
         Some(open) if matches!(state, State::Ready | State::Lost | State::Getting | State::Nonet) => {
             toggle(model, open, fx);
-            fx.push(Effect::Focus(crate::action::Focus::Tab(open)));
+            // the changes alone are "Full list" with its switch on
+            let tab = if open == Panel::Plan { Panel::Full } else { open };
+            fx.push(Effect::Focus(crate::action::Focus::Tab(tab)));
         }
         _ if state == State::Ask => back::stay(model, fx),
         _ => {}
@@ -660,6 +684,10 @@ pub(crate) fn after(model: &mut Model, action: &Action, effects: &mut Vec<Effect
             built(model, effects);
         }
         _ => {}
+    }
+    // with nothing changed there is no switch: the last "Put back" leaves the whole list
+    if model.ui.open == Some(Panel::Plan) && memory::nothing_changed(model) {
+        model.ui.open = Some(Panel::Full);
     }
     memory::keep(model, effects);
 }

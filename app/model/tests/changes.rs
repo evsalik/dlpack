@@ -36,7 +36,7 @@ fn listed(model: &mut Model) -> String {
     blocks
         .iter()
         .filter_map(|b| match b {
-            Block::Say(say) => Some(plain(&say.body)),
+            Block::Change(row) => Some(format!("{} {}", row.name, row.said)),
             _ => None,
         })
         .collect()
@@ -46,7 +46,7 @@ fn listed(model: &mut Model) -> String {
 #[test]
 fn a_map_mod_switched_off_is_a_change() {
     for (id, value, said) in [
-        ("low", "off", "Low detail map Off, recommended On"),
+        ("low", "off", "Low detail map Off, recommended on"),
         ("light", "game", "Lighting Game default, recommended Brighter"),
     ] {
         let mut m = first();

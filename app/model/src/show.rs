@@ -868,7 +868,8 @@ impl Model {
         let tab = |panel: Panel, label: &str, mine: Vec<String>, news: Vec<String>| TabView {
             panel,
             label: label.to_string(),
-            open: self.ui.open == Some(panel),
+            // the changes alone are "Full list" with its switch on
+            open: self.ui.open == Some(panel) || panel == Panel::Full && self.ui.open == Some(Panel::Plan),
             hidden: panel == Panel::Yours && self.s.skins.is_empty(),
             mine: !mine.is_empty(),
             fresh: !news.is_empty(),

@@ -179,6 +179,12 @@ pub enum Block {
     Say(Say),
     /// One line of a changelog, as the news after an update lists them.
     Item(String),
+    /// The switch "Only my changes" over "Full list", with the words on its left.
+    Mine(MineBar),
+    /// One thing that is other than recommended.
+    Change(ChangeRow),
+    /// A link on a line of its own, under the changes ("Put everything back").
+    Act(LinkPiece),
     /// A mod in "What's new": its name, its version, "New" for one the game does not have, and its own lines.
     News(NewsView),
     /// A line of short facts side by side ("12 mods in place", "Your 2 own mods kept"). `end`: the last line of a
@@ -199,6 +205,28 @@ pub enum Block {
         #[serde(skip_serializing_if = "Option::is_none")]
         more: Option<LinkPiece>,
     },
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
+pub struct MineBar {
+    /// What the list under it holds.
+    pub text: String,
+    /// Beside the switch.
+    pub label: String,
+    pub on: bool,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
+pub struct ChangeRow {
+    pub name: String,
+    /// "Off, recommended on".
+    pub said: String,
+    /// What the change costs: "\u{2212}11% FPS", "about \u{2212}5% FPS", "" without a figure.
+    pub fps: String,
+    /// "Put back". None among the old picks.
+    pub put: Option<LinkPiece>,
+    /// One of the picks that were set aside: dimmed.
+    pub past: bool,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Default)]

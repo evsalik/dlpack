@@ -73,3 +73,9 @@ everything", the clean-up of old backups. `smoke`: the window as it comes up.
      offered it again at once (the step after "Change something" in `back`, `full` and `start`;
      `tests/installed.rs`). `back-done` installs the same picks again twice to get on with what it is about: it
      says "reinstall" before each, which forgets the install before.
+
+"Only my changes" is newer than the page: its panel of the changes from recommended is "Full list" with that
+switch on. `tests/parity/as_page.rs` says what the window shows the page's way before the two are compared (two
+lists of lines, "Use everything recommended" for "Put everything back", no switch and no figure or "Put back" beside
+a line), so the runs keep the page's words. Where the page left an empty panel standing, the window shows the whole
+list.

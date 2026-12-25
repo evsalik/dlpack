@@ -6,6 +6,10 @@
 //!   `View::main` and `flow::Act`. This half also plays the window: it tells the time, brings timers back when they
 //!   are due and answers with the number the question had.
 
+#[path = "../parity/as_page.rs"]
+mod as_page;
+use as_page::as_page;
+
 use crate::pc::{self, Who};
 use dlpack_model::action::Place;
 use dlpack_model::flow::{self, Act, Block, Copied, Folder, GainView, Link, LinkPiece, Piece, Trend, text};
@@ -178,7 +182,10 @@ impl Page {
 
     /// Opens a tab unless it is open already.
     pub fn tab(&mut self, panel: Panel) -> &mut Page {
-        if self.open_panel() != Some(panel) {
+        if panel == Panel::Full && self.open_panel() == Some(Panel::Plan) {
+            // the tab is lit for the changes already: the switch leads to the whole list
+            self.act(Action::Flow(Act::Link(Link::Only)));
+        } else if self.open_panel() != Some(panel) {
             self.click_tab(panel);
         }
         self
@@ -622,8 +629,15 @@ impl Page {
     }
 
     /// What stands in the open panel of text. Nothing without one.
+    /// The blocks of the open panel as the page had them (`parity/as_page.rs`): these are the page's checks.
     fn blocks(&self) -> Vec<Block> {
-        self.view().main.panel.map(|p| p.blocks).unwrap_or_default()
+        let mut main = json!({ "panel": self.view().main.panel });
+        let setting = |name: &str| self.model.pack.settings.iter().any(|d| d.name == name);
+        as_page(&mut main, &setting);
+        match main.pointer("/panel/blocks") {
+            Some(blocks) => serde_json::from_value(blocks.clone()).expect("blocks"),
+            None => Vec::new(),
+        }
     }
 
     /// An open panel of text as lines, "label: text" where a line has a label. Links are not among the words.
@@ -640,6 +654,7 @@ impl Page {
                 Block::Facts { parts, .. } => out.extend(parts.iter().map(|p| words_of(p))),
                 Block::Gain(gain) => out.extend(gain_lines(&gain)),
                 Block::Switch(row) => out.push(format!("{} {}", row.label, row.note)),
+                Block::Mine(_) | Block::Change(_) | Block::Act(_) => unreachable!("not in the page's form"),
                 Block::Log { rows, .. } => {
                     let name = |r: &flow::Say| format!("{} {}", r.name, r.mark.as_deref().unwrap_or(""));
                     out.extend(rows.iter().map(|r| line(name(r).trim(), words_of(&r.body))));
