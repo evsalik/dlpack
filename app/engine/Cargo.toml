@@ -1,0 +1,23 @@
+[package]
+name = "dlpack-engine"
+version = "0.1.0"
+edition = "2024"
+description = "What the Deadlock Pack window asks of the installer, as plain calls"
+publish = false
+
+[lib]
+name = "dlpack_engine"
+path = "src/lib.rs"
+
+[dependencies]
+dlpack-core = { path = "../core", features = ["http"] }
+dlpack-model = { path = "../model" }
+dlpack-shell = { path = "../shell" }
+serde = "1"
+serde_json = { version = "1", features = ["preserve_order"] }
+
+[dev-dependencies]
+# for the pack and the pretend GitHub of the shell's tests (../shell/tests/common)
+flate2 = { version = "1", default-features = false, features = ["zlib-rs"] }
+sha2 = "0.11"
+zip = { version = "9", default-features = false, features = ["deflate-flate2-zlib-rs"] }

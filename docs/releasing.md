@@ -58,7 +58,7 @@ When the pack's own config gets faster, say so in `configGains`, or an update te
 - A new test that only corrects a figure is no gain and does not belong here.
 - An entry can go once hardly anybody comes from a pack that old.
 
-`dlp-ship` shows the pack's new number before you confirm. Then it checks the pack, commits it on a branch of its own, opens a pull request and waits for the checks, which usually take two to three minutes for a change to the pack ([why](#what-the-checks-run)). The pull request merges by itself when they pass, and the app sees the change within about five minutes. `dlp-ship --help` lists the flags for scripts.
+`dlp-ship` shows the pack's new number before you confirm. Then it checks the pack, commits it on a branch of its own, opens a pull request and waits for the checks, which usually take two to three minutes for a change to the pack ([why](#what-the-checks-run)). `dlp-ship` merges the pull request when they pass, with your no-reply address on the merge commit, so leave it open until it says the change is live. The app sees the change within about five minutes. `dlp-ship --help` lists the flags for scripts.
 
 ### Does it look different now?
 
@@ -78,6 +78,8 @@ The job "app lint and tests" looks at what the pull request changes (`.github/ci
 | `pack/`, `mods.json`, `previews/`, `previews.json` | The test programs and `dlp-ship --check` that `main` last saved for this `app/`. Nothing is compiled. | 2 to 3 minutes |
 | Only `release.json`, `app.json`, `docs/`, `README.md` | The two lists are checked against the program on the release page. | 1 minute |
 | Anything else | fmt, clippy, all tests, eslint, `dlp-ship --check` | 5 to 8 minutes |
+
+When the change reaches the window of app 2.0 (`app/window/`, or a part of `app/` it is built from: everything but `app/cli/` and `app/shell/ui/`), the job also runs fmt, clippy and the tests of `app/window/`, with the Rust version named in `app/window/rust-toolchain.toml`. The window's dependencies are saved apart from the others. With nothing saved they compile first, which takes several minutes more.
 
 The keys-and-passwords job runs beside it every time.
 
