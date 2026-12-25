@@ -1,6 +1,8 @@
 //! Exact values: the manifest's `exact`, a number of one's own as a pick, and what the window shows of it.
 
-use dlpack_model::{Action, Model, Picks, Val};
+use dlpack_model::flow::text::{Piece, plain};
+use dlpack_model::flow::{Act, Block, Link};
+use dlpack_model::{Action, Model, Panel, Picks, Val};
 use serde_json::{Value, json};
 
 /// The stretch of the draw distance as the first pack with one has it.
@@ -132,7 +134,7 @@ fn a_number_of_ones_own_is_kept_for_the_next_start() {
         let mut x = setup(exact, |_| {});
         x["lastPicks"] = json!({"farz": "=7500"});
         let mut m = load(x);
-        m.apply(Action::Flow(dlpack_model::flow::Act::Clock(1)));
+        m.apply(Action::Flow(Act::Clock(1)));
         at(&m, "farz")
     };
     assert_eq!(again(json!([far()])), "=7500");
@@ -152,4 +154,62 @@ fn a_number_of_ones_own_is_kept_for_the_next_start() {
         });
         assert_eq!(at(&m, "farz"), to);
     }
+}
+
+/// What the heading says beside Install, and what "Only my changes" says of the draw distance.
+fn figures(m: &mut Model) -> (String, Vec<String>) {
+    let heading = plain(&m.view().main.total);
+    m.apply(Action::Toggle(Panel::Full));
+    m.apply(Action::Flow(Act::Link(Link::Only)));
+    let panel = m.view().main.panel.expect("the changes");
+    let mut said = Vec::new();
+    for block in panel.blocks {
+        let Block::Say(say) = block else { continue };
+        for piece in say.body {
+            if let Piece::Chip(chip) = piece {
+                let words: Vec<String> = chip
+                    .pieces
+                    .iter()
+                    .map(|p| match p {
+                        Piece::Soft(cost) => format!(" | {cost}"),
+                        other => plain(std::slice::from_ref(other)),
+                    })
+                    .collect();
+                said.push(words.concat());
+            }
+        }
+    }
+    m.apply(Action::Toggle(Panel::Full));
+    (heading, said)
+}
+
+/// Estimates with which the draw distance gives 4 % and the whole 76 %, as in the drawings.
+fn drawn() -> Model {
+    load(setup(json!([far()]), |s| {
+        s["estimate"] = json!({"base": 28.353846153846153, "farz": 3, "ext": 1});
+    }))
+}
+
+/// The same figures as the measured pack's: +76 % as recommended.
+#[test]
+fn a_number_of_ones_own_counts_the_smaller_figure() {
+    let mut m = drawn();
+    assert_eq!(figures(&mut m).0, "about +76% FPS");
+    pick(&mut m, "farz", "=7500");
+    let (heading, changes) = figures(&mut m);
+    assert_eq!(heading, "about +69% FPS");
+    assert_eq!(changes, ["Draw distance 7500 | 0 to \u{2212}3.8% FPS"]);
+    // the last digit is that of the game's own distance
+    let own = m.pack.config_fps(&m.s, &[]);
+    pick(&mut m, "farz", "default");
+    assert_eq!(own.to_bits(), m.pack.config_fps(&m.s, &[]).to_bits());
+}
+
+#[test]
+fn a_pack_without_figures_claims_none_for_a_number_of_ones_own() {
+    let mut m = load(setup(json!([far()]), |s| {
+        s["estimate"] = Value::Null;
+    }));
+    pick(&mut m, "farz", "=7500");
+    assert_eq!(figures(&mut m).1, ["Draw distance 7500"]);
 }

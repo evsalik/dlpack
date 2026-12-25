@@ -12,6 +12,8 @@ use crate::action::{Cue, Effect, Focus};
 use crate::model::Model;
 use crate::pack::{Group, Setting, Topic};
 use crate::picks::Picks;
+use crate::range::span;
+use crate::rules::Neighbour;
 use crate::val::Val;
 use crate::view::{GraphicsPart, Panel};
 pub use paste::{Given, Pasted, Swap};
@@ -638,6 +640,9 @@ fn cost(model: &Model, target: &Target) -> String {
     let mut back = model.s.clone();
     revert(model, &mut back, target);
     let of = |s: &Picks| 1.0 + model.sum_of(s).unwrap_or(0.0);
+    if let Some(text) = own_cost(model, target, &back) {
+        return text;
+    }
     let x = of(&model.s) / of(&back) - 1.0;
     if say::flat(x) || !x.is_finite() {
         return own_figure(model, target);
@@ -659,6 +664,27 @@ fn cost(model: &Model, target: &Target) -> String {
     };
     let about = if about { "about " } else { "" };
     format!("{about}{} FPS", say::points(x))
+}
+
+/// The same of a number of one's own, from both its neighbours: "0 to −4% FPS". None for any other change.
+fn own_cost(model: &Model, target: &Target, back: &Picks) -> Option<String> {
+    let Target::Row(id) = target else { return None };
+    let (pack, of) = (&model.pack, |s: &Picks| 1.0 + model.sum_of(s).unwrap_or(0.0));
+    pack.own_at(&model.s, id)?;
+    let (low, high) = pack.neighbours(&model.s, pack.by(id)?);
+    let against = |n: Neighbour| {
+        let mut with = model.s.clone();
+        pack.put(&mut with, id, Val::text(&n.id));
+        let x = of(&with) / of(back) - 1.0;
+        if say::flat(x) || !x.is_finite() {
+            0.0
+        } else {
+            100.0 * x
+        }
+    };
+    let (low, high) = (low.map(against), high.map(against));
+    let text = low.or(high).and_then(|a| span(a, high.unwrap_or(a)));
+    Some(text.unwrap_or_default())
 }
 
 /// An estimate the total does not count ("~+1%"): the mod's own figure, as its row shows it, the other way round

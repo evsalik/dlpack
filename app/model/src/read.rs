@@ -518,7 +518,7 @@ fn usable(v: Option<&Value>) -> Option<f64> {
 }
 
 /// A figure as a row shows it, "-6%". None for one that is nothing.
-fn percent(n: f64) -> Option<String> {
+pub(crate) fn percent(n: f64) -> Option<String> {
     let x = js_round(n * 10.0) / 10.0;
     let sign = if x > 0.0 { "+" } else { "" };
     (x != 0.0 && !x.is_nan()).then(|| format!("{sign}{}%", digits(x)))

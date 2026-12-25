@@ -20,6 +20,7 @@ pub mod model;
 pub mod pack;
 mod peek;
 pub mod picks;
+mod range;
 mod read;
 mod rows;
 mod rules;

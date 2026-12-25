@@ -387,21 +387,52 @@ impl Pack {
 
     /// What the settings give together, percent: the pack's own lines, the draw distance (two lines in the game),
     /// and every switch and choice with a figure. They multiply, as in the engine's gain.rs. `but`: rows to leave
-    /// out.
+    /// out. A number of one's own counts as the smaller of its two neighbours, which never promises too much.
     pub fn config_fps(&self, s: &Picks, but: &[&str]) -> f64 {
-        let far = if s.is("farz", "6000") {
-            1.0 + (self.estimate.farz + self.estimate.ext) / 100.0
-        } else {
-            1.0
-        };
+        let far = if s.is("farz", "6000") { self.far() } else { 1.0 };
         let own = (1.0 + self.estimate.base / 100.0) * far;
         let rows = self.settings.iter().filter(|d| !but.contains(&d.id.as_str()));
-        100.0 * (rows.fold(own, |f, d| f * (1.0 + self.cost(s, d) / 100.0)) - 1.0)
+        100.0 * (rows.fold(own, |f, d| f * self.row_factor(s, d)) - 1.0)
     }
 
-    /// The figure of what is picked in a row, percent. 0 without one.
-    fn cost(&self, s: &Picks, d: &Setting) -> f64 {
-        let value = self.value(s, &d.id);
+    /// What the two lines of the draw distance give, as a factor.
+    fn far(&self) -> f64 {
+        1.0 + (self.estimate.farz + self.estimate.ext) / 100.0
+    }
+
+    fn row_factor(&self, s: &Picks, d: &Setting) -> f64 {
+        if self.own_at(s, &d.id).is_some() {
+            let (low, high) = self.neighbours(s, d);
+            let known = [low, high].into_iter().flatten();
+            return known
+                .map(|x| x.factor)
+                .reduce(f64::min)
+                .filter(|_| self.usable(s, &d.id))
+                .unwrap_or(1.0);
+        }
+        1.0 + self.cost(s, d, self.value(s, &d.id)) / 100.0
+    }
+
+    /// The named choices on both sides of the number of one's own that the row stands at.
+    pub(crate) fn neighbours(&self, s: &Picks, d: &Setting) -> (Option<Neighbour>, Option<Neighbour>) {
+        let Some((exact, n)) = self.own_at(s, &d.id) else {
+            return (None, None);
+        };
+        let of = |id: &str| {
+            let v = Val::text(id);
+            let far = d.id == "farz" && id == "6000";
+            let lines = if far { self.far() } else { 1.0 };
+            Neighbour {
+                id: id.to_string(),
+                factor: lines * (1.0 + self.cost(s, d, Some(v)) / 100.0),
+            }
+        };
+        let (low, high) = exact.around(n);
+        (low.map(of), high.map(of))
+    }
+
+    /// The figure of a row's choice `value`, percent. 0 without one.
+    fn cost(&self, s: &Picks, d: &Setting, value: Option<Val>) -> f64 {
         if d.see.is_some() {
             // a row of more than two has a figure on each choice, a switch only the one for "on"
             let picked = value.as_ref().and_then(|v| d.opts.iter().find(|o| o.id.same(v)));
@@ -418,4 +449,12 @@ impl Pack {
         let picked = d.opts.iter().find(|o| o.id.to_string() == value.to_string());
         picked.and_then(|o| o.cost).unwrap_or(0.0)
     }
+}
+
+/// A named choice next to a number of one's own.
+#[derive(Debug, Clone)]
+pub(crate) struct Neighbour {
+    pub id: String,
+    /// What the row multiplies the FPS with when it stands on that choice.
+    pub factor: f64,
 }
