@@ -1,7 +1,7 @@
 //! Text as the window shows it above and instead of the rows: words, the white and the grey ones among them, links,
 //! and the lists of the text panels. No markup: a window draws each piece in its own way.
 
-use super::Link;
+use super::{Link, Look};
 use crate::view::Panel;
 use serde::{Deserialize, Serialize};
 
@@ -13,6 +13,16 @@ pub struct LinkPiece {
     /// For the links that open a panel ("3 changes from recommended", "What's new"): whether it is open.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub expanded: Option<bool>,
+}
+
+impl LinkPiece {
+    /// [`Link::look`], but "Try again" after a paste that held no setup carries no sign.
+    pub fn look(&self) -> Look {
+        match self.act {
+            Link::Paste if self.label != "Paste setup" => Look::Does(None),
+            act => act.look(),
+        }
+    }
 }
 
 /// One piece of a line of text.

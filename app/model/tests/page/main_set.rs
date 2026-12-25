@@ -1148,7 +1148,7 @@ fn the_finished_screen() {
     assert!(!p.tabs_shown());
     assert_eq!(p.button(), "Close");
     p.asked();
-    p.press("Your old files are in the backup");
+    p.press("Open backup");
     assert_eq!(p.asked(), [Ask::Open("backup")]);
     p.go();
     assert_eq!(p.asked(), [Ask::Close]);

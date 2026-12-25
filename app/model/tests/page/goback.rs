@@ -397,7 +397,7 @@ fn undone() {
     assert_eq!(p.sub(), "Your game has pack 6.4.0 again");
     assert_eq!(
         p.panel_links(),
-        ["Your old files are in the backup", "Change something"]
+        ["Change something", "Open backup"]
     );
     assert_eq!(p.button(), "Close");
     p.press("Change something");
@@ -464,7 +464,7 @@ fn the_finished_screen_says_why_not() {
         assert!(p.lines().join(" ").contains(why), "{:?}", p.lines());
         assert_eq!(
             p.panel_links(),
-            ["Your old files are in the backup", "Change something"]
+            ["Change something", "Open backup"]
         );
     }
 }
@@ -535,11 +535,7 @@ fn removed(name: &str, check: bool) -> Page {
     p
 }
 
-const AFTER_REMOVAL: [&str; 3] = [
-    "Let Steam check the game files too",
-    "Your old files are in the backup",
-    "Undo",
-];
+const AFTER_REMOVAL: [&str; 3] = ["Let Steam check the game files too", "Undo", "Open backup"];
 
 /// goback.js 5: the pack is out. Steam's check is offered, not started.
 #[test]
@@ -676,8 +672,8 @@ fn steam_is_recommended_when_gameinfo_may_be_old() {
             p.panel_links(),
             [
                 "Let Steam check the game files",
-                "Your old files are in the backup",
-                "Undo"
+                "Undo",
+                "Open backup"
             ],
             "{name}"
         );

@@ -552,18 +552,18 @@ fn done_now(model: &Model) -> Vec<Block> {
         parts: facts,
         end: false,
     });
-    // what the install wants the player to know stands before the way to the backup
-    let backup = Piece::link(Link::Backup, "Your old files are in the backup");
-    let said = if world.notes.is_empty() {
-        vec![backup]
-    } else {
-        vec![Piece::text(format!("{} ", world.notes.join(" "))), backup]
-    };
+    // what the install wants the player to know stands on a line of its own above the ways on
+    if !world.notes.is_empty() {
+        out.push(Block::Facts {
+            parts: vec![vec![Piece::text(world.notes.join(" "))]],
+            end: false,
+        });
+    }
     out.push(Block::Facts {
         parts: vec![
-            said,
-            vec![Piece::link(Link::Back, "Undo this install")],
             vec![Piece::link(Link::Again, "Change something")],
+            vec![Piece::link(Link::Back, "Undo this install")],
+            vec![Piece::link(Link::Backup, "Open backup")],
         ],
         end: true,
     });

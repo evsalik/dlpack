@@ -380,10 +380,7 @@ pub(crate) fn went(model: &Model) -> Vec<Block> {
         Piece::link(Link::Back, "Undo")
     };
     out.push(Block::Facts {
-        parts: vec![
-            vec![Piece::link(Link::Backup, "Your old files are in the backup")],
-            vec![on],
-        ],
+        parts: vec![vec![on], vec![Piece::link(Link::Backup, "Open backup")]],
         end: !removed && went.notes.is_empty(),
     });
     out

@@ -190,7 +190,7 @@ pub enum Link {
     UpdateDetails,
     /// "Add it", "Remove": the Start menu entry.
     Menu,
-    /// "Open folder", "Open backup", "Your old files are in the backup".
+    /// "Open folder", "Open backup".
     Backup,
     /// "Open log".
     Log,
@@ -198,6 +198,61 @@ pub enum Link {
     Folder,
     /// The switch "Start clean" of the first start.
     Clean,
+}
+
+/// What a link looks like in the window. **A plate does something. Words with an arrow lead somewhere or
+/// unfold something.**
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Look {
+    /// Words with an arrow to the right: another place in the window.
+    Goes,
+    /// Words with an arrow down: something unfolds here.
+    Unfolds,
+    /// A plate that does something, with its sign if the thing is known by one.
+    Does(Option<Sign>),
+}
+
+/// The signs a plate may carry: only copy, paste, open folder, undo and remove.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Sign {
+    Copy,
+    Paste,
+    Folder,
+    Undo,
+    Bin,
+}
+
+impl Link {
+    /// What it looks like. [`LinkPiece::look`] knows the one link whose look hangs on its words.
+    pub fn look(self) -> Look {
+        use Look::{Does, Goes, Unfolds};
+        match self {
+            Link::Plan | Link::Changes | Link::About | Link::Go(_) => Goes,
+            Link::Older => Unfolds,
+            Link::Copy | Link::Details | Link::UpdateDetails => Does(Some(Sign::Copy)),
+            Link::Paste => Does(Some(Sign::Paste)),
+            Link::Backup => Does(Some(Sign::Folder)),
+            Link::Back | Link::Reset | Link::Undo | Link::Mine => Does(Some(Sign::Undo)),
+            Link::Out | Link::Tidy => Does(Some(Sign::Bin)),
+            // "Own", "Only" and "Clean" are switches and never drawn as links
+            Link::Use
+            | Link::Leave
+            | Link::Shut
+            | Link::Check
+            | Link::Restart
+            | Link::Forget
+            | Link::Again
+            | Link::Hold
+            | Link::Stay
+            | Link::Own
+            | Link::Only
+            | Link::Clean
+            | Link::Steam
+            | Link::Menu
+            | Link::Log
+            | Link::Folder => Does(None),
+        }
+    }
 }
 
 /// What was copied for the player.

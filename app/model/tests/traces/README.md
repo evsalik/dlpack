@@ -75,6 +75,10 @@ everything", the clean-up of old backups. `smoke`: the window as it comes up.
      says "reinstall" before each, which forgets the install before.
   12. The line under the heading counts the player's own mods where it said "recommended settings": "17 mods,
       and 2 of your own stay" (runs in `full` and `memory`; `tests/changes.rs`).
+  13. "Your old files are in the backup" is "Open backup", a plate with the folder's sign. On the finished screen
+     the order is "Change something", "Undo this install", "Open backup", and what the install wants the player to
+     know has a line of its own above them; after a removal the way on stands before "Open backup" (the runs in
+     `back`, `full`, `start` and `update` were changed by hand).
 
 "Only my changes" is newer than the page: its panel of the changes from recommended is "Full list" with that
 switch on. `tests/parity/as_page.rs` says what the window shows the page's way before the two are compared (two
