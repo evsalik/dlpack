@@ -5,6 +5,7 @@ The Windows app that installs the pack: Rust, with a Tauri window.
 | Folder | What is in it |
 |---|---|
 | `core/` | The installer itself: reading the PC, the plan, backup, install and restore |
+| `setup-code/` | The share code ("DLP1..."): a setup as one text and back. Its format never changes: such texts are in chats |
 | `shell/` | The window (`ui/`) and the program around the installer |
 | `cli/` | `dlp-ship`, which publishes changes to the pack, and `dlp-plan`, for testing the installer |
 

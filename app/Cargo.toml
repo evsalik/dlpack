@@ -1,5 +1,5 @@
 [workspace]
-members = ["core", "cli", "shell"]
+members = ["core", "cli", "model", "setup-code", "shell"]
 resolver = "3"
 
 [profile.release]

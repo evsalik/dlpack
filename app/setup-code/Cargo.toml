@@ -1,0 +1,10 @@
+[package]
+name = "dlpack-setup-code"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dev-dependencies]
+serde_json = { version = "1", features = ["preserve_order"] }
+# the recorded calls are packed
+flate2 = { version = "1", default-features = false, features = ["zlib-rs"] }

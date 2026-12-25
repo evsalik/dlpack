@@ -1,0 +1,208 @@
+//! The picture behind a row's eye: which rows have one, and what its two halves show. Left is always what is in
+//! the game now, right the choice.
+
+use crate::model::Model;
+use crate::pack::{Rec, Setting};
+use crate::val::Val;
+use crate::view::{RowKey, Sides};
+
+/// What the plain game has in a row, where that is one of the row's choices. A fact about the game, not about any
+/// pack. A row that is not named here and is no switch starts from its last choice.
+const PLAIN: [(&str, &str); 10] = [
+    ("light", "game"),
+    // no plain game here: the older release
+    ("solv", "1.1"),
+    ("solc", "today"),
+    ("snow", "falling"),
+    ("thick", "off"),
+    ("farz", "default"),
+    // the game's best
+    ("preset", "qual"),
+    ("textures", "0"),
+    ("filter", "a16"),
+    ("shader", "high"),
+];
+
+/// The folder a mod's pictures are in: "mod-" and its name in small letters, every run of other signs one "-".
+pub fn folder_of(name: &str) -> String {
+    let mut out = String::from("mod");
+    let mut gap = true;
+    for c in name.to_lowercase().chars() {
+        if c.is_ascii_lowercase() || c.is_ascii_digit() {
+            if gap {
+                out.push('-');
+            }
+            out.push(c);
+            gap = false;
+        } else {
+            gap = true;
+        }
+    }
+    out
+}
+
+impl Model {
+    /// The choices of a row that have a picture on this PC.
+    fn pictured(&self, key: &RowKey) -> &[String] {
+        let folder = match key {
+            RowKey::Setting(id) => id.clone(),
+            RowKey::Mod(name) => folder_of(name),
+            _ => return &[],
+        };
+        self.ui.pictures.0.get(&folder).map_or(&[], Vec::as_slice)
+    }
+
+    /// What the plain game has in this row: off for a switch.
+    fn plain(d: &Setting) -> String {
+        if d.toggle {
+            return "off".to_string();
+        }
+        if d.see.is_some() {
+            // a switch with lines of the player's own: the game's own is what "on" shows again
+            return "on".to_string();
+        }
+        match PLAIN.iter().find(|p| p.0 == d.id) {
+            Some(p) => p.1.to_string(),
+            None => d.opts.last().map_or(String::new(), |o| o.id.to_string()),
+        }
+    }
+
+    /// Whether the row has an eye, and whether its picture is open. None: no eye, because the pictures for it are
+    /// not on this PC.
+    pub fn eye(&self, key: &RowKey) -> Option<bool> {
+        let have = self.pictured(key);
+        let has = |v: &str| have.iter().any(|h| h == v);
+        let there = match key {
+            RowKey::Setting(id) if id == "fov" => !have.is_empty(),
+            RowKey::Setting(id) => self
+                .pack
+                .by(id)
+                .is_some_and(|d| has(&Model::plain(d)) && have.len() > 1),
+            RowKey::Mod(_) => has("off") && have.len() > 1,
+            _ => false,
+        };
+        there.then(|| self.ui.peek.as_ref() == Some(key))
+    }
+
+    /// What the picture of a row shows. None for a row without an eye.
+    pub fn sides(&self, key: &RowKey) -> Option<Sides> {
+        self.eye(key)?;
+        let have = self.pictured(key);
+        let has = |v: &str| have.iter().any(|h| h == v);
+        let now = |here: Option<&str>, v: &str, label: String| match here {
+            Some(h) if h == v => format!("Now: {label}"),
+            _ => label,
+        };
+        let (p, s) = (&self.pack, &self.s);
+        match key {
+            RowKey::Mod(name) => {
+                let here = self
+                    .was
+                    .as_ref()
+                    .filter(|_| !self.is_new(name))
+                    .map(|w| if w.has(name) { "on" } else { "off" });
+                Some(Sides {
+                    left: "off".into(),
+                    right: Some("on".into()),
+                    left_words: now(here, "off", "Off".to_string()),
+                    right_words: now(here, "on", "On".to_string()),
+                })
+            }
+            RowKey::Setting(id) if id == "fov" => {
+                let label = p.label(s, "fov");
+                let here = self.in_game("fov");
+                // the one in the game, written the same way
+                let here = here.map(|h| crate::rules::two_decimals(crate::rules::number(&h)));
+                Some(Sides {
+                    left: Val::Num(s.fov()),
+                    right: None,
+                    left_words: now(here.as_deref(), &label, label.clone()),
+                    right_words: String::new(),
+                })
+            }
+            RowKey::Setting(id) => {
+                let d = p.by(id)?;
+                let here = self.in_game(id);
+                let here = here.as_deref();
+                let typed = |v: &str| {
+                    d.opts
+                        .iter()
+                        .find(|o| o.id.to_string() == v)
+                        .map_or(Val::text(v), |o| o.id.clone())
+                };
+                let label = |v: &str| {
+                    let label = d
+                        .opts
+                        .iter()
+                        .find(|o| o.id.to_string() == v)
+                        .map(|o| o.label.clone());
+                    label.filter(|l| !l.is_empty()).unwrap_or(v.to_string())
+                };
+                let pick = p.value(s, id).map_or(String::new(), |v| v.to_string());
+                if d.toggle {
+                    return Some(Sides {
+                        left: typed("off"),
+                        right: Some(typed("on")),
+                        left_words: now(here, "off", label("off")),
+                        right_words: now(here, "on", label("on")),
+                    });
+                }
+                let plain = Model::plain(d);
+                let left = here.filter(|h| has(h)).map_or(plain.clone(), str::to_string);
+                let left_words = now(here, &left, label(&left));
+                if !has(&pick) {
+                    // never another choice's picture for a pick: the left one alone
+                    return Some(Sides {
+                        left: typed(&left),
+                        right: None,
+                        left_words,
+                        right_words: format!("No picture of {}", p.label(s, id)),
+                    });
+                }
+                let rec = match &d.rec {
+                    Rec::Is(r) => r.to_string(),
+                    _ => String::new(),
+                };
+                let last = d.opts.last().map_or(String::new(), |o| o.id.to_string());
+                let known = d.opts.iter().map(|o| o.id.to_string());
+                let right = [pick, rec, d.start.to_string(), plain, last]
+                    .into_iter()
+                    .chain(known)
+                    .find(|v| *v != left && has(v));
+                Some(Sides {
+                    left: typed(&left),
+                    right_words: right.as_ref().map_or(String::new(), |r| now(here, r, label(r))),
+                    right: right.map(|r| typed(&r)),
+                    left_words,
+                })
+            }
+            _ => None,
+        }
+    }
+
+    /// The eye was pressed: opens the row's picture, or shuts it. A row that waits for another switch, or has no
+    /// eye, takes no press.
+    pub(crate) fn peek(&mut self, key: RowKey) {
+        if self.ui.peek.as_ref() == Some(&key) {
+            self.ui.peek = None;
+        } else if self.peekable(&key) {
+            self.ui.peek = Some(key);
+        }
+    }
+
+    /// The row is on the screen with an eye and counts for something.
+    fn peekable(&self, key: &RowKey) -> bool {
+        self.eye(key).is_some()
+            && self
+                .rows_panel()
+                .is_some_and(|p| p.rows.iter().any(|r| r.key == *key && r.shown && !r.waits))
+    }
+
+    /// An open picture shuts when its row is gone or no longer counts: another tab or kind of mod, an install,
+    /// the switch it needs turned off.
+    pub(crate) fn peek_after(&mut self) {
+        if self.ui.peek.as_ref().is_some_and(|key| !self.peekable(key)) {
+            self.ui.peek = None;
+        }
+    }
+}
