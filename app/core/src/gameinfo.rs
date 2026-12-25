@@ -110,6 +110,22 @@ fn set_value(line: &str, key: &str, value: &str) -> String {
     line.to_string()
 }
 
+/// The game's "Camera FOV", 75 to 90: how wide the view is at a given r_aspectratio. The pack has no line for it.
+pub const CAMERA_FOV: &str = "citadel_camera_hero_fov";
+
+/// `text` with a line for `name` behind the one of `after`, unless it has one already or there is no `after`.
+pub fn with_line(text: &str, after: &str, name: &str, value: &str) -> String {
+    let entries = entries(text);
+    let place = select(&entries, after).last().map(|e| e.line);
+    let (Some(place), true) = (place, select(&entries, name).is_empty()) else {
+        return text.to_string();
+    };
+    let mut lines: Vec<String> = text.split('\n').map(str::to_string).collect();
+    let end = if lines[place].ends_with('\r') { "\r" } else { "" };
+    lines.insert(place + 1, format!("{name} \"{value}\"{end}"));
+    lines.join("\n")
+}
+
 /// Merge-GameInfo (L501): the new text, and the names in `set` the pack file has no line for.
 pub fn merge(pack: &str, set: &[(String, String)], comment_out: &[String]) -> (String, Vec<String>) {
     let mut lines: Vec<String> = pack.split('\n').map(str::to_string).collect();
@@ -149,5 +165,14 @@ mod tests {
         assert!(text.contains("\t\t\"r_farz\"\t\"7000\" // far\r\n") && text.contains("\t\t//fps_max 0\r\n"));
         assert_eq!(missing, ["nope"]);
         assert_eq!(values(Some(&text), &["r_farz".into(), "fps_max".into()]).len(), 1);
+    }
+
+    #[test]
+    fn a_line_is_added_once_and_only_where_it_belongs() {
+        let pack = "GameInfo\r\n{\r\n\tConVars\r\n\t{\r\n\t\tr_farz \"6000\"\r\n\t}\r\n}\r\n";
+        let text = with_line(pack, "r_farz", "own", "80");
+        assert_eq!(text, pack.replace("6000\"\r\n", "6000\"\r\nown \"80\"\r\n"));
+        assert_eq!(with_line(&text, "r_farz", "own", "75"), text);
+        assert_eq!(with_line(pack, "nope", "own", "80"), pack);
     }
 }

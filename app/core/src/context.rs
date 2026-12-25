@@ -291,6 +291,7 @@ pub fn read(game: &Path, manifest: &Value, env: &Env) -> Context {
     gi_names.extend(
         [
             "r_aspectratio",
+            gameinfo::CAMERA_FOV,
             "r_farz",
             "r_mapextents",
             "thread_pool_option",

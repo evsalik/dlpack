@@ -672,6 +672,50 @@ mod installs {
         check("after a game update");
     }
 
+    /// The game's "Camera FOV" makes the view wider or narrower at the same field of view. A player's own line for it
+    /// stays, also at the next install, and nobody else gets one.
+    #[test]
+    fn the_players_own_camera_fov_stays() {
+        need_pack!();
+        let _t = turn();
+        let camera = "citadel_camera_hero_fov".to_string();
+        let ratio = "r_aspectratio".to_string();
+        let names = [camera.clone(), ratio.clone()];
+        for (own, stays) in [(Some("80"), true), (Some("wide"), false), (None, false)] {
+            let pc = Pc::new("camera");
+            let line = own.map_or(String::new(), |v| format!("\t\t{camera} \"{v}\"\r\n"));
+            let gi = STOCK_GI.replace(
+                "\t\t\"fps_max\"",
+                &format!("\t\t{ratio} \"1.9\"\r\n{line}\t\t\"fps_max\""),
+            );
+            put(&pc.citadel().join("gameinfo.gi"), gi);
+            let mut session = pc.session();
+            for time in ["first install", "second install"] {
+                let mut c = choices(&session.setup("test"));
+                c.fov = 1.9;
+                installed(&mut session, &c);
+                let text = std::fs::read_to_string(pc.citadel().join("gameinfo.gi")).unwrap();
+                let got = gameinfo::values(Some(&text), &names);
+                assert_eq!(
+                    got.get(&ratio).map(String::as_str),
+                    Some("1.9"),
+                    "{own:?}, {time}"
+                );
+                assert_eq!(
+                    got.get(&camera).map(String::as_str),
+                    own.filter(|_| stays),
+                    "{own:?}, {time}"
+                );
+                assert_eq!(
+                    text.matches(&camera).count(),
+                    usize::from(stays),
+                    "{own:?}, {time}"
+                );
+                session.reload();
+            }
+        }
+    }
+
     #[test]
     fn a_game_update_keeps_the_picks() {
         need_pack!();
