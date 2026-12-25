@@ -8,8 +8,8 @@ use dlpack_kit::gpui::{
 };
 use dlpack_kit::motion::{Bez, FADE_MS, WORD_MS, WORD_RISE, arrived};
 use dlpack_kit::{
-    Brush, FILL, GOLD, GOLD_UP, INK, Key, Kit, ON_GOLD, Place, Reader, Touch, Type, WHITE, col, col_a, mix,
-    painted, press_share, ring, stop, text, thinned, z,
+    Brush, FILL, GOLD, GOLD_UP, GREY, INK, Key, Kit, ON_GOLD, Place, Reader, Touch, Type, WHITE, col, col_a,
+    mix, painted, press_share, ring, stop, text, thinned, z,
 };
 use dlpack_model::Action;
 use dlpack_model::flow::{Act, ButtonView, MainView, State};
@@ -45,6 +45,8 @@ enum Scheme {
     Quiet,
     /// "Close", and every question before something is taken back.
     Grey,
+    /// Install with nothing to install: the game holds all that is picked.
+    Spent,
 }
 
 impl Scheme {
@@ -54,6 +56,7 @@ impl Scheme {
             State::Installing if main.waits || main.back => Scheme::Quiet,
             State::Installing => Scheme::Writing,
             State::Done | State::Ask | State::Went | State::Nope => Scheme::Grey,
+            State::Ready if main.button.spent => Scheme::Spent,
             State::Ready | State::Nonet | State::Lost | State::Failed => Scheme::Gold,
         }
     }
@@ -65,6 +68,7 @@ impl Scheme {
             Scheme::Writing => (BEHIND, BEHIND, ON_GOLD, GOLD),
             Scheme::Quiet => (FILL, FILL, INK, ON_ITS_WAY),
             Scheme::Grey => (FILL, FILL_UP, INK, ON_ITS_WAY),
+            Scheme::Spent => (FILL, FILL, GREY, ON_ITS_WAY),
         }
     }
 }
@@ -275,6 +279,15 @@ mod tests {
         };
         assert_eq!(Scheme::of(&waits), Scheme::Quiet);
         assert_eq!(Scheme::of(&back), Scheme::Quiet);
+    }
+
+    #[test]
+    fn install_that_has_nothing_to_do_is_greyed_out() {
+        let mut spent = main(State::Ready);
+        spent.button.spent = true;
+        assert_eq!(Scheme::of(&spent), Scheme::Spent);
+        let (rest, _, word, _) = Scheme::Spent.colours();
+        assert_eq!((rest, word), (FILL, GREY));
     }
 
     #[test]

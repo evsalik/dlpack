@@ -48,7 +48,7 @@ everything", the clean-up of old backups. `smoke`: the window as it comes up.
   than that.
 - The page eased the bar to its place and counted the big figure up. The runs have the bar and the figure where
   they end: how things move is the window's.
-- Ten things the window says better than the page did. Where a run showed the page's words, the run was changed
+- Eleven things the window says better than the page did. Where a run showed the page's words, the run was changed
   by hand, sentence by sentence (the runs named in brackets); the others have a test of their own:
   1. A newer pack that arrives on the finished screen does not change the pack that screen names
      (`update-done`, `update-pack-waits`).
@@ -69,3 +69,7 @@ everything", the clean-up of old backups. `smoke`: the window as it comes up.
   10. Low detail map switched off, or Lighting at "Game default", counts as a change from recommended: in the
      line under the heading, in "Your picks" and for "Use everything recommended", which puts the mod back. The
      page counted neither (runs in `full` and `memory`; `tests/changes.rs`).
+  11. After an install, Install is greyed out until something is picked that the game does not have. The page
+     offered it again at once (the step after "Change something" in `back`, `full` and `start`;
+     `tests/installed.rs`). `back-done` installs the same picks again twice to get on with what it is about: it
+     says "reinstall" before each, which forgets the install before.
