@@ -14,7 +14,7 @@
 - Some FPS figures are now measured by us, on one PC
 - An arrow beside the version number opens the versions
 - "Less" closes Fine-tune again
-- Install is greyed out while your game has all you picked
+- After an install, Install stays grey until you change something
 - A switched-off map mod counts as a change from recommended
 - Your picks, backups and undo carry over
 - A Camera FOV line of your own now stays in gameinfo.gi
