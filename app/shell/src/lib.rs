@@ -8,6 +8,7 @@ pub mod details;
 pub mod fetch;
 pub mod gain;
 pub mod keep;
+pub mod modnames;
 pub mod own;
 pub mod pack;
 #[allow(dead_code)]

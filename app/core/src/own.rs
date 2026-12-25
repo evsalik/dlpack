@@ -32,6 +32,21 @@ pub fn clean(text: &str, most: usize) -> String {
     format!("{}...", start.trim_end())
 }
 
+/// `title` cleaned and cut to the length a name is shown at, or "" where it is no name: only digits, "pak05",
+/// "addon" and the like.
+pub fn name(title: &str) -> String {
+    let title = clean(title, usize::MAX);
+    let low = title.to_lowercase();
+    let pak = low
+        .strip_prefix("pak")
+        .map(|rest| rest.strip_suffix("_dir").unwrap_or(rest))
+        .is_some_and(|n| !n.is_empty() && n.chars().all(|c| c.is_ascii_digit()));
+    let none = pak
+        || low.chars().all(|c| c.is_ascii_digit())
+        || ["addon", "my addon", "untitled", "test"].contains(&low.as_str());
+    if none { String::new() } else { clean(&title, NAME) }
+}
+
 /// The words of a KeyValues text: names and values, quoted or bare, and the braces (None).
 fn words(text: &str) -> Vec<Option<String>> {
     let mut out = Vec::new();
@@ -92,16 +107,8 @@ pub fn about(bytes: &[u8]) -> About {
     if merged {
         author.clear();
     }
-    let low = title.to_lowercase();
-    let pak = low
-        .strip_prefix("pak")
-        .map(|rest| rest.strip_suffix("_dir").unwrap_or(rest))
-        .is_some_and(|n| !n.is_empty() && n.chars().all(|c| c.is_ascii_digit()));
-    let none = pak
-        || low.chars().all(|c| c.is_ascii_digit())
-        || ["addon", "my addon", "untitled", "test"].contains(&low.as_str());
     About {
-        title: if none { String::new() } else { clean(&title, NAME) },
+        title: name(&title),
         author,
         merged,
     }
