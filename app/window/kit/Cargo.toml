@@ -12,6 +12,7 @@ path = "src/lib.rs"
 [dependencies]
 dlpack-motion = { path = "../../motion" }
 gpui.workspace = true
+serde = { version = "1", features = ["derive"] }
 
 # tests/ press keys in windows that nobody sees
 [dev-dependencies]
