@@ -16,9 +16,9 @@ on:
   push:
     branches: [main]
   # GitHub drops a cache nobody has used for a week, and a new Rust on the runners makes the old ones useless:
-  # this fills them again
+  # this fills them again, at most a day later
   schedule:
-    - cron: '23 4 */3 * *'
+    - cron: '23 4 * * *'
 
 permissions:
   contents: read
@@ -119,24 +119,28 @@ jobs:
           rustup target add x86_64-pc-windows-gnu
           cd window && rustup target add x86_64-pc-windows-gnu
       - name: clippy
+        id: clippy
         if: ${{ !cancelled() && steps.windows.outcome == 'success' }}
         run: >-
           cargo clippy --workspace --all-targets --features dlpack-shell/test-server --target x86_64-pc-windows-gnu
           -- -D warnings
       - name: window, clippy
+        id: window-clippy
         if: ${{ !cancelled() && steps.windows.outcome == 'success' }}
         working-directory: app/window
         run: cargo clippy --workspace --all-targets --target x86_64-pc-windows-gnu -- -D warnings
+      # whenever it all compiled: a failed check must not leave the next run with nothing
       - name: leave only the dependencies
         id: trim
         if: >-
-          success() && github.ref == 'refs/heads/main' && needs.plan.outputs.style == 'true'
+          !cancelled() && github.ref == 'refs/heads/main'
+          && steps.clippy.outcome == 'success' && steps.window-clippy.outcome == 'success'
           && steps.deps.outputs.cache-hit != 'true'
         run: |
           python3 ../.github/ci.py tidy app
           python3 ../.github/ci.py tidy window
       - name: save the dependencies
-        if: success() && steps.trim.outcome == 'success'
+        if: ${{ !cancelled() && steps.trim.outcome == 'success' }}
         uses: actions/cache/save@v6
         with:
           path: |
@@ -223,14 +227,15 @@ jobs:
         with:
           path: app/target/ci-programs
           key: ${{ steps.keys.outputs.programs }}
+      # whenever it compiled: a failed test must not leave the next run with nothing
       - name: leave only the dependencies
         id: trim
         if: >-
-          success() && matrix.part == 1 && github.ref == 'refs/heads/main' && steps.need.outputs.compile == 'true'
+          !cancelled() && matrix.part == 1 && github.ref == 'refs/heads/main' && steps.build.outcome == 'success'
           && steps.deps.outputs.cache-hit != 'true'
         run: python ../.github/ci.py tidy app
       - name: save the dependencies
-        if: success() && steps.trim.outcome == 'success'
+        if: ${{ !cancelled() && steps.trim.outcome == 'success' }}
         uses: actions/cache/save@v6
         with:
           path: |
@@ -271,15 +276,21 @@ jobs:
             ~/${{ env.CARGO_FOLDER }}/git/db
           key: ${{ steps.keys.outputs.deps }}
           restore-keys: ${{ steps.keys.outputs.deps-prefix }}
+      - name: compile the tests
+        id: build
+        run: cargo test --workspace --no-run
       - name: tests
         run: cargo test --workspace --no-fail-fast
-      # kept for later runs: only from main, and only when everything above passed
+      # kept for later runs: only from main, and whenever it compiled: a failed test must not leave the next run
+      # with nothing
       - name: leave only the dependencies
         id: trim
-        if: success() && github.ref == 'refs/heads/main' && steps.deps.outputs.cache-hit != 'true'
+        if: >-
+          !cancelled() && github.ref == 'refs/heads/main' && steps.build.outcome == 'success'
+          && steps.deps.outputs.cache-hit != 'true'
         run: python ../../.github/ci.py tidy window
       - name: save the dependencies
-        if: success() && steps.trim.outcome == 'success'
+        if: ${{ !cancelled() && steps.trim.outcome == 'success' }}
         uses: actions/cache/save@v6
         with:
           path: |
