@@ -289,10 +289,16 @@ impl Bar {
 
 /// `Write-Log`: a line in the log file; a log that cannot be written is no reason to stop.
 fn log_line(options: &Options, text: &str) {
+    if let Some(path) = &options.log_path {
+        log_to(path, text);
+    }
+}
+
+/// Lies in the folder of the backups.
+pub const LOG_NAME: &str = "install-log.txt";
+
+fn log_to(path: &Path, text: &str) {
     use std::io::Write;
-    let Some(path) = &options.log_path else {
-        return;
-    };
     let line = format!("{}  {text}\r\n", clock::log_time());
     let _ = std::fs::OpenOptions::new()
         .append(true)

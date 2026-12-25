@@ -65,7 +65,7 @@ pub struct Reply {
     pub backup: Option<PathBuf>,
 }
 
-pub const LOG_NAME: &str = "install-log.txt";
+pub use install::LOG_NAME;
 
 /// The builds that go to review only install into a practice folder.
 pub const PRACTICE_ONLY: bool = cfg!(feature = "practice-only");
