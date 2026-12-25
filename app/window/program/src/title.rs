@@ -8,8 +8,7 @@ mod line;
 mod version;
 
 use dlpack_kit::gpui::{
-    App, Div, ElementId, MouseButton, Rgba, Role, Stateful, Window, WindowControlArea, div, point,
-    prelude::*, px,
+    App, Div, ElementId, MouseButton, Rgba, Role, Stateful, Window, div, point, prelude::*, px,
 };
 use dlpack_kit::{
     Brush, FILL, INK, Key, Kit, MID, PRESSED, Place, Reader, Touch, Type, col, col_a, mix, painted, stop,
@@ -244,8 +243,7 @@ pub fn bar(
         .top(z(0.0))
         .w(z(WIDTH))
         .h(z(HEIGHT))
-        // Windows moves the window by this itself; elsewhere the press does
-        .window_control_area(WindowControlArea::Drag)
+        // on Windows too: with `window_control_area` it would begin a second move of its own at the same press
         .on_mouse_down(MouseButton::Left, |_, window, _| window.start_window_move())
         .child(about(&kept.before, title, send, window, cx));
     let end = PAD + widths(&title.version, window, cx).1;
