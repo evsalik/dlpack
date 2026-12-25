@@ -30,6 +30,12 @@ pub trait Downloader {
     /// including an answer that is not a success.
     fn get(&self, url: &str, from: u64) -> Result<Response<'_>, String>;
 
+    /// [`get`](Self::get) from the start, given up when the whole answer is not there within `time`.
+    fn get_within(&self, url: &str, time: Duration) -> Result<Response<'_>, String> {
+        let _ = time;
+        self.get(url, 0)
+    }
+
     /// The wait before the next try after a broken download.
     fn pause(&self, time: Duration) {
         std::thread::sleep(time);
@@ -44,6 +50,17 @@ pub struct HttpDownloader;
 #[cfg(feature = "http")]
 impl Downloader for HttpDownloader {
     fn get(&self, url: &str, from: u64) -> Result<Response<'_>, String> {
+        self.ask(url, from, None)
+    }
+
+    fn get_within(&self, url: &str, time: Duration) -> Result<Response<'_>, String> {
+        self.ask(url, 0, Some(time))
+    }
+}
+
+#[cfg(feature = "http")]
+impl HttpDownloader {
+    fn ask(&self, url: &str, from: u64, time: Option<Duration>) -> Result<Response<'_>, String> {
         // the causes too: "error sending request" alone says nothing
         fn all(e: reqwest::Error) -> String {
             let mut text = e.to_string();
@@ -79,6 +96,9 @@ impl Downloader for HttpDownloader {
         }
         if from > 0 {
             request = request.header(reqwest::header::RANGE, format!("bytes={from}-"));
+        }
+        if let Some(time) = time {
+            request = request.timeout(time);
         }
         let response = request.send().map_err(all)?;
         let status = response.status();
