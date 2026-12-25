@@ -159,6 +159,16 @@ pub(crate) fn note_start(session: &Session, what: &str) {
     );
 }
 
+/// What the install had changed goes back now, not only at the next start. While the game runs its files are left
+/// alone.
+pub(crate) fn crashed(session: &Session, raw: &str, running: &dyn Fn() -> bool) -> Reply {
+    let cut = dlpack_core::install::back::unfinished(&session.env) && !running();
+    match cut.then(|| back::finish(session)) {
+        Some(Ok(true)) => trouble("The install stopped early", trouble::back_broke_off(raw, true)),
+        _ => broke_off(raw),
+    }
+}
+
 /// What a crash said, also for the log.
 pub(crate) fn crash(log: &Path, cause: Box<dyn Any + Send>) -> String {
     let text = cause.downcast_ref::<String>().map(String::as_str);
@@ -299,15 +309,7 @@ fn attempt(
     });
     let outcome = match std::panic::catch_unwind(run) {
         Ok(outcome) => outcome,
-        // what was cut off goes back now, not only at the next start
-        Err(cause) => {
-            let raw = crash(&log, cause);
-            let cut = dlpack_core::install::back::unfinished(&session.env);
-            return match cut.then(|| back::finish(session)) {
-                Some(Ok(true)) => trouble("The install stopped early", trouble::back_broke_off(&raw, true)),
-                _ => broke_off(&raw),
-            };
-        }
+        Err(cause) => return crashed(session, &crash(&log, cause), running),
     };
     match outcome {
         Outcome::Refused(errors) => not_begun(&errors),

@@ -509,6 +509,20 @@ mod tests {
         std::fs::remove_dir_all(root).unwrap();
     }
 
+    #[test]
+    fn an_install_that_crashed_is_not_put_back_while_the_game_runs() {
+        let _turn = turn();
+        let (root, s) = session("crash-install");
+        let before = std::fs::read(&s.ctx.as_ref().unwrap().gameinfo_path).unwrap();
+        let gameinfo = half_installed(&s);
+        assert!(run::crashed(&s, "The app crashed: x", &|| true).mixed);
+        assert_eq!(std::fs::read(&gameinfo).unwrap(), b"half");
+        assert!(back::unfinished(&s.env));
+        assert!(!run::crashed(&s, "The app crashed: x", &|| false).mixed);
+        assert_eq!(std::fs::read(&gameinfo).unwrap(), before);
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
     fn run(s: &mut Session, work: impl FnOnce(&Session) -> Went) -> Reply {
         let work = Box::new(|s: &Session, _: &mut dyn FnMut(Step)| work(s));
         go(s, UNDO, &|| false, &mut |_| {}, work, &|_, _| {})
