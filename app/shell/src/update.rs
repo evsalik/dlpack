@@ -765,7 +765,7 @@ pub fn app_news() -> Vec<pack::Entry> {
 }
 
 /// For trying the update out against a server on this PC. Not in the program that is shipped.
-#[cfg(any(not(window), feature = "test-server"))]
+#[cfg(any(not(windows), feature = "test-server"))]
 pub struct Redirect<D> {
     pub inner: D,
     /// "http://127.0.0.1:PORT/": version files under raw/ (the API's under api/), the files of a commit under
@@ -773,7 +773,7 @@ pub struct Redirect<D> {
     pub server: String,
 }
 
-#[cfg(any(not(window), feature = "test-server"))]
+#[cfg(any(not(windows), feature = "test-server"))]
 impl<D: Downloader> Downloader for Redirect<D> {
     fn get(&self, url: &str, from: u64) -> Result<dlpack_core::download::Response<'_>, String> {
         let url = if let Some(rest) = url.strip_prefix(RAW_BASE) {

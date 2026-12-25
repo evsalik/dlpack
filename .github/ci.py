@@ -37,8 +37,8 @@ LISTS = re.compile(r'release\.json$|app\.json$|docs/|(app/([a-z-]+/)?)?README\.m
 # The pack and the setting pictures. The app is not built from them: the test programs read them when they run.
 PACK = re.compile(r'pack/|pack\.json$|mods\.json$|previews/|previews\.json$|\.secrets\.baseline$')
 
-# What the window is not built from, of all that is in app/: the tool for the pack and the page of the 1.3.x window.
-NOT_WINDOW = re.compile(r'app/cli/|app/shell/ui/|app/eslint\.config\.js$')
+# What the window is not built from, of all that is in app/: the tool for the pack.
+NOT_WINDOW = re.compile(r'app/cli/')
 
 # How the test programs are built. They are never handed out. What comes from others is compiled once and then kept,
 # so it is built for speed, and so is the core, which does most of the work in the tests. Everything else changes with

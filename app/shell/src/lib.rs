@@ -1,5 +1,5 @@
-//! Deadlock Pack's window, apart from the window itself: what it shows and what it can ask for.
-//! src/main.rs puts a Tauri window on top of it.
+//! The program around the installer: the mods it fetches, updates, the PC it reads and what the player is told.
+//! The window (`app/window`) asks for all of it through `app/engine`.
 
 pub mod back;
 #[allow(dead_code)]
@@ -18,7 +18,6 @@ pub mod shortcut;
 pub mod trouble;
 pub mod update;
 pub mod wait;
-pub mod webview2;
 pub mod window;
 
 use crate::fetch::Fetch;

@@ -97,7 +97,7 @@ impl gpui::Global for Kept {}
 
 /// Where the window opens on this screen without its taskbar: in the middle from left to right, its top where
 /// it would be with a window of the usual open height in the middle, because everything opens downwards from
-/// there. The rule of app 1.3.x (`dlpack_shell::window::opening_place`), in GPUI's own measure.
+/// there. The rule of app 1.3.x.
 fn opening_place(screen: Bounds<Pixels>, wide: Pixels) -> Point<Pixels> {
     let tall = px(dlpack_shell::window::OPEN_HEIGHT as f32 * dlpack_kit::zoom());
     point(
@@ -201,5 +201,14 @@ mod tests {
             opening_place(screen(0.0, 0.0, 800.0, 400.0), px(560.0)),
             point(px(120.0), px(0.0))
         );
+    }
+
+    /// Windows is given these two colours (`win.rs`): they are the ones the window draws with.
+    #[test]
+    fn the_colours_windows_is_given_are_the_windows_own() {
+        use dlpack_shell::window::{BACKGROUND, EDGE};
+        let number = |[r, g, b]: [u8; 3]| u32::from_be_bytes([0, r, g, b]);
+        assert_eq!(number(BACKGROUND), dlpack_kit::PANEL);
+        assert_eq!(number(EDGE), dlpack_kit::FILL);
     }
 }

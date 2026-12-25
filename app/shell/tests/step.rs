@@ -8,9 +8,9 @@ use common::{pack_files, repo_files};
 use dlpack_core::state::listed_mods;
 use dlpack_shell::Mods;
 use dlpack_shell::fetch::{self, Fetch};
+use dlpack_shell::run;
 use dlpack_shell::setup::{MARKER, Options, Session, Setup};
 use dlpack_shell::update;
-use dlpack_shell::{gain, run};
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -382,50 +382,4 @@ fn try_again_after_a_damaged_saved_file_fetches_it_and_installs() {
     let reply = try_install();
     assert!(reply.ok, "{}: {}", reply.title, reply.why);
     assert!(std::fs::read(&file).unwrap() == new[HUD]);
-}
-
-/// Every field the window's script reads from the setup and from an install's reply is one the app sends: a
-/// misspelt one is only ever empty there, with no error.
-#[test]
-fn the_windows_script_reads_only_fields_the_app_sends() {
-    let Some(new) = repo_files() else { return };
-    let _turn = turn();
-    let pc = Pc::new("fields");
-    let server = Server::new();
-    server.publish(&new, 1, "");
-    let mods = Mods::new(pc.options(), None);
-    mods.fetch(&server.net(), APP, Duration::ZERO, &mut |_| {});
-    let reply = run::Reply {
-        gain: Some(Box::new(gain::between(&Default::default(), &Default::default()))),
-        refetch: true,
-        ..Default::default()
-    };
-    let mut sent = HashSet::new();
-    for value in [
-        serde_json::to_value(setup_of(&mods)).unwrap(),
-        serde_json::to_value(reply).unwrap(),
-    ] {
-        sent.extend(value.as_object().unwrap().keys().cloned());
-    }
-    // the script's own mark on a reply
-    sent.insert("lost".into());
-
-    let script = include_str!("../ui/app/host.js");
-    let word = |c: char| c.is_ascii_alphanumeric() || c == '_';
-    let mut read = 0;
-    for (at, _) in script.match_indices("r.") {
-        if script[..at].ends_with(|c| word(c) || c == '.') && !script[..at].ends_with("...") {
-            continue;
-        }
-        let name: String = script[at + 2..].chars().take_while(|c| word(*c)).collect();
-        if name.is_empty() {
-            continue;
-        }
-        read += 1;
-        assert!(
-            sent.contains(&name),
-            "host.js reads r.{name}, which the app does not send"
-        );
-    }
-    assert!(read > 20, "only {read} fields found in host.js");
 }

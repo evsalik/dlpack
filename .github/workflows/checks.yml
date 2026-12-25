@@ -109,8 +109,6 @@ jobs:
         if: ${{ !cancelled() && needs.plan.outputs.style == 'true' }}
         working-directory: app/window
         run: cargo fmt --check
-      - if: ${{ !cancelled() && needs.plan.outputs.style == 'true' }}
-        run: npx --yes eslint@9 shell/ui
       # a few crates bring C code, which their build scripts compile for Windows
       - name: what clippy needs to look at the code as for Windows
         id: windows
