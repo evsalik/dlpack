@@ -598,13 +598,26 @@ impl Model {
         }
     }
 
-    fn skin_row(&self, k: &Skin) -> RowView {
+    fn skin_row(&self, k: &Skin, told: &mut Vec<Told>) -> RowView {
         let on = self.s.skins.get(&k.name).copied().unwrap_or(false);
-        let text = match (on, k.note.is_empty()) {
-            (true, false) => k.note.as_str(),
-            (true, true) => "Stays as it is.",
-            (false, _) => "Moves to the backup.",
+        let kept = if k.note.is_empty() {
+            "Stays as it is."
+        } else {
+            k.note.as_str()
         };
+        let moved = "Moves to the backup.";
+        let text = if on { kept } else { moved };
+        // room for both, so that the window keeps its height when the switch is flipped
+        told.push(Told {
+            group: None,
+            fine: false,
+            hints: [kept, moved]
+                .map(|text| Hint {
+                    text: text.to_string(),
+                    ..Hint::default()
+                })
+                .into(),
+        });
         let shared = shared(&k.note);
         RowView {
             notes: if shared.is_empty() {
@@ -749,7 +762,7 @@ impl Model {
                 add("bind", Kind::Switch, &mut rows, &mut told);
             }
             Topic::Mods => {}
-            Topic::Yours => rows.extend(p.skins.iter().map(|k| self.skin_row(k))),
+            Topic::Yours => rows.extend(p.skins.iter().map(|k| self.skin_row(k, &mut told))),
         }
         if topic != Topic::Yours {
             self.pack_rows(topic, &mut rows, &mut told);
