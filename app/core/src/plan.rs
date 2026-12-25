@@ -10,7 +10,7 @@ use crate::ps::{self, CiMap, eq_ci, list, long_of, prop, str_of, truthy};
 use crate::quality;
 use crate::variants;
 use crate::video::{self, Values};
-use regex::Regex;
+use regex_lite::Regex;
 use serde_json::Value;
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};

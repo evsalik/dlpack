@@ -1,7 +1,7 @@
 //! gameinfo.gi (L410-525): a hand-written reader of its key/value lines. The pack's file is the base; values are
 //! replaced on their lines and lines are commented out, nothing else moves.
 use crate::ps::{self, CiMap};
-use regex::Regex;
+use regex_lite::Regex;
 use std::sync::LazyLock;
 
 #[derive(Debug, Clone)]
@@ -115,7 +115,7 @@ pub fn values(text: Option<&str>, names: &[String]) -> CiMap<String> {
 
 /// Set-KvLineValue (L488).
 fn set_value(line: &str, key: &str, value: &str) -> String {
-    let k = regex::escape(key);
+    let k = regex_lite::escape(key);
     for tail in [r#""[^"]*""#, r#"[^\s"/]+"#] {
         let rx = Regex::new(&format!(r#"(?i)^(\s*"?{k}"?\s+){tail}"#)).expect("regex");
         if let Some(m) = rx.captures(line) {

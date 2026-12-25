@@ -4,7 +4,7 @@ use crate::context::Context;
 use crate::gameinfo;
 use crate::ps::{self, CiMap, eq_ci, list, prop, str_of, truthy};
 use crate::video::Values;
-use regex::Regex;
+use regex_lite::Regex;
 use serde_json::Value;
 
 /// One personal setting whose value on this PC differs from the pack's.
@@ -452,7 +452,11 @@ pub fn set_cfg_values(cfg: &str, values: &CiMap<Option<String>>) -> String {
         .iter()
         .map(|(name, v)| {
             (
-                Regex::new(&format!(r#"(?i)^(\s*{}\s+)("?[^\s"/]+"?)"#, regex::escape(name))).expect("regex"),
+                Regex::new(&format!(
+                    r#"(?i)^(\s*{}\s+)("?[^\s"/]+"?)"#,
+                    regex_lite::escape(name)
+                ))
+                .expect("regex"),
                 v.as_ref(),
             )
         })

@@ -3,7 +3,7 @@
 
 use crate::addons::hero_name;
 use crate::ps;
-use regex::Regex;
+use regex_lite::Regex;
 use std::sync::LazyLock;
 
 /// What a mod's own `addoninfo.txt` says of it, cleaned for showing. "" where it says nothing that is a name.

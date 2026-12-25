@@ -1,7 +1,7 @@
 //! Valve's own gameinfo.gi: how it is told from a changed one, a copy of it for when no backup holds one, and the
 //! same file with the few lines that let the game load the player's own mods.
 use crate::ps;
-use regex::Regex;
+use regex_lite::Regex;
 use std::sync::LazyLock;
 
 pub mod steam;

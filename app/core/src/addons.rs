@@ -3,7 +3,7 @@
 use crate::model::ModEntry;
 use crate::ps::{self, CiMap, CiSet};
 use crate::{variants, vpk};
-use regex::Regex;
+use regex_lite::Regex;
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 use std::path::{Path, PathBuf};

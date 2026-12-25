@@ -7,7 +7,7 @@ use crate::ps::{self, CiMap, eq_ci, list, prop, str_of};
 use crate::quality;
 use crate::valve;
 use crate::video::{self, Values};
-use regex::Regex;
+use regex_lite::Regex;
 use serde_json::Value;
 use std::path::{Path, PathBuf};
 use std::sync::LazyLock;

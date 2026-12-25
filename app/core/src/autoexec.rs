@@ -1,6 +1,6 @@
 //! autoexec.cfg (L590-678): the pack's lines in a marked block, then the player's own lines, so theirs win.
 use crate::ps::{self, lower_inv};
-use regex::Regex;
+use regex_lite::Regex;
 use std::collections::HashSet;
 use std::sync::LazyLock;
 
