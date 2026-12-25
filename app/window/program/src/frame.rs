@@ -8,7 +8,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use dlpack_engine::{Ask, Desk, Engine};
+use dlpack_engine::{Ask, Desk, Engine, marks};
 use dlpack_kit::gpui::{
     self, App, ClipboardItem, ClipboardKind, Context, ElementId, KeyDownEvent, MouseButton, MouseDownEvent,
     MouseMoveEvent, MouseUpEvent, Render, ScrollDelta, ScrollEvent, Task, WeakEntity, Window, canvas, div,
@@ -198,7 +198,12 @@ impl Frame {
             }
         }
         if let Some(desk) = &self.desk {
-            self.view = Rc::new(desk.view());
+            let view = Rc::new(desk.view());
+            let (old, new) = (&self.view.main, &view.main);
+            if marks::on() && (old.state, &old.heading) != (new.state, &new.heading) {
+                marks::mark(&format!("screen: {:?}: {}", new.state, new.heading));
+            }
+            self.view = view;
         }
         if let Some(file) = &self.views {
             let line = serde_json::to_string(&*self.view).unwrap_or_default();

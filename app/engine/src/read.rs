@@ -1,5 +1,5 @@
 //! What the window reads: about the app itself and about this PC.
-use crate::{Engine, VERSION, caught, same::same};
+use crate::{Engine, VERSION, caught, marks, same::same};
 use dlpack_model::flow::{About, GoingBack};
 use dlpack_model::{Picks, Setup};
 use dlpack_shell::setup::Session;
@@ -43,11 +43,18 @@ impl Engine {
     /// This PC's setup and the pack's rows. None on a PC that has nothing to read yet: the mods are still to be
     /// fetched. The error is written for the player.
     pub fn setup(&self) -> Result<Option<Setup>, String> {
-        match self.session(|s| s.setup(VERSION)) {
+        let read = self.session(|s| {
+            // the first call reads the pack and this PC, later ones have it
+            marks::mark("read: session made");
+            s.setup(VERSION)
+        });
+        let read = match read {
             Ok(None) => Ok(None),
             Ok(Some(setup)) => same(&setup).map(Some),
             Err(e) => Err(trouble::unread(&self.mods, &e)),
-        }
+        };
+        marks::mark("read: setup");
+        read
     }
 
     /// What somebody who helps needs to know, for the clipboard. `said` is what the window says.

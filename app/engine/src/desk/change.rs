@@ -1,6 +1,6 @@
 //! What changes the game, and the wait for Deadlock before it.
 use super::{Desk, pictures};
-use crate::{Engine, OnStep};
+use crate::{Engine, OnStep, marks};
 use dlpack_model::Effect;
 use dlpack_model::flow::{Act, Reply};
 use std::time::Duration;
@@ -27,7 +27,9 @@ impl Desk {
                             state,
                             refused: false,
                         });
+                        marks::mark("install: start menu");
                         setup = engine.setup().ok().flatten().map(Box::new);
+                        marks::mark("install: PC read again");
                     } else {
                         // the saved mods may have turned out damaged and been thrown away: then they are fetched
                         // again first
