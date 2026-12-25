@@ -10,6 +10,7 @@ name = "dlpack_kit"
 path = "src/lib.rs"
 
 [dependencies]
+dlpack-words = { path = "../../words" }
 dlpack-motion = { path = "../../motion" }
 gpui.workspace = true
 

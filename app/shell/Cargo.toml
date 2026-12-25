@@ -35,6 +35,7 @@ linux-window = ["dep:tauri"]
 static-loader = []
 
 [dependencies]
+dlpack-words = { path = "../words" }
 dlpack-core = { path = "../core", features = ["http"] }
 sha2 = "0.11"
 semver = "1"
