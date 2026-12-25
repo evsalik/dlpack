@@ -43,7 +43,7 @@ pub trait Hub {
     /// The newest pull request from `branch`.
     fn find(&self, branch: &str) -> Result<Option<Pr>, String>;
     fn create(&self, branch: &str, title: &str, body: &str) -> Result<(), String>;
-    /// Merge it by itself once the checks pass, as long as `head` is still its newest commit.
+    /// Merge it once the checks pass, as long as `head` is still its newest commit.
     fn auto_merge(&self, number: u64, head: &str) -> Result<(), String>;
     fn status(&self, number: u64) -> Result<Status, String>;
     /// Between two looks.
@@ -705,7 +705,7 @@ pub fn ship(git: &Git, what: &What, hub: &dyn Hub) -> Result<Index, String> {
     )?;
     hub.auto_merge(pr.number, &pushed.head).map_err(|e| {
         format!(
-            "GitHub would not merge it by itself: {e}\nThe pull request stays open: {}\nRun the same command again.",
+            "It could not be set to merge: {e}\nThe pull request stays open: {}\nRun the same command again.",
             pr.url
         )
     })?;

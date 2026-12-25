@@ -58,7 +58,7 @@ When the pack's own config gets faster, say so in `configGains`, or an update te
 - A new test that only corrects a figure is no gain and does not belong here.
 - An entry can go once hardly anybody comes from a pack that old.
 
-`dlp-ship` shows the pack's new number before you confirm. Then it checks the pack, commits it on a branch of its own, opens a pull request and waits for the checks, which usually take two to three minutes for a change to the pack ([why](#what-the-checks-run)). The pull request merges by itself when they pass, and the app sees the change within about five minutes. `dlp-ship --help` lists the flags for scripts.
+`dlp-ship` shows the pack's new number before you confirm. Then it checks the pack, commits it on a branch of its own, opens a pull request and waits for the checks, which usually take two to three minutes for a change to the pack ([why](#what-the-checks-run)). `dlp-ship` merges the pull request when they pass, with your no-reply address on the merge commit, so leave it open until it says the change is live. The app sees the change within about five minutes. `dlp-ship --help` lists the flags for scripts.
 
 ### Does it look different now?
 
