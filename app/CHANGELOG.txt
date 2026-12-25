@@ -7,6 +7,7 @@
 - Your own mods start switched on, except where one would not work
 - Buttons look like buttons now, with arrows where they lead somewhere and icons for the common ones
 - The app starts sooner, and pictures take less memory
+- A player who put HUD++ or another of its mods in by hand gets the first start too
 
 2.1.1 (25 Dec)
 - A mod that a new pack renames stays switched on while the app is open
