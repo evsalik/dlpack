@@ -6,6 +6,7 @@ use crate::pack::{Estimate, Group, Mod, Opt, PRESETS, Pack, Rec, Setting, Topic}
 use crate::picks::{Picks, YOURS_MIP};
 use crate::setup::{ChoiceMod, ModInfo, Setup, SolColor, Steps, Switch};
 use crate::val::Val;
+use dlpack_words::tf;
 use serde_json::Value;
 use std::collections::BTreeMap;
 
@@ -20,7 +21,7 @@ impl Pack {
         pack.skins = setup.skins.clone();
         pack.renamed = setup.renamed.clone();
         pack.version = if setup.practice {
-            format!("{version} · Practice")
+            tf!("{version} · Practice", version = version)
         } else {
             version.to_string()
         };

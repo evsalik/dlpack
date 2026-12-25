@@ -13,6 +13,7 @@ use crate::view::{
     Mark, Marks, Note, NoteKind, OptionView, Panel, PartTab, PartsBar, RowKey, RowView, RowsPanel, SizeView,
     SliderView, SwitchView, TabView, View, What,
 };
+use dlpack_words::{fill, t, tc, tf};
 
 /// The rows of the part "Detail" of Graphics.
 const DETAIL: [&str; 5] = ["textures", "filter", "shader", "cpu", "farz"];
@@ -25,15 +26,37 @@ pub(crate) const FOV: (f64, f64) = (1.6, 3.0);
 pub(crate) const SIZE: (f64, f64) = (480.0, 16384.0);
 
 fn limits((from, to): (f64, f64)) -> String {
-    format!("{} to {} only", Val::Num(from), Val::Num(to))
+    tf!("{from} to {to} only", from = Val::Num(from), to = Val::Num(to))
+}
+
+/// A choice's label in the language that is set. [`Pack::label`] stays English: the program compares it.
+pub(crate) fn said(label: &str) -> String {
+    match label.strip_prefix("Yours: ") {
+        Some(own) => tf!("Yours: {label}", label = own),
+        None => t(label).to_string(),
+    }
 }
 
 /// "On" and "Off" stand small inside a sentence.
 fn low(word: &str) -> String {
     if word == "On" || word == "Off" {
-        word.to_lowercase()
+        said(word).to_lowercase()
     } else {
-        word.to_string()
+        said(word)
+    }
+}
+
+/// What the row recommends, as it stands in a sentence: "bilinear" keeps its capital, a range gets its words.
+fn rec_said(p: &Pack, id: &str) -> String {
+    match p.by(id).map(|d| &d.rec) {
+        Some(Rec::Range(from, to)) => fill(
+            tc("range", "{from} to {to}"),
+            &[
+                ("from", Val::Num(*from).to_string()),
+                ("to", Val::Num(*to).to_string()),
+            ],
+        ),
+        _ => low(&p.rec_label(id)),
     }
 }
 
@@ -51,10 +74,11 @@ fn gain(fps: Option<&str>, none: Option<&str>) -> Option<String> {
     match fps {
         Some("0") => none.map(str::to_string),
         fps => fps.filter(|f| !f.is_empty()).map(|f| {
-            format!(
-                "{} FPS",
-                f.replacen('~', "about ", 1).replacen('-', "\u{2212}", 1)
-            )
+            let f = f.replacen('-', "\u{2212}", 1);
+            match f.strip_prefix('~') {
+                Some(estimate) => tf!("about {fps} FPS", fps = estimate),
+                None => format!("{f} FPS"),
+            }
         }),
     }
 }
@@ -80,7 +104,9 @@ fn note(kind: NoteKind, text: impl Into<String>) -> Note {
 /// Pointing at the small words of a row that is partly outdated explains that, whichever word it is.
 fn explained(mut notes: Vec<Note>) -> Vec<Note> {
     if notes.iter().any(|n| n.kind == NoteKind::Outdated) {
-        notes.iter_mut().for_each(|n| n.hint = Some(BEHIND.to_string()));
+        notes
+            .iter_mut()
+            .for_each(|n| n.hint = Some(t(BEHIND).to_string()));
     }
     notes
 }
@@ -182,25 +208,25 @@ impl Model {
         let mut out = Vec::new();
         for id in p.changes(s) {
             if let Some(d) = p.by(&id).filter(|d| d.topic == topic) {
-                out.push(format!("{}: {}", d.name, p.label(s, &id)));
+                out.push(format!("{}: {}", t(&d.name), said(&p.label(s, &id))));
             }
         }
         out.extend(
             p.off(s)
                 .into_iter()
                 .filter(|m| m.tab == topic)
-                .map(|m| format!("{} off", m.name)),
+                .map(|m| tf!("{name} off", name = t(&m.name))),
         );
         out.extend(
             p.added(s)
                 .into_iter()
                 .filter(|m| m.tab == topic)
-                .map(|m| format!("{} on", m.name)),
+                .map(|m| tf!("{name} on", name = t(&m.name))),
         );
         if topic == Topic::Yours {
             let (off, on) = self.skins_changed(s);
-            out.extend(off.into_iter().map(|k| format!("{k} off")));
-            out.extend(on.into_iter().map(|k| format!("{k} on")));
+            out.extend(off.into_iter().map(|k| tf!("{name} off", name = k)));
+            out.extend(on.into_iter().map(|k| tf!("{name} on", name = k)));
         }
         out
     }
@@ -275,48 +301,52 @@ impl Model {
     fn row_hint(&self, d: &Setting, switch: bool, in_group: bool) -> Hint {
         let (p, s) = (&self.pack, &self.s);
         if d.hides() {
-            let said = |o: &Opt| format!(" {}: {}", o.label, o.tip);
+            let told = |o: &Opt| format!(" {}: {}", said(&o.label), t(&o.tip));
             let v = p.value(s, &d.id);
             let now = d
                 .opts
                 .iter()
                 .find(|o| v.as_ref().is_some_and(|v| o.id.same(v)))
-                .map(said);
+                .map(told);
             return Hint {
-                text: d.about.clone(),
+                text: t(&d.about).to_string(),
                 now: now.unwrap_or_default(),
-                may: d.opts.iter().map(said).collect(),
+                may: d.opts.iter().map(told).collect(),
             };
         }
         let best = match d.rec {
             Rec::None => String::new(),
-            _ => format!(" Recommended {}.", low(&p.rec_label(&d.id))),
+            _ => match p.rec_label(&d.id).as_str() {
+                "On" => t(" Recommended on.").to_string(),
+                "Off" => t(" Recommended off.").to_string(),
+                _ => tf!(" Recommended {label}.", label = rec_said(p, &d.id)),
+            },
         };
-        let said = self.ui.telling && in_group;
+        let told_above = self.ui.telling && in_group;
         let text = if d.id == "fov" {
-            format!(
-                "{} is about {}° wide. {}",
-                p.label(s, "fov"),
-                Pack::degrees(s.fov()),
-                d.about
+            tf!(
+                "{fov} is about {degrees}° wide. {about}",
+                fov = p.label(s, "fov"),
+                degrees = Pack::degrees(s.fov()),
+                about = t(&d.about)
             )
         } else if let Some(more) = d.more.as_ref().filter(|m| !m.is_empty()) {
-            more.clone()
-        } else if d.explained || (said && self.tell_of(d) == d.about) {
+            t(more).to_string()
+        } else if d.explained || (told_above && self.tell_of(d) == d.about) {
             String::new()
         } else {
-            d.about.clone()
+            t(&d.about).to_string()
         };
         let needs = d.needs.as_deref().filter(|_| !p.usable(s, &d.id));
         let now = if let Some(needs) = needs {
-            format!(
-                " It is part of {}, which is off.",
-                p.by(needs).map_or("", |n| n.name.as_str())
+            tf!(
+                " It is part of {name}, which is off.",
+                name = p.by(needs).map_or("", |n| t(&n.name))
             )
         } else if self.awaited(&self.row_mod(d)) {
-            LATE.to_string()
+            t(LATE).to_string()
         } else if self.is_new(&d.id) {
-            NEW.to_string()
+            t(NEW).to_string()
         } else if p.changed(s, &d.id) && !switch {
             best.clone()
         } else {
@@ -333,25 +363,25 @@ impl Model {
         let keep = d.id == "res" && o.id.is("keep");
         let text = if keep {
             match self.s.hz {
-                0 => "As you play now.".to_string(),
-                hz => format!("As you play now, at {hz} Hz."),
+                0 => t("As you play now.").to_string(),
+                hz => tf!("As you play now, at {hz} Hz.", hz = hz),
             }
         } else if d.hides() {
-            capital(&o.tip)
+            capital(t(&o.tip))
         } else {
-            o.tip.clone()
+            t(&o.tip).to_string()
         };
         let now = if recommended {
-            " Recommended."
+            t(" Recommended.")
         } else if !keep && here == Some(o.id.to_string().as_str()) {
-            " In your game now."
+            t(" In your game now.")
         } else {
             ""
         };
         let may = if recommended {
             Vec::new()
         } else {
-            vec![" In your game now.".to_string()]
+            vec![t(" In your game now.").to_string()]
         };
         Hint {
             text,
@@ -368,11 +398,11 @@ impl Model {
             let name = if o.id.is("yours") {
                 String::new()
             } else {
-                format!("{}: ", o.label)
+                format!("{}: ", said(&o.label))
             };
-            Some(format!("\n{name}{}", o.tip))
+            Some(format!("\n{name}{}", t(&o.tip)))
         });
-        d.about.clone() + &picked.unwrap_or_default()
+        t(&d.about).to_string() + &picked.unwrap_or_default()
     }
 
     fn options(&self, d: &Setting, v: &str, here: Option<&str>) -> Vec<OptionView> {
@@ -391,19 +421,20 @@ impl Model {
                 let stands_for = |x: &str| x == value || keep && is_now(x);
                 let picked = stands_for(v);
                 let in_game = here.is_some_and(stands_for);
-                let described: Vec<&str> = [(recommended, "recommended"), (in_game, "in your game now")]
-                    .iter()
-                    .filter(|x| x.0)
-                    .map(|x| x.1)
-                    .collect();
+                let described: Vec<&str> =
+                    [(recommended, t("recommended")), (in_game, t("in your game now"))]
+                        .iter()
+                        .filter(|x| x.0)
+                        .map(|x| x.1)
+                        .collect();
                 OptionView {
                     value: o.id.clone(),
                     label: if d.id == "res" && o.id.is("keep") {
                         s.now.clone()
                     } else {
-                        label
+                        said(&label)
                     },
-                    note: small,
+                    note: small.map(|word| t(&word).to_string()),
                     gain: gain(o.fps.as_deref(), None),
                     picked,
                     recommended,
@@ -455,22 +486,24 @@ impl Model {
 
         let mut notes = Vec::new();
         if self.is_new(id) {
-            notes.push(note(NoteKind::New, "New"));
+            notes.push(note(NoteKind::New, t("New")));
         }
         if id == "fov" && ui.refused.as_deref() == Some("fov") {
             notes.push(note(NoteKind::Limits, limits(FOV)));
         }
         if !can && let Some(needs) = d.needs.as_deref().and_then(|n| p.by(n)) {
-            notes.push(note(NoteKind::Needs, format!("needs {}", needs.name)));
+            notes.push(note(NoteKind::Needs, tf!("needs {name}", name = t(&needs.name))));
         }
         if switch {
             if p.changed(s, id) {
-                notes.push(note(
-                    NoteKind::Recommended,
-                    format!("recommended {}", low(&p.rec_label(id))),
-                ));
+                let best = match p.rec_label(id).as_str() {
+                    "On" => t("recommended on").to_string(),
+                    "Off" => t("recommended off").to_string(),
+                    _ => tf!("recommended {label}", label = rec_said(p, id)),
+                };
+                notes.push(note(NoteKind::Recommended, best));
             } else if d.old && v == "on" {
-                notes.push(note(NoteKind::Outdated, OLD));
+                notes.push(note(NoteKind::Outdated, t(OLD)));
             }
         }
 
@@ -480,7 +513,7 @@ impl Model {
                 always: true,
             }),
             Kind::Choice if d.topic == Topic::Mods => Some(What {
-                text: self.tell_of(d),
+                text: t(&self.tell_of(d)).to_string(),
                 always: false,
             })
             .filter(|w| !w.text.is_empty()),
@@ -492,7 +525,11 @@ impl Model {
                 on: v == "on",
                 gain: gain(
                     d.fps.as_deref(),
-                    Some(if d.hides() { "no FPS cost" } else { "no FPS gain" }),
+                    Some(if d.hides() {
+                        t("no FPS cost")
+                    } else {
+                        t("no FPS gain")
+                    }),
                 ),
             }),
             Kind::Choice => Control::Choice(ChoiceView {
@@ -517,7 +554,8 @@ impl Model {
                     step: 0.05,
                     share: (s.fov() - FOV.0) / (FOV.1 - FOV.0),
                     text: p.label(s, "fov"),
-                    described: (d.rec != Rec::None).then(|| format!("recommended {}", p.rec_label(id))),
+                    described: (d.rec != Rec::None)
+                        .then(|| tf!("recommended {label}", label = rec_said(p, id))),
                     marks: Model::marks(d, &v, here, at),
                 })
             }
@@ -534,7 +572,7 @@ impl Model {
                 Control::Slider(SliderView {
                     steps: d.opts.len(),
                     at: step.unwrap_or(0),
-                    text: step.map_or(String::new(), |n| d.opts[n].label.clone()),
+                    text: step.map_or(String::new(), |n| said(&d.opts[n].label)),
                     marks: Model::marks(d, &v, here, at),
                 })
             }
@@ -558,7 +596,7 @@ impl Model {
             half: false,
             waits: shown && !can,
             coming: self.awaited(&self.row_mod(d)),
-            name: d.name.clone(),
+            name: t(&d.name).to_string(),
             notes: explained(notes),
             what,
             control,
@@ -577,19 +615,19 @@ impl Model {
         let best = self.pack.advice(s, m);
         let mut notes = Vec::new();
         if self.is_new(&m.name) {
-            notes.push(note(NoteKind::New, "New"));
+            notes.push(note(NoteKind::New, t("New")));
         }
         match (on, best) {
-            (true, Some(false)) => notes.push(note(NoteKind::Recommended, "recommended off")),
-            (true, _) if m.old => notes.push(note(NoteKind::Outdated, OLD)),
-            (false, Some(true)) => notes.push(note(NoteKind::Recommended, "recommended on")),
+            (true, Some(false)) => notes.push(note(NoteKind::Recommended, t("recommended off"))),
+            (true, _) if m.old => notes.push(note(NoteKind::Outdated, t(OLD))),
+            (false, Some(true)) => notes.push(note(NoteKind::Recommended, t("recommended on"))),
             _ => {}
         }
         let coming = self.awaited(&m.name);
         let text = match (m.about.is_empty(), ui.telling && listed) {
-            (false, _) => m.about.clone(),
+            (false, _) => t(&m.about).to_string(),
             (true, true) => String::new(),
-            (true, false) => m.tip.clone(),
+            (true, false) => t(&m.tip).to_string(),
         };
         let now = if coming {
             LATE
@@ -600,7 +638,7 @@ impl Model {
         };
         let hint = Hint {
             text,
-            now: now.to_string(),
+            now: t(now).to_string(),
             may: Vec::new(),
         };
         let group = listed.then_some(m.group);
@@ -617,16 +655,16 @@ impl Model {
             half: listed && m.group != Group::Fps,
             waits: false,
             coming,
-            name: m.name.clone(),
+            name: t(&m.name).to_string(),
             notes: explained(notes),
             what: Some(What {
-                text: m.tip.clone(),
+                text: t(&m.tip).to_string(),
                 always: false,
             })
             .filter(|w| listed && !w.text.is_empty()),
             control: Control::Switch(SwitchView {
                 on,
-                gain: gain(Some(&m.fps), (m.group == Group::Fps).then_some("no FPS gain")),
+                gain: gain(Some(&m.fps), (m.group == Group::Fps).then_some(t("no FPS gain"))),
             }),
             hint,
             eye: self.eye(&RowKey::Mod(m.name.clone())),
@@ -637,21 +675,22 @@ impl Model {
 
     fn skin_row(&self, k: &Skin, told: &mut Vec<Told>) -> RowView {
         let on = self.s.skins.get(&k.name).copied().unwrap_or(false);
+        let moves = t("Moves to the backup.");
         let off = if k.why.is_empty() {
-            "Moves to the backup.".to_string()
+            moves.to_string()
         } else {
-            format!("{} Moves to the backup.", k.why)
+            tf!("{why} Moves to the backup.", why = t(&k.why))
         };
         let kept = if k.hud {
-            "If the game crashes after an update, try without it."
+            t("If the game crashes after an update, try without it.")
         } else {
-            "Stays as it is."
+            t("Stays as it is.")
         };
         // room for all it can say, so that the window keeps its height when the switch is flipped
         told.push(Told {
             group: None,
             part: None,
-            hints: [kept, off.as_str(), "Moves to the backup."]
+            hints: [kept, off.as_str(), moves]
                 .map(|text| Hint {
                     text: text.to_string(),
                     ..Hint::default()
@@ -664,7 +703,7 @@ impl Model {
             // the reason is told until the player has had their hand on the switch
             off
         } else {
-            "Moves to the backup.".to_string()
+            moves.to_string()
         };
         RowView {
             what: Some(k.about.clone())
@@ -717,8 +756,9 @@ impl Model {
             Topic::Map => {
                 add("light", Kind::Choice, &mut rows, &mut told);
                 if p.sol_stale {
-                    let text =
-                        "Project Sol isn't updated for this Deadlock build yet. Online matches are untested.";
+                    let text = t(
+                        "Project Sol isn't updated for this Deadlock build yet. Online matches are untested.",
+                    );
                     let row = plain_row(RowKey::SolNote, "", Control::Aside(text.to_string()));
                     rows.push(RowView {
                         shown: s.is("light", "sol"),
@@ -739,13 +779,13 @@ impl Model {
                 add("res", Kind::Size, &mut rows, &mut told);
                 add("fov", Kind::Fov, &mut rows, &mut told);
                 if let Some(on) = s.own.get("fps") {
-                    let name = format!(
-                        "Keep your FPS limit of {}",
-                        p.fps_limit.as_deref().filter(|l| !l.is_empty()).unwrap_or("240")
+                    let name = tf!(
+                        "Keep your FPS limit of {limit}",
+                        limit = p.fps_limit.as_deref().filter(|l| !l.is_empty()).unwrap_or("240")
                     );
                     let control = Control::Switch(SwitchView { on: *on, gain: None });
                     let hint = Hint {
-                        text: "The pack itself sets no limit.".to_string(),
+                        text: t("The pack itself sets no limit.").to_string(),
                         ..Hint::default()
                     };
                     rows.push(RowView {
@@ -790,11 +830,11 @@ impl Model {
                 let tip: Vec<String> = self
                     .news(Topic::Mods, Some(group))
                     .iter()
-                    .map(|n| format!("New: {n}"))
+                    .map(|n| tf!("New: {name}", name = t(n)))
                     .collect();
                 GroupTab {
                     group,
-                    label: group.title().to_string(),
+                    label: t(group.title()).to_string(),
                     open: group == ui.group,
                     fresh: !tip.is_empty(),
                     tip,
@@ -812,16 +852,20 @@ impl Model {
             tabs,
             telling: ui.telling,
             what: link(
-                "What they do",
+                t("What they do"),
                 if ui.telling {
-                    "Hides the explanations."
+                    t("Hides the explanations.")
                 } else {
-                    "Explains every mod under its name."
+                    t("Explains every mod under its name.")
                 },
             ),
             all: link(
-                if self.group_on() { "All off" } else { "All on" },
-                "Switches this whole group.",
+                if self.group_on() {
+                    t("All off")
+                } else {
+                    t("All on")
+                },
+                t("Switches this whole group."),
             ),
         }
     }
@@ -837,11 +881,14 @@ impl Model {
                 .is_some_and(|f| !f.is_empty() && !f.contains('-'))
         };
         let more = if sees.iter().any(free) {
-            "Show more"
+            t("Show more")
         } else {
-            "Show more (costs FPS)"
+            t("Show more (costs FPS)")
         };
-        let mut parts = vec![(GraphicsPart::Main, "Main"), (GraphicsPart::Detail, "Detail")];
+        let mut parts = vec![
+            (GraphicsPart::Main, t("Main")),
+            (GraphicsPart::Detail, t("Detail")),
+        ];
         if !sees.is_empty() {
             parts.push((GraphicsPart::More, more));
         }
@@ -861,7 +908,7 @@ impl Model {
                 let mut mine: Vec<String> = here
                     // "Your own mix" is no pick of its own: the rows it is made of say it where they stand
                     .filter(|d| p.changed(s, &d.id) && !(d.id == "preset" && p.preset_of(s) == "mix"))
-                    .map(|d| format!("{}: {}", d.name, p.label(s, &d.id)))
+                    .map(|d| format!("{}: {}", t(&d.name), said(&p.label(s, &d.id))))
                     .collect();
                 let mut new = new;
                 // a mod that is a switch on this tab stands in Main
@@ -871,13 +918,13 @@ impl Model {
                         p.off(s)
                             .into_iter()
                             .filter(on_tab)
-                            .map(|m| format!("{} off", m.name)),
+                            .map(|m| tf!("{name} off", name = t(&m.name))),
                     );
                     mine.extend(
                         p.added(s)
                             .into_iter()
                             .filter(on_tab)
-                            .map(|m| format!("{} on", m.name)),
+                            .map(|m| tf!("{name} on", name = t(&m.name))),
                     );
                     new.extend(
                         p.mods
@@ -893,7 +940,11 @@ impl Model {
                     open: part == self.ui.part,
                     mine: !mine.is_empty(),
                     fresh: !new.is_empty(),
-                    tip: new.iter().map(|n| format!("New: {n}")).chain(mine).collect(),
+                    tip: new
+                        .iter()
+                        .map(|n| tf!("New: {name}", name = t(n)))
+                        .chain(mine)
+                        .collect(),
                 }
             })
             .collect();
@@ -923,9 +974,9 @@ impl Model {
         if topic == Topic::Yours {
             legend.push(LegendKey {
                 marks: Vec::new(),
-                text: "Click a name to write your own.".to_string(),
+                text: t("Click a name to write your own.").to_string(),
             });
-            room.push("Enter keeps it. Leave it empty for the name that was found.".to_string());
+            room.push(t("Enter keeps it. Leave it empty for the name that was found.").to_string());
         }
         Some(RowsPanel {
             panel,
@@ -938,10 +989,10 @@ impl Model {
 
     fn tabs(&self) -> Vec<TabView> {
         let network = self.pack.settings.iter().any(|d| d.topic == Topic::Network);
-        let title = |t: Topic| match t {
+        let title = |topic: Topic| match topic {
             // the line has no room for the whole name beside "Network"
-            Topic::Sound if network => "Sound",
-            _ => t.title(),
+            Topic::Sound if network => t("Sound"),
+            _ => t(topic.title()),
         };
         let tab = |panel: Panel, label: &str, mine: Vec<String>, news: Vec<String>| TabView {
             panel,
@@ -953,7 +1004,7 @@ impl Model {
             fresh: !news.is_empty(),
             tip: news
                 .iter()
-                .map(|n| format!("New: {n}"))
+                .map(|n| tf!("New: {name}", name = t(n)))
                 .chain(mine.iter().cloned())
                 .collect(),
         };
@@ -964,7 +1015,7 @@ impl Model {
             .filter(there)
             .map(|t| tab(Panel::of(t), title(t), self.mine(t), self.news(t, None)))
             .collect();
-        tabs.push(tab(Panel::Full, "Full list", Vec::new(), Vec::new()));
+        tabs.push(tab(Panel::Full, t("Full list"), Vec::new(), Vec::new()));
         tabs
     }
 
@@ -1042,8 +1093,8 @@ fn legend(rows: &[RowView]) -> Vec<LegendKey> {
         })
     };
     [
-        key([(bar, Mark::Bar), (dot, Mark::Dot)], "Recommended"),
-        key([(boxed, Mark::Box), (ball, Mark::Ball)], "In your game now"),
+        key([(bar, Mark::Bar), (dot, Mark::Dot)], t("Recommended")),
+        key([(boxed, Mark::Box), (ball, Mark::Ball)], t("In your game now")),
     ]
     .into_iter()
     .flatten()
