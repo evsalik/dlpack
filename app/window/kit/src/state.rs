@@ -107,6 +107,8 @@ struct State {
     widths: HashMap<(SharedString, &'static str, u32), f32>,
     wraps: HashMap<(SharedString, &'static str, u32, u32), Rc<[SharedString]>>,
     focus: HashMap<Key, FocusHandle>,
+    /// Text on its way into a box that has just been given the keyboard.
+    seed: Option<(Key, SharedString)>,
     root_focus: Option<FocusHandle>,
     rings: Rings,
     walked: Walked,
@@ -186,6 +188,7 @@ impl State {
             widths: HashMap::new(),
             wraps: HashMap::new(),
             focus: HashMap::new(),
+            seed: None,
             root_focus: None,
             rings: Rings::default(),
             walked: Walked::default(),
@@ -715,6 +718,18 @@ impl Kit {
     }
 
     // ---- focus ----
+
+    pub(crate) fn seed(&self, key: Key, text: SharedString) {
+        self.0.borrow_mut().seed = Some((key, text));
+    }
+
+    pub(crate) fn take_seed(&self, key: Key) -> Option<SharedString> {
+        let mut s = self.0.borrow_mut();
+        match &s.seed {
+            Some((k, _)) if *k == key => s.seed.take().map(|(_, text)| text),
+            _ => None,
+        }
+    }
 
     /// The focus handle of a part: a stop for the Tab key.
     pub fn focus_handle(&self, key: Key, cx: &mut App) -> FocusHandle {
