@@ -173,6 +173,11 @@ pub(super) fn gained(model: &Model, g: &Gain) -> GainView {
     }
 }
 
+/// Whether the finished screen promises more FPS, by either of its figures.
+pub(super) fn more(g: &Gain) -> bool {
+    [g.change, g.total].into_iter().any(|x| !flat(x) && x > 0.0)
+}
+
 /// What the pack gives in all. Not said where the big figure is that very number, nor where there is nothing to say.
 pub(super) fn against(g: &Gain) -> Option<String> {
     let (still, none) = (flat(g.change), flat(g.total));

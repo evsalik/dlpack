@@ -6,6 +6,8 @@
 
 use crate::page::{Bar, Figure, Hear, Page};
 use crate::pc::{Who, changed, setup, with};
+use dlpack_model::flow::Block;
+use dlpack_model::flow::text::plain;
 use dlpack_model::{Group, Panel, State};
 use serde_json::{Value, json};
 
@@ -365,4 +367,63 @@ fn the_first_start_says_how_much_there_is_to_get() {
     p.hear(Hear::Fetch(getting, None));
     assert_eq!(p.state(), State::Getting);
     assert_eq!(p.sub(), "Only the first time, about 20 MB.");
+}
+
+/// The line that says how to see that it worked, and the one that says why the gain may not show.
+const WORKS: &str = "Start Deadlock as usual. A large HP number over every hero shows that it works.";
+
+/// The lines of the finished screen as the window has them: the page's form leaves the two out.
+fn said(p: &Page) -> Vec<String> {
+    let blocks = p.view().main.panel.expect("the finished screen").blocks;
+    let lines = blocks.into_iter().filter_map(|b| match b {
+        Block::Facts { parts, .. } => Some(parts),
+        _ => None,
+    });
+    lines.flatten().map(|pieces| plain(&pieces)).collect()
+}
+
+fn first_gain(change: f64) -> Value {
+    over(json!({"first": true, "change": change, "total": change, "rows": [row("HUD++", "on", 0.079)]}))
+}
+
+#[test]
+fn the_hp_number_is_named_only_with_the_flat_bars_on() {
+    let p = finish(setup(Who::First), first_gain(0.52));
+    assert!(said(&p).iter().any(|l| l == WORKS), "{:?}", said(&p));
+    let mut without = setup(Who::First);
+    without["choices"]["mods"]["Flat HP bars"] = json!(false);
+    let p = finish(without, first_gain(0.52));
+    assert!(!said(&p).iter().any(|l| l == WORKS), "{:?}", said(&p));
+}
+
+#[test]
+fn vsync_and_an_fps_limit_are_named_when_the_gain_may_not_show() {
+    let held = |vsync: bool, limit: bool, keep: bool, change: f64| -> Vec<String> {
+        let mut pc = setup(Who::First);
+        pc["vsync"] = json!(vsync);
+        if limit {
+            pc["fpsLimit"] = json!("60");
+            pc["choices"]["own"] = json!({"fps": keep});
+        }
+        let p = finish(pc, first_gain(change));
+        let held = |l: &String| l.contains("may not show");
+        said(&p).into_iter().filter(held).collect()
+    };
+    assert_eq!(held(false, false, false, 0.5), Vec::<String>::new());
+    assert_eq!(
+        held(true, false, false, 0.5),
+        ["VSync is on, so the gain may not show. For more FPS, switch it off in the game's Video settings."]
+    );
+    assert_eq!(
+        held(false, true, true, 0.5),
+        ["Your FPS limit of 60 is kept, so the gain may not show above it."]
+    );
+    assert_eq!(
+        held(true, true, true, 0.5),
+        ["VSync and your FPS limit of 60 are on, so the gain may not show."]
+    );
+    // the limit goes: nothing holds the gain back
+    assert_eq!(held(false, true, false, 0.5), Vec::<String>::new());
+    // no gain is promised
+    assert_eq!(held(true, true, true, 0.0), Vec::<String>::new());
 }

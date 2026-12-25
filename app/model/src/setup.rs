@@ -24,6 +24,8 @@ pub struct Setup {
     pub backup: String,
     /// The player's own FPS limit, when it differs from the pack's.
     pub fps_limit: Option<String>,
+    /// VSync is on. An install keeps it.
+    pub vsync: bool,
     /// Whether Project Sol can be picked.
     pub sol: bool,
     /// A Sol map in the game is for an older version of the game's map.

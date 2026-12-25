@@ -590,6 +590,7 @@ impl Pack {
             sol_colors: Vec::new(),
             sol_stale: false,
             fps_limit: None,
+            vsync: false,
             version: String::new(),
             pack: String::new(),
             pack_in_game: String::new(),

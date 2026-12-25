@@ -33,6 +33,7 @@ impl Pack {
         pack.path = setup.path.clone();
         pack.backup = setup.backup.clone();
         pack.fps_limit = setup.fps_limit.clone();
+        pack.vsync = setup.vsync;
         pack.sol_colors = setup.sol_colors.clone();
 
         pack.offered(&design, "solv", &setup.sol_versions, |v| {
