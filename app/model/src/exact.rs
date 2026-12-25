@@ -230,7 +230,7 @@ impl Pack {
             };
             let Some(v) = held(s) else { continue };
             let takes = |v: &Val| d.exact.as_ref().and_then(|e| e.accept(v));
-            let there = game.and_then(&held);
+            let there = game.and_then(held);
             let to = if own_number(&v).is_some() {
                 takes(&v).or_else(|| {
                     let there = there.filter(|t| own_number(t).is_none() || takes(t).is_some());
