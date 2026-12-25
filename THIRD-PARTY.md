@@ -29,6 +29,7 @@ Deadlock and its files belong to Valve. Most mods are edited game files: what is
 | `addons/pak13` | Particle Pruning | HoppCX and jcStani, CompLock | None stated |
 | `addons/pak14` | Souls missing for Quickbuy, cut from Improved Quickbuy | luxus, [improved-quickbuy](https://github.com/luxus/improved-quickbuy) | [MIT](licenses/MIT-luxus-improved-quickbuy.txt) |
 | `addons/pak15` | Sound update cap | HoppCX, CompLock | None stated |
+| `addons/pak17` | Bhop timing and strafe guide, unchanged | wouwei, [GameBanana 737150](https://gamebanana.com/mods/737150) | CC BY-NC-ND 4.0 |
 | `addons/pak25` | Vindicta scope, changed | juuhadg, [GameBanana 702533](https://gamebanana.com/mods/702533) | CC BY-NC-ND 4.0 |
 | `addons/pak26` | Sinner's Sacrifice lights fix | HoppCX | None stated |
 | `addons/pak27` | Clean teleporter wall | Mixboat, [GameBanana 725147](https://gamebanana.com/mods/725147) | CC BY-NC-ND 4.0 |
