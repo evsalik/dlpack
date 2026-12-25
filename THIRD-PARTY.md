@@ -56,6 +56,7 @@ Ours (`addons/pak11` no air move indicator, `pak12` alive counter, `pak16` parry
 | What | Licence |
 |---|---|
 | Archivo font (`app/shell/ui/fonts/archivo.woff2`), Copyright 2020 The Archivo Project Authors | [SIL Open Font License 1.1](app/shell/ui/licences/OFL-Archivo.txt) |
+| Golos Text font, its Cyrillic letters inside the font files of app 2.x (`app/window/kit/fonts/`), Copyright 2019 The Golos Text Project Authors | [SIL Open Font License 1.1](app/window/kit/fonts/OFL.txt) |
 | Rust crates, and Microsoft's WebView2 loader | Each its own, mostly MIT or Apache-2.0: [list and notices](app/shell/ui/licences/Rust-crates.txt) |
 | GPUI's Windows backend, a changed copy (app 2.0, `app/window/vendor/`) | Apache-2.0, Zed Industries, [GPUI](https://github.com/zed-industries/gpui) |
 | GPUI and the other crates of app 2.0 | Each its own: list and notices in `app/window/licences/` |
