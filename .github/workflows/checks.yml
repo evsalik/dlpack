@@ -150,7 +150,14 @@ jobs:
       - name: window, tests
         if: ${{ !cancelled() && steps.plan.outputs.window == 'true' }}
         working-directory: app/window
-        run: cargo test --workspace
+        # the program by itself: the examples of the other crates ask for GPUI's manifest, and in one build with them
+        # it would get that one beside its own. Both run, whatever the first says
+        shell: bash
+        run: |
+          failed=0
+          cargo test --workspace --exclude dlpack-window --no-fail-fast || failed=1
+          cargo test -p dlpack-window --no-fail-fast || failed=1
+          exit $failed
 
       # kept for later runs: only from main, and only when everything above passed
       - name: save the test programs
