@@ -232,6 +232,8 @@ pub struct Sides {
 pub enum NoteKind {
     /// "New", bold.
     New,
+    /// "stock": the switch or slider stands on Deadlock's own value.
+    Stock,
     /// "needs Low detail map".
     Needs,
     /// "recommended on", "recommended bilinear".
@@ -300,6 +302,9 @@ pub struct OptionView {
     pub picked: bool,
     /// The mustard line under it.
     pub recommended: bool,
+    /// Deadlock's own value: the small mark "stock".
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub stock: bool,
     /// The outline: this is in the game now, and something else is picked.
     pub in_game: bool,
     /// For a screen reader: "recommended", "in your game now", or both with a comma.

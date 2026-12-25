@@ -121,7 +121,12 @@ fn assert_marks(p: &Page, id: &str, when: &str) {
                 assert_eq!(o.picked, name == v, "{at}: the plate");
                 assert_eq!(o.recommended, best, "{at}: the line");
                 assert_eq!(o.in_game, is_here && name != v, "{at}: the outline");
-                let spoken = [(best, "recommended"), (is_here, "in your game now")];
+                let stock = d.stock.as_ref().is_some_and(|s| s.to_string() == name);
+                let spoken = [
+                    (best, "recommended"),
+                    (is_here, "in your game now"),
+                    (stock, "Deadlock's own value"),
+                ];
                 let spoken: Vec<&str> = spoken.iter().filter(|s| s.0).map(|s| s.1).collect();
                 assert_eq!(o.described, spoken.join(", "), "{at}: for a screen reader");
             }
@@ -174,7 +179,8 @@ fn assert_marks(p: &Page, id: &str, when: &str) {
     let said: Vec<String> = row
         .notes
         .iter()
-        .filter(|n| n.kind != NoteKind::Limits)
+        // "stock" is not the old page's: tests/stock.rs holds it
+        .filter(|n| !matches!(n.kind, NoteKind::Limits | NoteKind::Stock))
         .map(|n| n.text.clone())
         .collect();
     assert_eq!(said, want, "{at}: the small words");

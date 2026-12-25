@@ -34,6 +34,7 @@ fn row(id: &str, topic: Topic, name: &str, about: &str, opts: Vec<Opt>) -> Setti
         more: None,
         start: Val::text(""),
         rec: Rec::None,
+        stock: None,
         opts,
         only: None,
         needs: None,
@@ -59,6 +60,11 @@ impl Setting {
         let v = v.into();
         self.start = v.clone();
         self.rec = Rec::Is(v);
+        self
+    }
+
+    fn stock(mut self, v: impl Into<Val>) -> Setting {
+        self.stock = Some(v.into());
         self
     }
 
@@ -109,7 +115,8 @@ fn settings() -> Vec<Setting> {
             ],
         )
         .of_mod("Headshot-only hit flash")
-        .rec("classic"),
+        .rec("classic")
+        .stock("off"),
         row(
             "thick",
             Mods,
@@ -131,7 +138,8 @@ fn settings() -> Vec<Setting> {
             ],
         )
         .of_mod("Thicker outlines")
-        .rec("1"),
+        .rec("1")
+        .stock("off"),
         row(
             "light",
             Map,
@@ -203,6 +211,7 @@ fn settings() -> Vec<Setting> {
                 ],
             )
             .start("on")
+            .stock("off")
             .toggle()
         },
         Setting {
@@ -395,7 +404,8 @@ fn settings() -> Vec<Setting> {
                 opt(100, "100%", "Valve's own volume."),
             ],
         )
-        .start(100),
+        .start(100)
+        .stock(100),
         row(
             "bind",
             Sound,
@@ -562,6 +572,17 @@ pub(crate) fn row_mods() -> BTreeMap<String, String> {
     .into_iter()
     .map(|(k, v)| (k.to_string(), v.to_string()))
     .collect()
+}
+
+/// Deadlock's own value among the choices of a row that only the pack knows, by the pack's id of the row.
+/// The pack's manifest has the values themselves; `tests/stock.rs` holds them against Deadlock's.
+pub(crate) fn stock(see: &str) -> Option<Val> {
+    let value = match see {
+        "enemies" | "inputs" => "normal",
+        "far" | "heroes" | "effects" | "glow" | "shadows" => "on",
+        _ => return None,
+    };
+    Some(Val::text(value))
 }
 
 /// Where the figures come from, for a pack that doesn't say.

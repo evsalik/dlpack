@@ -400,10 +400,12 @@ pub fn on(row: &RowView) -> bool {
     switch(row).on
 }
 
-/// The small words behind the name, "" for none, with a comma between two.
+/// The small words behind the name, "" for none, with a comma between two. "stock" is not one of them:
+/// the old page had no such mark, and tests/stock.rs holds it.
 pub fn words(row: &RowView) -> String {
     row.notes
         .iter()
+        .filter(|n| n.kind != NoteKind::Stock)
         .map(|n| n.text.as_str())
         .collect::<Vec<_>>()
         .join(", ")
