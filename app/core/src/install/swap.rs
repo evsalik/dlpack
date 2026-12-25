@@ -520,7 +520,9 @@ mod tests {
         // nothing was there before: it stays where it is
         assert_eq!(now.remove(&t.game().join("sub/c")).unwrap(), b"Steam's sub/c");
         assert_eq!(now, before);
-        let kept: Vec<Vec<u8>> = files(&root).into_values().collect();
+        // each goes into a folder named after its second: the two can be in one or in two
+        let mut kept: Vec<Vec<u8>> = files(&root).into_values().collect();
+        kept.sort();
         assert_eq!(kept, [b"Steam's a", b"Steam's b"]);
     }
 
