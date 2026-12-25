@@ -2,11 +2,16 @@
 
 use crate::Bez;
 
-/// Every fade of a colour or an opacity: hover, a switch's gold, a link. With [`Bez::EASE`].
+/// What the pointer is on lights up in this time, and goes out in [`FADE_MS`]. With [`Bez::EASE`].
+pub const LIGHT_MS: f64 = 80.0;
+/// Every other fade of a colour or an opacity: a switch's gold, a link, one picture over another. With
+/// [`Bez::EASE`].
 pub const FADE_MS: f64 = 150.0;
 /// A button pressed down to [`PRESSED_SCALE`] and let go. With [`Bez::OUT`].
 pub const PRESS_MS: f64 = 120.0;
 pub const PRESSED_SCALE: f64 = 0.97;
+/// A panel that was closed goes. Linear.
+pub const LEAVE_PANEL_MS: f64 = PRESS_MS;
 /// Rows and panels coming in. With [`Bez::OUT`].
 pub const ARRIVE_MS: f64 = 200.0;
 /// One row after another, for the first five; the rest come with the fifth.
@@ -16,7 +21,7 @@ pub const ARRIVE_SLIDE: f64 = 10.0;
 /// From how far above rows come when no panel was open, in px.
 pub const ARRIVE_DROP: f64 = 4.0;
 /// A changed word or number coming in. With [`Bez::OUT`].
-pub const WORD_MS: f64 = 180.0;
+pub const WORD_MS: f64 = 200.0;
 /// From how far below (the number went up) or above (it went down), in px.
 pub const WORD_RISE: f64 = 6.0;
 /// The dot on a main tab, and the slower one on a group of mods. With [`Bez::EASE`].
