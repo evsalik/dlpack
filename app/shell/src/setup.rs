@@ -466,12 +466,8 @@ impl Session {
             };
             c.picks.mods.insert(m.name.clone(), on);
         }
-        for (name, label) in skins(ctx) {
-            // with the pack in the game, a mod of the player's that is there was kept or put there by the player.
-            // One that cannot be read may be a broken file and keeps the window's answer.
-            let readable = ctx.scan.slots.iter().any(|s| eq_ci(&s.name, &name) && s.readable);
-            let keep = (installed && readable) || w.keep_foreign.iter().any(|(k, v)| eq_ci(k, &name) && *v);
-            c.picks.skins.insert(label.name, keep);
+        for (_, skin) in skins(ctx) {
+            c.picks.skins.insert(skin.name, skin.recommended);
         }
         for m in &w.listed {
             if let Some((_, id)) = w.options.iter().find(|(f, _)| eq_ci(f, &m.file))
@@ -919,6 +915,10 @@ pub struct Skin {
     pub name: String,
     pub file: String,
     pub note: String,
+    /// Whether it starts switched on, and counts as recommended so.
+    pub recommended: bool,
+    /// Why it starts switched off, "" when it starts on.
+    pub why: String,
 }
 
 #[derive(Serialize, Debug, Clone)]
@@ -1550,6 +1550,35 @@ fn mod_version(m: &ModEntry) -> u64 {
     prop(&m.raw, "version").and_then(Value::as_u64).unwrap_or(1)
 }
 
+/// Why a mod of the player's own starts switched off, "" when it starts on. With the pack in the game it was
+/// kept or put there by the player, so only a file that can't be read starts off.
+fn why_off(s: &Slot, installed: bool) -> String {
+    let under = |folder: &str| {
+        s.paths
+            .keys()
+            .any(|p| p.split_once('/').is_some_and(|(first, _)| eq_ci(first, folder)))
+    };
+    if !s.readable {
+        "This file can't be read. It may be damaged.".into()
+    } else if installed {
+        String::new()
+    } else if under("scripts") {
+        "Off because it changes game data, which doesn't work on servers.".into()
+    } else if under("maps") {
+        "Off because it changes the map.".into()
+    } else if under("panorama") && !s.pack_overlap.is_empty() {
+        let same = match s.pack_overlap.as_slice() {
+            [a] => format!("{a} changes"),
+            [a, b] => format!("{a} and {b} change"),
+            [a, b, ..] => format!("{a}, {b} and more change"),
+            [] => unreachable!(),
+        };
+        format!("Off because {same} the same files.")
+    } else {
+        String::new()
+    }
+}
+
 /// The player's own mods with the names the page knows them by, which are made unique.
 fn skins(ctx: &Context) -> Vec<(String, Skin)> {
     let mut seen: Vec<String> = Vec::new();
@@ -1570,10 +1599,13 @@ fn skins(ctx: &Context) -> Vec<(String, Skin)> {
                 n += 1;
             }
             seen.push(name.clone());
+            let why = why_off(s, !ctx.first_install);
             let skin = Skin {
                 name,
                 file: s.name.trim_end_matches("_dir.vpk").to_string(),
                 note: rest,
+                recommended: why.is_empty(),
+                why,
             };
             (s.name.clone(), skin)
         })

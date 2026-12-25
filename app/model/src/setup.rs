@@ -103,12 +103,28 @@ pub struct SolColor {
 }
 
 /// A mod of the player's own.
-#[derive(Serialize, Deserialize, Debug, Clone, Default, PartialEq)]
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
 #[serde(default)]
 pub struct Skin {
     pub name: String,
     pub file: String,
     pub note: String,
+    /// Whether it is recommended to keep it on. A setup that does not say means yes.
+    pub recommended: bool,
+    /// Why it is recommended off, "" when it is not.
+    pub why: String,
+}
+
+impl Default for Skin {
+    fn default() -> Self {
+        Skin {
+            name: String::new(),
+            file: String::new(),
+            note: String::new(),
+            recommended: true,
+            why: String::new(),
+        }
+    }
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, Default, PartialEq)]

@@ -141,7 +141,17 @@ pub fn same_answers(app: &Engine, expect: &Value) {
         "whatsNew",
         "sol",
     ] {
-        assert_eq!(setup[key], expect["setup"][key], "{key}");
+        let mut said = setup[key].clone();
+        if key == "skins" {
+            // what an old app did not say of the player's own mods
+            for skin in said.as_array_mut().into_iter().flatten() {
+                let skin = skin.as_object_mut().expect("a mod");
+                for new in ["recommended", "why"] {
+                    skin.remove(new);
+                }
+            }
+        }
+        assert_eq!(said, expect["setup"][key], "{key}");
     }
     let mut back = json!(app.going_back().unwrap().expect("what can be undone"));
     // the backups name the place they are in, and here it is longer

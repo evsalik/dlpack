@@ -163,6 +163,18 @@ impl Model {
         kinds(&off)
     }
 
+    /// The own mods that are switched other than recommended: those off, counted like `skins_off`, and those on.
+    pub fn skins_changed(&self, s: &Picks) -> (Vec<String>, Vec<String>) {
+        let (mut off, mut on) = (Vec::new(), Vec::new());
+        for (name, &kept) in &s.skins {
+            let recommended = self.pack.skins.iter().find(|k| &k.name == name);
+            if recommended.is_none_or(|k| k.recommended) != kept {
+                if kept { &mut on } else { &mut off }.push(name);
+            }
+        }
+        (kinds(&off), on.into_iter().cloned().collect())
+    }
+
     /// What differs from the recommended setup on a tab, a line each: "Lighting: Game default", "HUD++ off".
     pub fn mine(&self, topic: Topic) -> Vec<String> {
         let (p, s) = (&self.pack, &self.s);
@@ -185,7 +197,9 @@ impl Model {
                 .map(|m| format!("{} on", m.name)),
         );
         if topic == Topic::Yours {
-            out.extend(self.skins_off(s).into_iter().map(|k| format!("{k} off")));
+            let (off, on) = self.skins_changed(s);
+            out.extend(off.into_iter().map(|k| format!("{k} off")));
+            out.extend(on.into_iter().map(|k| format!("{k} on")));
         }
         out
     }

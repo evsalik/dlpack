@@ -48,7 +48,7 @@ everything", the clean-up of old backups. `smoke`: the window as it comes up.
   than that.
 - The page eased the bar to its place and counted the big figure up. The runs have the bar and the figure where
   they end: how things move is the window's.
-- Eleven things the window says better than the page did. Where a run showed the page's words, the run was changed
+- Twelve things the window says better than the page did. Where a run showed the page's words, the run was changed
   by hand, sentence by sentence (the runs named in brackets); the others have a test of their own:
   1. A newer pack that arrives on the finished screen does not change the pack that screen names
      (`update-done`, `update-pack-waits`).
@@ -73,6 +73,8 @@ everything", the clean-up of old backups. `smoke`: the window as it comes up.
      offered it again at once (the step after "Change something" in `back`, `full` and `start`;
      `tests/installed.rs`). `back-done` installs the same picks again twice to get on with what it is about: it
      says "reinstall" before each, which forgets the install before.
+  12. The line under the heading counts the player's own mods where it said "recommended settings": "17 mods,
+      and 2 of your own stay" (runs in `full` and `memory`; `tests/changes.rs`).
 
 "Only my changes" is newer than the page: its panel of the changes from recommended is "Full list" with that
 switch on. `tests/parity/as_page.rs` says what the window shows the page's way before the two are compared (two

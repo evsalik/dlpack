@@ -650,6 +650,57 @@ mod installs {
     }
 
     #[test]
+    fn a_players_own_mod_starts_off_only_where_it_would_not_work() {
+        need_pack!();
+        let _t = turn();
+        let pc = Pc::new("own-rule");
+        let mods = [
+            (
+                "pak50_dir.vpk",
+                vpk(&["panorama/layout/hud_mine.vxml_c".to_string()]),
+            ),
+            (
+                "pak51_dir.vpk",
+                vpk(&["panorama/styles/hud_minimap.vcss_c".to_string()]),
+            ),
+            ("pak52_dir.vpk", vpk(&["scripts/mine.vdata_c".to_string()])),
+            ("pak53_dir.vpk", vpk(&["maps/mine.vpk".to_string()])),
+            ("pak54_dir.vpk", vpk(&["cursors/mine.cur".to_string()])),
+            ("pak55_dir.vpk", b"not a mod file".to_vec()),
+        ];
+        for (name, bytes) in mods {
+            put(&pc.addon(name), bytes);
+        }
+        let s = pc.session().setup("test");
+        let c = choices(&s);
+        let got: Vec<(&str, bool, &str)> = s
+            .skins
+            .iter()
+            .map(|k| (k.file.as_str(), c.skins[&k.name], k.why.as_str()))
+            .collect();
+        assert_eq!(
+            got,
+            [
+                ("pak50", true, ""),
+                ("pak51", false, "Off because HUD++ changes the same files."),
+                (
+                    "pak52",
+                    false,
+                    "Off because it changes game data, which doesn't work on servers."
+                ),
+                ("pak53", false, "Off because it changes the map."),
+                ("pak54", true, ""),
+                ("pak55", false, "This file can't be read. It may be damaged."),
+            ]
+        );
+        assert!(
+            s.skins.iter().all(|k| k.recommended == c.skins[&k.name]),
+            "{:?}",
+            s.skins
+        );
+    }
+
+    #[test]
     fn a_skin_on_a_pack_number_survives_two_installs() {
         need_pack!();
         let _t = turn();

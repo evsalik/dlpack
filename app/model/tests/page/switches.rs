@@ -96,7 +96,7 @@ fn out_of_sight_until_their_part_is_opened() {
 #[test]
 fn they_are_as_recommended_at_the_start() {
     assert_eq!(Page::open(Who::First).sub(), "17 mods, recommended settings");
-    assert_eq!(Page::open(Who::Same).sub(), "20 mods, recommended settings");
+    assert_eq!(Page::open(Who::Same).sub(), "20 mods, and 3 of your own stay");
 }
 
 /// switches.js 1: the last rows of the tab, in the pack's order, under a part that says what they cost.

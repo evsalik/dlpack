@@ -1045,7 +1045,7 @@ fn everything_recommended_leaves_a_way_back() {
 fn as_recommended_by_own_picks() {
     let mut p = Page::open(Who::Yours);
     p.pick("snow", "ground").type_fov("2.4");
-    assert_eq!(p.sub(), "20 mods, recommended settings");
+    assert_eq!(p.sub(), "20 mods, and 3 of your own stay");
     assert_eq!(p.sub_links(), Vec::<String>::new());
 }
 

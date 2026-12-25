@@ -649,7 +649,7 @@ fn scenes() -> Vec<Scene> {
             "all as recommended",
             pc(Who::Same, "", none, json!({})),
             "Your setup is ready",
-            "20 mods, recommended settings",
+            "20 mods, and 3 of your own stay",
             &[],
             "+52%",
             true,

@@ -308,7 +308,11 @@ pub(crate) fn use_recommended(model: &mut Model, fx: &mut Vec<Effect>) {
         None => model.s.clone(),
     };
     model.pack.reset(&mut model.s);
-    model.s.skins.values_mut().for_each(|on| *on = true);
+    for k in &model.pack.skins {
+        if let Some(on) = model.s.skins.get_mut(&k.name) {
+            *on = k.recommended;
+        }
+    }
     let after = model.s.clone();
     model.flow.memory.aside = Some(Aside { mine, after });
     swapped(model, Link::Undo, fx);
@@ -513,7 +517,7 @@ enum Target {
     Row(String),
     /// A mod that is a switch, and what is recommended.
     Mod(String, bool),
-    /// Own mods that go to the backup: one, or all of one kind.
+    /// Own mods switched other than recommended: those that go to the backup, one or all of one kind, or one kept.
     Skins(Vec<String>),
 }
 
@@ -558,11 +562,19 @@ fn changed(model: &Model, x: &Picks) -> Vec<Change> {
             .iter()
             .map(|m| change(Target::Mod(m.name.clone(), true), &m.name, "Off")),
     );
-    let skins: Vec<&String> = x.skins.iter().filter(|(_, on)| !**on).map(|(k, _)| k).collect();
+    // only an own mod switched other than recommended is a change
+    let own = |on: bool| -> Vec<&String> {
+        x.skins
+            .iter()
+            .filter(|(name, kept)| **kept == on && recommended(model, name) != on)
+            .map(|(name, _)| name)
+            .collect()
+    };
+    let off = own(false);
     out.extend(
-        say::kinds(&skins)
+        say::kinds(&off)
             .into_iter()
-            .zip(say::kind_members(&skins))
+            .zip(say::kind_members(&off))
             .map(|(name, all)| change(Target::Skins(all), &name, "Off")),
     );
     out.extend(
@@ -570,7 +582,18 @@ fn changed(model: &Model, x: &Picks) -> Vec<Change> {
             .iter()
             .map(|m| change(Target::Mod(m.name.clone(), false), &m.name, "On")),
     );
+    out.extend(
+        own(true)
+            .into_iter()
+            .map(|name| change(Target::Skins(vec![name.clone()]), name, "On")),
+    );
     out
+}
+
+/// Whether an own mod is recommended to stay on. One the pack says nothing of is.
+fn recommended(model: &Model, name: &str) -> bool {
+    let skin = model.pack.skins.iter().find(|k| k.name == name);
+    skin.is_none_or(|k| k.recommended)
 }
 
 /// `s` with one change taken back.
@@ -587,7 +610,7 @@ fn revert(model: &Model, s: &mut Picks, target: &Target) {
         }
         Target::Skins(names) => {
             for name in names {
-                s.skins.insert(name.clone(), true);
+                s.skins.insert(name.clone(), recommended(model, name));
             }
         }
     }
