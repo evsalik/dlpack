@@ -179,6 +179,7 @@ pub struct SwitchRow {
     gain: Option<SharedString>,
     notes: Vec<Note>,
     after_name: Option<(AnyElement, f32)>,
+    in_place_of_name: Option<AnyElement>,
     explanation: Rc<[SharedString]>,
     opened: f32,
     hint: Option<SharedString>,
@@ -209,6 +210,7 @@ impl SwitchRow {
             gain: None,
             notes: Vec::new(),
             after_name: None,
+            in_place_of_name: None,
             explanation: Rc::from([]),
             opened: 0.0,
             hint: None,
@@ -254,6 +256,12 @@ impl SwitchRow {
     /// eye that opens a picture. It must stop the press itself, or the row flips.
     pub fn after_name(mut self, element: impl IntoElement, width: f32) -> Self {
         self.after_name = Some((element.into_any_element(), width));
+        self
+    }
+    /// Something that stands where the name is drawn and is the name: one that can be pressed, or a box
+    /// with it. It must stop the press itself, or the row flips.
+    pub fn in_place_of_name(mut self, element: impl IntoElement) -> Self {
+        self.in_place_of_name = Some(element.into_any_element());
         self
     }
     /// The lines of "What they do" under the name, from [`Kit::wrap`] at
@@ -435,12 +443,13 @@ impl RenderOnce for SwitchRow {
             .w(z(w))
             .h(z(h))
             .child(row_light(light, 1.0, light_height, w))
-            .child(
-                text(self.name.clone(), Type::NAME, name_colour)
+            .child(match self.in_place_of_name {
+                Some(element) => div().absolute().left(z(0.0)).child(element).at(top + 5.0),
+                None => text(self.name.clone(), Type::NAME, name_colour)
                     .absolute()
                     .left(z(0.0))
                     .at(top + 5.0),
-            )
+            })
             .child(
                 div()
                     .absolute()

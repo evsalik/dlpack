@@ -718,6 +718,12 @@ mod installs {
         let names = session.keep_name("pak13", "  My   Wraith ");
         assert_eq!(names[0].shown.title, "My Wraith");
         assert_eq!(names[0].key, s.skins[0].name);
+        let (_, plan) = session.plan(&c).unwrap();
+        assert!(
+            plan.review.iter().any(|line| line.contains("My Wraith: ")),
+            "{:?}",
+            plan.review
+        );
 
         let after = installed(&mut pc.session(), &c);
         assert_ne!(after.skins[0].file, "pak13");

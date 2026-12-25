@@ -2,16 +2,17 @@
 
 use std::collections::HashMap;
 
-use dlpack_kit::{ARCHIVO_400, ARCHIVO_500, ARCHIVO_600, Type, gap_in, wrap_words};
+use dlpack_kit::{ARCHIVO_400, ARCHIVO_500, ARCHIVO_600, Switch, Type, gap_in, wrap_words};
 use dlpack_model::view::{Control, RowKey, RowView};
 use dlpack_model::{Action, GraphicsPart, Group, Model, Panel, Val};
 use harfrust::{FontRef, ShaperData, UnicodeBuffer};
 use serde_json::{Value, json};
 
 use crate::choice::{beside_choices, choice};
+use crate::fit::cut;
 use crate::picture::{behind_width, drawn_eye, folder};
 use crate::row::name_room;
-use crate::switch::beside_switch;
+use crate::switch::{NAME_FREE, beside_switch};
 
 /// How wide words are in the kit's own font files.
 fn fonts() -> impl Fn(&str, Type) -> f32 {
@@ -251,4 +252,39 @@ fn the_packs_network_rows_fit() {
             }
         }
     }
+}
+
+/// An own mod's name can be as long as anything: cut to one line, it stops 16 px short of the switch. The
+/// sizes of the window scale the letters and the row alike, so this holds at each of them.
+#[test]
+fn a_very_long_name_of_an_own_mod_is_cut_before_its_switch() {
+    let mut setup: Value =
+        serde_json::from_str(include_str!("../../../model/tests/setups/installed-1080.json"))
+            .expect("a setup");
+    let title = "W".repeat(80);
+    setup["skins"] = json!([{ "name": "sounds", "file": "pak80_dir.vpk", "note": "", "title": title,
+        "about": "Sounds, pak80", "source": "inside" }]);
+    setup["choices"]["skins"] = json!({ "sounds": true });
+    let mut model = Model::new();
+    model.apply(Action::Load {
+        setup: serde_json::from_value(setup).expect("the engine's setup"),
+        picks: None,
+    });
+    model.apply(Action::Toggle(Panel::Yours));
+    let width = fonts();
+    let rows = model.view().rows.expect("the tab").rows;
+    let row = rows
+        .iter()
+        .find(|row| row.key == RowKey::Skin("sounds".into()))
+        .expect("the mod's row");
+    let Control::Switch(view) = &row.control else {
+        panic!("no switch")
+    };
+    let room = beside_switch(row, view, &width) - NAME_FREE;
+    let short = cut(&row.name, room, |words| width(words, Type::NAME)).expect("it is cut");
+    assert!(
+        short.ends_with('…') && width(&short, Type::NAME) <= room,
+        "{short}"
+    );
+    assert!(room + NAME_FREE + Switch::WIDTH <= crate::ROW);
 }

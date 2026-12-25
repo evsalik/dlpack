@@ -214,6 +214,30 @@ fn a_box_left_as_it_was_or_dropped_keeps_nothing() {
 }
 
 #[test]
+fn another_tab_install_and_close_keep_what_is_typed() {
+    for leave in [
+        Action::Toggle(Panel::Graphics),
+        Action::Flow(Act::Go),
+        Action::Flow(Act::Link(Link::Plan)),
+        Action::KeepTyped,
+    ] {
+        let mut m = two();
+        m.apply(Action::Rename("Venator skin".into()));
+        m.apply(Action::Typing("Half".into()));
+        let what = format!("{leave:?}");
+        let fx = m.apply(leave);
+        assert_eq!(kept(&fx), [("pak23", "Half")], "{what}");
+        assert_eq!(m.ui.naming, None, "{what}");
+        // the box reports it once more as it goes
+        let fx = m.apply(Action::Renamed {
+            key: "Venator skin".into(),
+            text: "Half".into(),
+        });
+        assert!(kept(&fx).is_empty(), "{what}");
+    }
+}
+
+#[test]
 fn the_foot_tells_of_the_names() {
     let mut m = two();
     let rest = |m: &Model| {

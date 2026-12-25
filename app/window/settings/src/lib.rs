@@ -152,6 +152,11 @@ pub fn panel_coming(view: &RowsPanel, send: Send, at: Arrive, window: &mut Windo
 /// False if there is none, then Escape is free for something else. Call it before anything in the
 /// window hears the key.
 pub fn escape(view: &RowsPanel, send: &Send, window: &mut Window, cx: &mut App) -> bool {
+    // a name box drops what was typed
+    if view.rows.iter().any(|row| row.rename == Some(true)) {
+        send(Action::RenameLeft, window, cx);
+        return true;
+    }
     picture::escape(&view.rows, send, window, cx)
 }
 

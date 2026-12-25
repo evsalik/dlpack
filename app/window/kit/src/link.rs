@@ -13,7 +13,7 @@ use crate::root::{Touch, ring, stop};
 use crate::scale::{Place, dots, screen, spot, z, zoom};
 use crate::state::{Key, Kit};
 use crate::text::{Type, text};
-use crate::theme::{Fade, INK, MID, UNDERLINE_REST, WHITE, col, col_a, mix};
+use crate::theme::{Fade, INK, MID, UNDERLINE_REST, WHITE, col, col_a, mix, thinned};
 
 const LIT: u64 = 0x1101;
 
@@ -58,6 +58,28 @@ fn piece(words: SharedString, ty: Type, width: f32, lit: f32, line_lit: f32, fad
         )
 }
 
+/// The name of a row in the colours a row gives it, with the link's line under the pointer only.
+fn name_piece(words: SharedString, ty: Type, width: f32, on: f32, hover: f32, fade: Fade) -> Div {
+    let colour = fade.ink(mix(mix(col(MID), col(INK), on), col(WHITE), hover));
+    let scale = screen() * zoom();
+    let under = ty.baseline_on_screen(scale) + (4.0 * scale).round();
+    div()
+        .relative()
+        .flex_none()
+        .w(z(width))
+        .h(z(ty.line))
+        .child(text(words, ty, colour))
+        .child(
+            div()
+                .absolute()
+                .left(z(0.0))
+                .top(dots(under))
+                .w(z(width))
+                .h(dots(scale.round().max(1.0)))
+                .bg(thinned(colour, hover)),
+        )
+}
+
 /// A link on one line: "What they do", "All off", "2 changes from recommended".
 #[derive(IntoElement)]
 pub struct Link {
@@ -68,6 +90,8 @@ pub struct Link {
     opens: Option<bool>,
     quiet_line: bool,
     light: bool,
+    name: Option<bool>,
+    called: Option<SharedString>,
     min_width: f32,
     coming: Option<Coming>,
     hint: Option<SharedString>,
@@ -94,6 +118,8 @@ impl Link {
             opens: None,
             quiet_line: false,
             light: false,
+            name: None,
+            called: None,
             min_width: 0.0,
             coming: None,
             hint: None,
@@ -124,6 +150,17 @@ impl Link {
     /// Its words are light at rest too and only the line under it answers the pointer, as in the title bar.
     pub fn light(mut self) -> Self {
         self.light = true;
+        self
+    }
+    /// A name that can be typed over: it looks like the name of a row whose switch is `on`, and the line
+    /// under it shows only under the pointer.
+    pub fn name_of_row(mut self, on: bool) -> Self {
+        self.name = Some(on);
+        self
+    }
+    /// What a screen reader calls it, where that is more than its words.
+    pub fn called(mut self, name: impl Into<SharedString>) -> Self {
+        self.called = Some(name.into());
         self
     }
     /// At least this wide, the words at its right end: "All off" keeps the room of "All on".
@@ -178,12 +215,21 @@ impl RenderOnce for Link {
         {
             kit.set_hint_now(key, hint, window);
         }
+        let on = self
+            .name
+            .map(|on| kit.fade(key.part(LIT), if on { 1.0 } else { 0.0 }));
         let one = |words: SharedString, width: f32, fade: Fade| {
             piece(words, self.ty, width, words_lit, line_lit, fade)
         };
         let coming = self.coming.filter(|c| c.share < 1.0);
         let pieces = match coming.and_then(|c| Some((c, self.words.split_at_checked(c.letters)?))) {
-            None => vec![one(self.words.clone(), words_w, self.fade).at(0.0)],
+            None => vec![
+                match on {
+                    Some(on) => name_piece(self.words.clone(), self.ty, words_w, on, hover, self.fade),
+                    None => one(self.words.clone(), words_w, self.fade),
+                }
+                .at(0.0),
+            ],
             // the number moves with its own bit of the line, the rest stands still
             Some((c, (number, rest))) => {
                 let at = kit.width(window, number, self.ty);
@@ -203,7 +249,7 @@ impl RenderOnce for Link {
         let mut link = div()
             .id(self.id)
             .role(Role::Button)
-            .aria_label(self.words.clone())
+            .aria_label(self.called.unwrap_or_else(|| self.words.clone()))
             .relative()
             .flex_none()
             .w(z(w))

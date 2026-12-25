@@ -149,6 +149,27 @@ impl Model {
     }
 }
 
+/// The open name box is left with `text` in it. Nothing for a box that is not open any more.
+pub(crate) fn rename(model: &mut Model, key: &str, text: &str, fx: &mut Vec<Effect>) {
+    if model.ui.naming.as_deref() != Some(key) {
+        return;
+    }
+    model.ui.naming = None;
+    let joined = text.split_whitespace().collect::<Vec<_>>().join(" ");
+    let text: String = joined.chars().take(NAME).collect();
+    if let Some(k) = model.pack.skins.iter_mut().find(|k| k.name == key)
+        && text != k.shown()
+    {
+        if !text.is_empty() {
+            (k.title, k.source) = (text.clone(), "typed".into());
+        }
+        fx.push(Effect::KeepName {
+            file: k.file.clone(),
+            text,
+        });
+    }
+}
+
 /// The longest name a player can give an own mod.
 const NAME: usize = 60;
 
@@ -238,28 +259,13 @@ pub(crate) fn apply(model: &mut Model, action: Action) -> Vec<Effect> {
         Action::Rename(key) => {
             if model.pack.skins.iter().any(|k| k.name == key) {
                 model.ui.naming = Some(key);
+                model.ui.name_typed = None;
             }
         }
-        Action::Renamed { key, text } => {
-            if model.ui.naming.as_ref() != Some(&key) {
-                return fx;
-            }
-            model.ui.naming = None;
-            let joined = text.split_whitespace().collect::<Vec<_>>().join(" ");
-            let text: String = joined.chars().take(NAME).collect();
-            if let Some(k) = model.pack.skins.iter_mut().find(|k| k.name == key)
-                && text != k.shown()
-            {
-                if !text.is_empty() {
-                    (k.title, k.source) = (text.clone(), "typed".into());
-                }
-                fx.push(Effect::KeepName {
-                    file: k.file.clone(),
-                    text,
-                });
-            }
-        }
+        Action::Typing(text) => model.ui.name_typed = Some(text),
+        Action::Renamed { key, text } => rename(model, &key, &text, &mut fx),
         Action::RenameLeft => model.ui.naming = None,
+        Action::KeepTyped => {}
         Action::Own(key) => {
             let on = model.s.own.get(&key).copied().unwrap_or(false);
             model.s.own.insert(key, !on);

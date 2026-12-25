@@ -36,6 +36,8 @@ pub struct Ui {
     pub flipped: BTreeSet<String>,
     /// The own mod whose name is a box right now.
     pub naming: Option<String>,
+    /// What stands in that box, once something was typed.
+    pub name_typed: Option<String>,
 }
 
 impl Default for Ui {
@@ -53,6 +55,7 @@ impl Default for Ui {
             peek: None,
             pictures: crate::action::Pictures::default(),
             naming: None,
+            name_typed: None,
             flipped: BTreeSet::new(),
         }
     }
@@ -107,6 +110,19 @@ impl Model {
         if !crate::flow::allows(self, &action) {
             return Vec::new();
         }
+        // another tab, a list or Install: what stands in an open name box is kept first
+        let mut kept = Vec::new();
+        use crate::flow::Act;
+        let leaves = matches!(
+            action,
+            Action::Toggle(_) | Action::KeepTyped | Action::Flow(Act::Go | Act::Link(_))
+        );
+        if leaves && let (Some(key), Some(text)) = (self.ui.naming.clone(), self.ui.name_typed.take()) {
+            crate::act::rename(self, &key, &text, &mut kept);
+        }
+        if matches!(action, Action::KeepTyped | Action::Flow(Act::Go)) {
+            self.ui.naming = None;
+        }
         // a picture is not remembered over another tab or another kind of mod
         if matches!(
             action,
@@ -123,7 +139,9 @@ impl Model {
         crate::flow::after(self, &action, &mut effects);
         self.pack.follow(&mut self.s);
         self.peek_after();
-        effects
+        // the name is kept before anything that follows from the action
+        kept.append(&mut effects);
+        kept
     }
 
     /// What is on the screen now.

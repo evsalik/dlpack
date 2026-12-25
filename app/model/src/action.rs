@@ -89,6 +89,10 @@ pub enum Action {
     OwnNames(Vec<crate::setup::OwnName>),
     /// A click on the name of an own mod: it becomes a box to type in.
     Rename(String),
+    /// What stands in that box, after everything typed.
+    Typing(String),
+    /// Keeps what is typed and shuts the box: before the window closes.
+    KeepTyped,
     /// That box is left or Enter is pressed. "" gives the name that was found.
     Renamed { key: String, text: String },
     /// Escape in that box: what was typed is dropped.

@@ -806,7 +806,11 @@ impl Session {
     }
 
     fn plan_on(&self, ctx: &Context, c: &Choices) -> Result<(Window, Plan), String> {
-        let w = apply(ctx, &self.pack, &self.env, c);
+        let mut w = apply(ctx, &self.pack, &self.env, c);
+        // the log calls a mod of the player's own what the window calls it
+        for (file, shown) in self.own_shown(ctx) {
+            w.foreign_titles.insert(file, shown.title);
+        }
         let picked = w.state(&self.pack.manifest)?;
         let plan = plan::build(ctx, &self.pack.manifest, &picked, &self.env);
         Ok((w, plan))
