@@ -202,7 +202,8 @@ def keys(args):
 
 def build(_):
     shutil.rmtree(PROGRAMS, ignore_errors=True)
-    command = ['cargo', 'test', *TESTS, '--no-run', '--message-format=json-render-diagnostics']
+    # --tests: without it cargo also links every example, which holds no test. clippy still looks at them.
+    command = ['cargo', 'test', *TESTS, '--tests', '--no-run', '--message-format=json-render-diagnostics']
     done = subprocess.run(command, cwd=APP, stdout=subprocess.PIPE)
     if done.returncode:
         sys.exit(done.returncode)

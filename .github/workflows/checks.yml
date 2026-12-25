@@ -278,9 +278,16 @@ jobs:
           restore-keys: ${{ steps.keys.outputs.deps-prefix }}
       - name: compile the tests
         id: build
-        run: cargo test --workspace --no-run
+        # --tests: without it cargo also links every example, which holds no test. clippy still looks at them
+        run: cargo test --workspace --tests --no-run
+      # the examples in the comments by themselves, as --tests leaves them out. Both run, whatever the first says
       - name: tests
-        run: cargo test --workspace --no-fail-fast
+        shell: bash
+        run: |
+          failed=0
+          cargo test --workspace --tests --no-fail-fast || failed=1
+          cargo test --workspace --doc --no-fail-fast || failed=1
+          exit $failed
       # kept for later runs: only from main, and whenever it compiled: a failed test must not leave the next run
       # with nothing
       - name: leave only the dependencies
