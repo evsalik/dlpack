@@ -62,7 +62,8 @@ impl Left {
         let mut text = String::new();
         GzDecoder::new(self.packed).read_to_string(&mut text).unwrap();
         let left: Value = serde_json::from_str(&text).unwrap();
-        let (pc, root) = (&left["versions"][version], temp(&format!("left-{case}")));
+        let pc = &left["versions"][version];
+        let root = as_on_disk(temp(&format!("left-{case}")));
         for dir in pc["empty"].as_array().unwrap() {
             std::fs::create_dir_all(root.join(dir.as_str().unwrap())).unwrap();
         }
@@ -84,6 +85,16 @@ impl Left {
             "{version}, {case}: {said}"
         );
         let _ = std::fs::remove_dir_all(&root);
+    }
+}
+
+/// `dir` as the disk spells it: the app says the game's folder so, and on Windows a temp folder can be given with a
+/// short name (`RUNNER~1` on GitHub's machines).
+fn as_on_disk(dir: PathBuf) -> PathBuf {
+    let full = std::fs::canonicalize(&dir).unwrap();
+    match full.to_str().unwrap().strip_prefix(r"\\?\") {
+        Some(plain) => plain.into(),
+        None => full,
     }
 }
 
