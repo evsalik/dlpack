@@ -48,6 +48,14 @@ fn read_env(options: &Options, pack: &Pack) -> Env {
         env.backup_root = dir.join(PRACTICE_BACKUP);
         env.temp_dir = dir.join("temp");
         env.sol_cache_dirs = vec![dir.join("sol-cache")];
+        // a check names the processor, so that a made-up PC is read the same on every machine
+        #[cfg(feature = "test-server")]
+        if let Ok(name) = std::env::var("DLP_CPU") {
+            env.cpu = Some(dlpack_core::env::Cpu {
+                manufacturer: String::new(),
+                name,
+            });
+        }
     }
     env
 }
