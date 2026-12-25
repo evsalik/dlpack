@@ -6,7 +6,7 @@ use crate::pack::{Group, Topic};
 use crate::val::Val;
 use serde::{Deserialize, Serialize};
 
-/// The fifteen panels below the heading.
+/// The panels below the heading.
 #[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 #[serde(rename_all = "lowercase")]
 pub enum Panel {
@@ -25,6 +25,8 @@ pub enum Panel {
     Done,
     Ask,
     Went,
+    /// The introduction of the first start: there while no other panel is, and never the open one of the model.
+    Intro,
 }
 
 impl Panel {

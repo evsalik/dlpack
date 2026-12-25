@@ -714,7 +714,13 @@ fn panel(model: &Model) -> Option<TextPanel> {
         Panel::News => update::news(model),
         Panel::Ask => back::ask(model),
         Panel::Went => back::went(model),
-        Panel::Map | Panel::Graphics | Panel::Network | Panel::Sound | Panel::Mods | Panel::Yours => {
+        Panel::Map
+        | Panel::Graphics
+        | Panel::Network
+        | Panel::Sound
+        | Panel::Mods
+        | Panel::Yours
+        | Panel::Intro => {
             return None;
         }
     };

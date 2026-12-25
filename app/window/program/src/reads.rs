@@ -246,3 +246,32 @@ fn every_state_of_an_install_is_read_and_walked(cx: &mut TestAppContext) {
         check(name, &frame.clone(), &view, cx);
     }
 }
+
+#[gpui::test]
+fn the_introduction_is_read_and_its_switch_is_a_stop(cx: &mut TestAppContext) {
+    let (frame, cx) = &mut open(cx);
+    let setup = include_str!("../../../model/tests/setups/first-4k.json");
+    let mut with: serde_json::Value = serde_json::from_str(setup).expect("the engine's setup");
+    with["choices"]["clean"] = "on".into();
+    let mut off = with.clone();
+    off["choices"]["clean"] = "off".into();
+    with["clean"] = serde_json::json!({ "on": true, "other": off });
+    let mut model = Model::new();
+    model.apply(Action::Load {
+        setup: serde_json::from_value(with).expect("a setup"),
+        picks: None,
+    });
+    let view = model.view();
+    let intro = view.intro.clone().expect("the introduction");
+    check("the introduction", frame, &view, cx);
+
+    let read = said(&tree(cx));
+    let how = intro.how.expect("how to go on");
+    for words in [&intro.title, &intro.what, &how, &intro.safe] {
+        assert!(read.contains(words.as_str()), "\"{words}\" is not read:\n{read}");
+    }
+    let stops = walk("the introduction", cx);
+    let switch = stops.iter().find(|(role, _)| *role == Role::Switch);
+    let (_, name) = switch.unwrap_or_else(|| panic!("no switch among {stops:?}"));
+    assert!(name.starts_with("Start clean (recommended)"), "{name}");
+}
