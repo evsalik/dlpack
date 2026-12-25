@@ -743,6 +743,84 @@ mod installs {
         assert_eq!(pc.session().setup("test").skins[0].title, "Wraith skin");
     }
 
+    /// A model of Wraith's, and an `addoninfo.txt` that gives it a title.
+    fn titled(title: &str) -> Vec<u8> {
+        let held = format!("addontitle \"{title}\"");
+        let mut tree = Vec::new();
+        let entry = |tree: &mut Vec<u8>, ext: &str, dir: &str, name: &str, held: &[u8]| {
+            for s in [ext, dir, name] {
+                tree.extend_from_slice(s.as_bytes());
+                tree.push(0);
+            }
+            tree.extend_from_slice(&crc32fast::hash(held).to_le_bytes());
+            tree.extend_from_slice(&(held.len() as u16).to_le_bytes());
+            tree.extend_from_slice(&0x7fffu16.to_le_bytes());
+            tree.extend_from_slice(&[0; 8]);
+            tree.extend_from_slice(&0xffffu16.to_le_bytes());
+            tree.extend_from_slice(held);
+            tree.extend_from_slice(&[0, 0]);
+        };
+        entry(&mut tree, "vmdl_c", "models/heroes_wip/wraith", "a", b"");
+        entry(&mut tree, "txt", " ", "addoninfo", held.as_bytes());
+        tree.push(0);
+        let mut out = Vec::new();
+        for n in [0x55aa_1234u32, 2, tree.len() as u32, 0, 0, 0, 0] {
+            out.extend_from_slice(&n.to_le_bytes());
+        }
+        out.extend_from_slice(&tree);
+        out
+    }
+
+    /// The list of names as a pass saves it.
+    fn listed(pc: &Pc, lines: &str) {
+        let list = format!(
+            "{{\"schema\":1,\"serial\":1,\"file\":{{\"path\":\"modnames/{}.txt\",\"size\":{},\"sha256\":\"{}\"}}}}",
+            "0".repeat(16),
+            lines.len(),
+            "0".repeat(64)
+        );
+        put(&pc.root.join("modnames/names.txt"), lines);
+        put(&pc.root.join("modnames/modnames.json"), list);
+    }
+
+    #[test]
+    fn a_name_of_the_list_goes_before_the_files_own_and_a_typed_one_before_both() {
+        need_pack!();
+        let _t = turn();
+        let pc = Pc::new("own-listed");
+        let bytes = titled("Inside title");
+        put(&pc.addon("pak50_dir.vpk"), &bytes);
+        let session = pc.session();
+        let shown = |s: &Session| {
+            let skin = s.setup("test").skins.remove(0);
+            (skin.title, skin.about, skin.source)
+        };
+        assert_eq!(shown(&session).0, "Inside title");
+        listed(
+            &pc,
+            &format!("m1\tFrom the list\t{:08x}\n", crc32fast::hash(&bytes)),
+        );
+        // nothing is read of the file before it was read once
+        session.own_names();
+        assert_eq!(
+            shown(&session),
+            (
+                "From the list".into(),
+                "From GameBanana. Skin, pak50".into(),
+                "list"
+            )
+        );
+        assert_eq!(session.own_names()[0].shown.title, "From the list");
+        let names = session.keep_name("pak50", "Typed");
+        assert_eq!(names[0].shown.title, "Typed");
+        let names = session.keep_name("pak50", "");
+        assert_eq!(names[0].shown.title, "From the list");
+        // the found name, typed again, is no typed one
+        session.keep_name("pak50", "From the list");
+        listed(&pc, "m1\tAnother\t00000000\n");
+        assert_eq!(shown(&session).0, "Inside title");
+    }
+
     #[test]
     fn damaged_notes_are_no_error_and_a_file_written_anew_is_read_again() {
         need_pack!();

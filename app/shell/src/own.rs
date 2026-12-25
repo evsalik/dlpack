@@ -1,16 +1,18 @@
-//! What the player's own mods are called. The name shown is the first of: what the player typed, what the mod file
-//! says of itself, a description made from its file list. It is only shown: the picks know a mod by the name the
+//! What the player's own mods are called. The name shown is the first of: what the player typed, what GameBanana
+//! calls the file (the saved list of modnames.rs), what the mod file says of itself, a description made from its file
+//! list. It is only shown: the picks know a mod by the name the
 //! page gave it (`Skin::name`), and no name found here goes into a key.
 //!
 //! own-mods.json, beside last-picks.json, keeps the typed names by the CRC32 and size of the whole mod file, so a
 //! name stays with its mod when an install moves it to another number. `seen` saves reading a file twice.
+use crate::modnames::ModNames;
 use crate::setup::Session;
 use dlpack_core::addons::{Slot, SlotKind};
 use dlpack_core::context::Context;
 use dlpack_core::ps::eq_ci;
 use dlpack_core::{own, vpk};
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::time::UNIX_EPOCH;
@@ -45,7 +47,7 @@ pub struct Shown {
     pub title: String,
     /// The line under the name.
     pub about: String,
-    /// "typed", "inside" or "none".
+    /// "typed", "list", "inside" or "none".
     pub source: &'static str,
 }
 
@@ -119,10 +121,15 @@ impl Kept {
             .map(|s| s.crc.as_str())
     }
 
-    fn typed_for(&self, slot: &Slot) -> Option<&str> {
+    /// The CRC32 and size of a slot's file, if it has been read.
+    fn sum_of(&self, slot: &Slot) -> Option<(&str, u64)> {
         let stamp = stamp(&dir_file(slot)?)?;
-        let crc = self.known(&slot.name, stamp)?;
-        self.typed.get(&format!("{crc}-{}", stamp.0)).map(String::as_str)
+        Some((self.known(&slot.name, stamp)?, stamp.0))
+    }
+
+    fn typed_for(&self, slot: &Slot) -> Option<&str> {
+        let (crc, size) = self.sum_of(slot)?;
+        self.typed.get(&format!("{crc}-{size}")).map(String::as_str)
     }
 }
 
@@ -139,9 +146,16 @@ fn line(first: &str, slot: &Slot) -> String {
     }
 }
 
-/// How a mod is shown when the player has typed nothing.
-fn found(slot: &Slot) -> Shown {
+/// How a mod is shown when the player has typed nothing. `listed`: what the list of names calls it.
+fn found(slot: &Slot, listed: Option<&str>) -> Shown {
     let described = own::describe(slot.paths.keys().filter(|_| slot.readable));
+    if let Some(title) = listed {
+        return Shown {
+            title: title.to_string(),
+            about: line(&format!("From GameBanana. {}", described.kinds), slot),
+            source: "list",
+        };
+    }
     let about = dir_file(slot)
         .and_then(|f| vpk::read_entry(&f, "addoninfo.txt", INFO_LIMIT).ok().flatten())
         .map(|bytes| own::about(&bytes))
@@ -173,7 +187,7 @@ fn found(slot: &Slot) -> Shown {
 }
 
 /// How a mod is shown, with what the player typed for it.
-pub(crate) fn shown(slot: &Slot, typed: Option<&str>) -> Shown {
+pub(crate) fn shown(slot: &Slot, typed: Option<&str>, listed: Option<&str>) -> Shown {
     match typed {
         Some(title) => {
             let described = own::describe(slot.paths.keys().filter(|_| slot.readable));
@@ -183,7 +197,7 @@ pub(crate) fn shown(slot: &Slot, typed: Option<&str>) -> Shown {
                 source: "typed",
             }
         }
-        None => found(slot),
+        None => found(slot, listed),
     }
 }
 
@@ -200,8 +214,28 @@ impl Session {
     /// How every own mod is shown, from what is known already.
     pub(crate) fn own_shown(&self, ctx: &Context) -> Vec<(String, Shown)> {
         let kept = load(self.kept_in().as_deref());
+        let listed = self.listed(ctx, &kept);
         foreign(ctx)
-            .map(|slot| (slot.name.clone(), shown(slot, kept.typed_for(slot))))
+            .map(|slot| {
+                let title = listed.get(&slot.name).map(String::as_str);
+                (slot.name.clone(), shown(slot, kept.typed_for(slot), title))
+            })
+            .collect()
+    }
+
+    /// What the saved list of names calls the own mods that have been read, by "pakNN_dir.vpk". The list is only
+    /// opened when there is such a mod.
+    fn listed(&self, ctx: &Context, kept: &Kept) -> BTreeMap<String, String> {
+        let sums: Vec<(&str, &str)> = foreign(ctx)
+            .filter_map(|slot| Some((slot.name.as_str(), kept.sum_of(slot)?.0)))
+            .collect();
+        let Some(store) = crate::store(self.options.sandbox.as_deref()) else {
+            return BTreeMap::new();
+        };
+        let wanted: BTreeSet<String> = sums.iter().map(|(_, crc)| crc.to_string()).collect();
+        let titles = ModNames::new(&store).find(&wanted);
+        sums.iter()
+            .filter_map(|(name, crc)| Some((name.to_string(), titles.get(*crc)?.clone())))
             .collect()
     }
 
@@ -236,12 +270,17 @@ impl Session {
 
     fn named(&self, ctx: &Context, kept: &Kept) -> Vec<Named> {
         let names = crate::setup::skins(ctx);
+        let listed = self.listed(ctx, kept);
         foreign(ctx)
             .filter_map(|slot| {
                 let (_, skin) = names.iter().find(|(file, _)| eq_ci(file, &slot.name))?;
                 Some(Named {
                     key: skin.name.clone(),
-                    shown: shown(slot, kept.typed_for(slot)),
+                    shown: shown(
+                        slot,
+                        kept.typed_for(slot),
+                        listed.get(&slot.name).map(String::as_str),
+                    ),
                 })
             })
             .collect()
@@ -263,7 +302,9 @@ impl Session {
         };
         let key = format!("{}-{}", seen.crc, seen.size);
         let text = own::clean(text, TYPED);
-        if text.is_empty() || text == found(slot).title {
+        let listed = self.listed(ctx, &kept);
+        let title = listed.get(&slot.name).map(String::as_str);
+        if text.is_empty() || text == found(slot, title).title {
             kept.typed.remove(&key);
         } else {
             kept.typed.insert(key, text);

@@ -40,7 +40,9 @@ struct List {
 
 /// "modnames/<16 hex>.txt", in small letters.
 fn good_path(path: &str) -> bool {
-    let name = path.strip_prefix("modnames/").and_then(|p| p.strip_suffix(".txt"));
+    let name = path
+        .strip_prefix("modnames/")
+        .and_then(|p| p.strip_suffix(".txt"));
     name.is_some_and(|n| is_hex(n, 16) && n == n.to_ascii_lowercase())
 }
 

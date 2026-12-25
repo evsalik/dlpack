@@ -10,7 +10,11 @@ use std::sync::atomic::AtomicBool;
 const BHOP: &str = "Bhop timer feedback sound + air strafe guide";
 
 fn text(lines: &[&str]) -> Vec<u8> {
-    lines.iter().map(|l| format!("{l}\n")).collect::<String>().into_bytes()
+    lines
+        .iter()
+        .map(|l| format!("{l}\n"))
+        .collect::<String>()
+        .into_bytes()
 }
 
 fn path_of(bytes: &[u8]) -> String {
@@ -65,7 +69,14 @@ fn the_list_comes_and_a_checksum_finds_its_name() {
     assert_eq!(title(&names, "deadbeef"), None);
     assert!(dir.join("modnames.json").is_file() && dir.join("names.txt").is_file());
     // a new start reads what was saved
-    assert_eq!(title(&ModNames::new(&Store::new(dir.parent().unwrap().into())), "a1698d83").as_deref(), Some(BHOP));
+    assert_eq!(
+        title(
+            &ModNames::new(&Store::new(dir.parent().unwrap().into())),
+            "a1698d83"
+        )
+        .as_deref(),
+        Some(BHOP)
+    );
     assert_eq!(pass(&names, &server), Outcome::Current);
 }
 
@@ -76,7 +87,13 @@ fn nothing_but_the_two_files_is_asked_for() {
     publish(&server, 1, &bytes);
     pass(&names, &server);
     title(&names, "a1698d83");
-    assert_eq!(server.take_asked(), ["raw/modnames.json".to_string(), format!("raw/{}", path_of(&bytes))]);
+    assert_eq!(
+        server.take_asked(),
+        [
+            "raw/modnames.json".to_string(),
+            format!("raw/{}", path_of(&bytes))
+        ]
+    );
 }
 
 #[test]
