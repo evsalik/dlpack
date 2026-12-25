@@ -421,10 +421,14 @@ impl Pack {
         let of = |id: &str| {
             let v = Val::text(id);
             let far = d.id == "farz" && id == "6000";
+            let figure = d.opts.iter().find(|o| o.id == v).and_then(|o| o.cost).is_some()
+                || far && self.far() != 1.0
+                || d.see.is_some() && id == "on" && d.cost != 0.0;
             let lines = if far { self.far() } else { 1.0 };
             Neighbour {
                 id: id.to_string(),
                 factor: lines * (1.0 + self.cost(s, d, Some(v)) / 100.0),
+                figure,
             }
         };
         let (low, high) = exact.around(n);
@@ -457,4 +461,6 @@ pub(crate) struct Neighbour {
     pub id: String,
     /// What the row multiplies the FPS with when it stands on that choice.
     pub factor: f64,
+    /// The pack gives a figure for it.
+    pub figure: bool,
 }

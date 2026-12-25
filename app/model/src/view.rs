@@ -287,6 +287,84 @@ pub struct ChoiceView {
     pub options: Vec<OptionView>,
     /// The two boxes "W × H" of the picture size, only in that row.
     pub size: Option<SizeView>,
+    /// The drawer of a row with a proven stretch, open or shut. It is there while the picked choice carries the
+    /// arrow: a click on that choice is then `Action::Tune`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tune: Option<Box<TuneView>>,
+}
+
+/// The drawer under a row: a track, its labels and a number box.
+///
+/// The track is measured in places. 0 to `places - 1` are the numbers, one step apart, and they lie on 0 to `span`
+/// of it. With `last` one more place, `places`, stands at its right end; between `span` and that the knob jumps to
+/// the nearer one. A drag, a key or a click on a label is `Action::Exact { id, place }`.
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
+pub struct TuneView {
+    pub open: bool,
+    pub places: usize,
+    pub last: bool,
+    pub span: f64,
+    /// The place the knob stands at.
+    pub at: usize,
+    /// Every named stop and both ends of the numbers, from left to right. They are the labels under the track.
+    pub stops: Vec<StopView>,
+    /// What stands in the number box: "7500", "24 ms", "Own" at the last stop.
+    pub text: String,
+    /// "6000 to 12000 only", after a typed number was refused: it stands instead of the labels.
+    pub refused: Option<String>,
+    /// The mustard dot (`best`, not drawn while `off`) and the ring for what is in the game.
+    pub marks: Marks,
+    /// For a screen reader, the slider: "Draw distance, 7500, recommended 6000".
+    pub said: String,
+    /// The number picked, None at the last stop.
+    pub value: Option<f64>,
+    /// The ends of the numbers, and their step.
+    pub min: f64,
+    pub max: f64,
+    pub step: f64,
+    /// The name of the last stop, "Game's own".
+    pub last_label: Option<String>,
+    /// For a row too narrow for the figure of the picked choice, which then leaves the row: the row's foot line
+    /// with the figure in it. Only with a value of one's own in the row and a figure to say.
+    pub crowded: Option<Hint>,
+}
+
+impl TuneView {
+    /// The highest place there is. Home and End go to 0 and here.
+    pub fn end(&self) -> usize {
+        self.places - usize::from(!self.last)
+    }
+
+    /// Where a place lies on the track, 0 to 1.
+    pub fn share_of(&self, place: usize) -> f64 {
+        if place >= self.places {
+            1.0
+        } else {
+            self.span * place as f64 / (self.places - 1) as f64
+        }
+    }
+
+    /// The place the knob jumps to from a point of the track, 0 to 1.
+    pub fn place_at(&self, share: f64) -> usize {
+        if self.last && share > (self.span + 1.0) / 2.0 {
+            return self.places;
+        }
+        ((share / self.span).clamp(0.0, 1.0) * (self.places - 1) as f64).round() as usize
+    }
+}
+
+/// A label under the track.
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
+pub struct StopView {
+    pub place: usize,
+    pub share: f64,
+    pub label: String,
+    /// It stands for a named choice. Where labels are too close, an unnamed one goes first.
+    pub named: bool,
+    /// A tick on the track.
+    pub tick: bool,
+    /// The knob stands here: the label is in INK.
+    pub on: bool,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
@@ -325,6 +403,18 @@ pub struct SliderView {
     /// The value beside it, "75%".
     pub text: String,
     pub marks: Marks,
+    /// The value beside it is a box to type in: only with a pack that has finer steps than the four.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub entry: Option<EntryView>,
+}
+
+/// The number box of a slider with steps. What is typed goes in as `Action::ExactTyped`.
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
+pub struct EntryView {
+    /// "25 to 100 only", after a typed number was refused.
+    pub refused: Option<String>,
+    pub min: f64,
+    pub max: f64,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]

@@ -316,6 +316,7 @@ pub(crate) fn use_recommended(model: &mut Model, fx: &mut Vec<Effect>) {
         Some(aside) => merge(model, &model.s, &aside.after, &aside.mine),
         None => model.s.clone(),
     };
+    model.ui.tuned = None;
     model.pack.reset(&mut model.s);
     for k in &model.pack.skins {
         if let Some(on) = model.s.skins.get_mut(&k.name) {

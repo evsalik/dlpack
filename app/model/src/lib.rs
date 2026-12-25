@@ -26,6 +26,7 @@ mod rows;
 mod rules;
 pub mod setup;
 mod show;
+mod tune;
 pub mod val;
 pub mod view;
 
