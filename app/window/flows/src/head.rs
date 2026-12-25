@@ -66,7 +66,7 @@ impl Cues {
 
 /// The element id of a link in the line under the heading.
 fn link_id(link: Link) -> ElementId {
-    ("head-link", link as usize).into()
+    ElementId::Name(format!("head-link {link:?}").into())
 }
 
 /// What `Effect::Focus` means in the head: the key whose `Kit::focus_handle` gets the focus. None: not here.

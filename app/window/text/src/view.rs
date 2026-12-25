@@ -30,7 +30,7 @@ type OnLink = Rc<dyn Fn(&Link, &mut Window, &mut App)>;
 /// The id of the link that does `act`, for setting the keyboard focus on it:
 /// `kit.focus_handle(Key::new(&link_id(act)), cx)`.
 pub fn link_id(act: Link) -> ElementId {
-    ElementId::from(("text-link", act as usize))
+    ElementId::Name(format!("text-link {act:?}").into())
 }
 
 /// The blocks of a panel under one another, [`WIDTH`] wide and [`TextBlocks::height`] high.
