@@ -4,12 +4,12 @@ use std::collections::HashMap;
 
 use dlpack_kit::{ARCHIVO_400, ARCHIVO_500, ARCHIVO_600, Type, gap_in};
 use dlpack_model::view::{Control, RowKey, RowView};
-use dlpack_model::{Action, Model, Panel, Val};
+use dlpack_model::{Action, Group, Model, Panel, Val};
 use harfrust::{FontRef, ShaperData, UnicodeBuffer};
 use serde_json::{Value, json};
 
 use crate::choice::{beside_choices, choice};
-use crate::picture::behind_width;
+use crate::picture::{behind_width, drawn_eye, folder};
 use crate::row::name_room;
 use crate::switch::beside_switch;
 
@@ -36,41 +36,81 @@ fn fonts() -> impl Fn(&str, Type) -> f32 {
     }
 }
 
-/// The rows that have pictures, on a PC that has the pack or never had it.
+/// The settings the pictures of `previews.json` are of, each with the choices it has one for.
+fn published() -> std::collections::BTreeMap<String, Vec<String>> {
+    let list: Value = serde_json::from_str(include_str!("../../../../previews.json")).expect("previews.json");
+    let mut of = std::collections::BTreeMap::<String, Vec<String>>::new();
+    for file in list["files"].as_array().expect("files") {
+        let path = file["path"].as_str().expect("a path");
+        let (row, choice) = path.split_once('/').expect("setting/choice.webp");
+        let choice = choice.strip_suffix(".webp").expect("a WebP");
+        of.entry(row.to_string()).or_default().push(choice.to_string());
+    }
+    of
+}
+
+/// The published pictures' rows, on a PC that has the pack or never had it, with each mod in the group
+/// the pack itself puts it in.
 fn model(installed: bool) -> Model {
     let setup = if installed {
         include_str!("../../../model/tests/setups/installed-1080.json")
     } else {
         include_str!("../../../model/tests/setups/first-4k.json")
     };
+    let mut setup: Value = serde_json::from_str(setup).expect("a setup");
+    let manifest: Value =
+        serde_json::from_str(include_str!("../../../../pack/manifest.json")).expect("the pack's manifest");
+    for m in setup["mods"].as_array_mut().expect("mods") {
+        let of_pack = manifest["mods"].as_array().expect("mods");
+        if let Some(there) = of_pack.iter().find(|p| p["name"] == m["name"])
+            && let Some(group) = there["category"].as_str()
+        {
+            m["group"] = group.into();
+        }
+    }
     let mut model = Model::new();
     model.apply(Action::Load {
-        setup: serde_json::from_str(setup).expect("the engine's setup"),
+        setup: serde_json::from_value(setup).expect("the engine's setup"),
         picks: None,
     });
-    let pictures: Value = json!({
-        "light": ["game", "brighter", "sol"], "low": ["off", "on"], "snow": ["off", "ground", "falling"],
-        "fov": ["3"], "preset": ["comp", "bal", "qual"], "textures": ["4", "3", "2", "1", "0"],
-        "shader": ["low", "med", "high"], "farz": ["6000", "default"], "see-far": ["off", "on"],
-        "see-heroes": ["off", "on"], "mod-hud": ["off", "on"], "mod-particle-pruning": ["off", "on"],
-        "mod-flat-hp-bars": ["off", "on"],
-    });
     model.apply(Action::Pictures(
-        serde_json::from_value(pictures).expect("rows and choices"),
+        serde_json::from_value(json!(published())).expect("rows and choices"),
     ));
     model
 }
 
-/// Every row with an eye that is shown, on all tabs.
+/// Every row with an eye that is shown, on all tabs and in every group of mods.
 fn rows(model: &mut Model) -> Vec<RowView> {
     let mut rows = Vec::new();
     for panel in [Panel::Map, Panel::Graphics, Panel::Mods] {
         model.apply(Action::Toggle(panel));
         model.apply(Action::Fine);
-        rows.extend(model.view().rows.expect("a panel with rows").rows);
+        let groups: &[Group] = if panel == Panel::Mods {
+            &Group::ALL
+        } else {
+            &[Group::Fps]
+        };
+        for group in groups {
+            model.apply(Action::Group(*group));
+            rows.extend(model.view().rows.expect("a panel with rows").rows);
+        }
     }
-    rows.retain(|row| row.shown && row.eye.is_some() && !row.half);
+    rows.retain(|row| row.shown && drawn_eye(row).is_some());
     rows
+}
+
+#[test]
+fn every_published_picture_has_a_row_with_an_eye() {
+    for installed in [true, false] {
+        let rows = rows(&mut model(installed));
+        let with_eye: Vec<String> = rows.iter().filter_map(|row| folder(&row.key)).collect();
+        for of in published().keys() {
+            assert!(
+                with_eye.contains(of),
+                "no row draws an eye for the pictures of {of}: {with_eye:?}"
+            );
+        }
+    }
 }
 
 /// How much room the name of a row has beyond what it needs. None: this kind of row never cuts it.
@@ -102,7 +142,11 @@ fn check(model: &mut Model, state: &str) -> usize {
 fn a_row_with_an_eye_has_its_whole_name_whatever_is_picked() {
     for installed in [true, false] {
         let mut m = model(installed);
-        assert_eq!(check(&mut m, "at the start"), 13, "rows with an eye");
+        assert_eq!(
+            check(&mut m, "at the start"),
+            published().len(),
+            "rows with an eye"
+        );
         for row in ["light", "snow", "preset", "textures", "shader", "farz"] {
             let options = &m.pack.by(row).expect("a row of the pack").opts;
             let values: Vec<Val> = options.iter().map(|o| o.id.clone()).collect();

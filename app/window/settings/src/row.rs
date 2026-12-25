@@ -186,11 +186,7 @@ pub fn name_room(row: &RowView, behind: f32, room: f32, width: Measure) -> f32 {
         .sum();
     // in a half row the notes stand under the name
     let beside = if row.half { behind } else { behind + beside };
-    let free = if row.eye.is_some() && !row.half {
-        FREE_BY_EYE
-    } else {
-        FREE
-    };
+    let free = if row.eye.is_some() { FREE_BY_EYE } else { FREE };
     room - beside - free
 }
 

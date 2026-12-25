@@ -122,7 +122,8 @@ impl Draw<'_> {
         // the line with the kinds was the first thing of the panel
         let mut nth = 1;
         for (n, line) in lines.into_iter().enumerate() {
-            let row = line.rows[0].0;
+            // a line of two half rows has a picture for each of them
+            let on_line: Vec<&RowView> = line.rows.iter().map(|(row, _)| *row).collect();
             let (share, right, down) = at(nth);
             nth += line.rows.len();
             let whole = self.fade;
@@ -131,7 +132,10 @@ impl Draw<'_> {
             self.fade = whole;
             self.ends.row(height);
             column = column.row(height, crate::row::beside(element, right, down, height));
-            if let Some((height, element)) = self.picture(row) {
+            for row in on_line {
+                let Some((height, element)) = self.picture(row) else {
+                    continue;
+                };
                 column = column.row(height, element);
             }
         }
