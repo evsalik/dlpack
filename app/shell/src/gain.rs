@@ -59,6 +59,10 @@ pub struct Loaded {
 /// What of the pack is in the game.
 #[derive(Debug, Clone, Default)]
 pub struct InGame {
+    /// The settings were measured by themselves (`tested.config` in the manifest): what their one row shows is the
+    /// sum of `settings` times this. The mods' figures overlap, so the total is not made of that row. None: no such
+    /// figure, the row is the sum.
+    pub config_scale: Option<f64>,
     /// The settings with their figure, percent: "Settings" (the pack's own lines) first, then the draw distance,
     /// the switches that are on, the choices with a figure other than 0, and what the pack's config gained since
     /// (`configGains`) unless the old line is still in the game. Empty without the pack's lines.
@@ -74,6 +78,16 @@ impl InGame {
     fn settings_total(&self) -> f64 {
         let known = self.settings.iter().filter_map(|s| s.1);
         100.0 * (known.fold(1.0, |f, x| f * (1.0 + x / 100.0)) - 1.0)
+    }
+
+    /// The same as the one row "Settings" shows it.
+    fn settings_shown(&self) -> f64 {
+        match self.config_scale {
+            Some(scale) if !self.settings.is_empty() => {
+                100.0 * ((1.0 + self.settings_total() / 100.0) * scale - 1.0)
+            }
+            _ => self.settings_total(),
+        }
     }
 
     fn factor(&self) -> f64 {
@@ -148,7 +162,6 @@ pub fn between(before: &InGame, after: &InGame) -> Gain {
         });
     };
 
-    let (was, is) = (before.settings_total(), after.settings_total());
     if before.settings.is_empty() != after.settings.is_empty() {
         // all of them at once, as one row
         let known = before
@@ -156,7 +169,8 @@ pub fn between(before: &InGame, after: &InGame) -> Gain {
             .iter()
             .chain(&after.settings)
             .any(|s| s.1.is_some());
-        row("Settings", "settings", known.then(|| step(was, is)));
+        let shown = step(before.settings_shown(), after.settings_shown());
+        row("Settings", "settings", known.then_some(shown));
     } else {
         let find = |list: &InGame, name: &str| list.settings.iter().find(|s| s.0 == name).map(|s| s.1);
         for (name, share) in &after.settings {

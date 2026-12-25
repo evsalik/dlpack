@@ -472,7 +472,11 @@ fn total_line(model: &Model) -> Option<Block> {
 
 /// Further down, the part of that number no switch shows: what the config files give by themselves.
 fn own_share(model: &Model) -> Option<Block> {
-    let x = model.pack.config_fps(&model.s, &["snow", "light"]) / 100.0;
+    let sum = model.pack.config_fps(&model.s, &["snow", "light"]) / 100.0;
+    let x = match model.pack.config_scale {
+        Some(scale) => (1.0 + sum) * scale - 1.0,
+        None => sum,
+    };
     if x == 0.0 || x.is_nan() {
         return None;
     }

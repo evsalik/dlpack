@@ -164,6 +164,12 @@ impl Pack {
             farz: figure("farz"),
             ext: figure("ext"),
         };
+        let e = &self.estimate;
+        let sum = (1.0 + e.base / 100.0) * (1.0 + (e.farz + e.ext) / 100.0);
+        self.config_scale = r
+            .config
+            .filter(|v| v.is_finite() && *v > -100.0)
+            .map(|config| (1.0 + config / 100.0) / sum);
         self.figures = r.figures.clone();
         self.measured = r.measured.is_some();
         if let Some(source) = r.measured.as_ref().filter(|t| !t.is_empty()) {

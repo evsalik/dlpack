@@ -578,6 +578,7 @@ impl Pack {
                 farz: 2.0,
                 ext: 1.0,
             },
+            config_scale: None,
             figures: Vec::new(),
             source: SOURCE.to_string(),
             measured: false,

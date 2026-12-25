@@ -286,6 +286,11 @@ impl Session {
                 out.settings_low = share("low");
             }
             out.settings.extend(parts);
+            out.config_scale = config_figure(&self.pack.manifest).map(|config| {
+                let of = |key: &str| share(key).unwrap_or_default();
+                let sum = (1.0 + of("base") / 100.0) * (1.0 + (of("farz") + of("ext")) / 100.0);
+                (1.0 + config / 100.0) / sum
+            });
         }
         let state = self.state();
         let noted = noted && str_of(prop(&state, "record")) == record_id(ctx);
@@ -595,6 +600,7 @@ impl Session {
                 .cloned()
                 .unwrap_or_default(),
             row_figures: row_figures(&self.pack.manifest),
+            config: config_figure(&self.pack.manifest),
             measured: prop(&self.pack.manifest, "measured")
                 .map(|m| quality::text(m, "about"))
                 .filter(|line| !line.is_empty()),
@@ -936,6 +942,8 @@ pub struct Setup {
     pub estimate: Value,
     /// Row -> choice -> percent, for the rows of `with_figures`, under the page's names. A 0 is a figure too.
     pub row_figures: BTreeMap<String, BTreeMap<String, RowFigure>>,
+    /// What the settings give by themselves, measured, percent. None: the pack has no such figure.
+    pub config: Option<f64>,
     /// The pack's own line on who measured its figures, and on what. None: a pack from before there was one.
     pub measured: Option<String>,
     /// The mods that have a measured figure, [name, percent], in the pack's order.
@@ -1251,6 +1259,12 @@ fn row_figures(manifest: &Value) -> BTreeMap<String, BTreeMap<String, RowFigure>
         }
     }
     out
+}
+
+/// `tested.config` of the manifest.
+fn config_figure(manifest: &Value) -> Option<f64> {
+    let config = prop(manifest, "tested").and_then(|t| prop(t, "config"));
+    number(&str_of(config)).filter(|v| *v > -100.0)
 }
 
 fn switch_rows(manifest: &Value) -> Vec<Switch> {
