@@ -226,7 +226,11 @@ def run(args):
         if not ok:
             failed.append((label, code, said))
 
-    with tempfile.TemporaryDirectory(prefix='dlp-ci-', ignore_cleanup_errors=True) as base:
+    # GitHub's own temp folder lies on the machine's own, fast disk. The one Windows names lies on a slow one (C:),
+    # and an install waits until each file is on the disk. The run on the timer still takes that one: its path has a
+    # short name in it (RUNNER~1), as a player's can.
+    fast = None if os.environ.get('GITHUB_EVENT_NAME') == 'schedule' else os.environ.get('RUNNER_TEMP')
+    with tempfile.TemporaryDirectory(prefix='dlp-ci-', dir=fast, ignore_cleanup_errors=True) as base:
         places = [(*job, Path(base) / str(i)) for i, job in enumerate(jobs)]
         for job in places:
             if job[0]['name'] == ALONE:
