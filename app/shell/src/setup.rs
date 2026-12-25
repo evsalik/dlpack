@@ -537,6 +537,9 @@ impl Session {
         p.farz = match ctx.user_gi.get("r_farz").map(String::as_str) {
             Some(FAR) => FAR,
             _ if !lines => FAR,
+            // neither line on a PC that never had the pack: nobody chose that. Lines for the player's own mods are
+            // enough to make the file theirs. After the pack, a line that is gone can be their pick.
+            None if ctx.first_install && !ctx.user_gi.contains("r_mapextents") => FAR,
             None => "default",
             Some(_) => "keep",
         }
