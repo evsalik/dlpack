@@ -19,6 +19,8 @@ const WIDTH: f32 = 504.0;
 const LEFT: f32 = 172.0;
 const BESIDE: f32 = 32.0;
 const BARS: f32 = WIDTH - LEFT - BESIDE;
+/// Above the bars when they stand under the words.
+const BELOW: f32 = 8.0;
 /// Above the figure and below the words under it.
 const TOP: f32 = 6.0;
 const FOOT: f32 = 4.0;
@@ -91,7 +93,30 @@ struct Line {
     height: f32,
 }
 
+/// Where things stand across.
+struct Columns {
+    /// The room of the words in the figure's place.
+    said: f32,
+    /// The bars and the source: from where, how wide, and whether under the words.
+    x: f32,
+    wide: f32,
+    under: bool,
+}
+
+/// The figure has its column and the bars stand beside it. Words in its place go across, on one line, and the rest
+/// comes under them.
+fn columns(gain: &GainView) -> Columns {
+    let under = gain.figure.is_empty();
+    let (said, x, wide) = if under {
+        (WIDTH, 0.0, WIDTH)
+    } else {
+        (LEFT, LEFT + BESIDE, BARS)
+    };
+    Columns { said, x, wide, under }
+}
+
 struct Layout {
+    across: Columns,
     /// The words in place of the figure.
     statement: Para,
     /// The words under the figure and where they begin.
@@ -125,7 +150,8 @@ fn statement(gain: &GainView) -> Vec<Piece> {
 impl Layout {
     fn of(kit: &Kit, window: &Window, gain: &GainView) -> Layout {
         let mut y = TOP;
-        let statement = Para::new(kit, window, &statement(gain), STATEMENT, LEFT);
+        let across = columns(gain);
+        let statement = Para::new(kit, window, &statement(gain), STATEMENT, across.said);
         y += if gain.figure.is_empty() {
             statement.height()
         } else {
@@ -147,11 +173,11 @@ impl Layout {
         let names = with_bar()
             .map(|b| name_width(kit, window, b))
             .fold(0.0, f32::max)
-            .min(BARS - amounts - 2.0 * COLUMN_GAP);
+            .min(across.wide - amounts - 2.0 * COLUMN_GAP);
         let mut lines = Vec::new();
         let mut top = 0.0;
         for bar in &gain.bars {
-            let room = if bar.share.is_some() { names } else { BARS };
+            let room = if bar.share.is_some() { names } else { across.wide };
             let name = Para::new(kit, window, &[Piece::text(&bar.name)], LINE, room + 0.1);
             let mut height = name.height().max(LINE.line);
             let word = bar.word.as_ref().map(|w| {
@@ -175,11 +201,17 @@ impl Layout {
         if gain.more.is_some() {
             top += LINE.line + LINE_GAP;
         }
-        let source = Para::new(kit, window, &[Piece::text(&gain.source)], LINE, BARS);
+        let source = Para::new(kit, window, &[Piece::text(&gain.source)], LINE, across.wide);
         let source_top = top;
         let bars = (top + source.height()).max(LINE_GAP);
-        let height = left.max(bars);
+        let (bars_top, height) = if across.under {
+            (left + BELOW, left + BELOW + bars)
+        } else {
+            let height = left.max(bars);
+            ((height - bars) / 2.0, height)
+        };
         Layout {
+            across,
             statement,
             words,
             lines,
@@ -188,7 +220,7 @@ impl Layout {
             more,
             source,
             source_top,
-            bars_top: (height - bars) / 2.0,
+            bars_top,
             height,
         }
     }
@@ -241,7 +273,11 @@ impl RenderOnce for Gain {
         } else {
             (format!("{}{}%", gain.sign, gain.figure), Type::FIGURE.line)
         };
-        all = all.child(over((0.0, TOP), (LEFT, high), read("gain-figure", whole)));
+        all = all.child(over(
+            (0.0, TOP),
+            (at.across.said, high),
+            read("gain-figure", whole),
+        ));
         if gain.figure.is_empty() {
             all = all.children(
                 at.statement
@@ -259,8 +295,8 @@ impl RenderOnce for Gain {
             .children(words.read(0, 0.0, *y))
             .children(words.draw(0.0, *y, mid, ink, None));
 
-        let x = LEFT + BESIDE;
-        let room = BARS - at.names - at.amounts - 2.0 * COLUMN_GAP;
+        let (x, wide) = (at.across.x, at.across.wide);
+        let room = wide - at.names - at.amounts - 2.0 * COLUMN_GAP;
         for (n, (bar, line)) in gain.bars.iter().zip(&at.lines).enumerate() {
             let y = at.bars_top + line.top;
             let whole = said([
@@ -269,7 +305,7 @@ impl RenderOnce for Gain {
                 bar.figure.as_deref().unwrap_or_default(),
             ]);
             let whole = read(("gain-bar", n), whole);
-            all = all.child(over((x, y), (BARS, line.height), whole));
+            all = all.child(over((x, y), (wide, line.height), whole));
             all = all.children(line.name.draw(x, y, ink, ink, None));
             if let Some((word, (dx, dy))) = bar.word.as_ref().zip(line.word) {
                 all = all.child(spot(x + dx, y + dy, text(word.clone(), LINE, mid)));
@@ -289,13 +325,13 @@ impl RenderOnce for Gain {
             if let Some(amount) = &bar.figure {
                 let w = kit.width(window, amount, AMOUNT);
                 let amount = text(amount.clone(), AMOUNT, ink);
-                all = all.child(spot(x + BARS - w, middle - LINE.line / 2.0, amount));
+                all = all.child(spot(x + wide - w, middle - LINE.line / 2.0, amount));
             }
         }
         if let Some(more) = &gain.more {
             let y = at.bars_top + at.more;
             let whole = read("gain-more", more.clone());
-            all = all.child(over((x, y), (BARS, LINE.line), whole));
+            all = all.child(over((x, y), (wide, LINE.line), whole));
             all = all.child(spot(x, y, text(more.clone(), LINE, mid)));
         }
         let source_top = at.bars_top + at.source_top;
@@ -307,6 +343,19 @@ impl RenderOnce for Gain {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn words_in_the_figures_place_go_across_and_the_rest_below() {
+        let none = GainView::default();
+        let c = columns(&none);
+        assert_eq!((c.said, c.x, c.wide, c.under), (WIDTH, 0.0, WIDTH, true));
+        let some = GainView {
+            figure: "52".into(),
+            ..GainView::default()
+        };
+        let c = columns(&some);
+        assert_eq!((c.said, c.x, c.wide, c.under), (LEFT, LEFT + BESIDE, BARS, false));
+    }
 
     #[test]
     fn the_figure_counts_from_ten_or_in_tenths() {
