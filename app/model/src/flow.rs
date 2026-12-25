@@ -549,6 +549,9 @@ fn go(model: &mut Model, n: u16, fx: &mut Vec<Effect>) {
     if let Some(group) = there.group {
         model.ui.group = group;
     }
+    if let Some(part) = there.part {
+        model.ui.part = part;
+    }
     // the link goes away with its list: the keyboard goes to the tab, or on to the row's own choices
     fx.push(Effect::Focus(crate::action::Focus::Tab(there.panel)));
     fx.extend(there.row.map(Effect::FocusRow));

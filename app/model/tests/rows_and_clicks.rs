@@ -1,7 +1,7 @@
 //! The rows of a tab and the clicks on them, on the engine's own answers for two made-up PCs.
 
 use dlpack_model::view::{Control, Mark, NoteKind, RowKey, RowView, RowsPanel};
-use dlpack_model::{Action, Effect, Group, Model, Pack, Panel, Picks, Setup, Side, Val};
+use dlpack_model::{Action, Effect, GraphicsPart, Group, Model, Pack, Panel, Picks, Setup, Side, Val};
 use serde_json::{Value, json};
 
 fn setup(installed: bool, change: impl Fn(&mut Value)) -> Setup {
@@ -245,15 +245,10 @@ fn a_row_that_needs_another_waits_and_takes_no_click() {
 }
 
 #[test]
-fn fine_tune_opens_by_itself_when_something_behind_it_is_changed() {
+fn a_row_of_the_preset_picked_on_its_own_makes_it_a_mix_of_ones_own() {
     let mut m = model(true, |_| {});
     m.apply(Action::Toggle(Panel::Graphics));
-    assert!(!m.ui.fine && !row(&m, "textures").shown && !row(&m, "see-far").shown);
-    assert!(
-        m.apply(Action::Fine)
-            .contains(&Effect::FocusRow("textures".into()))
-    );
-    assert!(row(&m, "textures").shown && row(&m, "see-far").shown);
+    m.apply(Action::Part(GraphicsPart::Detail));
     m.apply(pick("textures", 2));
     assert_eq!(m.s.get("textures"), Some(&Val::Num(2.0)));
     assert_eq!(m.pack.label(&m.s, "preset"), "Your own mix");
@@ -261,13 +256,6 @@ fn fine_tune_opens_by_itself_when_something_behind_it_is_changed() {
         m.mine(dlpack_model::Topic::Graphics),
         ["Texture resolution (mip bias): 2"]
     );
-    m.apply(Action::Toggle(Panel::Map));
-    m.apply(Action::Toggle(Panel::Graphics));
-    assert!(m.ui.fine, "something behind it differs");
-    m.apply(pick("preset", "comp"));
-    m.apply(Action::Toggle(Panel::Graphics));
-    m.apply(Action::Toggle(Panel::Graphics));
-    assert!(!m.ui.fine);
 }
 
 #[test]
@@ -589,19 +577,4 @@ fn use_everything_recommended() {
     assert!(s.is("light", "brighter"));
     // what the pack recommends nothing for stays: the resolution, a mod without advice
     assert!(s.is("res", "1440x1080") && s.has("Kill sounds"));
-}
-
-#[test]
-fn less_closes_fine_tune_again() {
-    let mut m = model(true, |_| {});
-    m.apply(Action::Toggle(Panel::Graphics));
-    let shown = |m: &Model, key: RowKey| rows(m).rows.iter().any(|r| r.key == key && r.shown);
-    let textures = || RowKey::Setting("textures".to_string());
-    assert!(shown(&m, RowKey::Fine) && !shown(&m, RowKey::Less) && !shown(&m, textures()));
-    m.apply(Action::Fine);
-    assert!(!shown(&m, RowKey::Fine) && shown(&m, RowKey::Less) && shown(&m, textures()));
-    m.apply(pick("textures", 2.0));
-    m.apply(Action::Less);
-    assert!(shown(&m, RowKey::Fine) && !shown(&m, RowKey::Less) && !shown(&m, textures()));
-    assert_eq!(m.s.get("textures"), Some(&2.into()), "what was picked stays");
 }

@@ -4,7 +4,7 @@
 use dlpack_model::flow::text::{Piece, Say, SayKind, plain};
 use dlpack_model::flow::{Act, Block, Link};
 use dlpack_model::pack::Group;
-use dlpack_model::{Action, Effect, Model, Panel, Val};
+use dlpack_model::{Action, Effect, GraphicsPart, Model, Panel, Val};
 
 const ELSE: &str = "Everything else is as recommended";
 const ALL: &str = "Everything an install puts into the game";
@@ -200,6 +200,16 @@ fn take_me_there_opens_the_tab_of_a_setting_and_names_its_row() {
     let fx = go(&mut m, "Graphics");
     assert_eq!(m.ui.open, Some(Panel::Graphics));
     assert!(fx.contains(&Effect::FocusRow("preset".to_string())), "{fx:?}");
+}
+
+#[test]
+fn take_me_there_opens_the_part_of_graphics_the_change_is_in() {
+    let mut m = model();
+    pick(&mut m, "textures", "1");
+    press(&mut m, Link::Plan);
+    let fx = go(&mut m, "Graphics");
+    assert_eq!(m.ui.part, GraphicsPart::Detail);
+    assert!(fx.contains(&Effect::FocusRow("textures".to_string())), "{fx:?}");
 }
 
 #[test]

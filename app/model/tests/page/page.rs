@@ -191,6 +191,21 @@ impl Page {
         self
     }
 
+    /// The rows of the open tab that can be seen; on Graphics those of every part, one after the other.
+    pub fn every_shown(&mut self) -> Vec<RowView> {
+        let Some(parts) = self.panel().parts else {
+            return self.panel().rows.into_iter().filter(|r| r.shown).collect();
+        };
+        let mut all = Vec::new();
+        for tab in &parts.tabs {
+            self.act(Action::Part(tab.part));
+            all.extend(self.panel().rows.into_iter().filter(|r| r.shown));
+        }
+        let was = parts.tabs.iter().find(|t| t.open).expect("an open part");
+        self.act(Action::Part(was.part));
+        all
+    }
+
     /// The Mods tab at one kind of mod.
     pub fn mods(&mut self, group: Group) -> &mut Page {
         self.tab(Panel::Mods).act(Action::Group(group))

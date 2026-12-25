@@ -4,7 +4,7 @@ use std::collections::HashMap;
 
 use dlpack_kit::{ARCHIVO_400, ARCHIVO_500, ARCHIVO_600, Type, gap_in, wrap_words};
 use dlpack_model::view::{Control, RowKey, RowView};
-use dlpack_model::{Action, Group, Model, Panel, Val};
+use dlpack_model::{Action, GraphicsPart, Group, Model, Panel, Val};
 use harfrust::{FontRef, ShaperData, UnicodeBuffer};
 use serde_json::{Value, json};
 
@@ -84,15 +84,21 @@ fn rows(model: &mut Model) -> Vec<RowView> {
     let mut rows = Vec::new();
     for panel in [Panel::Map, Panel::Graphics, Panel::Mods] {
         model.apply(Action::Toggle(panel));
-        model.apply(Action::Fine);
-        let groups: &[Group] = if panel == Panel::Mods {
-            &Group::ALL
-        } else {
-            &[Group::Fps]
-        };
-        for group in groups {
-            model.apply(Action::Group(*group));
-            rows.extend(model.view().rows.expect("a panel with rows").rows);
+        // Mods shows one kind at a time and Graphics one part; the other tabs are the same whatever they are
+        if panel == Panel::Mods {
+            for group in Group::ALL {
+                model.apply(Action::Group(group));
+                rows.extend(model.view().rows.expect("a panel with rows").rows);
+            }
+            continue;
+        }
+        for part in [GraphicsPart::Main, GraphicsPart::Detail, GraphicsPart::More] {
+            model.apply(Action::Part(part));
+            let all = model.view().rows.expect("a panel with rows").rows;
+            rows.extend(all.into_iter().filter(|row| row.shown));
+            if panel != Panel::Graphics {
+                break;
+            }
         }
     }
     rows.retain(|row| row.shown && drawn_eye(row).is_some());

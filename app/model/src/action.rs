@@ -24,7 +24,7 @@ impl Side {
     }
 }
 
-/// As JSON an action is `{"pick": {"id": "light", "value": "sol"}}`, `{"mod": "HUD++"}`, `"fine"`: a test or a script can
+/// As JSON an action is `{"pick": {"id": "light", "value": "sol"}}`, `{"mod": "HUD++"}`, `"what"`: a test or a script can
 /// write them down.
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
 #[serde(rename_all = "camelCase")]
@@ -45,10 +45,8 @@ pub enum Action {
     Toggle(Panel),
     /// A kind of mod on the Mods tab.
     Group(Group),
-    /// "Fine-tune": the rows behind it are shown from now on.
-    Fine,
-    /// "Less": they go again. What was picked in them stays.
-    Less,
+    /// A part of the Graphics tab.
+    Part(crate::view::GraphicsPart),
     /// "What they do": every mod's line under its name, or away again.
     What,
     /// "All on" / "All off" for the kind of mod that is open.
@@ -101,7 +99,7 @@ pub struct Pictures(pub std::collections::BTreeMap<String, Vec<String>>);
 pub enum Effect {
     /// The picks changed: the engine keeps those that are not in the game yet (keep_picks, after 400 ms of quiet).
     Changed,
-    /// Put the keyboard focus on the first choice of this row ("Fine-tune" leads to the mip bias).
+    /// Put the keyboard focus on the first choice of this row ("Take me there" leads to it).
     FocusRow(String),
     /// Put the cursor into the width box and select what is in it ("Custom" was picked).
     FocusSize,
@@ -219,7 +217,7 @@ mod tests {
         );
         let read = |v| serde_json::from_value::<Action>(v).unwrap();
         assert_eq!(read(json!({"mod": "HUD++"})), Action::Mod("HUD++".to_string()));
-        assert_eq!(read(json!("fine")), Action::Fine);
+        assert_eq!(read(json!("what")), Action::What);
         assert_eq!(
             read(json!({"toggle": "graphics"})),
             Action::Toggle(Panel::Graphics)

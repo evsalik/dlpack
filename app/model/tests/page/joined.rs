@@ -7,7 +7,7 @@
 use crate::page::{Ask, Hear, Page, against};
 use crate::pc::{Who, setup, with};
 use crate::share::code;
-use dlpack_model::{Action, Panel, State, View};
+use dlpack_model::{Panel, State, View};
 use serde_json::{Value, json};
 
 // ---- what the engine says
@@ -708,7 +708,7 @@ fn drop_them_brings_the_words_back() {
 #[test]
 fn only_far_things_cost_a_known_part() {
     let mut p = Page::open(Who::Mine);
-    p.tab(Panel::Graphics).act(Action::Fine);
+    p.tab(Panel::Graphics);
     let settings = |p: &Page| (p.pack().config_fps(p.s(), &[]) * 100.0).round() / 100.0;
     assert_eq!(settings(&p), 15.36);
     p.flip("see-far");
@@ -727,7 +727,7 @@ fn only_far_things_cost_a_known_part() {
 fn the_total_is_the_same_after_the_install() {
     let base = pc(Who::Mine, "", Value::Null, json!({}));
     let mut p = Page::with(base.clone());
-    p.tab(Panel::Graphics).act(Action::Fine);
+    p.tab(Panel::Graphics);
     assert_eq!(p.total().as_deref(), Some("about +49% FPS"));
     for id in ["see-far", "see-heroes", "see-effects", "see-glow"] {
         p.flip(id);

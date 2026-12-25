@@ -35,4 +35,4 @@ pub use peek::folder_of;
 pub use picks::{Picks, YOURS_MIP};
 pub use setup::Setup;
 pub use val::Val;
-pub use view::{Panel, View};
+pub use view::{GraphicsPart, Panel, View};

@@ -20,29 +20,19 @@ fn open_at(p: &mut Page, panel: Panel, group: Option<Group>) {
     if let Some(group) = group {
         p.act(Action::Group(group));
     }
-    if panel == Panel::Graphics {
-        p.act(Action::Fine);
-    }
 }
 
-/// The names that are there with the small words behind them, without the links and small headings between
-/// them.
-fn rows(p: &Page) -> Vec<(String, String)> {
-    let is_link = |key: &RowKey| {
-        matches!(
-            key,
-            RowKey::Fine | RowKey::Less | RowKey::SeeHead | RowKey::SolNote
-        )
-    };
-    let rows = p.panel().rows.into_iter();
-    rows.filter(|r| r.shown && !is_link(&r.key))
+/// The names that are there with the small words behind them, without the note between them.
+fn rows(p: &mut Page) -> Vec<(String, String)> {
+    let rows = p.every_shown().into_iter();
+    rows.filter(|r| r.key != RowKey::SolNote)
         .map(|r| (r.name.clone(), words(&r)))
         .collect()
 }
 
 /// Every switch of the tab once.
 fn flip_all(p: &mut Page) {
-    for row in p.panel().rows.into_iter().filter(|r| r.shown) {
+    for row in p.every_shown() {
         match (row.key, row.control) {
             (RowKey::Setting(id), Control::Switch(_)) => p.flip(&id),
             (RowKey::Mod(name), Control::Switch(_)) => p.switch(&name),
@@ -144,7 +134,7 @@ fn everything_is_new_for_an_old_pack() {
         let mut p = bare();
         open_at(&mut p, panel, group);
         let wanted: Vec<_> = list.iter().map(|r| (r.0.to_string(), r.1.to_string())).collect();
-        assert_eq!(rows(&p), wanted, "{panel:?} {group:?}");
+        assert_eq!(rows(&mut p), wanted, "{panel:?} {group:?}");
     }
 }
 
@@ -157,7 +147,7 @@ fn a_second_word_stands_behind_new() {
         open_at(&mut p, panel, group);
         flip_all(&mut p);
         let wanted: Vec<_> = list.iter().map(|r| (r.0.to_string(), r.2.to_string())).collect();
-        assert_eq!(rows(&p), wanted, "{panel:?} {group:?}");
+        assert_eq!(rows(&mut p), wanted, "{panel:?} {group:?}");
     }
 }
 

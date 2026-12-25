@@ -100,6 +100,8 @@ pub struct RowsPanel {
     pub panel: Panel,
     /// The kinds of mod, only on the Mods tab.
     pub groups: Option<GroupsBar>,
+    /// The parts of the tab, only on Graphics.
+    pub parts: Option<PartsBar>,
     /// Every row of the tab in its order, also those that are not shown right now: a row that appears slides in.
     pub rows: Vec<RowView>,
     pub foot: Foot,
@@ -126,6 +128,38 @@ pub struct GroupTab {
     pub tip: Vec<String>,
 }
 
+/// The parts of the Graphics tab. One of them is on the screen at a time.
+#[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[serde(rename_all = "lowercase")]
+pub enum GraphicsPart {
+    /// The picture size, the field of view and the preset.
+    #[default]
+    Main,
+    /// What the preset sets and what stands with it.
+    Detail,
+    /// Switches for what the pack hides.
+    More,
+}
+
+/// The line above the rows of Graphics.
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
+pub struct PartsBar {
+    pub tabs: Vec<PartTab>,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
+pub struct PartTab {
+    pub part: GraphicsPart,
+    pub label: String,
+    pub open: bool,
+    /// White dot: something in here differs from what is recommended.
+    pub mine: bool,
+    /// Mustard dot: something new in here has not been on the screen yet.
+    pub fresh: bool,
+    /// The tooltip, a line each: "New: ..." first, then the changes.
+    pub tip: Vec<String>,
+}
+
 /// A link, and what the foot line says when it is pointed at.
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
 pub struct LinkView {
@@ -145,12 +179,6 @@ pub enum RowKey {
     Skin(String),
     /// A setting of the player's own ("fps").
     Own(String),
-    /// The link "Fine-tune".
-    Fine,
-    /// The link "Less" in its place, while what is behind it shows.
-    Less,
-    /// The small heading "Show more" or "Show more (costs FPS)".
-    SeeHead,
     /// The note that Project Sol is not updated for this Deadlock build.
     SolNote,
 }
@@ -158,7 +186,7 @@ pub enum RowKey {
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
 pub struct RowView {
     pub key: RowKey,
-    /// False: the row is not there right now (another kind of mod, behind "Fine-tune", Sol not picked).
+    /// False: the row is not there right now (another kind of mod, another part of Graphics, Sol not picked).
     pub shown: bool,
     /// On the Mods tab: the kind it is listed with.
     pub group: Option<Group>,
@@ -240,10 +268,6 @@ pub enum Control {
     Slider(SliderView),
     /// The field of view: a slider and a box to type in.
     Fov(FovView),
-    /// A row that is only a link.
-    Link(String),
-    /// A small heading between rows.
-    Part(String),
     /// A note between rows.
     Aside(String),
 }

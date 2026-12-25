@@ -67,6 +67,6 @@ fn flip(key: &RowKey) -> Option<Action> {
         RowKey::Mod(name) => Action::Mod(name.clone()),
         RowKey::Skin(name) => Action::Skin(name.clone()),
         RowKey::Own(id) => Action::Own(id.clone()),
-        RowKey::Fine | RowKey::Less | RowKey::SeeHead | RowKey::SolNote => return None,
+        RowKey::SolNote => return None,
     })
 }

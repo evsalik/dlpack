@@ -129,8 +129,7 @@ impl Model {
     }
 
     /// Opens a panel or none, as far as the rows go (the page's `build`): what was new on the screen is noted,
-    /// a refusal goes, "Fine-tune" is open on Graphics exactly when something behind it differs from what is
-    /// recommended, and Mods opens the first time where something new is.
+    /// a refusal goes, and Mods opens the first time where something new is.
     pub fn open(&mut self, to: Option<Panel>) {
         self.meet();
         self.ui.open = to;
@@ -138,13 +137,6 @@ impl Model {
         self.ui.typing = None;
         self.ui.peek = None;
         match to {
-            Some(Panel::Graphics) => {
-                let (p, s) = (&self.pack, &self.s);
-                self.ui.fine = p
-                    .settings
-                    .iter()
-                    .any(|d| self.is_fine(&d.id) && p.changed(s, &d.id));
-            }
             Some(Panel::Mods) if !self.ui.led => {
                 self.ui.led = true;
                 if let Some(new) = self.pack.mods.iter().find(|m| self.is_new(&m.name)) {
@@ -184,11 +176,10 @@ pub(crate) fn apply(model: &mut Model, action: Action) -> Vec<Effect> {
             model.meet();
             model.ui.group = group;
         }
-        Action::Fine => {
-            model.ui.fine = true;
-            fx.push(Effect::FocusRow("textures".to_string()));
+        Action::Part(part) => {
+            model.meet();
+            model.ui.part = part;
         }
-        Action::Less => model.ui.fine = false,
         Action::What => model.ui.telling = !model.ui.telling,
         Action::GroupAll => {
             let to = !model.group_on();

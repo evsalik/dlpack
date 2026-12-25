@@ -14,8 +14,8 @@ pub struct Ui {
     pub open: Option<Panel>,
     /// The kind of mod that is open on the Mods tab.
     pub group: Group,
-    /// "Fine-tune" was pressed.
-    pub fine: bool,
+    /// The part of Graphics that is open.
+    pub part: crate::view::GraphicsPart,
     /// "What they do" is open.
     pub telling: bool,
     /// The row whose typed number was refused ("fov" or "res"), until something is typed there again.
@@ -39,7 +39,7 @@ impl Default for Ui {
         Ui {
             open: None,
             group: Group::Fps,
-            fine: false,
+            part: crate::view::GraphicsPart::default(),
             telling: false,
             refused: None,
             met: BTreeSet::new(),
@@ -102,7 +102,10 @@ impl Model {
             return Vec::new();
         }
         // a picture is not remembered over another tab or another kind of mod
-        if matches!(action, Action::Toggle(_) | Action::Group(_) | Action::Load { .. }) {
+        if matches!(
+            action,
+            Action::Toggle(_) | Action::Group(_) | Action::Part(_) | Action::Load { .. }
+        ) {
             self.ui.peek = None;
         }
         let mut effects = match action.clone() {

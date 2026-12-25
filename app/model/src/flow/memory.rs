@@ -13,7 +13,7 @@ use crate::model::Model;
 use crate::pack::{Group, Setting, Topic};
 use crate::picks::Picks;
 use crate::val::Val;
-use crate::view::Panel;
+use crate::view::{GraphicsPart, Panel};
 pub use paste::{Given, Pasted, Swap};
 pub(crate) use paste::{copy_setup, leave, mine_back, offered, pasted, use_setup};
 use serde_json::{Map, Value, json};
@@ -440,6 +440,8 @@ pub(crate) struct There {
     pub group: Option<Group>,
     /// A row whose choices can take the keyboard.
     pub row: Option<String>,
+    /// The part of Graphics its row is in.
+    pub part: Option<GraphicsPart>,
 }
 
 /// The way to the nth category. None: nothing is changed there.
@@ -460,7 +462,16 @@ pub(crate) fn there(model: &Model, n: u16) -> Option<There> {
         Place::Tab(Topic::Mods) => (Panel::Mods, None),
         Place::Tab(Topic::Yours) => (Panel::Yours, None),
     };
-    Some(There { panel, group, row })
+    let part = (panel == Panel::Graphics).then(|| match &first.target {
+        Target::Row(id) => model.part_of(id),
+        _ => GraphicsPart::Main,
+    });
+    Some(There {
+        panel,
+        group,
+        row,
+        part,
+    })
 }
 
 /// The switch over "Full list". None while there is nothing it could show alone.

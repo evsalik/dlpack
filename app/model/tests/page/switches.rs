@@ -1,12 +1,12 @@
-//! From switches.js (app 1.2.1): the switches for what the pack hides, behind "Fine-tune", and one row for
+//! From switches.js (app 1.2.1): the switches for what the pack hides, in a part of Graphics of their own, and one row for
 //! the draw distance.
 //! Left to the window's own tests: the heights of 1 and 5, the low screen of 6 (T2), Space and Enter of 8
 //! (T3).
 
 use crate::page::{Ask, Hear, Page, hint, on, switch, words};
 use crate::pc::{Who, picks, setup, with};
-use dlpack_model::view::{Control, RowKey};
-use dlpack_model::{Action, Panel};
+use dlpack_model::view::{PartTab, RowKey};
+use dlpack_model::{Action, GraphicsPart, Panel};
 use serde_json::{Value, json};
 
 const IDS: [&str; 4] = ["see-far", "see-heroes", "see-effects", "see-glow"];
@@ -42,20 +42,22 @@ const TEXTS: [[&str; 3]; 4] = [
     ],
 ];
 
-/// The Graphics tab with everything behind "Fine-tune".
-fn fine(p: &mut Page) -> &mut Page {
-    p.tab(Panel::Graphics).act(Action::Fine)
+/// The Graphics tab at the part with the switches.
+fn more(p: &mut Page) -> &mut Page {
+    p.tab(Panel::Graphics).act(Action::Part(GraphicsPart::More))
 }
 
-/// What can be seen of them on the Graphics tab: the small heading and the four rows.
+/// What can be seen of them: the switches for what the pack hides among the rows that are shown.
 fn seen(p: &Page) -> Vec<RowKey> {
     let rows = p.panel().rows.into_iter().filter(|r| r.shown).map(|r| r.key);
-    rows.filter(|k| match k {
-        RowKey::SeeHead => true,
-        RowKey::Setting(id) => id.starts_with("see-"),
-        _ => false,
-    })
-    .collect()
+    rows.filter(|k| matches!(k, RowKey::Setting(id) if id.starts_with("see-")))
+        .collect()
+}
+
+/// The part with the switches, as the line above the rows names it. None: the line has none.
+fn part(p: &Page) -> Option<PartTab> {
+    let parts = p.panel().parts.expect("the line of parts").tabs;
+    parts.into_iter().find(|t| t.part == GraphicsPart::More)
 }
 
 fn see(p: &Page) -> [String; 4] {
@@ -69,11 +71,11 @@ fn in_game(id: &str, value: &str) -> Value {
     setup
 }
 
-// ---- 1. behind "Fine-tune"
+// ---- 1. in a part of their own
 
-/// switches.js 1: nothing of them is there until "Fine-tune" is pressed, they are no change and nothing new.
+/// switches.js 1: nothing of them is there until their part is opened, they are no change and nothing new.
 #[test]
-fn hidden_until_fine_tune() {
+fn out_of_sight_until_their_part_is_opened() {
     for who in [Who::First, Who::Same] {
         let mut p = Page::open(who);
         assert_eq!(p.changes(), 0);
@@ -81,13 +83,10 @@ fn hidden_until_fine_tune() {
         assert!(!tip.iter().any(|l| l.contains("New")), "{tip:?}");
         p.tab(Panel::Graphics);
         assert_eq!(seen(&p), []);
-        assert_eq!(
-            hint(&p.row_at(RowKey::Fine)),
-            "More settings, and switches for what the pack hides."
-        );
-        p.act(Action::Fine);
-        assert_eq!(seen(&p).len(), 5, "four rows and their heading");
-        assert!(!p.row_at(RowKey::Fine).shown);
+        let its = part(&p).expect("a part for them");
+        assert!(!its.mine && !its.fresh && !its.open);
+        more(&mut p);
+        assert_eq!(seen(&p).len(), 4);
         assert_eq!(see(&p), ["off"; 4]);
         assert!(IDS.iter().all(|id| !on(&p.row(id))));
     }
@@ -100,29 +99,23 @@ fn they_are_as_recommended_at_the_start() {
     assert_eq!(Page::open(Who::Same).sub(), "20 mods, recommended settings");
 }
 
-/// switches.js 1: the last rows of the tab, behind the draw distance, under a heading and in the pack's
-/// order.
+/// switches.js 1: the last rows of the tab, in the pack's order, under a part that says what they cost.
 #[test]
 fn last_on_the_tab_in_the_packs_order() {
     let mut p = Page::open(Who::Same);
-    fine(&mut p);
-    let shown = p.panel().rows.into_iter().filter(|r| r.shown);
-    let keys: Vec<RowKey> = shown.map(|r| r.key).collect();
-    let mut want = vec![RowKey::Setting("farz".into()), RowKey::SeeHead];
-    want.extend(IDS.map(|id| RowKey::Setting(id.into())));
-    assert_eq!(keys[keys.len() - 6..], want);
+    more(&mut p);
+    let keys: Vec<RowKey> = p.panel().rows.into_iter().map(|r| r.key).collect();
+    let want = IDS.map(|id| RowKey::Setting(id.into()));
+    assert_eq!(keys[keys.len() - 4..], want);
     assert_eq!(IDS.map(|id| p.row(id).name), NAMES);
-    assert_eq!(
-        p.row_at(RowKey::SeeHead).control,
-        Control::Part("Show more (costs FPS)".into())
-    );
+    assert_eq!(part(&p).expect("a part").label, "Show more (costs FPS)");
 }
 
 /// switches.js 1: one row for the draw distance, not a second one for the map's extents.
 #[test]
 fn one_row_for_the_draw_distance() {
     let mut p = Page::open(Who::Same);
-    fine(&mut p);
+    more(&mut p);
     assert_eq!(p.try_row(&RowKey::Setting("ext".into())), None);
     let options = p.choices("farz").options.into_iter();
     let options: Vec<(String, Option<String>)> = options.map(|o| (o.label, o.gain)).collect();
@@ -139,7 +132,7 @@ fn one_row_for_the_draw_distance() {
 #[test]
 fn a_figure_only_where_it_was_measured() {
     let mut p = Page::open(Who::Same);
-    fine(&mut p);
+    more(&mut p);
     let gains = IDS.map(|id| switch(&p.row(id)).gain);
     assert_eq!(gains, [Some("−6% FPS".into()), None, None, None]);
 }
@@ -150,7 +143,7 @@ fn a_figure_only_where_it_was_measured() {
 #[test]
 fn switched_on_is_a_change() {
     let mut p = Page::open(Who::Same);
-    fine(&mut p);
+    more(&mut p);
     for (i, id) in IDS.iter().enumerate() {
         p.flip(id);
         assert_eq!(p.val(id), "on");
@@ -171,7 +164,7 @@ fn the_estimate_as_recommended() {
 #[test]
 fn a_measured_one_is_taken_off_the_estimate() {
     let mut p = Page::open(Who::Same);
-    fine(&mut p);
+    more(&mut p);
     for id in IDS {
         p.flip(id);
         // 1.1536 x 0.94
@@ -187,7 +180,7 @@ fn a_measured_one_is_taken_off_the_estimate() {
 #[test]
 fn a_preset_leaves_them_alone() {
     let mut p = Page::open(Who::Same);
-    fine(&mut p);
+    more(&mut p);
     for id in IDS {
         p.flip(id);
     }
@@ -201,7 +194,7 @@ fn a_preset_leaves_them_alone() {
 /// All four are switched on.
 fn all_on() -> Page {
     let mut p = Page::open(Who::Same);
-    fine(&mut p);
+    more(&mut p);
     for id in IDS {
         p.flip(id);
     }
@@ -212,7 +205,7 @@ fn all_on() -> Page {
 #[test]
 fn the_plan_names_them() {
     let mut p = Page::open(Who::Same);
-    fine(&mut p);
+    more(&mut p);
     for (id, sub) in IDS.iter().zip([
         "1 change from recommended",
         "2 changes from recommended",
@@ -266,7 +259,7 @@ fn everything_recommended_and_back() {
 #[test]
 fn installed_and_off_again() {
     let mut p = Page::open(Who::Same);
-    fine(&mut p).flip("see-far").flip("see-glow");
+    more(&mut p).flip("see-far").flip("see-glow");
     let reply = json!({"ok": true, "title": "", "why": "", "notes": [], "gain": {
     "first": false, "change": -0.0522, "total": 0.4386, "changeLow": null, "totalLow": null, "rows": [
         {"name": NAMES[0], "how": "settings", "avg": -0.0522},
@@ -289,12 +282,12 @@ fn installed_and_off_again() {
     assert_eq!(p.says("Off").as_deref(), Some(NAMES[0]));
 }
 
-/// switches.js 3: with one of them on, "Fine-tune" is open as soon as the tab is.
+/// switches.js 3: with one of them on, their part has a dot as soon as the tab is open.
 #[test]
-fn open_at_once_when_one_is_on() {
+fn a_dot_at_once_when_one_is_on() {
     let mut p = Page::with(in_game("far", "on"));
     p.tab(Panel::Graphics);
-    assert_eq!(seen(&p).len(), 5);
+    assert!(part(&p).expect("a part").mine);
 }
 
 // ---- 4. lines of the player's own
@@ -306,7 +299,7 @@ fn own_lines_make_it_a_row_of_choices() {
     let mut p = Page::with(in_game("far", "yours"));
     assert_eq!(p.changes(), 1);
     p.tab(Panel::Graphics);
-    assert_eq!(seen(&p).len(), 5, "open, because it differs");
+    assert!(part(&p).expect("a part").mine, "a dot, because it differs");
     let options = p.choices("see-far").options;
     let labels: Vec<&str> = options.iter().map(|o| o.label.as_str()).collect();
     assert_eq!(labels, ["Off", "On", "Yours"]);
@@ -346,7 +339,7 @@ fn own_lines_are_kept_until_one_is_picked() {
 #[test]
 fn the_foot_says_what_it_means_now() {
     let mut p = Page::open(Who::Same);
-    fine(&mut p);
+    more(&mut p);
     for (id, [about, off, on]) in IDS.iter().zip(TEXTS) {
         let (off, on) = (format!("{about} {off}"), format!("{about} {on}"));
         for line in [&off, &on] {
@@ -360,19 +353,15 @@ fn the_foot_says_what_it_means_now() {
 
 // ---- 7. a pack without them, picks from before them
 
-/// switches.js 7: a pack without any has no rows and no heading for them, and "Fine-tune" says so.
+/// switches.js 7: a pack without any has no rows and no part for them.
 #[test]
 fn a_pack_without_any() {
     let mut old = with(setup(Who::Same), json!({"switches": []}));
     old["choices"]["see"] = json!({});
     let mut p = Page::with(old);
     p.tab(Panel::Graphics);
-    assert_eq!(
-        hint(&p.row_at(RowKey::Fine)),
-        "Five more settings, for when the preset is not enough."
-    );
-    p.act(Action::Fine);
-    assert_eq!(seen(&p), []);
+    assert_eq!(part(&p), None);
+    p.act(Action::Part(GraphicsPart::Detail));
     assert!(p.row("farz").shown);
 }
 
@@ -408,7 +397,7 @@ fn kept(p: &mut Page) -> Option<Option<Value>> {
 #[test]
 fn a_switch_is_kept_for_the_next_start() {
     let mut p = Page::open(Who::Same);
-    fine(&mut p).flip("see-heroes");
+    more(&mut p).flip("see-heroes");
     assert_eq!(kept(&mut p), Some(Some(json!({"see": {"heroes": "on"}}))));
     p.flip("see-heroes");
     assert_eq!(kept(&mut p), Some(None));
@@ -429,7 +418,7 @@ fn the_last_picks_come_back() {
     let was = p.model.was.as_ref().expect("the pack is in the game");
     assert_eq!(was.see["far"], "off", "not in the game yet");
     p.tab(Panel::Graphics);
-    assert_eq!(seen(&p).len(), 5);
+    assert!(part(&p).expect("a part").mine);
     p.press("Drop them");
     assert_eq!(see(&p), ["off"; 4]);
     assert_eq!(p.heading(), "Your setup is ready");
