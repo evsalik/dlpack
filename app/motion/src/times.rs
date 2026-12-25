@@ -24,9 +24,8 @@ pub const ARRIVE_DROP: f64 = 4.0;
 pub const WORD_MS: f64 = 200.0;
 /// From how far below (the number went up) or above (it went down), in px.
 pub const WORD_RISE: f64 = 6.0;
-/// The dot on a main tab, and the slower one on a group of mods. With [`Bez::EASE`].
+/// The dot on a main tab and on a group of mods. With [`Bez::EASE`].
 pub const DOT_MS: f64 = 150.0;
-pub const GROUP_DOT_MS: f64 = 300.0;
 /// A dot grows from this share of its size while it fades in.
 pub const DOT_SMALL: f64 = 0.6;
 

@@ -100,7 +100,7 @@ impl RenderOnce for Eye {
         let kit = Kit::of(cx);
         let key = Key::new(&self.id);
         let lit = self.open || (kit.hovered(key) && !self.waiting);
-        let lit = kit.fade(key.part(LIT), if lit { 1.0 } else { 0.0 });
+        let lit = kit.light(key.part(LIT), lit);
         let can = kit.fade(key.part(CAN), if self.waiting { WAITS } else { 1.0 });
         let fade = Fade {
             share: self.fade.share * can,

@@ -7,7 +7,7 @@ use std::hash::{Hash, Hasher};
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
-use dlpack_motion::{Bez, Elastic, FADE_MS, Gentle, Tween, Unroll};
+use dlpack_motion::{Bez, Elastic, FADE_MS, Gentle, LIGHT_MS, Tween, Unroll};
 use gpui::{App, Bounds, ElementId, FocusHandle, Global, Pixels, SharedString, TextRun, Window, black, font};
 
 use crate::scale::{set_zoom, z, zoom};
@@ -425,6 +425,12 @@ impl Kit {
     /// for the first time it is there at once: a panel opens with everything in place.
     pub fn fade(&self, key: Key, to: f32) -> f32 {
         self.tween(key, to, FADE_MS, Bez::EASE, false)
+    }
+
+    /// The light of what the pointer is on: it comes faster than it goes (80 and 150 ms), 0 to 1.
+    pub fn light(&self, key: Key, on: bool) -> f32 {
+        let ms = if on { LIGHT_MS } else { FADE_MS };
+        self.tween(key, f32::from(u8::from(on)), ms, Bez::EASE, false)
     }
 
     /// [`Kit::fade`] for what changes at once after a key: a switch's gold, a dot, a choice.
@@ -983,6 +989,28 @@ mod tests {
             wrap_words("first line\nsecond", 600.0, six),
             ["first line", "second"]
         );
+    }
+
+    #[gpui::test]
+    fn a_light_comes_faster_than_it_goes(cx: &mut gpui::TestAppContext) {
+        let options = KitOptions {
+            stopped_clock: true,
+            ..KitOptions::default()
+        };
+        cx.update(|cx| Kit::install(cx, options).expect("the kit"));
+        let kit = cx.update(|cx| Kit::of(cx));
+        let key = Key::from("light");
+        kit.light(key, false);
+        kit.light(key, true);
+        kit.advance(60.0);
+        assert!(kit.light(key, true) > 0.9);
+        kit.advance(500.0);
+        kit.light(key, false);
+        kit.advance(100.0);
+        let left = kit.light(key, false);
+        assert!(left > 0.02 && left < 0.5, "{left}");
+        kit.advance(60.0);
+        assert_eq!(kit.light(key, false), 0.0);
     }
 
     #[test]

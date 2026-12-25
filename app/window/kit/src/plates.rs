@@ -323,7 +323,7 @@ impl RenderOnce for Plates {
             .child(under);
         for (i, choice) in self.choices.iter().enumerate() {
             let k = key.part(i as u64 + CHOICES);
-            let lit = kit.fade(k, if kit.hovered(k) && !self.waiting { 1.0 } else { 0.0 });
+            let lit = kit.light(k, kit.hovered(k) && !self.waiting);
             let chosen = kit.fade_keys(k.part(PICKED), if Some(i) == picked { 1.0 } else { 0.0 });
             let colour = fade.ink(mix(col(MID), col(INK), lit.max(chosen)));
             // pressed: the words shrink to 97 % around their middle, as on the page, so that the press is
@@ -602,7 +602,7 @@ impl RenderOnce for ChoiceRow {
             .or(self.hint);
         let hovered = kit.hovered(key);
         let light = row_light_strength(&kit, key, hovered, false);
-        let hover_share = kit.fade(key, if hovered { 1.0 } else { 0.0 });
+        let hover_share = kit.light(key, hovered);
         let name_colour = if self.waiting {
             fade.ink(col(MID))
         } else {
