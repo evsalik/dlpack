@@ -899,7 +899,6 @@ fn a_cut_off_install_is_left_alone_once_another_backup_is_newer() {
 fn the_clock_going_back_does_not_hide_a_cut_off_install() {
     let pc = Pc::new("cut-clock");
     let before = pc.files();
-    cut_late(&pc);
     put(
         &pc.env
             .backup_root
@@ -907,6 +906,7 @@ fn the_clock_going_back_does_not_hide_a_cut_off_install() {
             .join(journal::HOW_TO),
         "older",
     );
+    cut_late(&pc);
     pc.start_again();
     same(&pc.files(), &before);
 }
@@ -2771,6 +2771,27 @@ fn an_install_that_never_began_leaves_no_list() {
     );
 }
 
+/// Sol's own installer writes its record beside its map. Both are somebody's, not only the map.
+#[test]
+fn the_record_of_sols_own_installer_stays_with_its_map() {
+    let pc = Pc::new("cut2-sol-record");
+    let record = pc.citadel("project_sol_install.json");
+    put(&pc.map(), sol_map());
+    put(&record, r#"{"version": "1.2"}"#);
+    cut_late_with(&pc, sol("red"));
+    assert!(!record.exists(), "the install takes it away");
+    put(&pc.map(), b"put here since by Sol's own installer");
+    put(&record, r#"{"version": "1.3"}"#);
+    pc.start_again();
+    assert!(std::fs::read(pc.map()).unwrap().starts_with(b"put here"));
+    let now = std::fs::read_to_string(&record).unwrap_or_default();
+    let copy = kept(&pc).iter().any(|k| k.ends_with(b"\"1.3\"}"));
+    assert!(
+        now.contains("1.3") || copy,
+        "now {now}, and no copy of the new one"
+    );
+}
+
 /// One file that can't be flushed must not leave the ones after it unflushed.
 #[test]
 fn one_file_that_cant_be_flushed_does_not_stop_the_others() {
@@ -2813,6 +2834,100 @@ fn a_map_held_at_the_end_of_an_install_is_deleted_later() {
     assert_eq!(left, Vec::<String>::new());
 }
 
+/// A later install by an app from before 1.3.0 (or the old script) has a backup folder and no note.
+#[test]
+fn a_later_install_without_a_note_is_not_taken_back() {
+    let pc = Pc::new("cut2-older-app");
+    cut_late(&pc);
+    let now = pc.files();
+    let (dir, _) = journal::new_folder(&pc.env.backup_root).unwrap();
+    std::fs::remove_file(dir.join(journal::UNDONE)).unwrap();
+    put(&dir.join(journal::HOW_TO), "an install");
+    put(&dir.join("game/citadel/gameinfo.gi"), valve::GAMEINFO);
+    pc.start_again();
+    same(&pc.files(), &now);
+}
+
+/// The player has put a newer skin on the number their old one had.
+#[test]
+fn a_newer_skin_on_the_players_own_number_stays() {
+    let pc = Pc::new("cut2-newer-skin");
+    cut_late(&pc);
+    let own = skin("haze");
+    put(&pc.citadel("addons/pak01_dir.vpk"), &own);
+    pc.start_again();
+    assert_eq!(std::fs::read(pc.citadel("addons/pak01_dir.vpk")).unwrap(), own);
+    // the one from before had been moved: it stays there too, so that it is not out of the game
+    let files = pc.files();
+    let mods: Vec<&String> = files.keys().filter(|k| k.contains("/addons/pak")).collect();
+    assert_eq!(mods.len(), 2, "{mods:?}");
+    assert!(files.values().any(|b| *b == skin("abrams")), "{mods:?}");
+    let log = pc.log();
+    assert!(
+        log.contains("pak01_dir.vpk stays: it is not what the install wrote. The one from before is game"),
+        "{log}"
+    );
+    assert!(log.contains("another mod has its old number now"), "{log}");
+}
+
+/// Half a mod on that number is nobody's choice.
+#[test]
+fn half_a_mod_on_the_players_own_number_is_replaced_by_theirs() {
+    let pc = Pc::new("cut2-half-own");
+    let before = pc.files();
+    cut_late(&pc);
+    put(&pc.citadel("addons/pak01_dir.vpk"), &skin("haze")[..20]);
+    pc.start_again();
+    same(&pc.files(), &before);
+}
+
+/// Putting back is cut off as well, then the player changes what had come back already.
+#[test]
+fn what_came_back_before_a_second_cut_is_not_put_back_again() {
+    let pc = Pc::new("cut2-second-cut");
+    cut_late(&pc);
+    hooks::set(|what, path| {
+        // the pack's mod that was not there before goes last
+        assert!(
+            what != "remove" || !path.to_string_lossy().ends_with("pak02_dir.vpk"),
+            "the program ends"
+        );
+        Ok(())
+    });
+    let run = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| pc.start_again()));
+    hooks::clear();
+    assert!(run.is_err());
+    assert_eq!(std::fs::read_to_string(pc.video()).unwrap(), VIDEO, "it is back");
+    let theirs = VIDEO.replace("2560", "1280");
+    put(&pc.video(), &theirs);
+    pc.start_again();
+    assert_eq!(std::fs::read_to_string(pc.video()).unwrap(), theirs);
+    assert!(!pc.citadel("addons/pak02_dir.vpk").exists());
+}
+
+/// The copy of a file that has to wait is gone at the next start: the log does not say that nothing went back.
+#[test]
+fn the_log_says_when_only_some_files_went_back() {
+    let pc = Pc::new("cut2-some");
+    cut_late(&pc);
+    let held =
+        |what: &str, path: &Path| match what == "move" && path.to_string_lossy().contains("gameinfo.gi") {
+            true => Err("held".into()),
+            false => Ok(()),
+        };
+    hooks::set(held);
+    assert!(back::recover_install(&pc.env, Some(&pc.root.join("game"))).is_err());
+    hooks::clear();
+    std::fs::remove_file(pj(&cut_backup(&pc), "game\\citadel\\gameinfo.gi")).unwrap();
+    pc.start_again();
+    let log = pc.log();
+    assert!(
+        log.contains("Some files are back, the others were not put back: ")
+            && !log.contains("Nothing was put back"),
+        "{log}"
+    );
+}
+
 /// Restarting never helps when what is in the list is broken: it must not block the app for good.
 #[test]
 fn a_list_that_is_damaged_does_not_block_the_app() {
@@ -2840,6 +2955,33 @@ fn a_list_that_is_damaged_does_not_block_the_app() {
             pc.log()
         );
         pc.install(|_| {});
+    }
+}
+
+/// Some players keep their config elsewhere and link to it.
+#[cfg(unix)]
+#[test]
+fn a_linked_config_stays_a_link() {
+    let pc = Pc::new("cut2-link");
+    let autoexec = pc.citadel("cfg/autoexec.cfg");
+    let real = pc.root.join("dotfiles/autoexec.cfg");
+    put(&real, AUTOEXEC);
+    std::fs::remove_file(&autoexec).unwrap();
+    std::os::unix::fs::symlink(&real, &autoexec).unwrap();
+    for since in [None, Some("changed since")] {
+        cut_late(&pc);
+        assert_ne!(
+            std::fs::read_to_string(&real).unwrap(),
+            AUTOEXEC,
+            "the install writes through it"
+        );
+        if let Some(text) = since {
+            put(&real, text);
+        }
+        pc.start_again();
+        assert!(journal::is_link(&autoexec));
+        assert_eq!(std::fs::read_to_string(&real).unwrap(), AUTOEXEC);
+        assert_eq!(kept(&pc).len(), usize::from(since.is_some()));
     }
 }
 
@@ -2906,4 +3048,49 @@ fn an_undo_that_brings_a_map_back_keeps_one_that_waits() {
     ok(pc.undo());
     assert!(pc.map().is_file());
     assert!(pc.files().values().any(|b| b == b"the only one"));
+}
+
+/// Moved to another number, and the old number can't be written yet: the mod must not be out of the game meanwhile.
+#[test]
+fn a_moved_skin_is_not_deleted_before_it_is_back() {
+    let pc = Pc::new("cut2-moved");
+    let own = std::fs::read(pc.citadel("addons/pak01_dir.vpk")).unwrap();
+    cut_late(&pc);
+    assert!(pc.files().values().any(|b| *b == own), "the install moves it");
+    hooks::set(
+        |what, path| match what == "move" && path.to_string_lossy().contains("pak01_dir") {
+            true => Err("held".into()),
+            false => Ok(()),
+        },
+    );
+    assert!(back::recover_install(&pc.env, Some(&pc.root.join("game"))).is_err());
+    hooks::clear();
+    let files = pc.files();
+    let there = |(k, b): (&String, &Vec<u8>)| k.ends_with(".vpk") && *b == own;
+    assert!(files.iter().any(there), "in neither place");
+}
+
+/// One mod is held at the first start, so the list waits. What was put back then is the player's again: what they
+/// change before the next start must stay.
+#[test]
+fn what_is_back_already_is_not_put_back_again() {
+    let pc = Pc::new("cut2-again");
+    cut_late(&pc);
+    hooks::set(
+        |what, path| match what != "copy" && path.to_string_lossy().contains("pak02_dir") {
+            true => Err("held".into()),
+            false => Ok(()),
+        },
+    );
+    assert!(back::recover_install(&pc.env, Some(&pc.root.join("game"))).is_err());
+    hooks::clear();
+    assert_eq!(std::fs::read_to_string(pc.video()).unwrap(), VIDEO, "it is back");
+    // the player plays, and picks another resolution in the game
+    let theirs = VIDEO.replace("2560", "1280");
+    put(&pc.video(), &theirs);
+    pc.start_again();
+    assert!(
+        std::fs::read_to_string(pc.video()).unwrap() == theirs,
+        "the player's new settings are gone from the game"
+    );
 }

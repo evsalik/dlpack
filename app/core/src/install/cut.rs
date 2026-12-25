@@ -130,6 +130,7 @@ pub(super) fn begin(run: &Run, record: &Record) -> Result<(), String> {
                 .iter()
                 .find(|(p, _)| same(p, path))
                 .map(|(p, t)| digest::hex(&ctx.encode(p, t)));
+            let moved = plan.addons.moves.iter().find(|m| same(&m.to, path));
             // (a source that can't be read stops the install itself in a moment)
             let new = match source {
                 Some(_) => new.unwrap_or_default(),
@@ -138,6 +139,7 @@ pub(super) fn begin(run: &Run, record: &Record) -> Result<(), String> {
             Ok(json!({
                 "path": ps::show(path),
                 "kind": match super::back::kind_of(ctx, path) {
+                    _ if path.ends_with(SOLS_RECORD) => "sol",
                     Kind::Addon => "addon",
                     Kind::Gameinfo => "gameinfo",
                     Kind::Settings => "settings",
@@ -149,6 +151,7 @@ pub(super) fn begin(run: &Run, record: &Record) -> Result<(), String> {
                 "locked": fsops::read_only(path),
                 "text": text,
                 "source": source.as_ref().map(|s| ps::show(s)),
+                "from": moved.map(|m| ps::show(&m.from)),
                 "new": new,
             }))
         })
@@ -177,6 +180,7 @@ pub(super) fn begin(run: &Run, record: &Record) -> Result<(), String> {
         "files": files,
         "maps": maps,
         "made": record.made.iter().map(|p| ps::show(p)).collect::<Vec<_>>(),
+        "backups": journal::folders(root),
     });
     // (it can be there and not surely on the disk)
     write(root, &list).inspect_err(|_| never_began(run, record))
@@ -276,9 +280,14 @@ enum Step {
     Back(bool),
     /// It was not there before. True: as above.
     Gone(bool),
+    /// Its copy can't be read right now.
+    Wait,
     /// It stays as it is, and why.
-    Stays(&'static str),
+    Stays(String),
 }
+
+/// What Project Sol's own installer noted, for its uninstaller. The install takes it out, and never writes it.
+const SOLS_RECORD: &str = "project_sol_install.json";
 
 const THEIRS: &str = "it is not what the install wrote";
 
@@ -295,6 +304,10 @@ fn step_for(f: &Value, updated: bool) -> Result<Step, String> {
         let unlocked = ps::truthy(ps::prop(f, "locked")) && !fsops::read_only(&path);
         return Ok(if unlocked { Step::Lock } else { Step::Nothing });
     }
+    // whoever has used Sol's own installer since needs its new record, as they need its map
+    if kind == "sol" {
+        return Ok(Step::Stays(THEIRS.into()));
+    }
     // (the pack's own notes are no loss)
     let ours = kind == "note" || written(&now, f);
     Ok(match (had, ours) {
@@ -302,13 +315,17 @@ fn step_for(f: &Value, updated: bool) -> Result<Step, String> {
         (false, true) => Step::Gone(false),
         // half a mod is nobody's: the game can't load it
         (false, false) if kind == "addon" && !vpk::is_whole(&now) => Step::Gone(true),
-        (false, false) => Step::Stays(THEIRS),
-        (true, false) if kind == "keys" => Step::Stays("the game has saved it since"),
+        (false, false) => Step::Stays(THEIRS.into()),
+        (true, false) if kind == "keys" => Step::Stays("the game has saved it since".into()),
+        // a mod that the game can load is somebody's choice
+        (true, false) if kind == "addon" && vpk::is_whole(&now) => {
+            Step::Stays(format!("{THEIRS}. The one from before is {}", text_of(f, "copy")))
+        }
         (true, false) if kind == "gameinfo" => {
             let text = ps::decode(&now);
             let whole = text.to_lowercase().contains("gameinfo") && text.trim_end().ends_with('}');
             if whole && (updated || valve::is_stock(&text)) {
-                Step::Stays("a game update has put it there")
+                Step::Stays("a game update has put it there".into())
             } else {
                 Step::Back(true)
             }
@@ -325,6 +342,26 @@ fn copy_fault(dir: &Path, f: &Value) -> Result<Option<String>, String> {
         Some(sha) if sha != text_of(f, "was") => Some(format!("{} is damaged", copy.display())),
         Some(_) => None,
     })
+}
+
+/// The files of a mod can be in parts: pak07_dir.vpk, pak07_000.vpk.
+fn mod_of(path: &Path) -> String {
+    let shown = ps::show(path).to_lowercase();
+    let leaf = shown.rfind(['\\', '/']).map_or(0, |i| i + 1);
+    let end = shown[leaf..].find('_').map_or(shown.len(), |i| leaf + i);
+    shown[..end].to_string()
+}
+
+fn is_done(v: &Value) -> bool {
+    ps::truthy(ps::prop(v, "done"))
+}
+
+/// The file itself, where a link leads to it.
+fn behind(path: &Path) -> PathBuf {
+    match journal::is_link(path) {
+        true => std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf()),
+        false => path.to_path_buf(),
+    }
 }
 
 struct Recovery<'a> {
@@ -350,14 +387,24 @@ impl Recovery<'_> {
         Ok(())
     }
 
+    /// What is back is the player's again. Should some of the rest have to wait, or this be cut off too, the next start
+    /// must not touch it once more.
+    fn save(&self, note: &mut Value) -> Result<(), String> {
+        note["stays"] = Value::from(self.stays.clone());
+        write(self.root, note)
+    }
+
     /// One file back to how it was before the install.
     fn put_back(&mut self, f: &Value, step: Step) -> Result<(), String> {
-        let path = path_of(f);
+        let path = match step {
+            Step::Back(_) => behind(&path_of(f)),
+            _ => path_of(f),
+        };
         let lock = || fsops::set_read_only(&path, true).map_err(|e| fsops::explain(&path, e));
         match step {
-            Step::Nothing => {}
+            Step::Nothing | Step::Wait => {}
             Step::Lock => lock()?,
-            Step::Stays(why) => self.stays(&path, why),
+            Step::Stays(why) => self.stays(&path, &why),
             Step::Gone(false) => delete(&path)?,
             Step::Gone(true) => self.keep(&path)?,
             Step::Back(keep) => {
@@ -431,7 +478,21 @@ pub(super) fn log(root: &Path, text: &str) {
 
 /// Has a later install, undo or removal changed the game? (An older app knows nothing of the list.) By what the notes
 /// say, not by the names' order: the PC's clock can go back an hour. One that failed or never began changed nothing.
-fn went_on(root: &Path, name: &str) -> bool {
+/// An app before 1.3.0 and the old script left no note, only a folder that was not there yet when the install began.
+fn went_on(root: &Path, name: &str, note: &Value) -> bool {
+    let known: Vec<String> = ps::list(ps::prop(note, "backups"))
+        .into_iter()
+        .map(|n| ps::str_of(Some(n)))
+        .collect();
+    let has_note = |dir: &Path| {
+        [journal::UNDO, journal::UNDONE]
+            .iter()
+            .any(|n| dir.join(n).is_file())
+    };
+    let without = |n: &String| n != name && !known.contains(n) && !has_note(&root.join(n));
+    if !known.is_empty() && journal::folders(root).iter().any(without) {
+        return true;
+    }
     let mut later: Vec<(String, journal::Journal)> = journal::folders(root)
         .into_iter()
         .filter_map(|n| {
@@ -452,13 +513,19 @@ fn went_on(root: &Path, name: &str) -> bool {
     false
 }
 
-/// Nothing is changed. The list gets another name, so that the app can go on, and the log says why.
-fn give_up(root: &Path, why: &str) -> Result<bool, String> {
+/// Nothing is changed (or nothing more: `some` files went back at an earlier start). The list gets another name, so
+/// that the app can go on, and the log says why.
+fn give_up(root: &Path, some: bool, why: &str) -> Result<bool, String> {
     let list = list_in(root);
     let to = list.with_extension(format!("{}.json", clock::stamp()));
     std::fs::rename(&list, &to).map_err(|e| fsops::explain(&list, e))?;
     let text = format!(
-        "An install had been cut off. Nothing was put back: {why}. What it was doing is in {}.",
+        "An install had been cut off. {}: {why}. What it was doing is in {}.",
+        if some {
+            "Some files are back, the others were not put back"
+        } else {
+            "Nothing was put back"
+        },
         to.display()
     );
     log(root, &text);
@@ -475,16 +542,19 @@ pub(super) fn recover(root: &Path, game: Option<&Path>) -> Result<bool, String> 
     if !list.is_file() {
         return Ok(false);
     }
-    let Some(note) = read(root)? else {
-        return give_up(root, "its list is damaged");
+    let Some(mut note) = read(root)? else {
+        return give_up(root, false, "its list is damaged");
     };
     let name = text_of(&note, "backup");
     let dir = root.join(&name);
-    let files = ps::list(ps::prop(&note, "files"));
-    let maps = ps::list(ps::prop(&note, "maps"));
+    let take = |key: &str| -> Vec<Value> { ps::list(ps::prop(&note, key)).into_iter().cloned().collect() };
+    let (files, maps) = (take("files"), take("maps"));
+    // at an earlier start, when some of the others had to wait
+    let some = files.iter().chain(&maps).any(is_done);
+    let give_up = |why: &str| give_up(root, some, why);
 
     if !journal::is_backup(&name) {
-        return give_up(root, "the list names no backup");
+        return give_up("the list names no backup");
     }
     // it had put everything back itself, or was undone since ("unfinished" is from before the first change, and can
     // come back with the power)
@@ -508,18 +578,19 @@ pub(super) fn recover(root: &Path, game: Option<&Path>) -> Result<bool, String> 
         end(root)?;
         return Ok(false);
     }
-    if went_on(root, &name) {
-        return give_up(root, "the game was changed by a later install, undo or removal");
+    if went_on(root, &name, &note) {
+        return give_up("the game was changed by a later install, undo or removal");
     }
     let away = files
         .iter()
+        .filter(|f| !is_done(f))
         .map(|f| (path_of(f), !text_of(f, "copy").is_empty()))
         .find(|(p, had)| *had && !p.parent().is_some_and(Path::is_dir));
     if let Some((path, _)) = away {
         match game.filter(|g| g.is_dir()) {
             None => return Err(format!("{} can't be reached.", path.display())),
             Some(game) if !files.iter().any(|f| swap::below(&path_of(f), game)) => {
-                return give_up(root, "the game is in another folder now");
+                return give_up("the game is in another folder now");
             }
             Some(_) => {}
         }
@@ -531,20 +602,47 @@ pub(super) fn recover(root: &Path, game: Option<&Path>) -> Result<bool, String> 
     let citadel = files
         .iter()
         .find(|f| text_of(f, "kind") == "gameinfo")
-        .map(|f| path_of(f));
+        .map(path_of);
     let build = citadel
         .and_then(|p| p.parent().map(steam::build))
         .unwrap_or_default();
     let updated = !build.is_empty() && ![String::new(), build].contains(&text_of(&note, "build"));
-    for f in &files {
-        let step = step_for(f, updated).and_then(|step| match step {
-            Step::Back(_) => Ok((copy_fault(&dir, f)?, step)),
-            _ => Ok((None, step)),
-        });
-        match step {
-            Ok((Some(fault), _)) => return give_up(root, &fault),
-            Ok((None, step)) => steps.push((*f, step)),
+    for (i, f) in files.iter().enumerate().filter(|(_, f)| !is_done(f)) {
+        match step_for(f, updated) {
+            Ok(step) => steps.push((i, step)),
             Err(e) => problems.push(e),
+        }
+    }
+    // the mods from before whose number has somebody's newer one now
+    let had = |f: &Value| text_of(f, "kind") == "addon" && !text_of(f, "copy").is_empty();
+    let taken: Vec<String> = steps
+        .iter()
+        .filter(|(_, step)| matches!(step, Step::Stays(_)))
+        .map(|(i, _)| &files[*i])
+        .chain(files.iter().filter(|f| ps::truthy(ps::prop(f, "taken"))))
+        .filter(|f| had(f))
+        .map(|f| mod_of(&path_of(f)))
+        .collect();
+    for (i, step) in &mut steps {
+        let f = &files[*i];
+        let from = text_of(f, "from");
+        if matches!(step, Step::Back(_)) && had(f) && taken.contains(&mod_of(&path_of(f))) {
+            *step = Step::Stays("another mod has its number now".into());
+        } else if !from.is_empty()
+            && taken.contains(&mod_of(Path::new(&from)))
+            && journal::sha(&path_of(f)).is_ok_and(|now| now.is_some_and(|now| now == text_of(f, "new")))
+        {
+            *step = Step::Stays("another mod has its old number now".into());
+        }
+        if matches!(step, Step::Back(_)) {
+            match copy_fault(&dir, f) {
+                Ok(None) => {}
+                Ok(Some(fault)) => return give_up(&fault),
+                Err(e) => {
+                    problems.push(e);
+                    *step = Step::Wait;
+                }
+            }
         }
     }
 
@@ -552,18 +650,54 @@ pub(super) fn recover(root: &Path, game: Option<&Path>) -> Result<bool, String> 
     let mut run = Recovery {
         root,
         dir,
-        stays: Vec::new(),
+        stays: take("stays").iter().map(|line| ps::str_of(Some(line))).collect(),
     };
-    for m in &maps {
-        problems.extend(run.put_map_back(m).err());
+    for (i, step) in &steps {
+        if let Step::Stays(why) = step {
+            run.stays(&path_of(&files[*i]), why);
+            note["files"][*i]["taken"] = Value::from(had(&files[*i]));
+        }
+        if matches!(step, Step::Stays(_) | Step::Nothing) {
+            note["files"][*i]["done"] = Value::from(true);
+        }
     }
-    // (what goes for good comes last)
-    steps.sort_by_key(|(_, step)| matches!(step, Step::Gone(_)));
-    for (f, step) in steps {
-        let done = delete(&beside(&path_of(f), ".dlp_new")).and_then(|()| run.put_back(f, step));
-        problems.extend(done.err());
+    steps.retain(|(_, step)| !matches!(step, Step::Stays(_) | Step::Nothing | Step::Wait));
+    // (when it can't be written now, it is tried again after the next file, and at the end)
+    let _ = run.save(&mut note);
+    for (i, m) in maps.iter().enumerate().filter(|(_, m)| !is_done(m)) {
+        match run.put_map_back(m) {
+            Ok(()) => {
+                note["maps"][i]["done"] = Value::from(true);
+                let _ = run.save(&mut note);
+            }
+            Err(e) => problems.push(e),
+        }
+    }
+    // (what goes for good comes last, and a mod that was moved after the number it came from)
+    steps.sort_by_key(|(i, step)| {
+        (
+            !text_of(&files[*i], "from").is_empty(),
+            matches!(step, Step::Gone(_)),
+        )
+    });
+    for (i, step) in steps {
+        let f = &files[i];
+        // until it is back at its old number, the player's mod stays in the game at its new one
+        let from = text_of(f, "from");
+        let origin = files.iter().position(|o| ps::eq_ci(&text_of(o, "path"), &from));
+        if !from.is_empty() && origin.is_some_and(|o| !is_done(&note["files"][o])) {
+            continue;
+        }
+        match delete(&beside(&path_of(f), ".dlp_new")).and_then(|()| run.put_back(f, step)) {
+            Ok(()) => {
+                note["files"][i]["done"] = Value::from(true);
+                let _ = run.save(&mut note);
+            }
+            Err(e) => problems.push(e),
+        }
     }
     if !problems.is_empty() {
+        problems.extend(run.save(&mut note).err());
         return Err(problems.join("\n"));
     }
     // the folders the install made, the innermost first; one that is not empty stays
