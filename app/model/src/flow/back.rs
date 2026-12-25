@@ -254,6 +254,8 @@ pub(crate) fn go_back(model: &mut Model, fx: &mut Vec<Effect>) {
         fx.push(Effect::Clean(names.unwrap_or_default()));
         return;
     }
+    // the game will not be what the last install left
+    model.flow.start.installed = None;
     // until it is known whether Deadlock runs, the question's heading and button stand
     let words = ask_words(model);
     let had = std::mem::take(&mut model.flow.back.known);

@@ -6,7 +6,7 @@
 
 use crate::page::{Bar, Figure, Hear, Page};
 use crate::pc::{Who, changed, setup, with};
-use dlpack_model::{Group, State};
+use dlpack_model::{Group, Panel, State};
 use serde_json::{Value, json};
 
 const SOURCE: &str = "From CompLock's tests and our estimate for the settings, not measured on this PC";
@@ -344,11 +344,13 @@ fn one_install_after_another() {
     p.mods(Group::Fps).switch("HUD++");
     let on = json!({"change": 0.079, "total": 0.5178, "rows": [row("HUD++", "on", 0.079)]});
     again(&mut p, over(on), "+7.9%", 1);
+    // an install that changes nothing for the FPS: without any change there would be nothing to press
+    p.tab(Panel::Map).flip("hide");
     again(
         &mut p,
         over(json!({"change": 0, "total": 0.5178})),
         "FPS is as before",
-        0,
+        1,
     );
 }
 

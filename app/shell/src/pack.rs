@@ -17,13 +17,44 @@ pub struct Pack {
     pub changelog: Vec<Entry>,
 }
 
+/// What a pack measured and only this app can show. Older apps read the figures outside `tested`, which therefore
+/// stay as they can show them. Here `tested` is laid over them: its `estimate`, `measured` and, by file, `mods`.
+/// Its `config`, what the settings give by themselves, is read where it is shown.
+fn lay_over(manifest: &mut Value) {
+    let Some(tested) = manifest.get("tested").cloned() else {
+        return;
+    };
+    let over = |under: &mut Value, with: &Value| {
+        if let (Some(under), Some(with)) = (under.as_object_mut(), with.as_object()) {
+            under.extend(with.clone());
+        }
+    };
+    for key in ["estimate", "measured"] {
+        if let (Some(with), Some(all)) = (tested.get(key), manifest.as_object_mut()) {
+            over(
+                all.entry(key)
+                    .or_insert_with(|| Value::Object(Default::default())),
+                with,
+            );
+        }
+    }
+    let mods = manifest.get_mut("mods").and_then(Value::as_array_mut);
+    for m in mods.into_iter().flatten() {
+        let file = m.get("file").and_then(Value::as_str);
+        if let Some(with) = file.and_then(|f| tested.get("mods")?.get(f)) {
+            over(m, with);
+        }
+    }
+}
+
 /// One version in a changelog, as the page takes it: its number, its points and the day it came out ("23 Dec").
 pub type Entry = (String, Vec<String>, String);
 
 impl Pack {
     pub fn load(dir: &Path) -> Result<Pack, String> {
         let dir = std::path::absolute(dir).unwrap_or_else(|_| dir.to_path_buf());
-        let manifest = context::load_manifest(&dir)?;
+        let mut manifest = context::load_manifest(&dir)?;
+        lay_over(&mut manifest);
         let mods = ModEntry::all(&manifest);
         if mods.is_empty() {
             return Err("manifest.json lists no mods.".into());

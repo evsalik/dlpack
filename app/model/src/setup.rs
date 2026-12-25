@@ -57,10 +57,14 @@ pub struct Setup {
     pub estimate: Value,
     /// Row -> choice -> what it does to the FPS, under the window's names. A 0 is a figure too: measured as nothing.
     pub row_figures: BTreeMap<String, BTreeMap<String, RowFigure>>,
+    /// What the settings give by themselves, measured, percent. None: the pack has no such figure.
+    pub config: Option<f64>,
     /// The pack's own line on who measured its figures, and on what. None: a pack from before there was one.
     pub measured: Option<String>,
     /// The mods that have a measured figure, [name, percent], in the pack's order.
     pub figures: Vec<(String, f64)>,
+    /// The mods whose figure is not of the test that `measured` speaks of.
+    pub elsewhere: Vec<String>,
     /// What the game has now against the plain game, as a share, by the pack's figures and not rounded. None: nothing
     /// of the pack is in it.
     pub fps_now: Option<f64>,

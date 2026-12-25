@@ -97,6 +97,8 @@ pub struct Start {
     /// The pack that install left in the game. A newer one that arrives on the finished screen does not change
     /// what was installed (on the page it did).
     pub has: String,
+    /// What the last install made in this window has put into the game ([`Model::in_install`]).
+    pub installed: Option<Vec<String>>,
     /// Why the folder that was just picked is not the game's.
     pub wrong: String,
     /// The setup could not be read at all.
@@ -173,7 +175,7 @@ fn rows(pack: &Pack) -> usize {
 /// The big button, state by state.
 pub(crate) fn go(model: &mut Model, fx: &mut Vec<Effect>) {
     let start = &model.flow.start;
-    if start.trying.is_some() || start.unreadable.is_some() {
+    if start.trying.is_some() || start.unreadable.is_some() || model.spent() {
         return;
     }
     let problem = start.first.as_ref().is_some_and(|f| f.problem.is_some());

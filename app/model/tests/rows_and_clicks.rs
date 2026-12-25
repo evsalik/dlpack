@@ -217,8 +217,9 @@ fn the_map_tab_of_an_installed_pack() {
         (vec![Mark::Box], "In your game now")
     );
     let tab = &m.view().tabs[0];
-    // differing from the game is not differing from the pack: nothing is recommended for the lighting
-    assert!(!tab.mine && tab.open && tab.tip.is_empty());
+    // no mark at the row, yet the lighting switched off is a change
+    assert!(tab.mine && tab.open);
+    assert_eq!(tab.tip, ["Lighting: Game default"]);
 }
 
 #[test]
@@ -572,15 +573,22 @@ fn use_everything_recommended() {
     }
     assert_eq!(
         m.all_mine(),
-        ["Field of view: 2.9", "Preset: Quality", "HUD++ off"]
+        [
+            "Lighting: Game default",
+            "Field of view: 2.9",
+            "Preset: Quality",
+            "HUD++ off"
+        ]
     );
     let mut s: Picks = m.s.clone();
     m.pack.reset(&mut s);
     assert_eq!(m.pack.changes(&s), Vec::<String>::new());
     // a field of view outside the recommended range goes to the pack's own 2.4, not to the range's nearer end
     assert_eq!((m.pack.off(&s), s.fov()), (vec![], 2.4));
-    // what the pack recommends nothing for stays: the lighting, the resolution, a mod without advice
-    assert!(s.is("light", "game") && s.is("res", "1440x1080") && s.has("Kill sounds"));
+    // the Brighter lighting goes back in, though its row carries no mark
+    assert!(s.is("light", "brighter"));
+    // what the pack recommends nothing for stays: the resolution, a mod without advice
+    assert!(s.is("res", "1440x1080") && s.has("Kill sounds"));
 }
 
 #[test]

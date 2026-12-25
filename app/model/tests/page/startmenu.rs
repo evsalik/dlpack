@@ -118,6 +118,8 @@ fn the_panel_knows_what_an_install_made() {
     assert_eq!(p.open_panel(), Some(Panel::About));
     assert_says(&p, IN, "Remove");
     p.press("Remove").hear(Hear::StartMenu(Some("out")));
+    // Install rests while the game holds all that is picked: change something first
+    p.tab(Panel::Map).flip("hide");
     p.install(after, worked()).hear(Hear::StartMenu(Some("out")));
     p.press_title();
     assert_says(&p, OUT, "Add it");

@@ -466,13 +466,19 @@ fn total_line(model: &Model) -> Option<Block> {
             rows.push(Piece::row(vec![Piece::text(format!("About {text}"))]));
         }
     }
-    rows.push(Piece::row(vec![Piece::text(&model.pack.source)]));
+    if !model.pack.elsewhere.iter().any(|name| model.goes_in(name)) {
+        rows.push(Piece::row(vec![Piece::text(&model.pack.source)]));
+    }
     Some(Block::Say(Say::new("FPS", rows)))
 }
 
 /// Further down, the part of that number no switch shows: what the config files give by themselves.
 fn own_share(model: &Model) -> Option<Block> {
-    let x = model.pack.config_fps(&model.s, &["snow", "light"]) / 100.0;
+    let sum = model.pack.config_fps(&model.s, &["snow", "light"]) / 100.0;
+    let x = match model.pack.config_scale {
+        Some(scale) => (1.0 + sum) * scale - 1.0,
+        None => sum,
+    };
     if x == 0.0 || x.is_nan() {
         return None;
     }
@@ -540,6 +546,30 @@ fn done_now(model: &Model) -> Vec<Block> {
     out
 }
 
+impl Model {
+    /// All that an install puts into the game, as it is picked now: each row as it reads, each mod, the player's
+    /// own mods and settings.
+    fn in_install(&self) -> Vec<String> {
+        let (p, s) = (&self.pack, &self.s);
+        let rows = p.settings.iter().filter(|d| p.usable(s, &d.id));
+        let mut out: Vec<String> = rows.map(|d| format!("{} {}", d.id, p.label(s, &d.id))).collect();
+        out.extend(p.mods.iter().map(|m| format!("{} {}", m.name, s.has(&m.name))));
+        out.extend(s.skins.iter().map(|(name, on)| format!("{name} {on}")));
+        out.extend(s.own.iter().map(|(name, on)| format!("{name} {on}")));
+        out
+    }
+
+    /// Install would change nothing: what is picked is what the last install here has put in, and no newer pack
+    /// waits.
+    pub(crate) fn spent(&self) -> bool {
+        self.flow.state == State::Ready
+            && self.first().is_none()
+            && !self.newer()
+            && self.dropped().is_none()
+            && self.flow.start.installed.as_ref() == Some(&self.in_install())
+    }
+}
+
 /// The finished screen is opened: it is written now, and "Undo this install" is a link again.
 pub(crate) fn built(model: &mut Model) {
     model.flow.back.undone = None;
@@ -564,6 +594,7 @@ pub(crate) fn finish(model: &mut Model, gone: Vec<String>, fx: &mut Vec<Effect>)
     model.last = false;
     model.flow.memory.aside = None;
     model.flow.memory.swap = None;
+    model.flow.start.installed = Some(model.in_install());
     turn_to(model, State::Done, Some(Panel::Done), fx);
     fx.push(Effect::Cue(Cue::Heading));
     fx.push(Effect::Cue(Cue::Finished));

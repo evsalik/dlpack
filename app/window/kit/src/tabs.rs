@@ -3,7 +3,7 @@
 
 use std::rc::Rc;
 
-use gpui::{App, ElementId, IntoElement, RenderOnce, Role, SharedString, Window, div, prelude::*};
+use gpui::{App, ElementId, IntoElement, RenderOnce, Role, SharedString, Window, deferred, div, prelude::*};
 
 use crate::motion::{Bez, DOT_MS, DOT_SMALL, GROUP_DOT_MS};
 use crate::paint::painted;
@@ -265,7 +265,14 @@ impl RenderOnce for Tabs {
             }
             if focus.ring {
                 // a group's ring stands closer, so that it stays clear of the line above it
-                one = one.child(ring(6.0, if thick { 3.0 } else { 1.0 }));
+                let around = ring(6.0, if thick { 3.0 } else { 1.0 });
+                one = if thick {
+                    // a main tab's ring reaches into the panel under the tabs, which is painted after
+                    // them: the ring is painted last, and the Tab key goes on in the same order
+                    one.child(deferred(around))
+                } else {
+                    one.child(around)
+                };
             }
             if let Some(tip) = &tab.tip {
                 one = one

@@ -213,6 +213,16 @@ impl Pack {
                 .is_some_and(|d| !Pack::good(d, self.value(s, id).as_ref()))
     }
 
+    /// The two map rows the pack puts in without marking them as recommended, each with its choice that leaves the
+    /// mod out. Switching one off is still a change from the recommended setup. Project Sol in place of the Brighter
+    /// lighting is not.
+    fn switched_off(s: &Picks, d: &Setting) -> bool {
+        d.rec == Rec::None
+            && [("low", "off"), ("light", "game")]
+                .iter()
+                .any(|(id, off)| d.id == *id && s.is(id, off))
+    }
+
     /// The changes a person made, in the order they matter, by row id. Textures, filtering and shader count as one
     /// when a preset covers them.
     pub fn changes(&self, s: &Picks) -> Vec<String> {
@@ -222,7 +232,7 @@ impl Pack {
             let counts = match d.id.as_str() {
                 "textures" | "filter" | "shader" => preset == "mix" && self.changed(s, &d.id),
                 "preset" => !["comp", "mix"].contains(&preset),
-                _ => self.changed(s, &d.id),
+                _ => self.changed(s, &d.id) || Pack::switched_off(s, d),
             };
             if counts {
                 out.push(d.id.clone());
@@ -290,6 +300,11 @@ impl Pack {
                 .iter()
                 .find(|o| &o.id == r)
                 .map_or(r.to_string(), |o| o.label.clone()),
+            Some((Rec::None, d)) if ["low", "light"].contains(&id) => d
+                .opts
+                .iter()
+                .find(|o| o.id == d.start)
+                .map_or(d.start.to_string(), |o| o.label.clone()),
             _ => "undefined".to_string(),
         }
     }
@@ -325,6 +340,10 @@ impl Pack {
     /// "Use everything recommended": every row and mod the pack recommends something for goes to that.
     pub fn reset(&self, s: &mut Picks) {
         for d in &self.settings {
+            if Pack::switched_off(s, d) {
+                self.put(s, &d.id, d.start.clone());
+                continue;
+            }
             if d.id == "preset" || Pack::good(d, self.value(s, &d.id).as_ref()) {
                 continue;
             }

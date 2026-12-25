@@ -311,3 +311,39 @@ fn the_figure_counts_from_the_game() {
     let plain = "Against the plain game";
     assert_eq!(beside(&m), ("about +76% FPS".into(), plain.into()));
 }
+
+/// A pack whose settings were measured by themselves: "Config files" says that figure, the total stays the sum of
+/// the estimate and the mods, and what is picked still moves the row.
+#[test]
+fn config_files_says_what_was_measured_by_itself() {
+    let mut m = model(|setup| setup["config"] = json!(32.8));
+    assert_eq!(percent(&m), Some(76.18));
+    // 1.296 x 1.03 is what the pack's figures make of the settings: the row shows 32.8 in its place
+    let own = "About +33% FPS by themselves, part of the total above";
+    assert_eq!(listed(&mut m, "Config files"), [own]);
+
+    // a total made of a smaller estimate, as overlapping mod figures need it, leaves the row where it was
+    let mut m = model(|setup| {
+        setup["config"] = json!(32.8);
+        setup["estimate"]["base"] = json!(21.2);
+    });
+    assert_eq!(listed(&mut m, "Config files"), [own]);
+    // and / 1.03
+    pick(&mut m, "farz", "off");
+    let without = "About +29% FPS by themselves, part of the total above";
+    assert_eq!(listed(&mut m, "Config files"), [without]);
+}
+
+/// The line that says who measured stands over a list only where it holds for every figure in it.
+#[test]
+fn who_measured_is_not_said_over_another_tests_figure() {
+    let line = "Measured on one PC. Yours can differ.";
+    let with = |setup: &mut Value| {
+        setup["measured"] = json!(line);
+        setup["elsewhere"] = json!(["Brighter lighting"]);
+    };
+    let mut m = model(with);
+    assert!(!listed(&mut m, "FPS").contains(&line.to_string()));
+    pick(&mut m, "light", "game");
+    assert!(listed(&mut m, "FPS").contains(&line.to_string()));
+}

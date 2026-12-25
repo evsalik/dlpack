@@ -202,8 +202,14 @@ pub struct Pack {
     pub settings: Vec<Setting>,
     pub mods: Vec<Mod>,
     pub estimate: Estimate,
+    /// The settings were measured by themselves: "Config files" shows their sum times this. None: the sum itself.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub config_scale: Option<f64>,
     /// The mods that have a measured figure, [name, percent].
     pub figures: Vec<(String, f64)>,
+    /// The mods whose figure is not of the test that `source` speaks of: with one of them listed, no line.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub elsewhere: Vec<String>,
     /// Who measured the figures, and on what: the line under a total.
     pub source: String,
     /// The pack was measured. Only then can the window say that a setup makes no difference.

@@ -31,8 +31,16 @@ fn temp(tag: &str) -> PathBuf {
 
 fn pack_dir() -> PathBuf {
     static DIR: OnceLock<PathBuf> = OnceLock::new();
-    DIR.get_or_init(|| common::unpack_zip(zip_bytes().unwrap(), &temp("pack")).unwrap())
-        .clone()
+    DIR.get_or_init(|| {
+        let dir = common::unpack_zip(zip_bytes().unwrap(), &temp("pack")).unwrap();
+        // the newer figures this app lays over the others change with every test of the pack: the tests that
+        // are about them write their own
+        let mut manifest = manifest_of(&dir);
+        manifest.as_object_mut().unwrap().remove("tested");
+        put(&dir.join("manifest.json"), manifest.to_string());
+        dir
+    })
+    .clone()
 }
 
 /// What the test pack's manifest says, so that no test names a version or a number a later pack changes.
@@ -1396,6 +1404,53 @@ fn rows(gain: &Gain) -> Vec<String> {
         .iter()
         .map(|r| format!("{} {} {}", r.how, r.name, number(r.avg)))
         .collect()
+}
+
+#[cfg(not(feature = "practice-only"))]
+#[test]
+fn what_was_measured_for_this_app_is_laid_over_the_older_figures() {
+    need_pack!();
+    let _turn = turn();
+    let pc = Pc::new("tested");
+    let (file, ..) = FIGURES[0];
+    let set = measured_pack("tested-a", 1, |m| {
+        m["tested"] = json!({
+            "config": 32.8,
+            "estimate": { "base": 5 },
+            "measured": { "about": "Measured here." },
+            "mods": { file: { "gain": figure(20.0, 20.0) } },
+        });
+    });
+    let mut session = pc.session_with(set.pack());
+    let setup = session.setup("test");
+    // the parts `tested` doesn't name stay
+    assert_eq!(setup.estimate, json!({ "base": 5, "farz": 2, "ext": 1 }));
+    assert_eq!(setup.measured.as_deref(), Some("Measured here."));
+    assert_eq!(setup.config, Some(32.8));
+    assert!(setup.figures.iter().any(|f| f.1 == 20.0), "{:?}", setup.figures);
+    // every other mod's figure is from somewhere else than the line says
+    assert_eq!(setup.elsewhere.len(), setup.figures.len() - 1);
+    assert!(
+        setup
+            .figures
+            .iter()
+            .filter(|f| f.1 == 20.0)
+            .all(|f| !setup.elsewhere.contains(&f.0))
+    );
+
+    let c = choices(&setup);
+    let reply = install(&mut session, &c);
+    assert!(reply.ok, "{}: {}", reply.title, reply.why);
+    let g = *reply.gain.unwrap();
+    // one row for the settings, with what was measured of them; the total is the sum as ever
+    assert!(
+        rows(&g).contains(&"settings Settings 0.328".to_string()),
+        "{:?}",
+        rows(&g)
+    );
+    let mods = setup.figures.iter().fold(1.0, |f, m| f * (1.0 + m.1 / 100.0));
+    let sum: f64 = 1.05 * 1.03 * mods - 1.0;
+    assert_eq!(g.total, (sum * 10_000.0).round() / 10_000.0);
 }
 
 #[cfg(not(feature = "practice-only"))]

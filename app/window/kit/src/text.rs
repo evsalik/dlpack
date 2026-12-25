@@ -11,7 +11,7 @@ pub const ARCHIVO_400: &str = "Archivo 400";
 pub const ARCHIVO_500: &str = "Archivo 500";
 pub const ARCHIVO_600: &str = "Archivo 600";
 pub const ARCHIVO_650: &str = "Archivo 650";
-pub const ARCHIVO_650_NARROW: &str = "Archivo 650 Narrow";
+pub const ARCHIVO_650_NARROW: &str = "Archivo 650 Figures";
 
 /// One of the window's text styles: family, size and line height in px of the design.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -199,7 +199,7 @@ pub(crate) fn add_fonts(cx: &App) -> gpui::Result<()> {
         Cow::Borrowed(include_bytes!("../fonts/archivo-500.ttf").as_slice()),
         Cow::Borrowed(include_bytes!("../fonts/archivo-600.ttf").as_slice()),
         Cow::Borrowed(include_bytes!("../fonts/archivo-650.ttf").as_slice()),
-        Cow::Borrowed(include_bytes!("../fonts/archivo-650-narrow.ttf").as_slice()),
+        Cow::Borrowed(include_bytes!("../fonts/archivo-650-figures.ttf").as_slice()),
     ])
 }
 

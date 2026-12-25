@@ -286,6 +286,11 @@ impl Session {
                 out.settings_low = share("low");
             }
             out.settings.extend(parts);
+            out.config_scale = config_figure(&self.pack.manifest).map(|config| {
+                let of = |key: &str| share(key).unwrap_or_default();
+                let sum = (1.0 + of("base") / 100.0) * (1.0 + (of("farz") + of("ext")) / 100.0);
+                (1.0 + config / 100.0) / sum
+            });
         }
         let state = self.state();
         let noted = noted && str_of(prop(&state, "record")) == record_id(ctx);
@@ -595,10 +600,12 @@ impl Session {
                 .cloned()
                 .unwrap_or_default(),
             row_figures: row_figures(&self.pack.manifest),
+            config: config_figure(&self.pack.manifest),
             measured: prop(&self.pack.manifest, "measured")
                 .map(|m| quality::text(m, "about"))
                 .filter(|line| !line.is_empty()),
             figures: gain::averages(&self.pack.manifest),
+            elsewhere: elsewhere(&self.pack.manifest),
             fps_now: self.in_game(true).share(),
             whats_new: self.whats_new(),
             last_picks: None,
@@ -936,10 +943,15 @@ pub struct Setup {
     pub estimate: Value,
     /// Row -> choice -> percent, for the rows of `with_figures`, under the page's names. A 0 is a figure too.
     pub row_figures: BTreeMap<String, BTreeMap<String, RowFigure>>,
+    /// What the settings give by themselves, measured, percent. None: the pack has no such figure.
+    pub config: Option<f64>,
     /// The pack's own line on who measured its figures, and on what. None: a pack from before there was one.
     pub measured: Option<String>,
     /// The mods that have a measured figure, [name, percent], in the pack's order.
     pub figures: Vec<(String, f64)>,
+    /// The mods whose figure is not of the test that `measured` speaks of: where `tested` has its own line, those it
+    /// gives no figure for.
+    pub elsewhere: Vec<String>,
     /// What the game has now against the plain game, as a share, by the pack's figures. None: nothing of the pack is
     /// in it.
     pub fps_now: Option<f64>,
@@ -1251,6 +1263,31 @@ fn row_figures(manifest: &Value) -> BTreeMap<String, BTreeMap<String, RowFigure>
         }
     }
     out
+}
+
+/// The mods with a figure that `tested.mods` doesn't have, by name. None without a line of `tested`'s own: the
+/// pack's older line then says whose the figures are.
+fn elsewhere(manifest: &Value) -> Vec<String> {
+    let tested = prop(manifest, "tested");
+    if tested.and_then(|t| prop(t, "measured")).is_none() {
+        return Vec::new();
+    }
+    let here = tested.and_then(|t| prop(t, "mods"));
+    gain::averages(manifest)
+        .into_iter()
+        .map(|(name, _)| name)
+        .filter(|name| {
+            !ModEntry::all(manifest)
+                .iter()
+                .any(|m| m.name == *name && here.and_then(|h| h.get(&m.file)).is_some())
+        })
+        .collect()
+}
+
+/// `tested.config` of the manifest.
+fn config_figure(manifest: &Value) -> Option<f64> {
+    let config = prop(manifest, "tested").and_then(|t| prop(t, "config"));
+    number(&str_of(config)).filter(|v| *v > -100.0)
 }
 
 fn switch_rows(manifest: &Value) -> Vec<Switch> {

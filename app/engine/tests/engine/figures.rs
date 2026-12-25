@@ -17,7 +17,9 @@ const LIMIT: &str = "cl_particle_max_count";
 fn pack(tag: &str, edit: impl FnOnce(&mut Value)) -> PathBuf {
     let dir = unpack_zip(zip_bytes().unwrap(), &temp(tag)).unwrap();
     let file = dir.join("manifest.json");
-    let mut manifest = serde_json::from_slice(&std::fs::read(&file).unwrap()).unwrap();
+    let mut manifest: Value = serde_json::from_slice(&std::fs::read(&file).unwrap()).unwrap();
+    // the newer figures this app lays over the others would stand in front of the ones written here
+    manifest.as_object_mut().unwrap().remove("tested");
     edit(&mut manifest);
     put(&file, manifest.to_string());
     dir
