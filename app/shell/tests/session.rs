@@ -3079,6 +3079,26 @@ mod going_back {
     }
 
     #[test]
+    fn a_first_start_takes_no_variant_from_a_file_that_is_already_there() {
+        need_pack!();
+        let _t = turn();
+        let pc = Pc::new("by-hand-variant");
+        let session = pc.session();
+        // the whole-body flash, the 2x outline and quieter voices, on the pack's own numbers
+        for (from, to) in [
+            ("width/pak03_2x.vpk", "pak03_dir.vpk"),
+            ("voice/pak28_50.vpk", "pak28_dir.vpk"),
+        ] {
+            put(&pc.addon(to), std::fs::read(session.pack.dir.join(from)).unwrap());
+        }
+        let plain = Pc::new("by-hand-plain").session().setup("test");
+        let s = pc.session().setup("test");
+        assert_eq!(s.choices["voice"], plain.choices["voice"]);
+        assert_eq!(s.choices["thick"], plain.choices["thick"]);
+        assert_eq!(s.choices["options"], plain.choices["options"]);
+    }
+
+    #[test]
     fn undoing_an_update_brings_the_older_pack_back() {
         need_pack!();
         let _t = turn();
