@@ -1,19 +1,19 @@
 {
   "schema": 1,
-  "serial": 11,
+  "serial": 12,
   "minApp": "1.3.1",
-  "commit": "13a535ee39a29d8ca730f9b130416b470980c4b5",
-  "pack": "6.7.3",
+  "commit": "bfba63d685fb1d0d80afe8069fc9bf6c2ac6ccc3",
+  "pack": "6.8.0",
   "files": [
     {
       "path": "manifest.json",
-      "size": 45377,
-      "sha256": "6ed1ab7f4dd00f117c535f1751bc1826f398e56a369b0c0816aee86cb73147cd"
+      "size": 47066,
+      "sha256": "c9b1248e6531c43bd9dc5f9b4640369c34e3cc9fac8377768a0d86887360f19d"
     },
     {
       "path": "CHANGELOG.txt",
-      "size": 79844,
-      "sha256": "b46e0713e64a8180a82fd3dd1f50a7433d4f534b9f59003e6be19d598625ae79"
+      "size": 80205,
+      "sha256": "c72f5f03a98bf5e10f6cd78f77043f10f02898ff86f63a598478c71978077d86"
     },
     {
       "path": "addons/pak01_dir.vpk",
@@ -292,7 +292,7 @@
     {
       "path": "gameinfo.gi",
       "size": 48767,
-      "sha256": "3402118739cb496700a4358fe6010d1dd94772ad2a614fce9a511424fac686b5"
+      "sha256": "ead842a7ba926da410cb42f4660acf1afeb5dbd6e933183b2baf59a2d62c29e4"
     },
     {
       "path": "maps/sol_lowdetail.vpk",
