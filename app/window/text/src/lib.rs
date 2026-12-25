@@ -16,6 +16,7 @@ mod keys;
 mod layout;
 mod log;
 mod marks;
+mod only;
 mod read;
 mod run;
 pub mod scroll;

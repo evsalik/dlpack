@@ -3,7 +3,7 @@
 //! panel is open are compared here step by step. Reading the pack, the clicks on rows and the start are done by the
 //! few lines below, in the place of the code that owns them; `tests/runs.rs` replays the whole window.
 
-use crate::flow::as_page::{as_page, stood_empty};
+use crate::flow::as_page::{about, as_page, stood_empty};
 
 use super::*;
 use crate::action::Action;
@@ -218,7 +218,7 @@ impl Run {
         assert_eq!(m.s, page, "{at}: the picks");
         if matches!(m.ui.open, Some(Panel::Plan | Panel::Paste)) {
             let mut seen = json!({ "panel": m.view().main.panel });
-            as_page(&mut seen, &|name| m.pack.settings.iter().any(|d| d.name == name));
+            as_page(&mut seen, &|name| about(m, name));
             assert_eq!(seen["panel"], main["panel"], "{at}: the panel");
         }
         let sub = main["sub"].to_string();

@@ -1,7 +1,7 @@
 //! Where every piece of text of a panel stands, in px of the design. The numbers are those of the 1.3.x page.
 
 use dlpack_kit::{ARCHIVO_500, ARCHIVO_600, Type};
-use dlpack_model::flow::{Block, ChangeRow, Chip, Link, LinkPiece, MineBar, NewsView, Piece, Say, SayKind};
+use dlpack_model::flow::{Block, Chip, Link, LinkPiece, MineBar, NewsView, Piece, Say, SayKind};
 
 use crate::flow::Flow;
 use crate::run::{Ink, Measure, Run, Style};
@@ -55,14 +55,6 @@ const MINE_HEIGHT: f32 = 30.0;
 /// The switch's size, and the room between its words and it (the kit's `Switch`).
 const SWITCH_WIDTH: f32 = 34.0;
 const SWITCH_GAP: f32 = 10.0;
-/// The room above and below the two lines of a change.
-const CHANGE_TOP: f32 = 10.0;
-const CHANGE_FOOT: f32 = 8.0;
-/// Between a change's figure and its way back.
-const FIGURE_GAP: f32 = 16.0;
-/// The room above and below a link on a line of its own.
-const ACT_TOP: f32 = 13.0;
-const ACT_FOOT: f32 = 1.0;
 
 /// Where the switch stands, and its words before it.
 #[derive(Clone, Debug, PartialEq)]
@@ -130,8 +122,6 @@ pub fn lay_out(measure: &dyn Measure, blocks: &[Block]) -> Laid {
             Block::Log { rows, more, .. } => out.newest_versions(top, rows, more.as_ref()),
             Block::News(news) => 5.0 + out.news(top + 5.0, news) + 11.0,
             Block::Mine(bar) => out.mine(n, top, bar),
-            Block::Change(row) => out.change(top, row),
-            Block::Act(link) => out.act(top, link),
             _ => 0.0,
         };
         for run in &mut out.laid.runs[first..] {
@@ -155,9 +145,9 @@ fn any_link(pieces: &[Piece], is: &dyn Fn(Link) -> bool) -> bool {
 pub fn holds_link(blocks: &[Block], act: Link) -> bool {
     blocks.iter().any(|b| match b {
         Block::Lead { link: Some(l), .. } | Block::Log { more: Some(l), .. } => l.act == act,
-        Block::Say(say) => any_link(&say.body, &|a| a == act),
-        Block::Change(row) => row.put.as_ref().is_some_and(|l| l.act == act),
-        Block::Act(l) => l.act == act,
+        Block::Say(say) => {
+            say.go.as_ref().is_some_and(|l| l.act == act) || any_link(&say.body, &|a| a == act)
+        }
         Block::Mine(_) => act == Link::Only,
         _ => false,
     })
@@ -295,52 +285,6 @@ impl Setter<'_> {
         MINE_HEIGHT.max(lines as f32 * LIST.line + 10.0)
     }
 
-    /// A change: its name over what is picked; at the right, between the two, what it costs and the way back.
-    fn change(&mut self, top: f32, row: &ChangeRow) -> f32 {
-        let ink = if row.past { Ink::Past } else { Ink::Ink };
-        let under = if row.past { Ink::Past } else { Ink::Mid };
-        let put_width = row
-            .put
-            .as_ref()
-            .map_or(0.0, |l| self.measure.width(&l.label, LIST));
-        let put_x = WIDTH - put_width;
-        let fps_width = self.measure.width(&row.fps, LIST);
-        let fps_x = put_x - FIGURE_GAP - fps_width;
-        let room = if row.put.is_some() { fps_x - APART } else { WIDTH };
-        let selectable = |style| Style {
-            selectable: true,
-            ..style
-        };
-        let y = top + CHANGE_TOP;
-        let mut name = Flow::new(self.measure, room);
-        name.words(&row.name, selectable(plain(Type::NAME, ink)));
-        let named = name.lay(0.0, y, Type::NAME, &mut self.laid.runs) as f32 * Type::NAME.line;
-        let mut said = Flow::new(self.measure, room);
-        said.words(&row.said, selectable(plain(LIST, under)));
-        let lines = said.lay(0.0, y + named, LIST, &mut self.laid.runs) as f32 * LIST.line;
-        let middle = y + (named + lines - LIST.line) / 2.0;
-        if !row.fps.is_empty() {
-            let mut fps = Flow::new(self.measure, WIDTH);
-            fps.piece(&row.fps, selectable(plain(LIST, Ink::Ink)), 0.0);
-            fps.lay(fps_x, middle, LIST, &mut self.laid.runs);
-        }
-        if let Some(l) = &row.put {
-            let style = self.link_style(l, LIST, Ink::Mid);
-            let mut put = Flow::new(self.measure, WIDTH);
-            put.piece(&l.label, style, 0.0);
-            put.lay(put_x, middle, LIST, &mut self.laid.runs);
-        }
-        CHANGE_TOP + named + lines + CHANGE_FOOT
-    }
-
-    fn act(&mut self, top: f32, link: &LinkPiece) -> f32 {
-        let style = self.link_style(link, LIST, Ink::Mid);
-        let mut flow = Flow::new(self.measure, WIDTH);
-        flow.piece(&link.label, style, 0.0);
-        flow.lay(0.0, top + ACT_TOP, LIST, &mut self.laid.runs);
-        ACT_TOP + LIST.line + ACT_FOOT
-    }
-
     /// A label and its list. Returns the height without the room above and below.
     fn say(&mut self, top: f32, say: &Say, status: bool) -> f32 {
         let mut name = Flow::new(self.measure, LABEL_WIDTH);
@@ -349,6 +293,13 @@ impl Setter<'_> {
         if let Some(mark) = &say.mark {
             let mut flow = Flow::new(self.measure, LABEL_WIDTH);
             flow.words(mark, plain(LIST, Ink::Ink));
+            let y = top + label as f32 * LIST.line;
+            label += flow.lay(0.0, y, LIST, &mut self.laid.runs);
+        }
+        if let Some(go) = &say.go {
+            let style = self.link_style(go, LIST, Ink::Mid);
+            let mut flow = Flow::new(self.measure, LABEL_WIDTH);
+            flow.piece(&go.label, style, 0.0);
             let y = top + label as f32 * LIST.line;
             label += flow.lay(0.0, y, LIST, &mut self.laid.runs);
         }

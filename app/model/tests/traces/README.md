@@ -76,6 +76,6 @@ everything", the clean-up of old backups. `smoke`: the window as it comes up.
 
 "Only my changes" is newer than the page: its panel of the changes from recommended is "Full list" with that
 switch on. `tests/parity/as_page.rs` says what the window shows the page's way before the two are compared (two
-lists of lines, "Use everything recommended" for "Put everything back", no switch and no figure or "Put back" beside
-a line), so the runs keep the page's words. Where the page left an empty panel standing, the window shows the whole
+lists of lines in the pack's order, "Use everything recommended" for "Put everything back", no switch, categories,
+figures or "Take me there"), so the runs keep the page's words. Where the page left an empty panel standing, the window shows the whole
 list.

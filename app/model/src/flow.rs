@@ -50,8 +50,8 @@ pub use engine::{
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 pub use text::{
-    BarView, Block, ChangeRow, Chip, GainView, LinkPiece, MineBar, NewsView, Piece, Say, SayKind, SwitchRow,
-    TextPanel, Trend,
+    BarView, Block, Chip, GainView, LinkPiece, MineBar, NewsView, Piece, Say, SayKind, SwitchRow, TextPanel,
+    Trend,
 };
 
 /// Where the window stands.
@@ -164,8 +164,8 @@ pub enum Link {
     Undo,
     /// The switch "Only my changes" of "Full list".
     Only,
-    /// "Put back" beside a change: its place in the list of changes.
-    Put(u16),
+    /// "Take me there" under a category of the changes: which category.
+    Go(u16),
     /// "Drop them", "Drop last picks".
     Forget,
     /// "Change something", "Pack 6.7.0 is ready" in the title bar: back to the settings.
@@ -509,7 +509,7 @@ fn link(model: &mut Model, link: Link, fx: &mut Vec<Effect>) {
         Link::Reset => memory::use_recommended(model, fx),
         Link::Undo => memory::put_back(model, fx),
         Link::Only => only(model, fx),
-        Link::Put(n) => memory::put_one(model, n),
+        Link::Go(n) => go(model, n, fx),
         Link::Forget => memory::forget(model, fx),
         Link::Again => turn_to(model, State::Ready, None, fx),
         Link::Hold => start::hold(model, fx),
@@ -537,6 +537,21 @@ fn only(model: &mut Model, fx: &mut Vec<Effect>) {
     };
     before_build(model);
     build(model, Some(to), fx);
+}
+
+/// "Take me there": the tab of the nth category, with the mods group and the row of its first change.
+fn go(model: &mut Model, n: u16, fx: &mut Vec<Effect>) {
+    let Some(there) = memory::there(model, n) else {
+        return;
+    };
+    before_build(model);
+    build(model, Some(there.panel), fx);
+    if let Some(group) = there.group {
+        model.ui.group = group;
+    }
+    // the link goes away with its list: the keyboard goes to the tab, or on to the row's own choices
+    fx.push(Effect::Focus(crate::action::Focus::Tab(there.panel)));
+    fx.extend(there.row.map(Effect::FocusRow));
 }
 
 /// The Escape key (the page's keydown handler, in its order).
@@ -685,7 +700,7 @@ pub(crate) fn after(model: &mut Model, action: &Action, effects: &mut Vec<Effect
         }
         _ => {}
     }
-    // with nothing changed there is no switch: the last "Put back" leaves the whole list
+    // with nothing changed there is no switch: taking the last change back on its tab leaves the whole list
     if model.ui.open == Some(Panel::Plan) && memory::nothing_changed(model) {
         model.ui.open = Some(Panel::Full);
     }

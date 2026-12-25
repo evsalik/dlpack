@@ -15,6 +15,7 @@ use crate::answer::answered;
 use crate::layout::BODY_LEFT;
 use crate::log::{LEFT, follow, log_list, scrolled};
 use crate::marks::{self, answers, marked, seen};
+use crate::only::switching;
 use crate::read::read;
 use crate::run::Run;
 use crate::{Arrival, Ink, LIST, Laid, Measure, Swapped, SwitchAt, WIDTH, lay_out};
@@ -96,7 +97,7 @@ impl RenderOnce for TextBlocks {
             links,
             log,
             switch,
-            ..
+            blocks: tops,
         } = lay_out(&OnScreen(&kit, window), &self.blocks);
         let list = self
             .blocks
@@ -140,6 +141,7 @@ impl RenderOnce for TextBlocks {
             .enumerate()
             .map(|(n, block)| answered(&kit, n, block))
             .collect();
+        let (glide, come) = switching(&kit, &self.blocks, &tops);
         // drawn before the words: Tab comes to it before the links under it
         if let Some(at) = switch {
             let (share, right, down) = self.arrival.at(at.block);
@@ -151,7 +153,7 @@ impl RenderOnce for TextBlocks {
         for (n, (run, mark)) in runs.into_iter().zip(marked).enumerate() {
             let (mut share, right, mut down) = self.arrival.at(run.block);
             if let Some(piece) = read.next_if(|piece| piece.first == n) {
-                page = page.child(piece.place("text-read", right, down));
+                page = page.child(piece.place("text-read", right, down + glide[run.block]));
             }
             let mut ink = colour(run.style.ink);
             if let Some((act, block)) = swap
@@ -165,8 +167,12 @@ impl RenderOnce for TextBlocks {
                     ink = mix(colour(from), ink, way);
                 }
             }
+            down += glide[run.block];
             if run.x >= BODY_LEFT {
-                share *= answered[run.block];
+                share *= answered[run.block] * come;
+            } else if run.style.link.is_some() {
+                // "Take me there" comes with the values; the labels stay
+                share *= come;
             }
             let fade = Fade::new(share, PANEL);
             let (x, y) = (run.x + right, run.y + down);

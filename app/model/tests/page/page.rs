@@ -8,7 +8,7 @@
 
 #[path = "../parity/as_page.rs"]
 mod as_page;
-use as_page::as_page;
+use as_page::{about, as_page};
 
 use crate::pc::{self, Who};
 use dlpack_model::action::Place;
@@ -632,8 +632,7 @@ impl Page {
     /// The blocks of the open panel as the page had them (`parity/as_page.rs`): these are the page's checks.
     fn blocks(&self) -> Vec<Block> {
         let mut main = json!({ "panel": self.view().main.panel });
-        let setting = |name: &str| self.model.pack.settings.iter().any(|d| d.name == name);
-        as_page(&mut main, &setting);
+        as_page(&mut main, &|name| about(&self.model, name));
         match main.pointer("/panel/blocks") {
             Some(blocks) => serde_json::from_value(blocks.clone()).expect("blocks"),
             None => Vec::new(),
@@ -654,7 +653,7 @@ impl Page {
                 Block::Facts { parts, .. } => out.extend(parts.iter().map(|p| words_of(p))),
                 Block::Gain(gain) => out.extend(gain_lines(&gain)),
                 Block::Switch(row) => out.push(format!("{} {}", row.label, row.note)),
-                Block::Mine(_) | Block::Change(_) | Block::Act(_) => unreachable!("not in the page's form"),
+                Block::Mine(_) => unreachable!("not in the page's form"),
                 Block::Log { rows, .. } => {
                     let name = |r: &flow::Say| format!("{} {}", r.name, r.mark.as_deref().unwrap_or(""));
                     out.extend(rows.iter().map(|r| line(name(r).trim(), words_of(&r.body))));

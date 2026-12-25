@@ -7,10 +7,10 @@ mod paste;
 mod tests;
 
 use super::say::{self, Labels};
-use super::{Block, ChangeRow, Link, LinkPiece, MineBar, Piece, Say, SayKind, State, clean};
+use super::{Block, Link, LinkPiece, MineBar, Piece, Say, SayKind, State, clean};
 use crate::action::{Cue, Effect, Focus};
 use crate::model::Model;
-use crate::pack::Setting;
+use crate::pack::{Group, Setting, Topic};
 use crate::picks::Picks;
 use crate::val::Val;
 use crate::view::Panel;
@@ -343,36 +343,124 @@ fn links(blocks: &[Block]) -> impl Iterator<Item = Link> {
         };
         match b {
             Block::Say(s) => s.body.iter().filter_map(of).collect(),
-            Block::Act(l) => vec![l.act],
             _ => Vec::new(),
         }
     })
 }
 
-/// "Full list" with "Only my changes" on: what differs from the recommended setup, each with its way back, and the
-/// old picks after "Put everything back".
+/// "Full list" with "Only my changes" on: its two columns with only what is other than recommended, and the old
+/// picks after "Put everything back".
 pub(crate) fn plan(model: &Model) -> Vec<Block> {
     let mut out: Vec<Block> = switch(model, true).into_iter().collect();
     let now = changed(model, &model.s);
-    let any = !now.is_empty();
-    for (n, change) in now.into_iter().enumerate() {
-        let fps = cost(model, &change.target);
-        let put = u16::try_from(n).ok().map(|n| piece(Link::Put(n), "Put back"));
-        out.push(change.row(fps, put, false));
+    let link = |act, label: &str| Block::Say(Say::new("", vec![Piece::Link(piece(act, label))]));
+    for (n, place) in (0u16..).zip(PLACES) {
+        let values: Vec<Piece> = here(model, &now, place)
+            .map(|c| c.chip(cost(model, &c.target)))
+            .collect();
+        if !values.is_empty() {
+            let way = piece(Link::Go(n), "Take me there");
+            out.push(Block::Say(Say::new(place.title(), values).go(way)));
+        }
     }
-    if any {
-        out.push(Block::Act(piece(Link::Reset, "Put everything back")));
+    if !now.is_empty() {
+        out.push(link(Link::Reset, "Put everything back"));
     }
     if let Some(aside) = model.flow.memory.aside.as_ref().filter(|_| model.was_picked()) {
         out.push(Block::Lead {
             text: "Your old picks".to_string(),
             link: None,
         });
-        let old = changed(model, &aside.mine).into_iter();
-        out.extend(old.map(|c| c.row(String::new(), None, true)));
-        out.push(Block::Act(piece(Link::Undo, "Put mine back")));
+        let old = changed(model, &aside.mine);
+        for place in PLACES {
+            let values: Vec<Piece> = here(model, &old, place).map(|c| c.chip(String::new())).collect();
+            if !values.is_empty() {
+                out.push(Block::Say(Say::new(place.title(), values).kind(SayKind::Past)));
+            }
+        }
+        out.push(link(Link::Undo, "Put mine back"));
     }
     out
+}
+
+/// A category of the list, by the name it has there.
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Place {
+    Group(Group),
+    Tab(Topic),
+}
+
+/// The categories in the order of "Full list".
+const PLACES: [Place; 8] = [
+    Place::Group(Group::Fps),
+    Place::Group(Group::Fix),
+    Place::Group(Group::Qol),
+    Place::Tab(Topic::Map),
+    Place::Tab(Topic::Graphics),
+    Place::Tab(Topic::Network),
+    Place::Tab(Topic::Sound),
+    Place::Tab(Topic::Yours),
+];
+
+impl Place {
+    fn title(self) -> &'static str {
+        match self {
+            Place::Group(g) => g.title(),
+            Place::Tab(t) => t.title(),
+        }
+    }
+}
+
+/// The category a change stands in.
+fn place(model: &Model, target: &Target) -> Place {
+    let of = |tab: Topic, group: Option<Group>| match (tab, group) {
+        (Topic::Mods, Some(g)) => Place::Group(g),
+        _ => Place::Tab(tab),
+    };
+    match target {
+        Target::Row(id) => model
+            .pack
+            .by(id)
+            .map_or(Place::Tab(Topic::Graphics), |d| of(d.topic, d.group)),
+        Target::Mod(name, _) => model
+            .pack
+            .mod_named(name)
+            .map_or(Place::Tab(Topic::Yours), |m| of(m.tab, Some(m.group))),
+        Target::Skins(_) => Place::Tab(Topic::Yours),
+    }
+}
+
+fn here<'a>(model: &'a Model, all: &'a [Change], at: Place) -> impl Iterator<Item = &'a Change> {
+    all.iter().filter(move |c| place(model, &c.target) == at)
+}
+
+/// Where "Take me there" goes.
+pub(crate) struct There {
+    pub panel: Panel,
+    pub group: Option<Group>,
+    /// A row whose choices can take the keyboard.
+    pub row: Option<String>,
+}
+
+/// The way to the nth category. None: nothing is changed there.
+pub(crate) fn there(model: &Model, n: u16) -> Option<There> {
+    let at = *PLACES.get(usize::from(n))?;
+    let now = changed(model, &model.s);
+    let first = here(model, &now, at).next()?;
+    let row = match &first.target {
+        Target::Row(id) => model.pack.by(id).filter(|d| !d.toggle).map(|d| d.id.clone()),
+        _ => None,
+    };
+    let (panel, group) = match at {
+        Place::Group(g) => (Panel::Mods, Some(g)),
+        Place::Tab(Topic::Map) => (Panel::Map, None),
+        Place::Tab(Topic::Graphics) => (Panel::Graphics, None),
+        Place::Tab(Topic::Network) => (Panel::Network, None),
+        Place::Tab(Topic::Sound) => (Panel::Sound, None),
+        Place::Tab(Topic::Mods) => (Panel::Mods, None),
+        Place::Tab(Topic::Yours) => (Panel::Yours, None),
+    };
+    Some(There { panel, group, row })
 }
 
 /// The switch over "Full list". None while there is nothing it could show alone.
@@ -423,18 +511,16 @@ struct Change {
     target: Target,
     name: String,
     now: String,
-    rec: String,
 }
 
 impl Change {
-    fn row(self, fps: String, put: Option<LinkPiece>, past: bool) -> Block {
-        Block::Change(ChangeRow {
-            said: format!("{}, recommended {}", self.now, self.rec),
-            name: self.name,
-            fps,
-            put,
-            past,
-        })
+    /// A value of the list: the name, what is picked, and what that costs.
+    fn chip(&self, fps: String) -> Piece {
+        let mut pieces = vec![Piece::text(format!("{} ", self.name)), Piece::strong(&self.now)];
+        if !fps.is_empty() {
+            pieces.push(Piece::Soft(fps));
+        }
+        Piece::chip(pieces)
     }
 }
 
@@ -442,42 +528,36 @@ impl Change {
 /// mods that are on (the page's `changesOf`).
 fn changed(model: &Model, x: &Picks) -> Vec<Change> {
     let pack = &model.pack;
-    let change = |target, name: &str, now: &str, rec: &str| Change {
+    let change = |target, name: &str, now: &str| Change {
         target,
         name: name.to_string(),
         now: now.to_string(),
-        rec: rec.to_string(),
-    };
-    // "On" and "Off" are small letters behind "recommended"
-    let small = |word: String| match word.as_str() {
-        "On" | "Off" => word.to_lowercase(),
-        _ => word,
     };
     let mut out: Vec<Change> = pack
         .changes(x)
         .into_iter()
         .map(|id| {
             let name = pack.by(&id).map_or("", |d| &d.name);
-            let (now, rec) = (pack.label(x, &id), small(pack.rec_label(&id)));
-            change(Target::Row(id.clone()), name, &now, &rec)
+            let now = pack.label(x, &id);
+            change(Target::Row(id.clone()), name, &now)
         })
         .collect();
     out.extend(
         pack.off(x)
             .iter()
-            .map(|m| change(Target::Mod(m.name.clone(), true), &m.name, "Off", "on")),
+            .map(|m| change(Target::Mod(m.name.clone(), true), &m.name, "Off")),
     );
     let skins: Vec<&String> = x.skins.iter().filter(|(_, on)| !**on).map(|(k, _)| k).collect();
     out.extend(
         say::kinds(&skins)
             .into_iter()
             .zip(say::kind_members(&skins))
-            .map(|(name, all)| change(Target::Skins(all), &name, "Off", "on")),
+            .map(|(name, all)| change(Target::Skins(all), &name, "Off")),
     );
     out.extend(
         pack.added(x)
             .iter()
-            .map(|m| change(Target::Mod(m.name.clone(), false), &m.name, "On", "off")),
+            .map(|m| change(Target::Mod(m.name.clone(), false), &m.name, "On")),
     );
     out
 }
@@ -543,14 +623,4 @@ fn own_figure(model: &Model, target: &Target) -> String {
     };
     let sign = if *recommended { "\u{2212}" } else { "+" };
     format!("about {sign}{figure} FPS")
-}
-
-/// "Put back" beside the nth change.
-pub(crate) fn put_one(model: &mut Model, n: u16) {
-    let Some(change) = changed(model, &model.s).into_iter().nth(usize::from(n)) else {
-        return;
-    };
-    let mut s = model.s.clone();
-    revert(model, &mut s, &change.target);
-    model.s = s;
 }

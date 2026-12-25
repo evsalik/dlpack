@@ -1,8 +1,8 @@
-//! Where the switch "Only my changes" and the lines of the changes stand.
+//! Where the switch "Only my changes" and "Take me there" under a category stand.
 
 use dlpack_kit::Type;
-use dlpack_model::flow::{Block, ChangeRow, Link, LinkPiece, MineBar};
-use dlpack_text::{Ink, Laid, Measure, Run, WIDTH, holds_link, lay_out};
+use dlpack_model::flow::{Block, Link, LinkPiece, MineBar, Piece, Say};
+use dlpack_text::{Ink, LABEL_WIDTH, Laid, Measure, Run, WIDTH, holds_link, lay_out};
 
 /// Every letter 7 px wide.
 struct Sevens;
@@ -21,25 +21,30 @@ fn link(act: Link, label: &str) -> LinkPiece {
     }
 }
 
-fn row(past: bool) -> Block {
-    Block::Change(ChangeRow {
-        name: "Preset".to_string(),
-        said: "Quality".to_string(),
-        fps: if past { "" } else { "-5% FPS" }.to_string(),
-        put: (!past).then(|| link(Link::Put(0), "Put back")),
-        past,
+fn category(go: bool) -> Block {
+    let value = Piece::chip(vec![
+        Piece::text("Preset "),
+        Piece::strong("Quality"),
+        Piece::Soft("-5% FPS".to_string()),
+    ]);
+    let say = Say::new("Graphics", vec![value]);
+    Block::Say(if go {
+        say.go(link(Link::Go(4), "Take me there"))
+    } else {
+        say
     })
 }
 
 fn blocks() -> Vec<Block> {
+    let back = Piece::Link(link(Link::Reset, "Put everything back"));
     vec![
         Block::Mine(MineBar {
             text: "Else".to_string(),
             label: "Only my changes".to_string(),
             on: true,
         }),
-        row(false),
-        Block::Act(link(Link::Reset, "Put everything back")),
+        category(true),
+        Block::Say(Say::new("", vec![back])),
     ]
 }
 
@@ -61,39 +66,40 @@ fn the_switch_stands_at_the_right_end_of_the_first_line() {
 }
 
 #[test]
-fn a_change_has_its_name_over_what_is_picked_and_its_way_back_at_the_right() {
+fn take_me_there_stands_under_the_name_of_its_category() {
     let laid = lay_out(&Sevens, &blocks());
-    assert_eq!(laid.blocks[1], (30.0, 60.0));
-    assert_eq!((run(&laid, "Preset").x, run(&laid, "Preset").y), (0.0, 40.0));
-    assert_eq!((run(&laid, "Quality").x, run(&laid, "Quality").y), (0.0, 62.0));
-    let (fps, put) = (run(&laid, "-5% FPS"), run(&laid, "Put back"));
-    assert_eq!(put.x + put.width, WIDTH);
-    assert_eq!(fps.x + fps.width, put.x - 16.0);
-    // between the two lines at the left
-    assert_eq!((fps.y, put.y), (51.0, 51.0));
-    assert_eq!(put.style.link.map(|n| laid.links[n].act), Some(Link::Put(0)));
+    let (name, go) = (run(&laid, "Graphics"), run(&laid, "Take me there"));
+    assert_eq!(go.x, name.x);
+    assert_eq!(go.y, name.y + 20.0);
+    assert!(go.width <= LABEL_WIDTH);
+    assert_eq!(go.style.link.map(|n| laid.links[n].act), Some(Link::Go(4)));
+}
+
+/// The switch leaves a row as it was: the same name and value at the same places.
+#[test]
+fn a_category_keeps_its_places_with_and_without_the_way() {
+    let with = lay_out(&Sevens, &[category(true)]);
+    let without = lay_out(&Sevens, &[category(false)]);
+    for words in ["Graphics", "Preset", "Quality"] {
+        let (a, b) = (run(&with, words), run(&without, words));
+        assert_eq!((a.x, a.y), (b.x, b.y), "{words}");
+    }
+    assert!(with.height > without.height);
 }
 
 #[test]
-fn the_link_under_the_changes_stands_at_the_left() {
+fn the_cost_stands_beside_the_value_and_is_grey() {
     let laid = lay_out(&Sevens, &blocks());
-    let all = run(&laid, "Put everything back");
-    assert_eq!((all.x, all.y), (0.0, 103.0));
-    assert_eq!(laid.height, 124.0);
+    let (value, cost) = (run(&laid, "Quality"), run(&laid, "-5% FPS"));
+    assert_eq!(cost.y, value.y);
+    assert_eq!(cost.x, value.x + value.width + 8.0);
+    assert_eq!(cost.style.ink, Ink::Mid);
 }
 
 #[test]
-fn an_old_pick_is_dimmed_and_has_nothing_at_the_right() {
-    let laid = lay_out(&Sevens, &[row(true)]);
-    assert_eq!(laid.runs.len(), 2);
-    assert!(laid.runs.iter().all(|r| r.style.ink == Ink::Past));
-    assert!(laid.links.is_empty() && laid.switch.is_none());
-}
-
-#[test]
-fn the_links_of_the_new_blocks_are_found() {
-    for act in [Link::Put(0), Link::Reset, Link::Only] {
+fn the_links_are_found() {
+    for act in [Link::Go(4), Link::Reset, Link::Only] {
         assert!(holds_link(&blocks(), act), "{act:?}");
     }
-    assert!(!holds_link(&blocks(), Link::Put(1)));
+    assert!(!holds_link(&blocks(), Link::Go(0)));
 }

@@ -1,6 +1,6 @@
 //! What counts as a change from the recommended setup.
 
-use dlpack_model::flow::text::plain;
+use dlpack_model::flow::text::{Piece, plain};
 use dlpack_model::flow::{Act, Block, Link};
 use dlpack_model::{Action, Model, Panel, Val};
 
@@ -36,7 +36,12 @@ fn listed(model: &mut Model) -> String {
     blocks
         .iter()
         .filter_map(|b| match b {
-            Block::Change(row) => Some(format!("{} {}", row.name, row.said)),
+            Block::Say(say) => Some(say.body.clone()),
+            _ => None,
+        })
+        .flatten()
+        .filter_map(|p| match p {
+            Piece::Chip(chip) => Some(plain(&chip.pieces)),
             _ => None,
         })
         .collect()
@@ -46,8 +51,8 @@ fn listed(model: &mut Model) -> String {
 #[test]
 fn a_map_mod_switched_off_is_a_change() {
     for (id, value, said) in [
-        ("low", "off", "Low detail map Off, recommended on"),
-        ("light", "game", "Lighting Game default, recommended Brighter"),
+        ("low", "off", "Low detail map Off"),
+        ("light", "game", "Lighting Game default"),
     ] {
         let mut m = first();
         assert!(line(&m).ends_with("mods, recommended settings"), "{}", line(&m));

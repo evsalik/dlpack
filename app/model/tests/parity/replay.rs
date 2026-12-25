@@ -18,7 +18,7 @@ mod trace;
 
 #[path = "as_page.rs"]
 mod as_page;
-use as_page::{as_page, stood_empty};
+use as_page::{about, as_page, stood_empty};
 
 use dlpack_model::action::Place;
 use dlpack_model::flow::{Act, Link};
@@ -229,9 +229,7 @@ fn asked(fx: &Value) -> Vec<Value> {
 fn seen(model: &Model) -> Value {
     let mut main = serde_json::to_value(model.view().main).expect("a view");
     main["button"].as_object_mut().expect("a button").remove("ms");
-    as_page(&mut main, &|name| {
-        model.pack.settings.iter().any(|d| d.name == name)
-    });
+    as_page(&mut main, &|name| about(model, name));
     main
 }
 
