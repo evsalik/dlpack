@@ -414,7 +414,7 @@ fn choices_in_their_own_words() {
             "Daytime maps by Mesh82023. 1 GB, once. FPS not measured. In your game now.",
         ),
         ("light", "game", "Valve's own lighting."),
-        ("snow", "off", "No snow at all. Most FPS. In your game now."),
+        ("snow", "off", "No snow at all. In your game now."),
         (
             "snow",
             "ground",
