@@ -1839,6 +1839,24 @@ fn a_choice_counts_with_the_packs_figure() {
     near(settings[0].avg.unwrap(), 1.12 * 1.03 * 0.92 * 1.01 - 1.0);
 }
 
+/// The line these tests take for their own switch, at 1.6 whatever the pack under test has there.
+#[cfg(not(feature = "practice-only"))]
+fn small_things_at_1_6(set: &Set) {
+    let path = set.file("gameinfo.gi");
+    let mut lines: Vec<String> = std::fs::read_to_string(&path)
+        .unwrap()
+        .split('\n')
+        .map(str::to_string)
+        .collect();
+    let line = lines
+        .iter_mut()
+        .find(|l| l.trim_start().starts_with("r_size_cull_threshold "))
+        .expect("the pack has the line");
+    let (from, to) = (line.find('"').unwrap(), line.rfind('"').unwrap());
+    line.replace_range(from + 1..to, "1.6");
+    put(&path, lines.join("\n"));
+}
+
 /// The pack with two switches of its own, whatever the one under test has.
 #[cfg(not(feature = "practice-only"))]
 fn switch_pack(tag: &str) -> Set {
@@ -1852,11 +1870,13 @@ fn switch_pack(tag: &str) -> Set {
     let mut far = switch("far", "Small things", "r_size_cull_threshold", "1.6", "0.8");
     far["positions"][1]["fps"] = json!("-6");
     let props = switch("props", "Loose props", "r_propsmaxdist", "600", "1200");
-    measured_pack(tag, 1, move |m| {
+    let set = measured_pack(tag, 1, move |m| {
         let controls = m["quality"]["controls"].as_array_mut().unwrap();
         controls.retain(|c| c["switch"] != json!(true));
         controls.extend([far, props]);
-    })
+    });
+    small_things_at_1_6(&set);
+    set
 }
 
 #[cfg(not(feature = "practice-only"))]
@@ -1870,6 +1890,7 @@ fn a_switch_shows_again_what_the_pack_hides() {
         let controls = m["quality"]["controls"].as_array_mut().unwrap();
         controls.retain(|c| c["switch"] != json!(true));
     });
+    small_things_at_1_6(&without);
     let game = || std::fs::read_to_string(pc.citadel().join("gameinfo.gi")).unwrap();
     let see = |s: &Setup| choices(s).see;
     let picks = |far: &str, props: &str| {
