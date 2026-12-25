@@ -46,7 +46,18 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: '3.13'
-      - run: python -m pip install --disable-pip-version-check detect-secrets==1.5.0
+      # downloads are tried three times, each with a limit of its own: one that hung took the whole job with it
+      - name: fetch the checker
+        env:
+          CHECKER: detect-secrets==1.5.0
+        run: |
+          for try in 1 2 3; do
+            if timeout -k 10 2m python -m pip install --disable-pip-version-check "$CHECKER"
+            then exit 0
+            fi
+            echo "::warning::try $try of 3 failed to fetch the checker"
+          done
+          exit 1
       - run: python .github/secrets_check.py
 
   plan:
@@ -109,17 +120,36 @@ jobs:
         if: ${{ !cancelled() && needs.plan.outputs.style == 'true' }}
         working-directory: app/window
         run: cargo fmt --check
-      - if: ${{ !cancelled() && needs.plan.outputs.style == 'true' }}
+      # fetched by itself first, so that only the download is tried again, never what eslint says
+      - name: fetch eslint
+        id: eslint
+        if: ${{ !cancelled() && needs.plan.outputs.style == 'true' }}
+        run: |
+          for try in 1 2 3; do
+            timeout -k 10 2m npx --yes eslint@9 --version && exit 0
+            echo "::warning::try $try of 3 failed: eslint"
+          done
+          exit 1
+      - if: ${{ !cancelled() && steps.eslint.outcome == 'success' }}
         run: npx --yes eslint@9 shell/ui
       # a few crates bring C code, which their build scripts compile for Windows
       - name: what clippy needs to look at the code as for Windows
         id: windows
         if: ${{ !cancelled() && needs.plan.outputs.style == 'true' }}
         run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq --no-install-recommends gcc-mingw-w64-x86-64 g++-mingw-w64-x86-64 > /dev/null
-          rustup target add x86_64-pc-windows-gnu
-          cd window && rustup target add x86_64-pc-windows-gnu
+          again() {
+            for try in 1 2 3; do
+              "$@" && return 0
+              echo "::warning::try $try of 3 failed: $*"
+            done
+            return 1
+          }
+          again sudo timeout -k 10 2m apt-get update -q
+          # an install that was stopped half way has to be finished before the next one
+          again sudo timeout -k 10 3m sh -c 'dpkg --configure -a && apt-get -o DPkg::Lock::Timeout=60 install -y -q --no-install-recommends gcc-mingw-w64-x86-64 g++-mingw-w64-x86-64 > /dev/null'
+          again timeout -k 10 2m rustup target add x86_64-pc-windows-gnu
+          cd window
+          again timeout -k 10 2m rustup target add x86_64-pc-windows-gnu
       - name: clippy
         if: ${{ !cancelled() && steps.windows.outcome == 'success' }}
         run: >-

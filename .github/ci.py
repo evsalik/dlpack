@@ -112,7 +112,14 @@ def window_rust():
     command = ['rustup', 'toolchain', 'install', channel.group(1), '--profile', 'minimal', '--no-self-update']
     for part in re.findall(r'"([^"]+)"', parts.group(1) if parts else ''):
         command += ['--component', part]
-    subprocess.run(command, check=True, stdout=subprocess.DEVNULL)
+    # a download: three tries, each with a limit, so that one that hangs does not take the job with it
+    for left in (2, 1, 0):
+        try:
+            subprocess.run(command, check=True, stdout=subprocess.DEVNULL, timeout=240)
+            break
+        except (subprocess.CalledProcessError, subprocess.TimeoutExpired):
+            if not left:
+                raise
     return subprocess.run(['rustc', '-vV'], cwd=WINDOW, env=window_env(), check=True, capture_output=True).stdout
 
 
