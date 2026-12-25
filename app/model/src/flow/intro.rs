@@ -10,7 +10,7 @@ pub struct IntroView {
     pub title: String,
     /// What the pack is, and how much of it is picked already.
     pub what: String,
-    /// The three short lines: a name and what it stands for.
+    /// The four short lines: a name and what it stands for.
     pub parts: Vec<(String, String)>,
     /// How to go on. None while the mods are fetched and nothing can be picked yet.
     pub how: Option<String>,
@@ -27,13 +27,14 @@ pub struct CleanView {
     pub on: bool,
 }
 
-const PARTS: [(&str, &str); 3] = [
+const PARTS: [(&str, &str); 4] = [
     ("Faster", "Lighter HUD, effects, sound and map"),
     ("Clearer", "Flat health bars, no camera shake, no menu blur"),
     (
         "Fixed",
         "Vindicta\u{2019}s scope, teleporter wall, Hideout lighting",
     ),
+    ("Plainer", "Softer textures, less smoke and glow, simpler map"),
 ];
 
 pub(crate) fn view(model: &Model) -> Option<IntroView> {
@@ -71,16 +72,25 @@ pub(crate) fn view(model: &Model) -> Option<IntroView> {
         };
         CleanView {
             name: name.to_string(),
-            text: format!("Takes out the config and commands you had from before. {kept}"),
+            text: format!("Takes out settings files and commands from guides or other packs. {kept}"),
             on: model.s.is(super::clean::KEY, "on"),
         }
     });
     Some(IntroView {
-        title: "More FPS and a clearer picture in Deadlock".to_string(),
+        title: "More FPS and clearer fights in Deadlock".to_string(),
         what: format!("This pack puts tested mods and settings into your game. {said}"),
         parts: PARTS.map(|(a, b)| (a.to_string(), b.to_string())).to_vec(),
         how: whole.then(|| how.to_string()),
         clean,
-        safe: "Your files are backed up before anything changes, and you can undo it later.".to_string(),
+        safe: safe(model),
     })
+}
+
+/// What an install replaces, what stays, and the way back. Own mods stay only if every one of them is switched on.
+fn safe(model: &Model) -> String {
+    let kept = !model.pack.skins.is_empty() && model.s.skins.values().all(|on| *on);
+    format!(
+        "{}Resolution and keybinds stay, your other graphics settings are replaced. All of it is backed up first: to go back, press Deadlock Pack at the top.",
+        if kept { "Your own mods stay. " } else { "" }
+    )
 }
