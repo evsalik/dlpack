@@ -40,6 +40,7 @@ About **+76%** together: 374 FPS instead of 212 in the same 30 seconds of a reco
 - **No air move indicator**: hides the small pips next to the stamina bar.
 - **Souls missing** (off at first): the souls you still need for your next quickbuy item.
 - **Parry seconds** (off at first): the seconds left on your own parry.
+- **Bhop timing and strafe guide** by wouwei (off at first): grades your hops and shows how to steer an air strafe.
 
 ### Clearer fights
 
