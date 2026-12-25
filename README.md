@@ -61,6 +61,8 @@ Use one or both, or neither. You also choose the snow:
 
 ### Network
 
+<img src="docs/app-network.png" width="49%" align="right" alt="The app's Network tab: Enemy movement with Exact, Normal and Smooth, and Your inputs with Fastest, Normal and Safest, each with a line on what the picked choice does">
+
 Two settings for your connection. Both start on **Normal**, so nothing changes until you move one.
 
 - **Enemy movement**: how evenly others move on your screen.
@@ -71,6 +73,8 @@ Two settings for your connection. Both start on **Normal**, so nothing changes u
   - **Safest**: it counts about 16 ms later. It may help if you get pulled back.
 
 <sub>The milliseconds were measured in the game, on one PC, in a bot match with made-up packet loss. Not yet tried in online play. A change takes effect the next time Deadlock starts.</sub>
+
+<br clear="right">
 
 ### See it before you pick
 
