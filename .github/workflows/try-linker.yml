@@ -1,0 +1,32 @@
+# A trial, never to be merged: the table is in the summary of the run.
+name: try linker
+
+on:
+  pull_request:
+    paths: ['.github/try_linker.py', '.github/workflows/try-linker.yml']
+
+permissions:
+  contents: read
+
+env:
+  CARGO_PROFILE_DEV_DEBUG: '0'
+  CARGO_INCREMENTAL: '0'
+
+jobs:
+  time:
+    name: link settings, ${{ matrix.what }}
+    runs-on: windows-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        what: [app, window]
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+      - run: rustup toolchain install
+        working-directory: app/window
+        if: matrix.what == 'window'
+      - run: python .github/try_linker.py ${{ matrix.what }}
