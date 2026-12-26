@@ -33,6 +33,12 @@ file it changed, before and after. After an undo the file is called `undone.json
 time must be known to `core/src/install/backup.rs` and to `removal` in `core/src/install/back.rs`, or "Remove
 everything" leaves it behind.
 
+Before an install changes its first file it writes `installing <PC>.json` beside those folders, and deletes it when it
+has ended. One that is still there at the next start means the install was cut off, and every file goes back from the
+backup (`core/src/install/cut.rs`). Whatever is in doubt stays as it is: when a copy that is needed is missing or
+damaged nothing is changed, and the list gets the time into its name. What is back is noted in the list at once, so
+that a later start leaves it alone when some other file had to wait. `install-log.txt` says what was done.
+
 `core/src/valve/gameinfo.gi` is Valve's own file, for "Remove everything" on a PC where no backup holds one. The app
 finds in Steam's list of the game's files whether it is still the right one, so a game update that leaves this file
 alone needs no new app. When Valve changes it, replace the file and start `GAMEINFO_BUILDS` beside it anew.

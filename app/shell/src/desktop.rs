@@ -85,6 +85,10 @@ impl Downloader for Redirected {
         self.0.get(url, from)
     }
 
+    fn get_within(&self, url: &str, time: Duration) -> Result<dlpack_core::download::Response<'_>, String> {
+        self.0.get_within(url, time)
+    }
+
     fn pause(&self, time: Duration) {
         self.0.pause(time);
     }
