@@ -1,0 +1,3 @@
+# Faults the app has for now, a line each: the rule, a colon, a pattern (as Python reads one) of its words.
+# A line whose fault is gone is told as STALE: take it out with the fix.
+lit: Install is lit though everything picked is in the game
