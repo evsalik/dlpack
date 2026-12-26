@@ -2558,6 +2558,7 @@ fn a_mod_that_was_built_for_this_pc_is_taken_out_again() {
         pc.start_again();
         same(&pc.files(), &before);
         assert!(!pc.log().contains("stays"), "{}", pc.log());
+        assert!(kept(&pc).is_empty(), "half of it is nobody's either");
     }
 }
 

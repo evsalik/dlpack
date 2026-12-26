@@ -63,14 +63,6 @@ pub(super) fn begin(run: &Run, record: &Record) -> Result<(), String> {
             )
         })
         .collect();
-    // a map mod that is built during the install has no source yet: it will be these bytes
-    let built = |path: &Path| {
-        let m = plan.mods.iter().find(|m| {
-            variants::is_built(m) && ps::eq_ci(&ps::show(&pj(&ctx.addons_dir, &m.file)), &ps::show(path))
-        })?;
-        let bytes = variants::build_map_mod(m, &run.env.pack_dir).ok()?;
-        Some(digest::hex(&digest::sha256_of(&bytes)))
-    };
     let texts: Vec<(&Path, &str)> = std::iter::once((ctx.gameinfo_path.as_path(), plan.gameinfo.as_str()))
         .chain(
             plan.video_targets
@@ -131,11 +123,6 @@ pub(super) fn begin(run: &Run, record: &Record) -> Result<(), String> {
                 .find(|(p, _)| same(p, path))
                 .map(|(p, t)| digest::hex(&ctx.encode(p, t)));
             let moved = plan.addons.moves.iter().find(|m| same(&m.to, path));
-            // (a source that can't be read stops the install itself in a moment)
-            let new = match source {
-                Some(_) => new.unwrap_or_default(),
-                None => built(path),
-            };
             Ok(json!({
                 "path": ps::show(path),
                 "kind": match super::back::kind_of(ctx, path) {
@@ -152,7 +139,8 @@ pub(super) fn begin(run: &Run, record: &Record) -> Result<(), String> {
                 "text": text,
                 "source": source.as_ref().map(|s| ps::show(s)),
                 "from": moved.map(|m| ps::show(&m.from)),
-                "new": new,
+                // (a source that can't be read stops the install itself in a moment)
+                "new": new.unwrap_or_default(),
             }))
         })
         .collect::<Result<Vec<Value>, String>>()?;
@@ -225,16 +213,38 @@ fn mark(path: &Path) -> Option<String> {
     Some(format!("{} {}", m.len(), time.as_nanos()))
 }
 
+/// Something the list could not know when the install began.
+fn tell(root: &Path, rows: &str, path: &Path, what: Value) -> Result<(), String> {
+    let mut note = read(root)?.ok_or_else(|| format!("{} is damaged.", list_in(root).display()))?;
+    let rows = note.get_mut(rows).and_then(Value::as_array_mut);
+    let row = rows
+        .into_iter()
+        .flatten()
+        .find(|r| ps::eq_ci(&text_of(r, "path"), &ps::show(path)));
+    if let (Some(row), Value::Object(what)) = (row, what) {
+        for (key, value) in what {
+            row[key] = value;
+        }
+    }
+    write(root, &note)
+}
+
 /// The map in `temp` is about to be moved to `target`: from here on the list knows it.
 pub(super) fn placing(root: &Path, temp: &Path, target: &Path) -> Result<(), String> {
     settle(temp)?;
-    let mut note = read(root)?.ok_or_else(|| format!("{} is damaged.", list_in(root).display()))?;
-    let maps = note.get_mut("maps").and_then(Value::as_array_mut);
-    let map = maps.into_iter().flatten().find(|m| path_of(m) == target);
-    if let Some(map) = map {
-        map["new"] = Value::from(mark(temp));
-    }
-    write(root, &note)
+    tell(root, "maps", target, json!({ "new": mark(temp) }))
+}
+
+/// The mod in `built`, made for this PC just now, is about to be copied to `target`. (Making it once more for the
+/// list, when the install begins, would only cost time.)
+pub(super) fn copying(root: &Path, built: &Path, target: &Path) -> Result<(), String> {
+    let new = journal::sha(built)?;
+    tell(
+        root,
+        "files",
+        target,
+        json!({ "source": ps::show(built), "new": new }),
+    )
 }
 
 /// What the install wrote is on the disk before a note says that it has ended. One file that can't be is no reason to

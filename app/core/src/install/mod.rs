@@ -409,6 +409,7 @@ impl Run<'_> {
                 if let Some(slot) = built.get_mut(i) {
                     *slot = Some(out.clone());
                 }
+                cut::copying(&self.env.backup_root, &out, &pj(&ctx.addons_dir, &m.file))?;
                 out
             } else {
                 variants::mod_source(m, &self.env.pack_dir)
