@@ -9,6 +9,7 @@
 
 mod book;
 mod decode;
+mod shrink;
 
 use std::cell::RefCell;
 use std::rc::Rc;

@@ -243,11 +243,7 @@ fn the_foot_has_room_for_every_line() {
         if let Some(group) = group {
             p.act(Action::Group(group));
         }
-        let rows = p
-            .panel()
-            .rows
-            .into_iter()
-            .filter(|r| r.shown && !matches!(r.control, Control::Link(_)));
+        let rows = p.panel().rows.into_iter().filter(|r| r.shown);
         for row in rows {
             assert!(
                 p.has_room_for(&hint(&row)),

@@ -585,6 +585,7 @@ impl Pack {
             measured: false,
             skins: Vec::new(),
             row_mod: row_mods(),
+            renamed: Vec::new(),
             sol_colors: Vec::new(),
             sol_stale: false,
             fps_limit: None,

@@ -194,10 +194,10 @@ fn off(model: &Model) -> Option<&str> {
 }
 
 /// How many things differ from the recommended setup, over all tabs: rows, mods, own mods that go.
-fn changes(model: &Model) -> usize {
+pub(crate) fn changes(model: &Model) -> usize {
     let (pack, s) = (&model.pack, &model.s);
-    let gone: Vec<&String> = s.skins.iter().filter(|(_, on)| !**on).map(|(k, _)| k).collect();
-    pack.changes(s).len() + pack.off(s).len() + pack.added(s).len() + say::kinds(&gone).len()
+    let (off, on) = model.skins_changed(s);
+    pack.changes(s).len() + pack.off(s).len() + pack.added(s).len() + off.len() + on.len()
 }
 
 /// The line under the heading when Install is there. It stays one line: next to two other things, the FPS among them,
@@ -237,7 +237,15 @@ fn subs(model: &Model) -> Vec<Piece> {
     } else if !short && off(model).is_none() {
         // with nothing to show it is plain text, not a link
         let mods = model.plan_count(&model.s);
-        out.push(Piece::text(format!("{mods} mods, recommended settings")));
+        let own = |on: bool| model.s.skins.values().filter(|kept| **kept == on).count();
+        let words = match (own(true), own(false)) {
+            (0, 0) => format!("{mods} mods, recommended settings"),
+            (1, 0) => format!("{mods} mods, and 1 of your own stays"),
+            (k, 0) => format!("{mods} mods, and {k} of your own stay"),
+            (_, 1) => format!("{mods} mods, 1 of your own is left out"),
+            (_, g) => format!("{mods} mods, {g} of your own are left out"),
+        };
+        out.push(Piece::text(words));
     }
     out
 }
