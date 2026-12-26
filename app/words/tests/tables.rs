@@ -54,8 +54,14 @@ fn literal(code: &str) -> Option<(String, &str)> {
 
 /// The keys that a source file asks for.
 fn asked(code: &str) -> Vec<String> {
-    // unit tests at the end of a file ask for what they like
-    let code = code.split("#[cfg(test)]\nmod ").next().unwrap_or(code);
+    // unit tests at the end of a file ask for what they like; a `mod tests;` elsewhere ends nothing
+    let code = code
+        .match_indices("#[cfg(test)]\nmod ")
+        .find(|(at, mark)| {
+            let line = code[at + mark.len()..].lines().next().unwrap_or("");
+            line.ends_with('{')
+        })
+        .map_or(code, |(at, _)| &code[..at]);
     let mut out = Vec::new();
     for (mark, placed) in [("t(", false), ("tf!(", false), ("tc(", true)] {
         for (at, _) in code.match_indices(mark) {

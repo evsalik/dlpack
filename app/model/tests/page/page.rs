@@ -883,6 +883,8 @@ impl Page {
                 Effect::Clean(names) => Ask::Clean(names),
                 Effect::Check { .. } => Ask::Check,
                 Effect::Fetch => Ask::Fetch,
+                // only the versions panel of a window in two languages asks for it
+                Effect::Language(_) => return None,
                 Effect::Restart(picks) => Ask::Restart(picks),
                 Effect::Keep(picks) => Ask::Keep(picks),
                 Effect::Open(Place::Backup) => Ask::Open("backup"),

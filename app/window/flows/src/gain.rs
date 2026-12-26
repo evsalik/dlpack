@@ -62,7 +62,9 @@ const GROW_MS: f64 = 500.0;
 /// The figure `ms` after it began to count: from 10, or in tenths from 0.0, so that the sign behind it keeps its
 /// place.
 fn counted(end: &str, ms: f64) -> String {
-    let Ok(to) = end.parse::<f64>() else {
+    // Russian writes the figure with a comma
+    let comma = end.contains(',');
+    let Ok(to) = end.replace(',', ".").parse::<f64>() else {
         return end.into();
     };
     if ms >= COUNT_MS {
@@ -70,7 +72,8 @@ fn counted(end: &str, ms: f64) -> String {
     }
     let (from, tenths) = if to < 10.0 { (0.0, 1) } else { (10.0, 0) };
     let k = 1.0 - (1.0 - (ms / COUNT_MS).max(0.0)).powi(3);
-    format!("{:.tenths$}", from + (to - from) * k)
+    let said = format!("{:.tenths$}", from + (to - from) * k);
+    if comma { said.replace('.', ",") } else { said }
 }
 
 /// How much of the bar in line `n` is there, 0 to 1.

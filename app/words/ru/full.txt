@@ -38,7 +38,6 @@ Off	Выкл.
 on	вкл.
 off	выкл.
 updated	обновлено
-Your own mix	Свой набор
 # full.rs
 Your FPS limit	Ваш лимит FPS
 about 	около 
