@@ -190,6 +190,8 @@ struct WindowsWindowState {
     force_render_pending: Cell<bool>,
 
     click_state: ClickState,
+    /// Where the left button went down, in screen pixels, until a move of the window begins with it.
+    left_press: Cell<Option<(i32, i32)>>,
     /// Windows owns the cursor on resize borders until the next WM_SETCURSOR.
     resizing_cursor: Cell<bool>,
     caption_button_press: Cell<CaptionButtonPress>,
@@ -281,6 +283,7 @@ impl WindowsWindowState {
             renderer: RefCell::new(renderer),
             force_render_pending: Cell::new(false),
             click_state,
+            left_press: Cell::new(None),
             resizing_cursor: Cell::new(false),
             caption_button_press: Cell::new(caption_button_press),
             pending_caption_cancel: Cell::new(None),

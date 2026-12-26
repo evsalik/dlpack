@@ -1267,11 +1267,11 @@ fn going_back_has_words_for_every_reason() {
         ),
         (
             r"A:\Games\Deadlock\game\citadel\gameinfo.gi can't be reached.",
-            "An undo or a removal was cut off, and the game folder is out of reach now. Connect its drive, then try again.",
+            "An install, an undo or a removal was cut off, and the game folder is out of reach now. Connect its drive, then try again.",
         ),
         (
             r"B:\Backups\DeadlockPack backup\unfinished PC.json can't be read.",
-            "The app can't read its note about an undo or a removal that was cut off. Restart the PC, then try again. If it comes back, copy the details for a friend who can help.",
+            "The app can't read its note about a change that was cut off. Restart the PC, then try again. If it comes back, copy the details for a friend who can help.",
         ),
         (
             r"B:\Backups\DeadlockPack backup\2026-12-24_10-00-00\game is a link.",

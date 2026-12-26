@@ -317,6 +317,41 @@ fn a_config_from_elsewhere_is_still_a_first_install() {
     );
 }
 
+/// Putting a mod in by hand means editing gameinfo.gi: that alone is no setting of the player's.
+#[test]
+fn a_player_with_only_a_mod_of_their_own_gets_the_recommended_draw_distance() {
+    need_pack!();
+    let pc = Pc::new("own-mod");
+    // as the guides for skins have it: not Valve's file any more
+    let core = "Game\t\t\t\tcore\r\n";
+    let theirs = STOCK_GI.replace(core, &format!("{core}\t\t\tGame\t\t\t\tcitadel/addons\r\n"));
+    put(&pc.citadel().join("gameinfo.gi"), &theirs);
+    put(&pc.addon("pak01_dir.vpk"), hero("haze", 1));
+    let s = pc.session().setup("test");
+    assert_eq!(s.choices["fresh"], json!(true), "{}", s.choices);
+    assert_eq!(choices(&s).farz, "6000", "{}", s.choices);
+    // a distance set by the other line is theirs
+    let cap = "\"fps_max\"\t\t\"400\"\r\n";
+    let extents = theirs.replace(cap, &format!("{cap}\t\t\"r_mapextents\"\t\t\"9000\"\r\n"));
+    put(&pc.citadel().join("gameinfo.gi"), extents);
+    assert_eq!(choices(&kept(pc.session().setup("test"))).farz, "default");
+}
+
+/// For a player who has had the pack a line that is missing can be what they picked.
+#[cfg(not(feature = "practice-only"))]
+#[test]
+fn a_draw_distance_taken_out_after_an_install_stays_out() {
+    need_pack!();
+    let _t = turn();
+    let pc = Pc::new("taken-out");
+    let mut session = pc.session();
+    let first = session.setup("test");
+    let mut c = choices(&first);
+    c.farz = "default".into();
+    let second = installed(&mut session, &c);
+    assert_eq!(choices(&second).farz, "default", "{}", second.choices);
+}
+
 #[cfg(not(feature = "practice-only"))]
 mod installs {
     use super::*;
@@ -819,6 +854,16 @@ mod installs {
         session.keep_name("pak50", "From the list");
         listed(&pc, "m1\tAnother\t00000000\n");
         assert_eq!(shown(&session).0, "Inside title");
+    }
+
+    #[test]
+    fn a_mod_with_nothing_to_read_is_said_without_a_stray_full_stop() {
+        need_pack!();
+        let _t = turn();
+        let pc = Pc::new("own-empty");
+        put(&pc.addon("pak81_dir.vpk"), vpk(&[]));
+        let skin = pc.session().setup("test").skins.remove(0);
+        assert_eq!(skin.about, "No name in the file, pak81");
     }
 
     #[test]

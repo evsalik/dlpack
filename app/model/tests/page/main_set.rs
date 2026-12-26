@@ -1150,6 +1150,8 @@ fn the_finished_screen() {
     p.asked();
     p.press("Open backup");
     assert_eq!(p.asked(), [Ask::Open("backup")]);
+    // "Close" lets the clicks on "Install" run out first (see `CLOSE_QUIET`)
+    p.wait(1000);
     p.go();
     assert_eq!(p.asked(), [Ask::Close]);
 }

@@ -3,7 +3,7 @@
 use super::journal::{self, Cleaned, FileNote, FirstCopy, Journal, Kind};
 use super::mapback::{self, MapNote, Places};
 use super::swap::{self, Broken, Change, Want};
-use super::{Event, Options, backup, digest, fsops, log_error, log_line};
+use super::{Event, Options, backup, cut, digest, fsops, log_error, log_line};
 use crate::addons::SlotKind;
 use crate::context::Context;
 use crate::env::Env;
@@ -884,18 +884,24 @@ pub fn clean(ctx: Option<&Context>, env: &Env, names: &[String]) -> Cleaned {
     journal::clean(&env.backup_root, ctx.map(|c| c.game_path.as_path()), names)
 }
 
-/// Was an undo or a removal cut off?
+/// Was an install, an undo or a removal cut off?
 pub fn unfinished(env: &Env) -> bool {
     unfinished_in(&env.backup_root)
 }
 
 /// The same by the folder of the backups, before anything else of this PC is read.
 pub fn unfinished_in(backups: &Path) -> bool {
-    swap::unfinished(backups)
+    swap::unfinished(backups) || cut::unfinished(backups)
 }
 
 /// Finishes an undo or a removal that was cut off. Call it before the game is read, and never while one runs. True
 /// when there was one. `game`: the game folder, once it is known.
 pub fn recover(env: &Env, game: Option<&Path>) -> Result<bool, String> {
     swap::recover(&env.backup_root, game)
+}
+
+/// Puts back what an install that was cut off had changed. Call it like `recover`. True when that is done. The install
+/// log beside the backups says what it did, what it left alone and why.
+pub fn recover_install(env: &Env, game: Option<&Path>) -> Result<bool, String> {
+    cut::recover(&env.backup_root, game)
 }
