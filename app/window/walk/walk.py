@@ -16,6 +16,7 @@ import json
 import mmap
 import os
 import queue
+import re
 import select
 import shutil
 import struct
@@ -47,6 +48,14 @@ TOLERANCE = 2
 # for parts of a screen; the app's quietest grey on its panel is above it.
 CONTRAST = 3.0
 NEWS = '9.9.9 (1 Jan)\n- A first line of news that stands here for the screen walk.\n- A second, longer line, so that a line of news which has to go on into a second line is in the picture too.\n\n9.9.8 (31 Dec)\n- An earlier version.\n\n9.9.7 (30 Dec)\n- One more.\n'
+
+
+# "ru": the same walk in Russian. Its pictures are not kept: the rules and the words left in English are the check.
+LANG = 'en'
+# Latin words that stay as they are in a Russian window: names of games, mods, files and units.
+KEPT = set('''deadlock pack fps hud ui qol iad hp dx vulkan project sol complock lighting mesh github steam windows
+gameinfo gi autoexec cfg video txt mip bias low app english ctrl wraith abrams kelvin yamato gamebanana reflex nvidia
+amd intel directx fov fsr dlss gpu cpu exe vpk pak dir vindicta hornet yamato'''.split())
 
 
 class Broken(Exception):
@@ -205,7 +214,7 @@ class App:
         environment.pop('WAYLAND_DISPLAY', None)
         self.log = open(log, 'ab')
         self.process = subprocess.Popen(
-            [str(exe), '--sandbox', str(pc), '--pack', str(pack), '--test', '--news', str(BASE / 'news.txt')],
+            [str(exe), '--sandbox', str(pc), '--pack', str(pack), '--test', '--news', str(BASE / 'news.txt'), '--lang', LANG],
             env=environment, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=self.log)
         self.answers = queue.Queue()
         threading.Thread(target=self.read, daemon=True).start()
@@ -361,6 +370,7 @@ class Walk:
         self.app_args = app_args
         self.app = None
         self.faults, self.shots = [], []
+        self.left = set()
 
     def start(self, kind, pc_name=None, fresh=True, env=()):
         exe, pack = self.app_args
@@ -420,6 +430,10 @@ class Walk:
         if 'could not be read' in answer['main']['heading']:
             raise Broken(f'{name} shows "{answer["main"]["heading"]}": the pack or the practice game was not read')
         self.check(name, answer, picture, scrolls)
+        if LANG != 'en':
+            for box in answer['boxes']:
+                self.left.update((name, box['words']) for word in re.findall(r'[A-Za-z]{2,}', box['words'])
+                                 if word.lower() not in KEPT)
         picture.save(self.out / 'new' / self.scale_name / f'{name}.webp', lossless=True, method=2)
         self.shots.append(name)
         return answer
@@ -526,7 +540,7 @@ def troubles(w):
     running.touch()
     w.start('new', 'running', env=[('DLP_GAME_RUNNING', str(running))])
     w.go()
-    w.app.calm(lambda answer: 'close deadlock' in answer['main']['heading'].lower())
+    w.app.calm(lambda answer: 'deadlock' in answer['main']['heading'].lower() and answer['main']['state'] != 'ready')
     w.shot('game-running')
 
 
@@ -545,7 +559,7 @@ def walk(scale_name, scene, number, app_args, out):
     finally:
         w.stop()
         screen.close()
-    return w.shots, w.faults, broken
+    return w.shots, w.faults, broken, w.left
 
 
 # ---- comparing ----
@@ -589,10 +603,13 @@ def main():
     ask = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ask.add_argument('--accept', action='store_true', help='keep the new pictures where they differ')
     ask.add_argument('--exe', help='the program, built with --features dlpack-shell/test-server (default: built here)')
+    ask.add_argument('--lang', default='en', choices=['en', 'ru'], help='the window\'s language')
     ask.add_argument('--out', default=str(WINDOW / 'target' / 'walk'), help='where the pictures and the report go')
     ask.add_argument('--jobs', type=int, default=os.cpu_count() or 4, help='walks side by side')
     asked = ask.parse_args()
-    out = Path(asked.out).resolve()
+    global LANG
+    LANG = asked.lang
+    out = Path(asked.out if LANG == 'en' else f'{asked.out}-{LANG}').resolve()
     began = time.time()
 
     missing = [tool for tool in ('Xvfb',) if not shutil.which(tool)]
@@ -630,18 +647,20 @@ def main():
         return [(scale, walk(scale, scene, index * 4 + n, app_args, out)) for n, scale in enumerate(SCALES)]
 
     shots, faults, broken = [], [], []
+    left = set()
     with concurrent.futures.ThreadPoolExecutor(asked.jobs) as pool:
         for results in pool.map(scene_at_all_sizes, enumerate(SCENES)):
-            for scale, (names, found, why) in results:
+            for scale, (names, found, why, words) in results:
+                left.update((words_[1], words_[0]) for words_ in words)
                 shots += [(scale, name) for name in names]
                 faults += found
                 if why:
                     broken.append(why)
     walked = time.time() - started
 
-    differ = compare(out, shots)
+    differ = compare(out, shots) if LANG == 'en' else []
     gone = []
-    if not broken:
+    if not broken and LANG == 'en':
         taken = set(shots)
         gone = [(scale, kept.stem) for scale in SCALES for kept in sorted((REFS / scale).glob('*.webp'))
                 if (scale, kept.stem) not in taken]
@@ -674,6 +693,7 @@ def main():
     else:
         bad = bool(differ or gone or said)
 
+    lines += [f'ENGLISH {words!r} (on {name})' for words, name in sorted(dict(sorted(left)).items())]
     summary = (f'{len(shots)} pictures, {len(differ)} differ, {len(said)} rules broken, {len(broken)} walks broken. '
                f'Walk {walked:.0f} s, all {time.time() - began:.0f} s (build {built_in:.0f} s).')
     report = '\n'.join(lines + [summary]) + '\n'
