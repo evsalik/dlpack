@@ -910,7 +910,10 @@ sleep 2
         if rows and rows['panel'] in ('mods',):
             marked = [row['name'] for row in rows['rows'] if any(note['kind'] == 'recommended' for note in row['notes'])]
             # a mod with choices has a row that says its choice, "Outline width: Off"
-            if len(marked) != len([line for line in tips['mods'] if ': ' not in line]):
+            # an optional mod that is on is a change, and its row carries no mark: the recommended setup does not have it
+            optional = [f'{mod["name"]} on' for mod in self.place.manifest['mods']
+                        if mod.get('recommended') is False and not mod.get('default') and not mod.get('group')]
+            if len(marked) != len([line for line in tips['mods'] if ': ' not in line and line not in optional]):
                 self.report(Fault('count', f'{len(marked)} mods are marked ({marked}), the tab tells of {tips["mods"]}'))
 
     def report(self, fault):

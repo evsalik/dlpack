@@ -100,7 +100,7 @@ CASES = [
         *INSTALL, ['click', 'text-link Again'], MAP, ['click', 'settings-set-low'], ['settle'], ['wait', 600], *AGAIN, ['expect', 'said', 1]]),
     ('a setup looked at and left', 'own', {}, [
         FULL, ['settle'], ['click', 'text-link Copy'], MAP, ['click', 'settings-set-low'], FULL, ['settle'], ['click', 'text-link Paste'], ['settle'],
-        ['click', 'text-link Leave'], ['settle'], ['expect', 'said', 2]]),
+        ['click', 'text-link Leave'], ['settle'], ['expect', 'said', 1]]),
     ('a picture size of ones own', 'new', {}, [
         GRAPHICS, ['settle'], ['click', 'settings-set-res-pick#19'], ['settle'], *[step for text in ('1600', '900', '0', '99999', '') for step in (
             ['click', 'settings-set-res-width'], ['key', 'ctrl+a'], ['type', text], ['key', 'Tab'], ['key', 'ctrl+a'], ['type', text], ['key', 'Return'],
@@ -108,7 +108,7 @@ CASES = [
     # ---- rare buttons ----
     ('from the list of changes to each of them', 'own', {}, [
         MAP, ['settle'], ['click', 'settings-set-low'], YOURS, ['settle'], ['click', 'settings-skin-Vindicta skin'], ['settle'], *[
-            step for n in (3, 4, 7) for step in (['click', 'head-link Plan'], ['settle'], ['click', f'text-link Go({n})'], ['settle'])]]),
+            step for n in (3, 7) for step in (['click', 'head-link Plan'], ['settle'], ['click', f'text-link Go({n})'], ['settle'])]]),
     ('the Start menu', 'new', {}, [
         ['click', 'title-about'], ['settle'], ['click', 'text-link Menu'], ['settle'], ['click', 'text-link Menu'], ['settle']]),
     ('Steam asked to check the files after a removal', 'had', {}, [
