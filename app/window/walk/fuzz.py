@@ -194,6 +194,10 @@ class Play:
                     break
 
     @property
+    def says(self):
+        return f'{self.plan["name"]}: ' if 'name' in self.plan else ''
+
+    @property
     def app_screen(self):
         return self.place.screens['low' if self.plan.get('screen') == 'low' else 'high']
 
@@ -345,7 +349,7 @@ class Play:
             did = getattr(self, f'do_{kind}')(*rest)
             if did is False:
                 if strict:
-                    raise Fault('case', f'there is nothing to do {json.dumps(step)} on')
+                    raise Fault('case', self.says + f'there is nothing to do {json.dumps(step)} on')
                 self.done.pop()
                 return False
             if kind in ('click', 'at', 'key', 'drag', 'hold') and self.target(kind, rest, before) == 'title-close':
@@ -517,7 +521,7 @@ sleep 2
         self.settle()
         link = next((s['name'] for s in self.last['spots'] if 'Restart' in s['name'] or s['name'] == 'title-link'), None)
         if not link:
-            raise Fault('case', f'no way to restart into the new version: {self.last["main"]["title"]}')
+            raise Fault('case', self.says + f'no way to restart into the new version: {self.last["main"]["title"]}')
         self.do_click(link)
         # what becomes of it is seen when the program ends
         end = time.time() + 25
@@ -713,7 +717,7 @@ sleep 2
                    'heading': lambda: view['main']['heading'],
                    'focus': lambda: self.last.get('focus')}[what]()
         if is_ != wanted:
-            raise Fault('case', f'{what} is {is_!r}, wanted {wanted!r}')
+            raise Fault('case', self.says + f'{what} is {is_!r}, wanted {wanted!r}')
 
     def changed_outside(self, path):
         """The files changed by another hand: what an undo gives back is that file's affair, not a rule of here."""
@@ -1310,7 +1314,7 @@ def works(asked):
         return [('replay', json.loads(Path(asked.replay).read_text()), 0)]
     if asked.seed is not None:
         return [(f'random {asked.seed}', random_plan(asked.seed), asked.steps)]
-    todo = [(name, {'kind': kind, 'scale': '1', **more, 'strict': True, 'steps': steps}, 0) for name, kind, more, steps in cases.CASES
+    todo = [(name, {'kind': kind, 'scale': '1', **more, 'name': name, 'strict': True, 'steps': steps}, 0) for name, kind, more, steps in cases.CASES
             if (asked.only or asked.long or not more.get('long')) and (not asked.only or asked.only in name)]
     if asked.only == '':
         return todo

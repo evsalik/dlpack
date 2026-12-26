@@ -18,6 +18,10 @@ MAP, GRAPHICS, NETWORK, SOUND, MODS, YOURS = (tab(n) for n in range(16, 22))
 CASES = [
     # ---- faults the app had once ----
     ('clicks on Install that go on do not close the app', 'new', {}, [['click', 'go', 0.5, 0.5, 14, 250], ['settle']]),
+    ('clicks on Undo that go on do not close the app', 'had', {}, [
+        ['click', 'title-about'], ['click', 'text-link Back'], ['expect', 'state', 'ask'], ['settle'], ['click', 'go', 0.5, 0.5, 12, 250], ['settle']]),
+    ('clicks on Remove that go on do not close the app', 'had', {}, [
+        ['click', 'title-about'], ['click', 'text-link Out'], ['expect', 'state', 'ask'], ['settle'], ['click', 'go', 0.5, 0.5, 12, 250], ['settle']]),
     ('a double click on Install is one install', 'own', {}, [['click', 'go', 0.5, 0.5, 2, 90], ['expect', 'state', 'done'], ['settle']]),
     *[(f'power cut {ms} ms into an install', 'own', {}, [['cut', ms], *INSTALL]) for ms in (0, 30, 60, 100, 160)],
     ('names of own mods, a letter longer each', 'names', {}, [YOURS, ['names']]),

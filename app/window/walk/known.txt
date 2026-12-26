@@ -4,9 +4,9 @@ closed: click on "go" closed the app; its button said "(Install|Try again|\d+%)"
 cut: an install that was cut off left the game halfway
 name: is cut on its row and stands nowhere whole
 text-outside: on "yours": "WWW
-case: changes is 1, wanted 0
+case: a skin by itself is no choice of the draw distance: changes is 1, wanted 0
 lit: Install is lit though everything picked is in the game
-case: said is 0, wanted 1
+case: a mod that is not recommended counts: said is 0, wanted 1
 count: are on though not recommended
 closed: click on "go" closed the app; its button said "(Undo|Remove)"
 words: "\. No name in the file
