@@ -164,7 +164,7 @@ impl RenderOnce for Go {
         let rests = bar || self.button.inert;
 
         let (rest, up, word, filled) = self.scheme.colours();
-        let hover = kit.fade(key, if kit.hovered(key) && !rests { 1.0 } else { 0.0 });
+        let hover = kit.light(key, kit.hovered(key) && !rests);
         let ground = mix(
             glide(&kit, part(1), col(rest)),
             glide(&kit, part(2), col(up)),

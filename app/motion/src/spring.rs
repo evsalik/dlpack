@@ -1,6 +1,9 @@
 /// How fast the spring pulls, per second: opening and shutting.
 pub const SPRING_OPEN: f64 = 21.0;
 pub const SPRING_SHUT: f64 = 29.0;
+/// The same two for the height of the window, 1.5 times as fast.
+pub const WINDOW_OPEN: f64 = 31.5;
+pub const WINDOW_SHUT: f64 = 43.5;
 /// A frame that took longer counts as this long, so that a hitch does not make it leap.
 pub const LONGEST_FRAME_MS: f64 = 34.0;
 

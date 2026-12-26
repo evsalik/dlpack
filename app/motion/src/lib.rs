@@ -15,6 +15,6 @@ mod tween;
 pub use bez::Bez;
 pub use elastic::{Edge, Elastic, elastic_edges};
 pub use gentle::{Gentle, LINE_AFTER_LINE_MS, RISE, Reveal, SOFT_EDGE, Unroll, reveal};
-pub use spring::{LONGEST_FRAME_MS, SPRING_OPEN, SPRING_SHUT, Spring};
+pub use spring::{LONGEST_FRAME_MS, SPRING_OPEN, SPRING_SHUT, Spring, WINDOW_OPEN, WINDOW_SHUT};
 pub use times::*;
 pub use tween::Tween;

@@ -5,7 +5,7 @@ use std::rc::Rc;
 
 use gpui::{App, ElementId, IntoElement, RenderOnce, Role, SharedString, Window, deferred, div, prelude::*};
 
-use crate::motion::{Bez, DOT_MS, DOT_SMALL, GROUP_DOT_MS};
+use crate::motion::{Bez, DOT_MS, DOT_SMALL};
 use crate::paint::painted;
 use crate::reader::Reader;
 use crate::root::{Touch, ring, stop};
@@ -211,7 +211,6 @@ impl RenderOnce for Tabs {
         });
 
         let n = widths.len();
-        let dot_ms = if thick { DOT_MS } else { GROUP_DOT_MS };
         let mut row = div()
             .id(self.id)
             .role(if thick { Role::Navigation } else { Role::TabList })
@@ -224,7 +223,7 @@ impl RenderOnce for Tabs {
         for (i, tab) in self.tabs.iter().enumerate() {
             let k = Self::nth(key, i);
             let is_open = open == Some(i);
-            let lit = kit.fade(k, if kit.hovered(k) { 1.0 } else { 0.0 });
+            let lit = kit.light(k, kit.hovered(k));
             let on = kit.fade(k.part(OPEN), if is_open { 1.0 } else { 0.0 });
             let colour = mix(col(MID), col(INK), lit.max(on));
             let focus = stop(k, window, cx);
@@ -251,7 +250,7 @@ impl RenderOnce for Tabs {
             let there = kit.tween(
                 k.part(DOT),
                 if tab.dot == Dot::None { 0.0 } else { 1.0 },
-                dot_ms,
+                DOT_MS,
                 Bez::EASE,
                 kit.keys(),
             );
