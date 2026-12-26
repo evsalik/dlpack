@@ -10,9 +10,9 @@ Your mods	Ваши моды
 Full list	Весь список
 # kinds of mod and parts of Graphics
 More FPS	Больше FPS
-Must-have fixes	Нужные исправления
+Must-have fixes	Фиксы
 Quality of life	Удобство
-What they do	Что они делают
+What they do	Описания
 Hides the explanations.	Скрыть описания.
 Explains every mod under its name.	Описание под названием каждого мода.
 All on	Всё вкл.
@@ -39,7 +39,7 @@ partly outdated	частично устарел
 Deadlock has updated a few of these files since. It still works.	С тех пор Deadlock обновил несколько из этих файлов. Всё ещё работает.
 {from} to {to} only	только с {from} по {to}
 range::{from} to {to}	от {from} до {to}
-about {fps} FPS	около {fps} FPS
+about {fps} FPS	≈{fps} FPS
 no FPS cost	FPS не стоит
 no FPS gain	FPS не даёт
 # the foot line

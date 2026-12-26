@@ -3,7 +3,7 @@
 
 # categories
 QoL	Удобство
-Must-have fixes	Нужные исправления
+Must-have fixes	Фиксы
 FPS	FPS
 
 # 4:3 menu fixes

@@ -31,7 +31,7 @@ Graphics	Графика
 Network	Сеть
 Sound and keys	Звук и клавиши
 More FPS	Больше FPS
-Must-have fixes	Нужные исправления
+Must-have fixes	Фиксы
 Quality of life	Удобство
 On	Вкл.
 Off	Выкл.
@@ -131,7 +131,7 @@ Delete {n} old backups?	Удалить {n} {старую копию|старые
 Frees {room}	Освободит {room}
 Deleting	Идёт удаление
 Delete	Удалить
-Cancel	Отмена
+Cancel	Назад
 {n} backups from {first} to {last}	Резервных копий: {n}, с {first} по {last}
 Goes	Будут удалены
 Stays	Останутся

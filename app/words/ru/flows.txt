@@ -91,7 +91,7 @@ This pack puts tested mods and settings into your game. {said}	Этот пак �
 Faster	Быстрее
 Lighter HUD, effects, sound and map	Легче HUD, эффекты, звук и карта
 Clearer	Чище
-Flat health bars, no camera shake, no menu blur	Плоские полоски здоровья, без тряски камеры и размытия меню
+Flat health bars, no camera shake, no menu blur	HP-полоски проще, без тряски и размытия
 Fixed	Фиксы
 Vindicta’s scope, teleporter wall, Hideout lighting	Прицел Виндикты, стена телепорта, свет в убежище
 The recommended setup is already picked.	Рекомендуемые настройки уже выбраны.
@@ -111,7 +111,7 @@ Less than a minute left.	Осталось меньше минуты.
 About {n} min left.	Осталось около {n} мин.
 About {hours} hours left.	Осталось около {hours} ч.
 Install later	Установить позже
-Cancel	Отмена
+Cancel	Назад
 The install then starts by itself. 	Потом установка начнётся сама. 
 The undo then starts by itself. 	Потом отмена начнётся сама. 
 The removal then starts by itself. 	Потом удаление начнётся само. 
@@ -139,14 +139,14 @@ Open log	Открыть лог
 Paste setup	Вставить настройки
 Ready to install	Всё готово к установке
 Your last picks are back	Прошлый выбор восстановлен
-Your setup is ready	Ваша сборка настроек готова
+Your setup is ready	Ваши настройки готовы
 What's new	Что нового
 Drop last picks	Сбросить прошлый выбор
 Drop them	Сбросить
 {n} change	{n} {изменение|изменения|изменений}
 {n} changes	{n} {изменение|изменения|изменений}
-{n} change from recommended	{n} {изменение|изменения|изменений} от рекомендуемого
-{n} changes from recommended	{n} {изменение|изменения|изменений} от рекомендуемого
+{n} change from recommended	{n} {изменение|изменения|изменений}
+{n} changes from recommended	{n} {изменение|изменения|изменений}
 {mods} mods, recommended settings	{mods} {мод|мода|модов}, рекомендуемые настройки
 {mods} mods, and 1 of your own stays	{mods} {мод|мода|модов} и 1 ваш остаётся
 {mods} mods, and {k} of your own stay	{mods} {мод|мода|модов}, ваших остаётся: {k}
