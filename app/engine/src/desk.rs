@@ -304,7 +304,9 @@ impl Desk {
             Effect::After { ms, act } => self.later.add(self.now() + u64::from(ms), *act),
             Effect::Keep(picks) => self.keep(picks),
             Effect::Language(code) => {
-                if let (Some(store), Some(lang)) = (self.engine.mods.store.as_ref(), Lang::from_code(&code)) {
+                // the app's own folder, also where --pack leaves the engine without one
+                let store = dlpack_shell::store(self.engine.mods.options.sandbox.as_deref());
+                if let (Some(store), Some(lang)) = (store, Lang::from_code(&code)) {
                     dlpack_shell::language::keep(&store.dir, lang);
                 }
                 // what the engine says of the player's own mods is said again
