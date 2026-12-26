@@ -214,7 +214,9 @@ impl Draw<'_> {
         let left = Side::new(left, sides.left_words);
         let picture = if sides.right.is_some() {
             let name = tf!("{name}, before and after", name = name);
-            GamePicture::new(id, name, left).against(Side::new(right, sides.right_words))
+            GamePicture::new(id, name, left)
+                .against(Side::new(right, sides.right_words))
+                .start(sides.line)
         } else {
             let alone = GamePicture::new(id, name, left);
             if sides.folder == FOV {
