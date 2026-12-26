@@ -6,27 +6,32 @@
 use crate::page::{Page, hint, on, words};
 use crate::pc::{Who, setup};
 use dlpack_model::view::{Best, Control, RowKey, RowView};
-use dlpack_model::{Action, Group, Panel, State, Val};
+use dlpack_model::{Action, GraphicsPart, Group, Panel, State, Val};
 use serde_json::json;
 
-const TABS: [(Panel, Option<Group>); 6] = [
-    (Panel::Map, None),
-    (Panel::Graphics, None),
-    (Panel::Sound, None),
-    (Panel::Mods, Some(Group::Fps)),
-    (Panel::Mods, Some(Group::Fix)),
-    (Panel::Mods, Some(Group::Qol)),
+/// A tab, the kind of mod on Mods, the part on Graphics.
+type At = (Panel, Option<Group>, Option<GraphicsPart>);
+
+const TABS: [At; 8] = [
+    (Panel::Map, None, None),
+    (Panel::Graphics, None, Some(GraphicsPart::Main)),
+    (Panel::Graphics, None, Some(GraphicsPart::Detail)),
+    (Panel::Graphics, None, Some(GraphicsPart::More)),
+    (Panel::Sound, None, None),
+    (Panel::Mods, Some(Group::Fps), None),
+    (Panel::Mods, Some(Group::Fix), None),
+    (Panel::Mods, Some(Group::Qol), None),
 ];
 
 /// The tab with everything on it that can be there.
-fn open_at(who: Who, (panel, group): (Panel, Option<Group>)) -> Page {
+fn open_at(who: Who, (panel, group, part): At) -> Page {
     let mut p = Page::open(who);
     p.tab(panel);
     if let Some(group) = group {
         p.act(Action::Group(group));
     }
-    if panel == Panel::Graphics {
-        p.act(Action::Fine);
+    if let Some(part) = part {
+        p.act(Action::Part(part));
     }
     p
 }
@@ -90,7 +95,7 @@ fn a_click_changes_neither_the_list_nor_the_room() {
 fn a_whole_kind_switched_changes_neither_the_list_nor_the_room() {
     for who in [Who::Yours, Who::First] {
         for group in Group::ALL {
-            let mut p = open_at(who, (Panel::Mods, Some(group)));
+            let mut p = open_at(who, (Panel::Mods, Some(group), None));
             let before = stands(&p);
             for time in 1..=2 {
                 p.act(Action::GroupAll);

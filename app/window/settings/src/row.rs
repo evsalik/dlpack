@@ -103,8 +103,6 @@ impl<'a> Draw<'a> {
             },
             Control::Slider(view) => self.slider(row, view),
             Control::Fov(view) => self.fov(row, view),
-            Control::Link(words) => self.link(row, words),
-            Control::Part(words) => self.part(words),
             Control::Aside(words) => self.aside(words),
         }
     }
@@ -212,9 +210,6 @@ pub fn id(key: &RowKey) -> ElementId {
         RowKey::Mod(name) => format!("settings-mod-{name}"),
         RowKey::Skin(name) => format!("settings-skin-{name}"),
         RowKey::Own(id) => format!("settings-own-{id}"),
-        RowKey::Fine => "settings-fine".into(),
-        RowKey::Less => "settings-less".into(),
-        RowKey::SeeHead => "settings-more".into(),
         RowKey::SolNote => "settings-sol".into(),
     };
     ElementId::Name(name.into())

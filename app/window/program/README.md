@@ -15,7 +15,7 @@ cargo run -p dlpack-window -- --view <a View as JSON>
 
 | Part | Where in the window (px of the design, 560 wide) | Drawn by |
 |---|---|---|
-| Title bar: name and version, the line about updates, round arrow, minimise, close | 0 to 36 | the window (`src/title.rs`) |
+| Title bar: name and version, the line about updates, round arrow, minimise, close. All but the three buttons moves the window | 0 to 36 | the window (`src/title.rs`) |
 | Head: heading, the line under it, FPS total, big button | from 36, as high as it says (70 with one line under the heading) | a screen |
 | Tabs | 14 under the head, 48 high, only while `view.main.tabs` | the window |
 | Panel | under the tabs; 24 under the head where there are no tabs. As high as it says | a screen for each of the fifteen `Panel`s |

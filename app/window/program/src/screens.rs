@@ -34,6 +34,7 @@ impl Screens {
         screens.panel(Panel::Done, flows::Panel::default());
         screens.panel(Panel::Ask, flows::Panel::default());
         screens.panel(Panel::Went, flows::Panel::default());
+        screens.panel(Panel::Intro, flows::Intro::default());
         let lists = lists::Lists::default();
         screens.panel(Panel::Full, lists.clone());
         screens.panel(Panel::Plan, lists.clone());
@@ -98,5 +99,7 @@ impl Screens {
 pub fn open_panel(view: &View) -> Option<Panel> {
     let rows = view.rows.as_ref().map(|rows| rows.panel);
     let text = view.main.panel.as_ref().map(|text| text.panel);
-    rows.or(text)
+    // the introduction stands where no other panel does
+    let intro = view.intro.as_ref().map(|_| Panel::Intro);
+    rows.or(text).or(intro)
 }

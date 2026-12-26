@@ -19,6 +19,7 @@ mod wait;
 
 use dlpack_core::download::{Downloader, HttpDownloader};
 use dlpack_shell::Mods;
+use dlpack_shell::modnames::ModNames;
 use dlpack_shell::previews::Previews;
 use dlpack_shell::run;
 use dlpack_shell::setup::Options;
@@ -26,6 +27,7 @@ use dlpack_shell::shortcut::{self, StartMenu};
 use dlpack_shell::wait::{EVERY, Waits, game_running};
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::PathBuf;
+use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
 use std::time::Duration;
 
@@ -66,6 +68,8 @@ pub struct Engine {
     program: Option<PathBuf>,
     /// The pictures of the settings. None with --pack.
     previews: Option<Previews>,
+    /// The names GameBanana gives mods. None with --pack.
+    names: Option<ModNames>,
     /// The last look for updates ended so that pictures may be fetched.
     pictures_may_come: AtomicBool,
     /// No picture is fetched right now.
@@ -77,6 +81,7 @@ impl Engine {
         let mods = Mods::new(start.options, start.pack);
         let menu = shortcut::of_this_start(mods.store.as_ref(), mods.options.sandbox.is_some(), false);
         let previews = mods.store.as_ref().map(Previews::new);
+        let names = mods.store.as_ref().map(ModNames::new);
         Engine {
             mods,
             drawn: start.drawn,
@@ -91,9 +96,21 @@ impl Engine {
             app_updates: !run::PRACTICE_ONLY,
             program: None,
             previews,
+            names,
             pictures_may_come: AtomicBool::new(false),
             pictures_wait: AtomicBool::new(false),
         }
+    }
+
+    /// Reads this PC on a thread of its own, so that [`Desk`] has it sooner. The program asks for it before it
+    /// starts the window system, which takes a while. It only reads.
+    pub fn read_ahead(self: &Arc<Self>) {
+        let engine = self.clone();
+        std::thread::spawn(move || {
+            // whoever needs the answer asks again and hears of a crash there
+            let _ = caught(|| engine.mods.read_ahead());
+            marks::mark("read ahead: done");
+        });
     }
 
     /// The same engine with another way to GitHub: a server on this PC, for tests. Such an app also replaces itself.

@@ -1,6 +1,6 @@
 Rust crates built into DeadlockPack.exe
 
-DeadlockPack.exe is built from these 179 crates made by other people. Each stays under its own
+DeadlockPack.exe is built from these 180 crates made by other people. Each stays under its own
 licence, not under the licence of this project. The list comes first, then the notices as the crates ship
 them.
 
@@ -97,6 +97,7 @@ quick-xml 0.42.0: MIT (https://github.com/tafia/quick-xml)
 raw-window-handle 0.6.2: MIT OR Apache-2.0 OR Zlib (https://github.com/rust-windowing/raw-window-handle)
 regex 1.13.2: MIT OR Apache-2.0 (https://github.com/rust-lang/regex)
 regex-automata 0.4.19: MIT OR Apache-2.0 (https://github.com/rust-lang/regex)
+regex-lite 0.1.9: MIT OR Apache-2.0 (https://github.com/rust-lang/regex)
 regex-syntax 0.8.12: MIT OR Apache-2.0 (https://github.com/rust-lang/regex)
 reqwest 0.13.5: MIT OR Apache-2.0 (https://github.com/seanmonstar/reqwest)
 rfd 0.18.0: MIT (https://github.com/PolyMeilex/rfd)
@@ -538,6 +539,7 @@ parking_lot_core 0.9.12 (LICENSE-APACHE)
 percent-encoding 2.3.2 (LICENSE-APACHE)
 regex 1.13.2 (LICENSE-APACHE)
 regex-automata 0.4.19 (LICENSE-APACHE)
+regex-lite 0.1.9 (LICENSE-APACHE)
 regex-syntax 0.8.12 (LICENSE-APACHE)
 scopeguard 1.2.0 (LICENSE-APACHE)
 serde_with 3.25.0 (LICENSE-APACHE)
@@ -835,6 +837,7 @@ glob 0.3.4 (LICENSE-MIT)
 log 0.4.35 (LICENSE-MIT)
 regex 1.13.2 (LICENSE-MIT)
 regex-automata 0.4.19 (LICENSE-MIT)
+regex-lite 0.1.9 (LICENSE-MIT)
 regex-syntax 0.8.12 (LICENSE-MIT)
 ====================================================================================================
 

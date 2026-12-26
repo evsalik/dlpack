@@ -3,10 +3,10 @@
   "stable": null,
   "beta": {
     "version": "7.0.0-beta.4",
-    "date": "2026-12-25",
+    "date": "2026-12-26",
     "file": "DeadlockPack.exe",
-    "url": "https://github.com/evsalik/dlpack/releases/download/app-v2.1.1/DeadlockPack.exe",
-    "size": 9824768,
-    "sha256": "aa8e01dc9985f51eaced2348fef392dd5122b4bc299ed267d7d37961eb232e8f"
+    "url": "https://github.com/evsalik/dlpack/releases/download/app-v2.2.0/DeadlockPack.exe",
+    "size": 9274368,
+    "sha256": "7dba05527a36aeb0b6b49b747e055c00acd03a0733893f5736ea8a510688eb7f"
   }
 }

@@ -3,7 +3,8 @@ use crate::pc::{Pc, pack_dir, put};
 use dlpack_engine::{Engine, Start, VERSION};
 use dlpack_shell::Mods;
 use dlpack_shell::back;
-use serde_json::{Value, to_value};
+use dlpack_shell::setup::MARKER;
+use serde_json::{Value, json, to_value};
 
 #[test]
 fn about_says_the_version_and_its_news() {
@@ -104,4 +105,45 @@ fn the_details_hold_what_the_window_said() {
         text.contains(VERSION) && text.contains("Nothing was changed."),
         "{text}"
     );
+}
+
+#[test]
+fn a_pc_that_was_read_ahead_is_not_read_again() {
+    need_pack!();
+    let pc = Pc::new("ahead");
+    let asked = pc.with_pack().setup().unwrap().unwrap();
+    let mods = Mods::new(pc.start().options, Some(pack_dir()));
+    let before = pc.files();
+    mods.read_ahead();
+    assert_eq!(pc.files(), before);
+    // without its marker the folder could not be read now
+    std::fs::remove_file(pc.root.join(MARKER)).unwrap();
+    let ahead = mods.with(|s| s.setup(VERSION)).unwrap().unwrap();
+    assert_eq!(told(to_value(&ahead).unwrap()), told(to_value(&asked).unwrap()));
+}
+
+#[test]
+fn reading_ahead_leaves_a_change_that_was_cut_off() {
+    need_pack!();
+    let pc = Pc::new("ahead-cut-off");
+    let was = pc.files();
+    // as it lies there when the power goes while files change places
+    let gameinfo = pc.root.join("game/game/citadel/gameinfo.gi");
+    std::fs::rename(&gameinfo, gameinfo.with_extension("gi.dlp_old")).unwrap();
+    put(&gameinfo, "half");
+    let name = match std::env::var("COMPUTERNAME") {
+        Ok(name) => format!("unfinished {name}.json"),
+        Err(_) => "unfinished.json".into(),
+    };
+    let files = json!([{ "path": gameinfo, "new": true, "old": true }]);
+    let list = pc.root.join("backup").join(name);
+    put(&list, json!({ "done": false, "files": files }).to_string());
+
+    let half = pc.files();
+    let mods = Mods::new(pc.start().options, Some(pack_dir()));
+    mods.read_ahead();
+    assert!(list.is_file() && pc.files() == half);
+    // the first real question puts it right, as ever
+    mods.with(|_| ()).unwrap().unwrap();
+    assert!(!list.is_file() && pc.files() == was);
 }

@@ -8,6 +8,7 @@ mod choice;
 mod fit;
 mod foot;
 mod mods;
+mod parts;
 mod picture;
 mod row;
 mod size;
@@ -78,19 +79,25 @@ pub fn panel_coming(view: &RowsPanel, send: Send, at: Arrive, window: &mut Windo
     let mut rows = Column::new();
     let mut slide = 0.0;
     picture::one_for_another(&view.rows, &kit, draw.window, draw.cx);
-    if let Some(groups) = &view.groups {
-        // the line with the kinds is the first thing of the panel; nothing in it lies on something else, so
+    let bar = match (&view.groups, &view.parts) {
+        (Some(groups), _) => Some(mods::bar(groups, &send, &kit, draw.window)),
+        (None, Some(parts)) => Some(parts::bar(parts, &send)),
+        (None, None) => None,
+    };
+    if let Some(bar) = bar {
+        // the thin line of tabs is the first thing of the panel; nothing in it lies on something else, so
         // GPUI's own opacity fades it as one
         let (share, right, down) = at(0);
-        let bar = div()
-            .size_full()
-            .opacity(share)
-            .child(mods::bar(groups, &send, &kit, draw.window));
+        let bar = div().size_full().opacity(share).child(bar);
         head = head.row(
             mods::BAR,
             row::beside(bar.into_any_element(), right, down, mods::BAR),
         );
+    }
+    if let Some(groups) = &view.groups {
         (rows, slide) = draw.mods(groups, &view.rows, at);
+    } else if let Some(parts) = &view.parts {
+        (rows, slide) = draw.part(parts, &view.rows, at);
     } else {
         head = head.space(TOP);
         let mut nth = 0;
@@ -145,6 +152,11 @@ pub fn panel_coming(view: &RowsPanel, send: Send, at: Arrive, window: &mut Windo
 /// False if there is none, then Escape is free for something else. Call it before anything in the
 /// window hears the key.
 pub fn escape(view: &RowsPanel, send: &Send, window: &mut Window, cx: &mut App) -> bool {
+    // a name box drops what was typed
+    if view.rows.iter().any(|row| row.rename == Some(true)) {
+        send(Action::RenameLeft, window, cx);
+        return true;
+    }
     picture::escape(&view.rows, send, window, cx)
 }
 
