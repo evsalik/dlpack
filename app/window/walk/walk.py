@@ -144,13 +144,14 @@ def date_backups(pc):
 class Screen:
     """An X server of its own, whose picture is read from the file it keeps it in."""
 
-    def __init__(self, number):
-        self.folder = BASE / f'x{number}'
+    def __init__(self, number, size=SCREEN, base=None):
+        self.size = size
+        self.folder = (base or BASE) / f'x{number}'
         self.folder.mkdir(parents=True)
         # the server takes a free number itself and writes it here once it listens
         heard, told = os.pipe()
         self.server = subprocess.Popen(
-            ['Xvfb', '-displayfd', str(told), '-screen', '0', f'{SCREEN[0]}x{SCREEN[1]}x24', '-nolisten', 'tcp',
+            ['Xvfb', '-displayfd', str(told), '-screen', '0', f'{size[0]}x{size[1]}x24', '-nolisten', 'tcp',
              '-fbdir', str(self.folder)],
             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, pass_fds=[told])
         os.close(told)
@@ -185,9 +186,9 @@ class Screen:
             header = struct.unpack('>25I', m[:100])
             start, stride = header[0] + header[19] * 12, header[12]
             left, top = max(window['x'], 0), max(window['y'], 0)
-            wide, tall = min(window['width'], SCREEN[0] - left), min(window['height'], SCREEN[1] - top)
+            wide, tall = min(window['width'], self.size[0] - left), min(window['height'], self.size[1] - top)
             rows = m[start + top * stride:start + (top + tall) * stride]
-        whole = Image.frombytes('RGB', (SCREEN[0], tall), rows, 'raw', 'BGRX', stride)
+        whole = Image.frombytes('RGB', (self.size[0], tall), rows, 'raw', 'BGRX', stride)
         return whole.crop((left, 0, left + wide, tall))
 
     def close(self):
@@ -337,6 +338,8 @@ def rules(boxes, window, picture, scrolls=False):
 
         left, top = int(letters[0] * scale), int(letters[1] * scale)
         right, bottom = int((letters[0] + letters[2]) * scale), int((letters[1] + letters[3]) * scale)
+        if right <= max(left, 0) or bottom <= max(top, 0) or left >= picture.width or top >= picture.height:
+            continue
         crop = picture.crop((max(left, 0), max(top, 0), min(right, picture.width), min(bottom, picture.height)))
         if crop.width < 2 or crop.height < 2:
             continue
