@@ -217,7 +217,7 @@ fn model_and_engine_give_the_same_total_with_a_number_of_ones_own() {
 
     // read back: the model's sum of the picks and the engine's sum of the game are one number
     let mut again = window(&pc, &dir);
-    let tip = format!("Against your game as it is now. In all about {all} against the plain game");
+    let tip = format!("Against your game as it is now. In all about {all} compared with no pack");
     assert_eq!(beside(&again), ("same FPS as now".to_string(), tip));
     far(&mut again, "6000");
     let more = beside(&again).0;
@@ -226,7 +226,7 @@ fn model_and_engine_give_the_same_total_with_a_number_of_ones_own() {
     let total = in_all(&again).expect("the total");
     let near = near.trim_end_matches(" FPS").trim_start_matches("about ");
     assert!(
-        total.starts_with(&format!("About {near} FPS against the plain game")),
+        total.starts_with(&format!("About {near} FPS compared with no pack")),
         "{total}"
     );
     again.rest();
