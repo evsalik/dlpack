@@ -1888,11 +1888,30 @@ fn any_one_mark_of_the_pack_means_it_was_here() {
     );
     assert!(!pc.ctx().first_install);
     put(&autoexec, theirs);
-    // a mod of the pack in the addons folder
-    assert!(pc.ctx().first_install);
+}
+
+#[test]
+fn a_mod_of_the_packs_is_no_mark_of_it() {
+    let pc = Pc::new("by-hand");
+    // a player can have any of them from its maker, under any number
     let pack_mod = std::fs::read(pc.root.join("pack/addons/pak02_dir.vpk")).unwrap();
-    put(&pc.citadel("addons/pak40_dir.vpk"), pack_mod);
-    assert!(!pc.ctx().first_install);
+    for name in ["addons/pak80_dir.vpk", "addons/pak02_dir.vpk"] {
+        put(&pc.citadel(name), &pack_mod);
+        let ctx = pc.ctx();
+        assert!(ctx.first_install, "{name}");
+        // still known for what it is, so that an install does not leave it beside the pack's
+        assert!(
+            ctx.scan
+                .slots
+                .iter()
+                .any(|s| s.kind == crate::addons::SlotKind::Pack)
+        );
+        assert!(
+            back::ways(Some(&ctx), &pc.manifest, &pc.env).remove.is_none(),
+            "{name}"
+        );
+        std::fs::remove_file(pc.citadel(name)).unwrap();
+    }
 }
 
 #[test]

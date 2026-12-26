@@ -1,6 +1,8 @@
 //! The places of every piece of text against those of the 1.3.x page, measured in Chrome (`page/*.json`: the
 //! model's blocks, and for every stretch of words its left and right edge, the middle of its line, its colour,
 //! its font and whether it could be selected).
+//! Where a link is a button (a plate, or words with an arrow), its stretches were changed by hand to where the
+//! window now puts them: the page drew underlined words.
 
 use std::collections::HashMap;
 
@@ -183,4 +185,37 @@ pages! {
     versions_nothing_newer "about-current";
     versions_with_the_ways_back "about-back";
     versions_out_of_the_start_menu "about-out";
+}
+
+/// Lines of one list stand 6 px further apart under or over a plate, 8 between two plates, and two plates side by
+/// side are 8 apart.
+#[test]
+fn plates_keep_their_distance() {
+    use dlpack_model::flow::Link;
+    let fonts = Fonts::new();
+    let say = |body| {
+        lay_out(
+            &fonts,
+            &[Block::Say(Say::new("Go back", body).kind(SayKind::Ways))],
+        )
+    };
+    let tops = |body| {
+        let mut tops: Vec<f32> = say(body).runs.iter().map(|r| r.y).collect();
+        tops.sort_by(f32::total_cmp);
+        tops.dedup();
+        tops.windows(2).map(|w| w[1] - w[0]).collect::<Vec<_>>()
+    };
+    let words = || Piece::Line(vec![Piece::text("some words")]);
+    let plate = || Piece::Line(vec![Piece::link(Link::Out, "Remove everything")]);
+    // the first of them is the label's line
+    assert_eq!(tops(vec![words(), words()]), [20.0]);
+    assert_eq!(tops(vec![words(), plate()]), [26.0]);
+    assert_eq!(tops(vec![plate(), words()]), [26.0]);
+    assert_eq!(tops(vec![plate(), plate()]), [28.0]);
+    let laid = say(vec![
+        Piece::link(Link::Backup, "Open folder"),
+        Piece::link(Link::Tidy, "Clean up"),
+    ]);
+    let links: Vec<_> = laid.runs.iter().filter(|r| r.style.link.is_some()).collect();
+    assert_eq!(links[1].x - (links[0].x + links[0].width), 8.0);
 }

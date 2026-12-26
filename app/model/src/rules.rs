@@ -337,22 +337,11 @@ impl Pack {
         }
     }
 
-    /// "Use everything recommended": every row and mod the pack recommends something for goes to that.
+    /// "Put everything back": every row and mod the pack recommends something for goes to that.
     pub fn reset(&self, s: &mut Picks) {
-        for d in &self.settings {
-            if Pack::switched_off(s, d) {
-                self.put(s, &d.id, d.start.clone());
-                continue;
-            }
-            if d.id == "preset" || Pack::good(d, self.value(s, &d.id).as_ref()) {
-                continue;
-            }
-            let to = match &d.rec {
-                Rec::Range(from, to) => Val::Num(to.min(from.max(d.start.num().unwrap_or(f64::NAN)))),
-                Rec::Is(r) => r.clone(),
-                Rec::None => continue,
-            };
-            self.put(s, &d.id, to);
+        // the preset goes back with its three rows
+        for d in self.settings.iter().filter(|d| d.id != "preset") {
+            self.reset_row(s, d);
         }
         for m in &self.mods {
             if self.as_choice(&m.name).is_none()
@@ -361,6 +350,23 @@ impl Pack {
                 s.mods.insert(m.name.clone(), on);
             }
         }
+    }
+
+    /// One row back to what is recommended, where it is not there.
+    pub(crate) fn reset_row(&self, s: &mut Picks, d: &Setting) {
+        if Pack::switched_off(s, d) {
+            self.put(s, &d.id, d.start.clone());
+            return;
+        }
+        if Pack::good(d, self.value(s, &d.id).as_ref()) {
+            return;
+        }
+        let to = match &d.rec {
+            Rec::Range(from, to) => Val::Num(to.min(from.max(d.start.num().unwrap_or(f64::NAN)))),
+            Rec::Is(r) => r.clone(),
+            Rec::None => return,
+        };
+        self.put(s, &d.id, to);
     }
 
     /// The field of view in degrees across. PROVISIONAL: 90° across at 4:3, widened by the game's r_aspectratio.

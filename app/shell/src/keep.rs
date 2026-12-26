@@ -79,7 +79,7 @@ pub(crate) fn noted(ctx: &Context, mut picks: Choices) -> Choices {
 }
 
 impl Session {
-    fn kept_in(&self) -> Option<PathBuf> {
+    pub(crate) fn kept_in(&self) -> Option<PathBuf> {
         Some(self.state_file()?.parent()?.to_path_buf())
     }
 
