@@ -3,6 +3,7 @@
 
 use crate::picks::Picks;
 use crate::setup::Entry;
+use dlpack_words::{t, tf};
 use serde::{Deserialize, Serialize};
 
 /// What the app knows about itself, once, before anything is drawn.
@@ -205,9 +206,19 @@ pub const UNREADABLE_MODS: &str = "The downloaded mods could not be read.";
 /// The heading when the setup could not be read at the start.
 pub const UNREADABLE: &str = "The pack could not be read";
 
+const UNREADABLE_PACK: &str = "The new pack could not be read. ";
+
 /// `why` of an update that came but could not be read. `e` is the engine's reason.
 pub fn unreadable_pack(e: &str) -> String {
-    format!("The new pack could not be read. {e}")
+    format!("{UNREADABLE_PACK}{e}")
+}
+
+/// A `why` as the window shows it. It is kept in English: "Copy details" takes it as it is.
+pub(crate) fn why_shown(why: &str) -> String {
+    match why.strip_prefix(UNREADABLE_PACK) {
+        Some(e) => tf!("The new pack could not be read. {e}", e = t(e)),
+        None => t(why).to_string(),
+    }
 }
 
 impl Reply {
