@@ -1,3 +1,6 @@
+6.10.3 (26 Dec)
+- Sound update cap brought up to date with Valve's change of 22 December: in very busy fights the quietest sound is the one cut again, as in the game's own file
+
 6.10.2 (25 Dec)
 - Headshot-only hit flash and Alive counter updated for the new Deadlock build (6965): the game's message that the Christmas Broker is closed shows with them on
 
