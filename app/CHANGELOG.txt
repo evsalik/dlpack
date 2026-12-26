@@ -7,6 +7,7 @@
 - Clicking Undo or Remove again and again no longer closes the app when it finishes
 - A mod file that can't be read no longer has a full stop in front of its description
 - A window pulled by the name or a link in its title bar stays exactly under the pointer, also after a quick flick
+- An install that was cut off (power, Task Manager) is put back at the next start
 
 2.2.0 (26 Dec)
 - A new player gets a short introduction on the first start
