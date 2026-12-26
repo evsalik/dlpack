@@ -1,6 +1,10 @@
 //! The made-up PC every check runs on, as the engine would describe it: the same rows, texts, figures, own mods and
 //! setups that sample-host.js gave the page. pc.json was written from that file and read back through the page's own
 //! host.js, which made exactly the page's rows and picks of it.
+//!
+//! One thing is not the page's: its two mods that are recommended neither way ("No music, quieter guns" and "Kill
+//! sounds") start switched on here. Every mod is on for most players of these checks, and a mod that is marked
+//! neither way and left out of a first install now counts as a change (tests/changes.rs).
 
 use dlpack_model::{Picks, Setup};
 use serde_json::{Value, json};

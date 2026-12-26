@@ -1287,7 +1287,7 @@ version = "0.1.0"
 
 [[package]]
 name = "dlpack-shell"
-version = "2.2.0"
+version = "2.2.1"
 dependencies = [
  "crc32fast",
  "dlpack-core",

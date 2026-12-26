@@ -205,7 +205,7 @@ fn practice_builds_never_fetch_an_app() {
     };
     update::check(&store, &server.net(), &have, &mut |u| seen.push(u));
     assert_eq!(last(&seen).0, "closed");
-    assert_eq!(*server.asked.lock().unwrap(), ["raw/mods.json"]);
+    assert_eq!(*server.asked.lock().unwrap(), ["api/mods.json", "raw/mods.json"]);
 }
 
 #[test]
