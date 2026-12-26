@@ -95,7 +95,7 @@ A setting with an eye beside its name shows the game before and after. Drag the 
 
 <p>
   <img src="docs/app-start.png" width="49%" align="top" alt="The first start: what the pack makes faster, clearer and fixes, the Start clean switch, and the Install button">
-  <img src="docs/app-done.png" width="49%" align="top" alt="The finished screen: about 76% more FPS than the plain game, what each part adds, and buttons to change something, undo the install or open the backup">
+  <img src="docs/app-done.png" width="49%" align="top" alt="The finished screen: about 76% more FPS than without the pack, what each part adds, and buttons to change something, undo the install or open the backup">
 </p>
 
 1. [Download](../../releases/latest/download/DeadlockPack.exe) and run it. Windows may say it doesn't know the app: press **More info**, then **Run anyway**. The first start fetches the mods (about 20 MB).
