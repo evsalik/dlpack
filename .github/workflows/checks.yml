@@ -35,9 +35,19 @@ env:
   CARGO_FOLDER: .cargo
 
 jobs:
-  secrets:
-    name: keys and passwords, in every commit
+  # The search for keys and passwords, every version of every file, dealt out to four machines (ci.py, SHARES)
+  keys:
+    name: key search ${{ matrix.part }} of 4
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3, 4]
+    outputs:
+      share1: ${{ steps.search.outputs.share1 }}
+      share2: ${{ steps.search.outputs.share2 }}
+      share3: ${{ steps.search.outputs.share3 }}
+      share4: ${{ steps.search.outputs.share4 }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -58,7 +68,23 @@ jobs:
             echo "::warning::try $try of 3 failed to fetch the checker"
           done
           exit 1
-      - run: python .github/secrets_check.py
+      - id: search
+        run: python .github/secrets_check.py --share ${{ matrix.part }}/4
+
+  # main asks for this one by its name. always(): left out, GitHub would take it for green
+  secrets:
+    name: keys and passwords, in every commit
+    needs: keys
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+      - run: python3 .github/ci.py searched
+        env:
+          NEEDS: ${{ toJSON(needs) }}
 
   plan:
     name: what this change needs

@@ -7,6 +7,8 @@ Nothing found is ever printed: detect-secrets reports a kind, a place and a hash
   python secrets_check.py                      check (exit 0 nothing new, 1 new findings)
   python secrets_check.py --write FILE         write every finding as a baseline, to be reviewed
   --repo DIR                                   the repository (default: the current folder)
+  --share 2/4                                  search only the second quarter of the versions: the quarters together
+                                               are every version, once
 """
 import argparse
 import hashlib
@@ -44,6 +46,16 @@ def versions(repo):
     return {oid: listed[oid] for oid, kind in (k.split(' ') for k in kinds if k) if kind == 'blob'}
 
 
+def shared(files, share):
+    """The versions of share "i/n". The object id alone says whose a version is, so that machines that do not see the
+    same history (a branch was pushed while they started) still deal out every version they all see to exactly one.
+    """
+    part, parts = (int(n) for n in share.split('/'))
+    if not 1 <= part <= parts:
+        raise SystemExit(f'no such share: {share}')
+    return {oid: path for oid, path in files.items() if int(oid, 16) % parts == part - 1}
+
+
 def export(repo, files, folder):
     """Writes each text version to <folder>/<object id>/<its path>, so that rules about file names still apply.
 
@@ -74,9 +86,22 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--repo', default='.')
     parser.add_argument('--write')
+    parser.add_argument('--share')
     args = parser.parse_args()
+    if args.write and args.share:
+        parser.error('a baseline is written from a search of everything: leave out --share')
 
     files = versions(args.repo)
+    if args.share:
+        every = files
+        files = shared(every, args.share)
+        print(f'share {args.share}: {len(files)} of {len(every)} file versions')
+        # for the job that adds the shares up: how many this one searches, how many there are, and which
+        out = os.environ.get('GITHUB_OUTPUT')
+        if out:
+            with open(out, 'a', encoding='utf-8') as handle:
+                whole = hashlib.sha256(' '.join(sorted(every)).encode()).hexdigest()[:16]
+                handle.write(f"share{args.share.split('/')[0]}={len(files)} {len(every)} {whole}\n")
     with tempfile.TemporaryDirectory() as folder:
         public = export(args.repo, files, folder)
         # --no-verify: a finding is never sent to the service it belongs to
