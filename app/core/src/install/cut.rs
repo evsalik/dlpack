@@ -267,18 +267,25 @@ pub(super) fn unfinished(root: &Path) -> bool {
 }
 
 /// Is what is in the file only what the install wrote there, whole or as far as it came? A power cut can leave zeros
-/// for what had not reached the disk.
+/// for what had not reached the disk, also in the middle.
 fn written(now: &[u8], f: &Value) -> bool {
     let came = now.iter().rposition(|&b| b != 0).map_or(0, |last| last + 1);
     if came == 0 {
         return true;
     }
+    let part_of = |whole: &[u8]| {
+        let blocks = now[..came].chunks(vpk::BLOCK).zip(whole.chunks(vpk::BLOCK));
+        came <= whole.len()
+            && blocks
+                .into_iter()
+                .all(|(a, b)| b.starts_with(a) || a.iter().all(|&x| x == 0))
+    };
     let text = text_of(f, "text");
     if !text.is_empty() {
-        return super::sol::unhex(&text).is_ok_and(|t| t.starts_with(&now[..came]) || t == now);
+        return super::sol::unhex(&text).is_ok_and(|t| part_of(&t) || t == now);
     }
     digest::hex(&digest::sha256_of(now)) == text_of(f, "new")
-        || std::fs::read(text_of(f, "source")).is_ok_and(|s| s.starts_with(&now[..came]))
+        || std::fs::read(text_of(f, "source")).is_ok_and(|s| part_of(&s))
 }
 
 /// What happens to a file.

@@ -669,10 +669,6 @@ impl Run<'_> {
             error = Some(e);
         }
         failed |= checks.iter().any(|c| !c.ok);
-        for path in built.iter().flatten() {
-            let _ = fsops::remove(path);
-        }
-
         // Anything went wrong: put everything back from the backup.
         let mut restore_problems = Vec::new();
         let mut restored = false;
@@ -713,6 +709,10 @@ impl Run<'_> {
             if sol::complete_maps(self, &record) {
                 self.end_cut_list();
             }
+        }
+        // (not before the files are on the disk: what the power leaves of a copy is known by it)
+        for path in built.iter().flatten() {
+            let _ = fsops::remove(path);
         }
         self.advance(100.0);
         Ok(Finished {

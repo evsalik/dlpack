@@ -3104,6 +3104,45 @@ fn what_is_back_already_is_not_put_back_again() {
     );
 }
 
+/// What a power cut can leave of a pack's mod is not a mod that the player chose.
+fn zeros_in_a_mod(had_len: usize, inner: bool, pack_gone: bool) {
+    let pc = Pc::new(&format!("cut3-{had_len}-{inner}-{pack_gone}"));
+    // the pack's mod is bigger than a disk block
+    let body: Vec<u8> = (0..40000u32).map(|i| (i % 251) as u8 + 1).collect();
+    put(
+        &pc.env.pack_dir.join("addons/pak01_dir.vpk"),
+        vpk(&[("panorama/one.vxml_c", &body)]),
+    );
+    let before = pc.files();
+    cut_late(&pc);
+    let p = pc.citadel("addons/pak01_dir.vpk");
+    let mut b = std::fs::read(&p).unwrap();
+    let n = b.len();
+    let r = if inner { 8192..16384 } else { 8192..n };
+    b[r].fill(0);
+    put(&p, &b);
+    if pack_gone {
+        std::fs::remove_dir_all(&pc.env.pack_dir).unwrap();
+    }
+    pc.start_again();
+    same(&pc.files(), &before);
+}
+
+#[test]
+fn a_pack_mod_with_zeros_in_it_is_put_back() {
+    zeros_in_a_mod(1, true, false)
+}
+
+#[test]
+fn a_pack_mod_that_ends_in_zeros_is_put_back() {
+    zeros_in_a_mod(2, false, false)
+}
+
+#[test]
+fn a_pack_mod_that_ends_in_zeros_is_known_without_the_pack() {
+    zeros_in_a_mod(3, false, true)
+}
+
 /// Undo note fails and the old map is held: the app said "installed"; what does the next start do?
 #[test]
 fn a_good_install_without_its_note_is_not_taken_back() {
@@ -3125,4 +3164,75 @@ fn a_good_install_without_its_note_is_not_taken_back() {
         .filter(|c| !c.contains(".dlp_"))
         .collect();
     assert!(d.is_empty(), "{d:?}");
+}
+
+/// The mod made for this PC: its source is deleted after the check, before anything is flushed.
+#[test]
+fn a_mod_made_for_this_pc_that_ends_in_zeros_is_put_back() {
+    let mut pc = Pc::new("cut3-built");
+    let body = vec![5u8; 40000];
+    let low = vpk(&[
+        ("a/s.vmat_c", b"snow"),
+        ("a/b.vmat_c", b"floor"),
+        ("a/z.vmat_c", &body),
+    ]);
+    put(&pc.env.pack_dir.join("addons/pak04_dir.vpk"), &low);
+    put(
+        &pc.env.pack_dir.join("snow.vpk"),
+        vpk(&[("a/g.vmat_c", b"white")]),
+    );
+    let entry = json!({"file": "pak04_dir.vpk", "name": "Low", "default": true, "snowFiles": ["a/s.vmat_c"], "groundSnow": "snow.vpk"});
+    pc.manifest["mods"].as_array_mut().unwrap().push(entry);
+    pc.manifest["sol"]["sharedFiles"] = json!(["a/b.vmat_c"]);
+    pc.install(|_| {});
+    let before = pc.files();
+    hooks::set(|what, _| {
+        assert!(what != "settle", "power");
+        Ok(())
+    });
+    let run = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| pc.try_install(sol("today"))));
+    hooks::clear();
+    assert!(run.is_err());
+    let p = pc.citadel("addons/pak04_dir.vpk");
+    let mut b = std::fs::read(&p).unwrap();
+    b[8192..].fill(0);
+    put(&p, &b);
+    pc.start_again();
+    same(&pc.files(), &before);
+}
+
+/// The same with the pack still there, however small the files in the mod are, and with zeros behind the last of them.
+#[test]
+fn zeros_where_the_files_of_a_mod_are_small_are_known() {
+    let names: Vec<String> = (0..200).map(|i| format!("panorama/f{i}.vxml_c")).collect();
+    let small: Vec<(&str, &[u8])> = names.iter().map(|n| (n.as_str(), [7; 90].as_slice())).collect();
+    for pack_gone in [false, true] {
+        let pc = Pc::new("cut3-small");
+        put(&pc.env.pack_dir.join("addons/pak01_dir.vpk"), vpk(&small));
+        let before = pc.files();
+        cut_late(&pc);
+        let mod_file = pc.citadel("addons/pak01_dir.vpk");
+        let mut bytes = std::fs::read(&mod_file).unwrap();
+        let from = bytes.len() / 512 * 512 - 4096;
+        bytes[from..from + 1024].fill(0);
+        put(&mod_file, &bytes);
+        if pack_gone {
+            std::fs::remove_dir_all(&pc.env.pack_dir).unwrap();
+        }
+        pc.start_again();
+        same(&pc.files(), &before);
+    }
+}
+
+/// Some tools write wrong checksums. Such a mod of the player's is whole all the same.
+#[test]
+fn a_players_mod_with_a_wrong_checksum_stays() {
+    let pc = Pc::new("cut3-checksum");
+    cut_late(&pc);
+    let mut own = vpk(&[("models/heroes_wip/haze/a.vmdl_c", &[9; 3000])]);
+    let last = own.len() - 1;
+    own[last - 200] ^= 1;
+    put(&pc.citadel("addons/pak01_dir.vpk"), &own);
+    pc.start_again();
+    assert_eq!(std::fs::read(pc.citadel("addons/pak01_dir.vpk")).unwrap(), own);
 }
