@@ -384,6 +384,7 @@ impl Frame {
             let mut waiting = Waiting::new(re, pipe.pictures);
             match &word {
                 In::View => waiting.whole = true,
+                In::Boxes => waiting.boxes = true,
                 In::Rest => waiting.rest = true,
                 In::Wait(ms) => waiting.until = Some(waiting.since + Duration::from_millis(*ms)),
                 In::Quit => return cx.quit(),
@@ -413,7 +414,7 @@ impl Frame {
                     Kit::of(cx).advance(ms);
                     self.poll(cx);
                 }
-                In::Painted | In::View | In::Wait(_) | In::Rest | In::Quit => {}
+                In::Painted | In::View | In::Boxes | In::Wait(_) | In::Rest | In::Quit => {}
             }
             cx.notify();
             let (asked, patience) = (
@@ -499,6 +500,9 @@ impl Frame {
             view: waiting
                 .filter(|waiting| waiting.whole)
                 .map(|_| serde_json::json!(&*self.view)),
+            boxes: waiting
+                .filter(|waiting| waiting.boxes)
+                .map(|_| serde_json::json!(kit.text_boxes())),
         };
         pipe.say(said.line());
     }

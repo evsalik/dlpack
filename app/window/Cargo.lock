@@ -1529,6 +1529,7 @@ dependencies = [
  "gpui",
  "gpui_platform",
  "gpui_platform_windows",
+ "serde",
 ]
 
 [[package]]
