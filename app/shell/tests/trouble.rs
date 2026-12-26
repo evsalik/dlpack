@@ -370,11 +370,8 @@ fn project_sol_that_does_not_come_says_why() {
         &raw,
         "GitHub did not hand out Project Sol (error 404). Try again later, or pick another lighting.",
     );
-    let gone = std::net::TcpListener::bind("127.0.0.1:0")
-        .unwrap()
-        .local_addr()
-        .unwrap();
-    let raw = sol_reason(&session, &At(&format!("http://{gone}/sol.zip")));
+    // port 1: a port that was free a moment ago may be another test's server by now
+    let raw = sol_reason(&session, &At("http://127.0.0.1:1/sol.zip"));
     says(
         &raw,
         "GitHub could not be reached for the Project Sol download. Check your connection and try again, or pick another lighting.",
@@ -915,6 +912,9 @@ fn an_update_that_fails_says_that_nothing_changed() {
 
 #[test]
 fn a_program_that_cannot_be_replaced() {
+    // It starts programs. On Linux a program being started holds the other tests' open files for a moment, the
+    // install lock among them, and the next install there is told that another copy is installing.
+    let _turn = turn();
     let at = Places::default();
     let dir = temp("swap");
     let (current, new) = (dir.join("DeadlockPack.exe"), dir.join("new.exe"));

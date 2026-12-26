@@ -297,6 +297,83 @@ jobs:
             ~/${{ env.CARGO_FOLDER }}/registry/cache
           key: ${{ steps.keys.outputs.deps }}
 
+  # A change to the pack only, once more on Linux: it starts beside the plan and not after it, so it answers sooner than
+  # the Windows machines. main does not wait for it. In any other change it stops after its own look at the plan. On
+  # main it keeps the Linux test programs for the next pull request.
+  pack:
+    name: pack tests on Linux
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # all of it: dlp-ship --check looks for the commit mods.json names
+          fetch-depth: 0
+          persist-credentials: false
+      - id: plan
+        run: python3 ../.github/ci.py plan
+      - name: names of what is saved
+        id: keys
+        if: steps.plan.outputs.mode == 'mods' || github.ref == 'refs/heads/main'
+        run: python3 ../.github/ci.py keys app
+      - name: saved test programs
+        id: programs
+        if: steps.keys.outcome == 'success'
+        uses: actions/cache/restore@v6
+        with:
+          path: app/target/ci-programs
+          key: ${{ steps.keys.outputs.programs }}
+      - name: saved dependencies
+        id: deps
+        if: steps.keys.outcome == 'success' && steps.programs.outputs.cache-hit != 'true'
+        uses: actions/cache/restore@v6
+        with:
+          path: |
+            app/target
+            ~/${{ env.CARGO_FOLDER }}/registry/index
+            ~/${{ env.CARGO_FOLDER }}/registry/cache
+          key: ${{ steps.keys.outputs.deps }}
+          restore-keys: ${{ steps.keys.outputs.deps-prefix }}
+      - name: compile the test programs
+        id: build
+        if: steps.keys.outcome == 'success' && steps.programs.outputs.cache-hit != 'true'
+        run: python3 ../.github/ci.py build
+      # new programs are tried before they are kept, whatever the change
+      - name: tests with the pack
+        if: steps.keys.outcome == 'success' && (steps.plan.outputs.mode == 'mods' || steps.build.outcome == 'success')
+        run: python3 ../.github/ci.py run --package shell
+      - name: dlp-ship --check
+        if: >-
+          !cancelled() && steps.keys.outcome == 'success' && steps.build.outcome != 'failure'
+          && (steps.plan.outputs.mode == 'mods' || steps.build.outcome == 'success')
+        run: target/ci-programs/dlp-ship --check --repo ..
+
+      # kept for later runs: only from main, and only when everything above passed
+      - name: save the test programs
+        if: success() && github.ref == 'refs/heads/main' && steps.build.outcome == 'success'
+        uses: actions/cache/save@v6
+        with:
+          path: app/target/ci-programs
+          key: ${{ steps.keys.outputs.programs }}
+      - name: leave only the dependencies
+        id: trim
+        if: >-
+          success() && github.ref == 'refs/heads/main' && steps.build.outcome == 'success'
+          && steps.deps.outputs.cache-hit != 'true'
+        run: python3 ../.github/ci.py tidy app
+      - name: save the dependencies
+        if: success() && steps.trim.outcome == 'success'
+        uses: actions/cache/save@v6
+        with:
+          path: |
+            app/target
+            ~/${{ env.CARGO_FOLDER }}/registry/index
+            ~/${{ env.CARGO_FOLDER }}/registry/cache
+          key: ${{ steps.keys.outputs.deps }}
+
   # The window of app 2.0 (app/window) is a workspace of its own with a Rust of its own (rust-toolchain.toml), which
   # cargo takes by itself in that folder.
   window:
