@@ -101,8 +101,10 @@ struct State {
     places: HashMap<Key, f32>,
     /// Something that goes round and round was drawn since the last [`Kit::frame`].
     turning: bool,
-    /// The slider whose knob is held, and over how many steps it has been dragged so far.
-    drag: Option<(Key, u32)>,
+    /// The slider whose knob is held.
+    drag: Option<Drag>,
+    /// The slider whose knob was just let go from where the pointer had pulled it, until it is drawn.
+    let_go: Option<Key>,
     flags: HashSet<(Key, By)>,
     /// The parts that were drawn since the last [`Kit::frame`] and answer the pointer.
     drawn: HashSet<Key>,
@@ -187,6 +189,7 @@ impl State {
             places: HashMap::new(),
             turning: false,
             drag: None,
+            let_go: None,
             flags: HashSet::new(),
             drawn: HashSet::new(),
             hint: None,
@@ -277,6 +280,19 @@ impl State {
                 .values()
                 .any(|(_, at)| at.is_some_and(|at| now - at < 400.0))
     }
+}
+
+/// A knob that is held.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Drag {
+    key: Key,
+    /// Over how many steps it has been dragged so far.
+    pub(crate) steps: u32,
+    /// Where the pointer pressed, and how far to the right of the knob's middle that was.
+    pub(crate) pressed_at: f32,
+    pub(crate) grab: f32,
+    /// Where the pointer has pulled the knob's middle to. None while the pointer has not moved.
+    pub(crate) knob: Option<f32>,
 }
 
 /// The kit's memory. One for the program; every part finds it by itself.
@@ -494,6 +510,14 @@ impl Kit {
         t.value(now) as f32
     }
 
+    /// Where the movement of this key is now, without a word about where it should be.
+    #[cfg(test)]
+    pub(crate) fn peek(&self, key: Key) -> Option<f32> {
+        let s = self.0.borrow();
+        let now = s.now();
+        s.tweens.get(&key).map(|t| t.value(now) as f32)
+    }
+
     /// A strip from `left` to `right` that follows elastically: a plate, a line under a tab.
     /// At once after a key. Returns where its edges are now.
     pub fn strip(&self, key: Key, left: f32, right: f32) -> (f32, f32) {
@@ -618,29 +642,64 @@ impl Kit {
 
     /// Over how many steps the knob known by `key` has been dragged. None while it is not held.
     pub(crate) fn drag(&self, key: Key) -> Option<u32> {
-        self.0
-            .borrow()
-            .drag
-            .filter(|(k, _)| *k == key)
-            .map(|(_, steps)| steps)
+        self.held(key).map(|drag| drag.steps)
+    }
+
+    /// The hold on the knob known by `key`.
+    pub(crate) fn held(&self, key: Key) -> Option<Drag> {
+        self.0.borrow().drag.filter(|drag| drag.key == key)
     }
 
     pub(crate) fn start_drag(&self, key: Key) {
-        self.0.borrow_mut().drag = Some((key, 0));
+        let mut s = self.0.borrow_mut();
+        s.let_go = None;
+        s.drag = Some(Drag {
+            key,
+            steps: 0,
+            grab: 0.0,
+            pressed_at: 0.0,
+            knob: None,
+        });
+    }
+
+    /// Where the pointer pressed, and how far from the knob's middle: the knob is held there.
+    pub(crate) fn grab(&self, key: Key, pressed_at: f32, grab: f32) {
+        self.change_drag(key, |drag| (drag.pressed_at, drag.grab) = (pressed_at, grab));
+    }
+
+    /// The pointer pulled the knob's middle to `x`.
+    pub(crate) fn pull(&self, key: Key, x: f32) {
+        self.change_drag(key, |drag| drag.knob = Some(x));
     }
 
     pub(crate) fn step_drag(&self, key: Key) {
+        {
+            let mut s = self.0.borrow_mut();
+            s.acted_at = s.now();
+        }
+        self.change_drag(key, |drag| drag.steps += 1);
+    }
+
+    fn change_drag(&self, key: Key, change: impl FnOnce(&mut Drag)) {
         let mut s = self.0.borrow_mut();
-        s.acted_at = s.now();
-        if let Some((_, steps)) = s.drag.as_mut().filter(|(k, _)| *k == key) {
-            *steps += 1;
+        if let Some(drag) = s.drag.as_mut().filter(|drag| drag.key == key) {
+            change(drag);
         }
     }
 
     pub(crate) fn end_drag(&self, key: Key) {
         let mut s = self.0.borrow_mut();
         s.acted_at = s.now();
-        s.drag.take_if(|(k, _)| *k == key);
+        if let Some(drag) = s.drag.take_if(|drag| drag.key == key)
+            && drag.knob.is_some()
+        {
+            s.let_go = Some(key);
+        }
+    }
+
+    /// Whether this knob was let go after a pull. True once: the movement to its place begins then.
+    pub(crate) fn just_let_go(&self, key: Key) -> bool {
+        self.0.borrow_mut().let_go.take_if(|k| *k == key).is_some()
     }
 
     /// Whether the pointer is on the thing that [`crate::Touch::touch`] watches under this key.

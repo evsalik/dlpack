@@ -330,9 +330,7 @@ impl RenderOnce for Plates {
                     || (Some(i) == arrowed && posed == Some(Posed::Pointer)))
         };
         // the plate of one that opens something lights up under the pointer
-        let plate_lit = arrowed.map_or(0.0, |p| {
-            kit.fade(key.part(p as u64 + CHOICES), if pointed(p) { 1.0 } else { 0.0 })
-        });
+        let plate_lit = arrowed.map_or(0.0, |p| kit.light(key.part(p as u64 + CHOICES), pointed(p)));
         let plate = fade.solid(mix(col(FILL), col(PLATE_DOWN), plate_lit));
         let rise = kit.fade_keys(key.part(TURN), if self.tuning { -1.0 } else { 1.0 });
         let game = self.in_game.filter(|g| *g < widths.len());
