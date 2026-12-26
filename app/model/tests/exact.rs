@@ -573,6 +573,38 @@ fn a_pack_with_exact_arriving_live_keeps_every_pick() {
     assert_eq!(m.unsaved(), None);
 }
 
+/// The share code, then the rows of every tab and part of Graphics, without the arrow and its drawer.
+fn everything(mut m: Model) -> Vec<String> {
+    let mut seen = vec![m.share_code()];
+    let mut shot = |m: &Model| {
+        let mut view = m.view();
+        for r in view.rows.iter_mut().flat_map(|p| &mut p.rows) {
+            if let Control::Choice(c) = &mut r.control {
+                c.tune = None;
+            }
+        }
+        seen.push(serde_json::to_string(&view.rows).unwrap());
+    };
+    for panel in [Panel::Map, Panel::Network, Panel::Sound, Panel::Mods] {
+        m.apply(Action::Toggle(panel));
+        shot(&m);
+    }
+    m.apply(Action::Toggle(Panel::Graphics));
+    for part in [GraphicsPart::Main, GraphicsPart::Detail, GraphicsPart::More] {
+        m.apply(Action::Part(part));
+        shot(&m);
+    }
+    seen
+}
+
+#[test]
+fn a_pack_without_exact_has_the_same_rows_and_codes() {
+    let without = everything(load(setup(Value::Null, |_| {})));
+    assert_eq!(everything(load(setup(json!([]), |_| {}))), without);
+    // at a named choice a stretch changes nothing but the arrow, in the rows or in the code
+    assert_eq!(everything(model()), without);
+}
+
 /// The hero voices: a box beside the slider, only with a pack that has finer steps than the four.
 #[test]
 fn the_voices_have_a_box_with_finer_steps() {

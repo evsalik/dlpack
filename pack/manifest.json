@@ -621,8 +621,20 @@
       "group": "voice",
       "variants": {
         "25": "voice/pak28_25.vpk",
+        "30": "voice/pak28_30.vpk",
+        "35": "voice/pak28_35.vpk",
+        "40": "voice/pak28_40.vpk",
+        "45": "voice/pak28_45.vpk",
         "50": "voice/pak28_50.vpk",
-        "75": "voice/pak28_75.vpk"
+        "55": "voice/pak28_55.vpk",
+        "60": "voice/pak28_60.vpk",
+        "65": "voice/pak28_65.vpk",
+        "70": "voice/pak28_70.vpk",
+        "75": "voice/pak28_75.vpk",
+        "80": "voice/pak28_80.vpk",
+        "85": "voice/pak28_85.vpk",
+        "90": "voice/pak28_90.vpk",
+        "95": "voice/pak28_95.vpk"
       },
       "fps": "0",
       "fpsKind": "est",
@@ -641,13 +653,73 @@
             "tip": "Voice lines and pain sounds only. Pings stay as they are."
           },
           {
+            "id": "30",
+            "label": "30%",
+            "tip": "Voice lines and pain sounds only. Pings stay as they are."
+          },
+          {
+            "id": "35",
+            "label": "35%",
+            "tip": "Voice lines and pain sounds only. Pings stay as they are."
+          },
+          {
+            "id": "40",
+            "label": "40%",
+            "tip": "Voice lines and pain sounds only. Pings stay as they are."
+          },
+          {
+            "id": "45",
+            "label": "45%",
+            "tip": "Voice lines and pain sounds only. Pings stay as they are."
+          },
+          {
             "id": "50",
             "label": "50%",
             "tip": "Voice lines and pain sounds only. Pings stay as they are."
           },
           {
+            "id": "55",
+            "label": "55%",
+            "tip": "Voice lines and pain sounds only. Pings stay as they are."
+          },
+          {
+            "id": "60",
+            "label": "60%",
+            "tip": "Voice lines and pain sounds only. Pings stay as they are."
+          },
+          {
+            "id": "65",
+            "label": "65%",
+            "tip": "Voice lines and pain sounds only. Pings stay as they are."
+          },
+          {
+            "id": "70",
+            "label": "70%",
+            "tip": "Voice lines and pain sounds only. Pings stay as they are."
+          },
+          {
             "id": "75",
             "label": "75%",
+            "tip": "Voice lines and pain sounds only. Pings stay as they are."
+          },
+          {
+            "id": "80",
+            "label": "80%",
+            "tip": "Voice lines and pain sounds only. Pings stay as they are."
+          },
+          {
+            "id": "85",
+            "label": "85%",
+            "tip": "Voice lines and pain sounds only. Pings stay as they are."
+          },
+          {
+            "id": "90",
+            "label": "90%",
+            "tip": "Voice lines and pain sounds only. Pings stay as they are."
+          },
+          {
+            "id": "95",
+            "label": "95%",
             "tip": "Voice lines and pain sounds only. Pings stay as they are."
           },
           {
@@ -1446,6 +1518,20 @@
     "label": "Mouse wheel down: instant air dash + bhop",
     "line": "bind mwheeldown \"+in_innate1; +in_mantle; -in_innate1; -in_mantle\""
   },
+  "exact": [
+    {
+      "id": "farz",
+      "line": "r_farz",
+      "from": 6000,
+      "to": 12000,
+      "step": 100,
+      "unit": "",
+      "at": {
+        "6000": 6000
+      },
+      "last": "default"
+    }
+  ],
   "estimate": {
     "base": 29.6,
     "farz": 2,
