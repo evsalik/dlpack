@@ -1,6 +1,6 @@
 {
   "title": "Deadlock Pack",
-  "version": "6.10.1 (2026-12-25)",
+  "version": "6.10.2 (2026-12-25)",
   "categories": [
     {
       "id": "qol",
@@ -160,7 +160,8 @@
         "B05B5BB3E91BD48D01572110FF2CCF3FE434393167EDA512A76B23FAE1832870",
         "8ED569B2E4FBE3582BAFBFF63F2547867099B4B557A7210CF6D8D6175BAFDED1",
         "FB9951C7861B298A365AD3E2C07512B6729C80BDFF4D50CA91840804BD7DB080",
-        "212DF5D7D9BB3CE8153208F28C88B56C2E4F27B23FA97E5709690F552D5449DA"
+        "212DF5D7D9BB3CE8153208F28C88B56C2E4F27B23FA97E5709690F552D5449DA",
+        "918754284E4CBBD0A00F2B40EF92BFF4028B4DAC3F137C460DA76772CA1F4293"
       ],
       "fps": "~0",
       "fpsKind": "est",
@@ -190,8 +191,14 @@
           }
         ]
       },
-      "version": 3,
+      "version": 4,
       "changes": [
+        {
+          "version": 4,
+          "lines": [
+            "Updated for the new Deadlock build (6965): it takes over what the game added when the Christmas Broker closed."
+          ]
+        },
         {
           "version": 3,
           "lines": [
@@ -236,8 +243,14 @@
       "fpsKind": "est",
       "fpsNote": "Runs only when a hero dies or respawns (estimate).",
       "category": "qol",
-      "version": 2,
+      "version": 3,
       "changes": [
+        {
+          "version": 3,
+          "lines": [
+            "Updated for the new Deadlock build (6965): the game's message that the Christmas Broker's stall is closed shows with it on."
+          ]
+        },
         {
           "version": 2,
           "lines": [
@@ -650,7 +663,8 @@
     },
     {
       "file": "pak17_dir.vpk",
-      "name": "Bhop timing and strafe guide", "was": "Bhop timing guide",
+      "name": "Bhop timing and strafe guide",
+      "was": "Bhop timing guide",
       "description": "Grades your bunny hops, short hops and air dashes with a sound and text, and shows a needle for how to steer an air strafe, in matches too. Needs the game's speedometer switched on; the needle also needs a minimap. Options: BHOP TIMING in the Esc menu. No hop sound for scroll wheel jumps. By wouwei (CC BY-NC-ND 4.0).",
       "short": "Hop timing sounds and an air strafe needle.",
       "default": false,

@@ -6,7 +6,6 @@ use dlpack_shell::fetch;
 use dlpack_shell::pack::Pack;
 use dlpack_shell::update::{self, Have, Redirect, Store, Update};
 use std::collections::BTreeMap;
-use std::net::TcpListener;
 
 /// A small pack with one mod, under `version`.
 fn small_pack(version: &str) -> BTreeMap<String, Vec<u8>> {
@@ -49,11 +48,10 @@ fn private_repository_is_closed_and_no_server_is_offline() {
     let store = Store::new(temp("closed"));
     let server = Server::new();
     assert_eq!(last(&run(&store, &server, "7.0.0", 1)).0, "closed");
-    // nothing listens here
-    let gone = TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap();
+    // port 1, where nobody listens: a port that was free a moment ago may be another test's server by now
     let net = Redirect {
         inner: HttpDownloader,
-        server: format!("http://{gone}/"),
+        server: "http://127.0.0.1:1/".into(),
     };
     let mut seen = Vec::new();
     let have = Have {
