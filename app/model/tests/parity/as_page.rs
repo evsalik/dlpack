@@ -1,0 +1,109 @@
+//! What the model shows, said the way the page said it, for the runs of the page: it had no switch "Only my
+//! changes", and the changes from recommended were a panel of their own, two lists of lines with a link under
+//! each. The names and values are the model's. What each change costs, the categories and "Take me there" are
+//! new; `tests/only_changes.rs` has those. The page named what is recommended behind each value: `about` has it.
+
+use dlpack_model::Model;
+use serde_json::{Value, json};
+
+/// The page left an empty panel standing where nothing was left to list. The window shows the whole list then: the
+/// runs put it back where the page was, once they have seen that it did.
+#[allow(dead_code)] // the harnesses whose runs hold that panel
+pub fn stood_empty(main: &Value) -> bool {
+    main["panel"]["panel"] == "plan" && main["panel"]["blocks"].as_array().is_some_and(Vec::is_empty)
+}
+
+/// `about`: where a name stands in the pack, and what is recommended for one that is a row of settings.
+/// Everything else is a mod, switched on or off.
+pub type About<'a> = &'a dyn Fn(&str) -> (usize, Option<String>);
+
+/// [`About`] from the model's pack.
+pub fn about(model: &Model, name: &str) -> (usize, Option<String>) {
+    let p = &model.pack;
+    match p.settings.iter().enumerate().find(|(_, d)| d.name == name) {
+        Some((n, d)) => (n, Some(p.rec_label(&d.id))),
+        None => {
+            let n = p.mods.iter().position(|m| m.name == name);
+            (n.map_or(usize::MAX, |n| p.settings.len() + n), None)
+        }
+    }
+}
+
+pub fn as_page(main: &mut Value, about: About) {
+    let plan = main["panel"]["panel"] == "plan";
+    if let Some(tabs) = main.get_mut("tabs").and_then(Value::as_array_mut)
+        && plan
+    {
+        // no tab was lit for that panel
+        for tab in tabs.iter_mut().filter(|t| t["panel"] == "full") {
+            tab["open"] = json!(false);
+        }
+    }
+    let Some(blocks) = main.pointer_mut("/panel/blocks").and_then(Value::as_array_mut) else {
+        return;
+    };
+    blocks.retain(|b| b.get("mine").is_none());
+    if plan {
+        *blocks = lists(blocks, about);
+    }
+}
+
+fn lists(blocks: &[Value], about: About) -> Vec<Value> {
+    let mut out = Vec::new();
+    let mut values: Vec<(String, String)> = Vec::new();
+    for block in blocks {
+        let Some(body) = block.pointer("/say/body").and_then(Value::as_array) else {
+            continue;
+        };
+        for piece in body {
+            if let Some(pieces) = piece.pointer("/chip/pieces") {
+                let name = pieces[0]["text"].as_str().expect("a name").trim_end();
+                let now = pieces[1]["strong"].as_str().expect("a value");
+                values.push((name.to_string(), now.to_string()));
+            } else if let Some(link) = piece.get("link") {
+                let (name, kind) = if link["act"] == "undo" {
+                    ("Your old picks", "past")
+                } else {
+                    ("Your picks", "plain")
+                };
+                let mut link = link.clone();
+                if link["act"] == "reset" {
+                    link["label"] = json!("Use everything recommended");
+                }
+                let mut body = lines(std::mem::take(&mut values), about);
+                body.push(json!({ "link": link }));
+                out.push(json!({ "say": { "name": name, "body": body, "kind": kind } }));
+            }
+        }
+    }
+    out
+}
+
+/// The page listed by the pack's order, not by category. A row of settings has a line of its own; the mods that
+/// are off share one, and those that are on.
+fn lines(mut values: Vec<(String, String)>, about: About) -> Vec<Value> {
+    values.sort_by_key(|(name, _)| about(name).0);
+    let chip = |pieces: Value| json!({ "chip": { "line": true, "from": false, "pieces": pieces } });
+    let mut out = Vec::new();
+    let (mut off, mut on) = (Vec::new(), Vec::new());
+    for (name, now) in values {
+        if let Some(rec) = about(&name).1 {
+            out.push(chip(json!([
+                { "text": format!("{name} ") },
+                { "strong": now },
+                { "text": ", recommended " },
+                { "strong": rec }
+            ])));
+        } else if now == "Off" {
+            off.push(name);
+        } else {
+            on.push(name);
+        }
+    }
+    for (word, names) in [("Off ", off), ("On ", on)] {
+        if !names.is_empty() {
+            out.push(chip(json!([{ "text": word }, { "strong": names.join(", ") }])));
+        }
+    }
+    out
+}

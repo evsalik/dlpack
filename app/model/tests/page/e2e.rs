@@ -399,7 +399,6 @@ fn a_dropped_pack_leaves_the_picks_and_no_marks() {
         assert!(!p.s().has("Vindicta scope"), "{why}");
         // something else than was in the game everywhere, or there would be nothing to mark
         p.tab(Panel::Graphics)
-            .act(Action::Fine)
             .type_fov("2.9")
             .pick("farz", "6000")
             .tab(Panel::Sound)

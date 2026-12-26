@@ -5,10 +5,10 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use gpui::{ImageFrame, RenderImage};
-use image::imageops::{FilterType, resize};
-use image::{ImageFormat, ImageReader, Limits, RgbaImage};
+use image::{ColorType, ImageDecoder, ImageFormat, ImageReader, Limits};
 
 use crate::Pixels;
+use crate::shrink::shrink;
 
 /// No picture of ours is larger; a file that says so is not read.
 const LARGEST: u32 = 4096;
@@ -18,39 +18,40 @@ const LARGEST: u32 = 4096;
 /// The graphics card keeps one size of a picture and skips pixels when it draws it smaller, so thin
 /// lines would sparkle. `None`: this is no picture.
 pub fn decode(webp: &[u8], size: Pixels) -> Option<Arc<RenderImage>> {
-    let picture = read(webp)?;
-    let (w, h) = (size.0.min(picture.width()), size.1.min(picture.height()));
+    let (picture, (wide, high), colour) = read(webp)?;
+    let (w, h) = (size.0.min(wide), size.1.min(high));
     if w == 0 || h == 0 {
         return None;
     }
-    let picture = if (w, h) == picture.dimensions() {
-        picture
-    } else {
-        resize(&picture, w, h, FilterType::Lanczos3)
+    let (from, to) = ((wide as usize, high as usize), (w as usize, h as usize));
+    let pixels = match colour {
+        ColorType::Rgb8 => shrink::<3>(&picture, from, to),
+        ColorType::Rgba8 => shrink::<4>(&picture, from, to),
+        _ => return None,
     };
-    let mut pixels = picture.into_raw();
-    // GPUI wants blue first
-    for pixel in pixels.as_chunks_mut::<4>().0 {
-        pixel.swap(0, 2);
-    }
     let frame = ImageFrame::from_bgra(w, h, pixels, Duration::ZERO).ok()?;
     Some(Arc::new(RenderImage::from_frames([frame])))
 }
 
-fn read(webp: &[u8]) -> Option<RgbaImage> {
+/// The picture as it is in the file.
+fn read(webp: &[u8]) -> Option<(Vec<u8>, Pixels, ColorType)> {
     let mut reader = ImageReader::with_format(Cursor::new(webp), ImageFormat::WebP);
     let mut limits = Limits::default();
     limits.max_image_width = Some(LARGEST);
     limits.max_image_height = Some(LARGEST);
     reader.limits(limits);
-    Some(reader.decode().ok()?.into_rgba8())
+    let decoder = reader.into_decoder().ok()?;
+    let (size, colour) = (decoder.dimensions(), decoder.color_type());
+    let mut picture = vec![0; usize::try_from(decoder.total_bytes()).ok()?];
+    decoder.read_image(&mut picture).ok()?;
+    Some((picture, size, colour))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use image::ExtendedColorType;
     use image::codecs::webp::WebPEncoder;
+    use image::{ExtendedColorType, RgbaImage};
 
     /// Orange on the left half, blue on the right one.
     fn two_halves(w: u32, h: u32) -> Vec<u8> {

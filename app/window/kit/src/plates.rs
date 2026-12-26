@@ -7,7 +7,7 @@ use gpui::{
     prelude::*,
 };
 
-use crate::motion::{Bez, PRESS_MS, PRESSED_SCALE};
+use crate::link::press_share;
 use crate::paint::painted;
 use crate::reader::{Reader, said, words};
 use crate::root::{Touch, ring, stop};
@@ -20,7 +20,6 @@ use crate::theme::{FILL, Fade, GOLD, INK, LINE, MID, WHITE, col, mix, thinned};
 const PLATE: u64 = 0x9101;
 const PICKED: u64 = 0x9102;
 const GAME: u64 = 0x9103;
-const PRESS: u64 = 0x9104;
 const WAITS: u64 = 0x9105;
 /// The first of the choices' own keys.
 const CHOICES: u64 = 16;
@@ -213,6 +212,29 @@ fn choice_width(c: &Choice, width: &dyn Fn(&str, Type) -> f32) -> f32 {
     width(&c.label, Type::BODY) + small + 24.0
 }
 
+/// Words of a choice that is pressed down.
+struct Pressed {
+    ty: Type,
+    /// From where the choice's words begin, in px of the design.
+    left: f32,
+    /// How much lower their line begins, so that they stay on their baseline.
+    down: f32,
+}
+
+impl Pressed {
+    /// Words in `ty` that begin at `left` of all the choice's words, which are `wide` together, `share` of
+    /// the way pressed down, at `scale`.
+    fn new(ty: Type, left: f32, wide: f32, share: f32, scale: f32) -> Self {
+        let small = ty.pressed(share);
+        let middle = wide / 2.0;
+        Self {
+            ty: small,
+            left: middle + (left - middle) * small.size / ty.size,
+            down: ty.beside(small, scale),
+        }
+    }
+}
+
 impl RenderOnce for Plates {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let kit = Kit::of(cx);
@@ -304,16 +326,11 @@ impl RenderOnce for Plates {
             let lit = kit.fade(k, if kit.hovered(k) && !self.waiting { 1.0 } else { 0.0 });
             let chosen = kit.fade_keys(k.part(PICKED), if Some(i) == picked { 1.0 } else { 0.0 });
             let colour = fade.ink(mix(col(MID), col(INK), lit.max(chosen)));
-            // pressed: the word comes 3 % closer to its middle. GPUI cannot scale text, so only its place moves.
-            let down = kit.tween(
-                k.part(PRESS),
-                if kit.pressed(k) && !self.waiting { 1.0 } else { 0.0 },
-                PRESS_MS,
-                Bez::OUT,
-                kit.keys(),
-            );
-            let label_w = widths[i] - 24.0;
-            let squeeze = (1.0 - PRESSED_SCALE as f32) * down * label_w / 2.0;
+            // pressed: the words shrink to 97 % around their middle, as on the page, so that the press is
+            // seen before the button is let go
+            let down = press_share(&kit, k);
+            let scale = zoom() * screen();
+            let label = Pressed::new(Type::BODY, 0.0, widths[i] - 24.0, down, scale);
             let small = choice.small.as_deref().unwrap_or_default();
             let mut one = div()
                 .id(("choice", i))
@@ -328,18 +345,19 @@ impl RenderOnce for Plates {
                 .w(z(widths[i]))
                 .h(z(tall))
                 .child(
-                    text(choice.label.clone(), Type::BODY, colour)
+                    text(choice.label.clone(), label.ty, colour)
                         .absolute()
-                        .left(z(12.0 + squeeze))
-                        .at(label_top(choice, tall)),
+                        .left(z(12.0 + label.left))
+                        .at(label_top(choice, tall) + label.down),
                 );
             if let Some(small) = &choice.small {
                 let lw = kit.width(window, &choice.label, Type::BODY);
+                let words = Pressed::new(Type::SMALL, lw + 5.0, widths[i] - 24.0, down, scale);
                 one = one.child(
-                    text(small.clone(), Type::SMALL, colour)
+                    text(small.clone(), words.ty, colour)
                         .absolute()
-                        .left(z(12.0 + lw + 5.0 - squeeze))
-                        .at(small_top(zoom() * screen())),
+                        .left(z(12.0 + words.left))
+                        .at(small_top(scale) + words.down),
                 );
             }
             if let Some(described) = &choice.described {
@@ -633,6 +651,7 @@ impl RenderOnce for ChoiceRow {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::motion::{Bez, PRESS_MS};
     use crate::scale::half_up;
 
     // Chrome with the page's own style sheet, one row with "Brighter +2.1% FPS", at five scalings: how
@@ -653,6 +672,34 @@ mod tests {
             let under_label = (small_top(scale) - 5.0) * scale;
             assert_eq!(under_label.round(), lower, "at {scale}");
         }
+    }
+
+    #[test]
+    fn pressed_words_shrink_around_their_middle_and_stay_on_their_baseline() {
+        // "Brighter +2.1% FPS": 55 px, a gap of 5, 60 px
+        for scale in [1.0, 1.25, 1.5, 1.75, 2.0] {
+            let label = |share| Pressed::new(Type::BODY, 0.0, 120.0, share, scale);
+            let gain = |share| Pressed::new(Type::SMALL, 60.0, 120.0, share, scale);
+            assert_eq!(
+                (label(0.0).ty, label(0.0).left, label(0.0).down),
+                (Type::BODY, 0.0, 0.0)
+            );
+            assert!((label(1.0).ty.size - 15.0 * 0.97).abs() < 1e-4);
+            assert!((label(1.0).left - 1.8).abs() < 1e-3);
+            // it begins in the middle, and stays there
+            assert_eq!((gain(0.0).left, gain(1.0).left), (60.0, 60.0));
+            for (words, ty) in [(label(1.0), Type::BODY), (gain(1.0), Type::SMALL)] {
+                let row = words.down * scale + words.ty.baseline_on_screen(scale);
+                assert!((row - ty.baseline_on_screen(scale)).abs() < 1e-3, "at {scale}");
+            }
+        }
+    }
+
+    // the letters have another size in the first picture after a press, 5 to 8 ms later on the laptop
+    #[test]
+    fn a_press_is_seen_in_its_first_picture() {
+        let share = |ms: f64| Bez::OUT.at(ms / PRESS_MS) as f32;
+        assert!(Type::BODY.pressed(share(5.0)).size < Type::BODY.size);
     }
 
     // "Bilinear" beside "16x about -2% FPS", in a row that begins on a whole pixel

@@ -24,7 +24,7 @@ use crate::theme::{Fade, INK, MID, WELL, col, thinned};
 const TYPE: Type = Type::BODY;
 const RADIUS: f32 = 8.0;
 /// What the page kept free at both sides of the text.
-const SIDE: f32 = 2.0;
+pub(crate) const SIDE: f32 = 2.0;
 /// The caret is this long in its line of 22, as tall as the letters' own line.
 const CARET: f32 = 17.0;
 /// It shows and hides in turn, as long each as Windows does it.
@@ -32,13 +32,20 @@ const BLINK: Duration = Duration::from_millis(530);
 /// The light on what is selected.
 const SELECTED: f32 = 0.28;
 
-type Say = Rc<dyn Fn(&str, &mut Window, &mut App)>;
+pub(crate) type Say = Rc<dyn Fn(&str, &mut Window, &mut App)>;
+pub(crate) type Left = Rc<dyn Fn(&mut Window, &mut App)>;
 
 /// What a box remembers from one picture to the next.
-struct Typing {
+pub(crate) struct Typing {
     focus: FocusHandle,
     /// What the screen says stands in the box.
-    given: SharedString,
+    pub(crate) given: SharedString,
+    /// The style of the letters.
+    pub(crate) ty: Type,
+    /// The box has not yet taken the keyboard it wants when it comes.
+    pub(crate) grab: bool,
+    /// A short text stands at the left end, not in the middle.
+    pub(crate) from_left: bool,
     /// Only while the box is typed in: what is in it now, and what was when that began.
     edit: Option<(Edit, String)>,
     /// The caret's turn to be seen.
@@ -49,13 +56,20 @@ struct Typing {
     /// How far a long text is moved left, in screen-independent pixels.
     moved: f32,
     line: Option<(ShapedLine, Point<Pixels>)>,
-    on_type: Option<Say>,
-    on_done: Option<Say>,
+    pub(crate) on_type: Option<Say>,
+    pub(crate) on_done: Option<Say>,
+    /// Called whenever the box is left, changed or not.
+    pub(crate) on_left: Option<Left>,
     _watch: [Subscription; 3],
 }
 
 impl Typing {
-    fn new(focus: FocusHandle, given: SharedString, window: &mut Window, cx: &mut Context<Self>) -> Self {
+    pub(crate) fn new(
+        focus: FocusHandle,
+        given: SharedString,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
         let watch = [
             cx.on_focus(&focus, window, |s, _, cx| s.begin(cx)),
             cx.on_blur(&focus, window, Self::end),
@@ -66,6 +80,9 @@ impl Typing {
         let mut typing = Self {
             focus,
             given,
+            ty: TYPE,
+            grab: false,
+            from_left: false,
             edit: None,
             caret: true,
             blinking: None,
@@ -74,6 +91,7 @@ impl Typing {
             line: None,
             on_type: None,
             on_done: None,
+            on_left: None,
             _watch: watch,
         };
         if focused {
@@ -98,6 +116,10 @@ impl Typing {
         if self.edit.is_some() {
             cx.notify();
             self.hand_over(window, cx);
+            // after what was typed
+            if let Some(f) = self.on_left.clone() {
+                window.defer(cx, move |window, cx| f(window, cx));
+            }
         }
     }
 
@@ -149,7 +171,7 @@ impl Typing {
     }
 
     /// Whether the key was one for the box.
-    fn key(&mut self, ev: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) -> bool {
+    pub(crate) fn key(&mut self, ev: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) -> bool {
         let Some((edit, _)) = &mut self.edit else {
             return false;
         };
@@ -198,7 +220,7 @@ impl Typing {
     }
 
     /// A screen reader puts another number in, as if it was typed and Enter pressed.
-    fn put(&mut self, text: &str, window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn put(&mut self, text: &str, window: &mut Window, cx: &mut Context<Self>) {
         let typed_in = self.focus.is_focused(window);
         self.begin(cx);
         let Some((edit, _)) = &mut self.edit else {
@@ -214,7 +236,7 @@ impl Typing {
     }
 
     /// A screen reader moves the caret or selects. Counted in letters.
-    fn choose(&mut self, from: usize, to: usize, window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn choose(&mut self, from: usize, to: usize, window: &mut Window, cx: &mut Context<Self>) {
         let Some((edit, _)) = &mut self.edit else {
             return;
         };
@@ -232,7 +254,7 @@ impl Typing {
     }
 
     /// What a screen reader is told of the text: its letters, and while it is typed in the caret.
-    fn tell(&self) -> Told {
+    pub(crate) fn tell(&self) -> Told {
         let Some((edit, _)) = &self.edit else {
             return Told {
                 text: self.given.to_string(),
@@ -291,8 +313,8 @@ impl Typing {
 }
 
 /// The text of a box for a screen reader. `chosen`: from which letter to which, the caret at the second.
-struct Told {
-    text: String,
+pub(crate) struct Told {
+    pub(crate) text: String,
     chosen: Option<(usize, usize)>,
 }
 
@@ -300,7 +322,7 @@ struct Told {
 const LETTERS: &str = "letters";
 
 impl Told {
-    fn write(&self, builder: &mut A11ySubtreeBuilder<'_>) {
+    pub(crate) fn write(&self, builder: &mut A11ySubtreeBuilder<'_>) {
         let id = builder.synthetic_node_id(LETTERS);
         let mut run = Node::new(Role::TextRun);
         run.set_value(self.text.as_str());
@@ -593,9 +615,12 @@ impl RenderOnce for NumberBox {
         if !bare {
             field = field.rounded(z(RADIUS)).bg(fade.solid(col(WELL)));
         }
-        field = field
-            .child(ears_of(typing.clone(), focus))
-            .child(words_of(typing, fade.ink(col(INK))));
+        field = field.child(ears_of(typing.clone(), focus)).child(words_of(
+            typing,
+            fade.ink(col(INK)),
+            Self::HEIGHT,
+            TYPE,
+        ));
         if focused && !bare {
             field = field.child(ring(RADIUS, 3.0));
         }
@@ -604,19 +629,19 @@ impl RenderOnce for NumberBox {
 }
 
 /// The text of a box with its caret and selection, on its own line in the middle of the box.
-fn words_of(typing: Entity<Typing>, ink: Rgba) -> impl IntoElement {
+pub(crate) fn words_of(typing: Entity<Typing>, ink: Rgba, height: f32, ty: Type) -> impl IntoElement {
     let words = canvas(
         |_, _, _| (),
         move |bounds: Bounds<Pixels>, _, window, cx| {
             typing.update(cx, |s, cx| s.paint(bounds, ink, window, cx));
         },
     );
-    let above = (NumberBox::HEIGHT - TYPE.line) / 2.0;
-    words.left(z(0.0)).w_full().h(tall(TYPE.line)).at(above)
+    let above = (height - ty.line) / 2.0;
+    words.left(z(0.0)).w_full().h(tall(ty.line)).at(above)
 }
 
 /// The box's ears for the pointer and the keys that write.
-fn ears_of(typing: Entity<Typing>, focus: FocusHandle) -> impl IntoElement {
+pub(crate) fn ears_of(typing: Entity<Typing>, focus: FocusHandle) -> impl IntoElement {
     canvas(
         |_, _, _| (),
         move |bounds: Bounds<Pixels>, _, window, cx| {
@@ -655,11 +680,12 @@ fn ears_of(typing: Entity<Typing>, focus: FocusHandle) -> impl IntoElement {
 
 impl Typing {
     fn paint(&mut self, bounds: Bounds<Pixels>, ink: Rgba, window: &mut Window, cx: &mut App) {
+        let ty = self.ty;
         let edit = self.edit.as_ref().map(|(edit, _)| edit);
         let words = edit.map_or(self.given.clone(), |e| e.text().to_string().into());
         let run = |len: usize, underline: bool| TextRun {
             len,
-            font: font(TYPE.family),
+            font: font(ty.family),
             color: ink.into(),
             background_color: None,
             underline: underline.then(|| UnderlineStyle {
@@ -678,14 +704,17 @@ impl Typing {
         .into_iter()
         .filter(|run| run.len > 0)
         .collect();
-        let line = window.text_system().shape_line(words, z(TYPE.size), &runs, None);
+        let line = window.text_system().shape_line(words, z(ty.size), &runs, None);
 
         let scale = window.scale_factor();
         let whole = |v: f32| (v * scale).round() / scale;
         let room = f32::from(bounds.size.width) - 2.0 * SIDE * zoom();
         let caret = edit.map_or(0.0, |e| f32::from(line.x_for_index(e.caret())));
         self.moved = scrolled(f32::from(line.width()), room, caret, self.moved.max(0.0));
-        let height = z(TYPE.line);
+        if self.from_left {
+            self.moved = self.moved.max(0.0);
+        }
+        let height = z(ty.line);
         let from = point(
             bounds.left() + px(whole(SIDE * zoom() - self.moved)),
             bounds.top(),
@@ -714,7 +743,7 @@ impl Typing {
                     window.paint_quad(fill(caret_box(x, x), ink));
                 }
             }
-            let _ = line.paint(from, TYPE.line_to_draw(), TextAlign::Left, None, window, cx);
+            let _ = line.paint(from, ty.line_to_draw(), TextAlign::Left, None, window, cx);
         });
         self.line = Some((line, from));
     }

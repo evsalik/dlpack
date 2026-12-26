@@ -6,7 +6,11 @@ use std::path::{Path, PathBuf};
 
 /// `-eq` / `-ieq` on strings: case does not count.
 pub fn eq_ci(a: &str, b: &str) -> bool {
-    a == b || a.to_lowercase() == b.to_lowercase()
+    if a.is_ascii() && b.is_ascii() {
+        // nearly always, and it takes no memory: reading a PC asks it very often
+        return a.eq_ignore_ascii_case(b);
+    }
+    a.to_lowercase() == b.to_lowercase()
 }
 
 /// Read-TextFile (L209): a BOM picks UTF-8, UTF-16 or UTF-32 and is dropped, else UTF-8; bad bytes become U+FFFD.
@@ -319,6 +323,14 @@ pub fn dir_items(dir: &Path) -> std::io::Result<Vec<DirItem>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn case_does_not_count_in_any_alphabet() {
+        assert!(eq_ci("r_Shadows", "R_SHADOWS") && eq_ci("", "") && eq_ci("Игры", "ИГРЫ"));
+        // one side may be plain where the other is not: this K is the sign for kelvin
+        assert!(eq_ci("k", "\u{212a}") && eq_ci("\u{212a}", "K"));
+        assert!(!eq_ci("a", "b") && !eq_ci("a", "ab") && !eq_ci("[", "{") && !eq_ci("a", "ä"));
+    }
 
     #[test]
     fn compares_like_the_script() {
