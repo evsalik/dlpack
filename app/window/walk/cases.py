@@ -34,6 +34,8 @@ CASES = [
     ('a mod that is not recommended counts', 'new', {}, [
         ['settle'], ['expect', 'said', 0], MODS, ['click', 'settings-groups#18'], ['click', 'settings-mod-Parry seconds'], ['expect', 'said', 1],
         ['click', 'settings-mod-Parry seconds'], ['expect', 'said', 0]]),
+    ('rows, tabs and the top count the same', 'new', {}, [
+        ['settle'], MODS, ['click', 'settings-groups#18'], ['settle'], ['click', 'settings-mod-Parry seconds'], ['settle']]),
     ('a skin by itself is no choice of the draw distance', 'skin', {}, [['expect', 'changes', 0]]),
     # ---- there and back ----
     ('install, undo, again, remove', 'own', {}, [
@@ -96,6 +98,30 @@ CASES = [
         ['click', 'text-link Undo'], ['settle']]),
     ('changes that were not installed are kept', 'new', {}, [
         *INSTALL, ['click', 'text-link Again'], MAP, ['click', 'settings-set-low'], ['settle'], ['wait', 600], *AGAIN, ['expect', 'said', 1]]),
+    ('a setup looked at and left', 'own', {}, [
+        FULL, ['settle'], ['click', 'text-link Copy'], MAP, ['click', 'settings-set-low'], FULL, ['settle'], ['click', 'text-link Paste'], ['settle'],
+        ['click', 'text-link Leave'], ['settle'], ['expect', 'said', 2]]),
+    ('a picture size of ones own', 'new', {}, [
+        GRAPHICS, ['settle'], ['click', 'settings-set-res-pick#19'], ['settle'], *[step for text in ('1600', '900', '0', '99999', '') for step in (
+            ['click', 'settings-set-res-width'], ['key', 'ctrl+a'], ['type', text], ['key', 'Tab'], ['key', 'ctrl+a'], ['type', text], ['key', 'Return'],
+            ['settle'])], ['key', 'ctrl+a'], ['type', '1200'], ['key', 'Return'], ['settle'], *INSTALL, *AGAIN]),
+    # ---- rare buttons ----
+    ('from the list of changes to each of them', 'own', {}, [
+        MAP, ['settle'], ['click', 'settings-set-low'], YOURS, ['settle'], ['click', 'settings-skin-Vindicta skin'], ['settle'], *[
+            step for n in (3, 4, 7) for step in (['click', 'head-link Plan'], ['settle'], ['click', f'text-link Go({n})'], ['settle'])]]),
+    ('the Start menu', 'new', {}, [
+        ['click', 'title-about'], ['settle'], ['click', 'text-link Menu'], ['settle'], ['click', 'text-link Menu'], ['settle']]),
+    ('Steam asked to check the files after a removal', 'had', {}, [
+        ['click', 'title-about'], ['click', 'text-link Out'], ['expect', 'state', 'ask'], ['settle'], ['click', 'go'], ['expect', 'state', 'went'], ['settle'],
+        ['click', 'text-link Steam'], ['settle']]),
+    ('an undo whose backup is gone', 'had', {}, [
+        ['click', 'title-about'], ['click', 'text-link Back'], ['expect', 'state', 'ask'], ['settle'], ['spoil'], ['click', 'go'],
+        ['expect', 'state', 'nope'], ['settle'], ['click', 'head-link Log'], ['settle']]),
+    ('old backups cleaned up', 'own', {'long': True}, [
+        *[step for _ in range(8) for step in (MAP, ['click', 'settings-set-low'], *INSTALL, ['click', 'text-link Again'])],
+        ['click', 'title-about'], ['settle'], ['click', 'text-link Tidy'], ['expect', 'state', 'ask'], ['settle'], ['click', 'go'], ['settle'], ['settle']]),
+    ('the news after an update of the app', 'new', {'server': True}, [
+        ['settle'], ['seen', '2.0.0'], *AGAIN, ['expect', 'open', 'news'], ['click', 'text-link Shut'], ['settle'], *AGAIN]),
     # ---- low screen, large text ----
     ('every tab on a low screen', 'own', {'screen': 'low', 'scale': '1.5'}, [
         step for one in (MAP, GRAPHICS, NETWORK, SOUND, MODS, YOURS, FULL) for step in (one, ['settle'], ['wheel', 0.5, 0.7, -20], ['settle'])]),
@@ -117,7 +143,8 @@ CASES = [
     ('a new app comes and takes over', 'new', {'server': True, 'own_exe': True}, [
         ['settle'], ['wait', 500], ['settle'], ['offer', 'app'], ['click', 'title-check'], ['settle'], ['settle'], ['update']]),
     ('a new app that does not start', 'new', {'server': True, 'own_exe': True}, [
-        ['settle'], ['wait', 500], ['settle'], ['offer', 'broken app'], ['click', 'title-check'], ['settle'], ['click', 'title-link-0'], ['settle'], ['expect', 'open', 'about']]),
+        ['settle'], ['wait', 500], ['settle'], ['offer', 'broken app'], ['click', 'title-check'], ['settle'], ['click', 'title-link-0'], ['settle'], ['expect', 'open', 'about'],
+        ['click', 'text-link UpdateDetails'], ['settle']]),
 ]
 
 # The ways to every screen whose controls are pressed one by one.

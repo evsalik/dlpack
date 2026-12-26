@@ -56,6 +56,13 @@ ODD = re.compile(r'^[.,;:)]|\bNaN\b|\bundefined\b|\bnull\b|\{\}|\(\)| ,| \.(\s|$
 DATED = re.compile(r'deadlockpack_\w+\.json$')
 
 
+def tips_of(part):
+    """Every line a tooltip of this view can say."""
+    if isinstance(part, dict):
+        return [line for name, inner in part.items() for line in (inner if name == 'tip' else tips_of(inner)) or ()]
+    return [line for inner in part for line in tips_of(inner)] if isinstance(part, list) else []
+
+
 class Fault(Exception):
     """A rule is broken. `rule`: its short name, by which a shorter run counts as the same fault."""
 
@@ -154,6 +161,7 @@ class Play:
         self.github = pcs.GitHub()
         self.github.offer_app('0.0.1', None)
         self.github.mood = plan.get('mood', 'good')
+        self.spoiled = False
         self.net_was_good = self.github.mood == 'good' and plan.get('sol', True)
         self.exe = place.exe
         if plan.get('own_exe'):
@@ -172,7 +180,8 @@ class Play:
         plan = self.plan
         self.app = App(self.exe, self.app_screen, self.pc,
                        None if plan.get('server') else self.place.pack, plan['scale'], self.log, self.base / 'tmp',
-                       {'DLP_GAME_RUNNING': str(self.runs), 'DLP_UPDATE_SERVER': self.github.address})
+                       {'DLP_GAME_RUNNING': str(self.runs), 'DLP_UPDATE_SERVER': self.github.address,
+                        'DLP_START_MENU': str(self.base)})
         self.stopped, self.last = False, None
         self.send('painted')
         self.hand = self.hand or hand.Hand(self.app_screen.name)
@@ -442,7 +451,8 @@ class Play:
             # it is taken where the pointer was when the window asked
             if max(map(abs, left)) > max(abs(dx), abs(dy)) * scale / moves * 2 + 6:
                 raise Fault('drag', f'the window moved by {at} when it was pulled by {(dx * scale, dy * scale)}')
-            if any(name_of(act) not in ('touched',) for act in self.acts):
+            # a press anywhere ends a name or a number that is being typed
+            if any(name_of(act) not in ('touched', 'renameLeft', 'fovTyped', 'sizeDone') for act in self.acts):
                 raise Fault('drag', f'pulling the title bar also did {self.acts}')
         if self.hand.moves > moved:
             self.keep_on_screen()
@@ -581,6 +591,21 @@ sleep 2
         path.write_bytes(pcs.vpk(pcs.OWN[name], b'put in later'))
         self.own.add(pcs.sha(path.read_bytes()))
         self.changed_outside(path)
+
+    def do_seen(self, version):
+        """The next start is the first one after an update from this version of the app."""
+        for path in self.pc.rglob('memory.json'):
+            path.write_text(json.dumps({**json.loads(path.read_text()), 'seen': version}))
+            return None
+        return False
+
+    def do_spoil(self):
+        """The newest backup is gone, thrown away by hand."""
+        folders = sorted(path for path in (self.pc / 'backup').iterdir() if path.is_dir())
+        if not folders:
+            return False
+        folders[-1].rename(self.base / folders[-1].name)
+        self.spoiled = True
 
     def do_patch(self):
         """A game update puts Valve's own gameinfo.gi back and raises the build."""
@@ -837,11 +862,11 @@ sleep 2
         for box in answer['boxes']:
             if ODD.search(box['words']):
                 self.report(Fault('words', f'on "{answer["open"] or answer["main"]["state"]}": "{box["words"][:80]}"'))
-        tips = [line for tab in self.send('view')['view']['tabs'] for line in tab['tip']] if faults else []
+        tips = tips_of(self.send('view')['view']) if faults else []
         for fault in faults:
             rule, _, words = fault.partition(': ')
             if rule == 'overlap' and any(f'"{line[:57]}' in words for line in tips):
-                # what a tab says when it is pointed at lies over the screen
+                # what a tab, or a part of one, says when it is pointed at lies over the screen
                 continue
             line = json.dumps(view['main']['title']['line'], ensure_ascii=False) if rule == 'contrast' else ''
             if words.strip('"')[:18] in line and '" has 1.' in words:
@@ -909,7 +934,8 @@ sleep 2
         if end in ('failed', 'nope', 'ready'):
             if now != before:
                 self.report(Fault('files', f'an install that ended as "{end}" left: ' + '; '.join(pcs.differences(before, now))))
-            if end in ('failed', 'nope') and self.net_was_good and self.plan['kind'] not in ('none', 'full'):
+            if end in ('failed', 'nope') and self.net_was_good and self.plan['kind'] not in ('none', 'full') \
+                    and not self.spoiled:
                 self.report(Fault('failed', self.last['main']['heading'] + ' ' + words_of(self.last['main']['sub'])))
         elif end == 'done':
             self.found.append(before)
