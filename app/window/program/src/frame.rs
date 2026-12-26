@@ -55,6 +55,9 @@ const LEAST: f32 = 120.0;
 pub struct Frame {
     /// None: one fixed view is drawn (`--view`).
     desk: Option<Desk>,
+    /// A model that answers in the desk's place, for tests of what a key does.
+    #[cfg(test)]
+    pub(crate) played: Option<dlpack_model::Model>,
     view: Rc<View>,
     screens: Screens,
     title: Title,
@@ -190,6 +193,8 @@ impl Frame {
             on_screen: None,
             leaving: None,
             desk,
+            #[cfg(test)]
+            played: None,
         };
         if !args.play.is_empty() {
             play(args.play, cx);
@@ -200,6 +205,16 @@ impl Frame {
 
     /// The player did something.
     pub fn act(&mut self, action: Action, cx: &mut Context<Frame>) {
+        #[cfg(test)]
+        if let Some(model) = &mut self.played {
+            for effect in model.apply(action.clone()) {
+                if let dlpack_model::Effect::FocusRow(row) = effect {
+                    self.asks.push(Ask::FocusRow(row));
+                }
+            }
+            self.view = Rc::new(model.view());
+            return self.after(cx);
+        }
         match &mut self.desk {
             Some(desk) => desk.act(action),
             // a fixed view: the action is only shown, for whoever tries a screen out

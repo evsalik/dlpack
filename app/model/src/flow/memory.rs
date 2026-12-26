@@ -12,6 +12,8 @@ use crate::action::{Cue, Effect, Focus};
 use crate::model::Model;
 use crate::pack::{Group, Setting, Topic};
 use crate::picks::Picks;
+use crate::range::span;
+use crate::rules::Neighbour;
 use crate::val::Val;
 use crate::view::{GraphicsPart, Panel};
 pub use paste::{Given, Pasted, Swap};
@@ -184,6 +186,7 @@ pub(crate) fn seeing(model: &Model, x: &Picks) -> Picks {
             x.skins.entry(k.clone()).or_insert(*v);
         }
     }
+    model.pack.settle_own(&mut x, model.flow.world.found.as_ref());
     x
 }
 
@@ -191,6 +194,12 @@ pub(crate) fn seeing(model: &Model, x: &Picks) -> Picks {
 fn choice<'a>(d: &'a Setting, v: &Value) -> Option<&'a Val> {
     let v: Val = serde_json::from_value(v.clone()).ok()?;
     d.opts.iter().map(|o| &o.id).find(|id| id.same(&v))
+}
+
+/// A number of one's own that the row's stretch still takes.
+fn own(d: &Setting, v: &Value) -> Option<Val> {
+    let v: Val = serde_json::from_value(v.clone()).ok()?;
+    d.exact.as_ref()?.accept(&v)
 }
 
 /// The entries of `last[key]` that pass. Nothing where there is no such list.
@@ -224,8 +233,8 @@ pub(crate) fn recall(model: &mut Model) {
     let mut out = Picks::default();
     for (k, v) in last.as_object().into_iter().flatten() {
         let row = pack.by(k).filter(|d| !d.generic && d.see.is_none());
-        if let Some(id) = row.and_then(|d| choice(d, v)) {
-            out.set(k, id.clone());
+        if let Some(id) = row.and_then(|d| choice(d, v).cloned().or_else(|| own(d, v))) {
+            out.set(k, id);
             continue;
         }
         let range = match k.as_str() {
@@ -266,7 +275,7 @@ pub(crate) fn recall(model: &mut Model) {
     });
     out.see = some(&last, "see", |k, v| {
         let d = pack.by(&format!("see-{k}")).filter(|_| s.see.contains_key(k))?;
-        choice(d, v).map(Val::to_string)
+        choice(d, v).cloned().or_else(|| own(d, v)).map(|v| v.to_string())
     });
     out.touched = out.mods.keys().map(|k| (k.clone(), true)).collect();
     let s = merge(model, &out, &Picks::default(), &model.s);
@@ -307,6 +316,7 @@ pub(crate) fn use_recommended(model: &mut Model, fx: &mut Vec<Effect>) {
         Some(aside) => merge(model, &model.s, &aside.after, &aside.mine),
         None => model.s.clone(),
     };
+    model.ui.tuned = None;
     model.pack.reset(&mut model.s);
     for k in &model.pack.skins {
         if let Some(on) = model.s.skins.get_mut(&k.name) {
@@ -631,6 +641,9 @@ fn cost(model: &Model, target: &Target) -> String {
     let mut back = model.s.clone();
     revert(model, &mut back, target);
     let of = |s: &Picks| 1.0 + model.sum_of(s).unwrap_or(0.0);
+    if let Some(text) = own_cost(model, target, &back) {
+        return text;
+    }
     let x = of(&model.s) / of(&back) - 1.0;
     if say::flat(x) || !x.is_finite() {
         return own_figure(model, target);
@@ -652,6 +665,27 @@ fn cost(model: &Model, target: &Target) -> String {
     };
     let about = if about { "about " } else { "" };
     format!("{about}{} FPS", say::points(x))
+}
+
+/// The same of a number of one's own, from both its neighbours: "0 to −4% FPS". None for any other change.
+fn own_cost(model: &Model, target: &Target, back: &Picks) -> Option<String> {
+    let Target::Row(id) = target else { return None };
+    let (pack, of) = (&model.pack, |s: &Picks| 1.0 + model.sum_of(s).unwrap_or(0.0));
+    pack.own_at(&model.s, id)?;
+    let (low, high) = pack.neighbours(&model.s, pack.by(id)?);
+    let against = |n: Neighbour| {
+        let mut with = model.s.clone();
+        pack.put(&mut with, id, Val::text(&n.id));
+        let x = of(&with) / of(back) - 1.0;
+        if say::flat(x) || !x.is_finite() {
+            0.0
+        } else {
+            100.0 * x
+        }
+    };
+    let (low, high) = (low.map(against), high.map(against));
+    let text = low.or(high).and_then(|a| span(a, high.unwrap_or(a)));
+    Some(text.unwrap_or_default())
 }
 
 /// An estimate the total does not count ("~+1%"): the mod's own figure, as its row shows it, the other way round

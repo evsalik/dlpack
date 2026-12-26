@@ -150,7 +150,8 @@ impl Model {
                 let plain = Model::plain(d);
                 let left = here.filter(|h| has(h)).map_or(plain.clone(), str::to_string);
                 let left_words = now(here, &left, label(&left));
-                if !has(&pick) {
+                // a number of one's own has no picture: the sides stay the named choices
+                if !has(&pick) && crate::exact::own_number(&Val::text(&pick)).is_none() {
                     // never another choice's picture for a pick: the left one alone
                     return Some(Sides {
                         left: typed(&left),

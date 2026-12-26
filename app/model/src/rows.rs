@@ -45,6 +45,7 @@ fn row(id: &str, topic: Topic, name: &str, about: &str, opts: Vec<Opt>) -> Setti
         see: None,
         cost: 0.0,
         fps: None,
+        exact: None,
     }
 }
 

@@ -30,6 +30,8 @@ pub struct Ui {
     pub typing: Option<(crate::action::Side, String)>,
     /// The row whose picture is open.
     pub peek: Option<crate::view::RowKey>,
+    /// The row whose drawer is open, by its id: one at a time.
+    pub tuned: Option<String>,
     /// The choices that have a picture on this PC.
     pub pictures: crate::action::Pictures,
     /// The own mods whose switch the player has clicked.
@@ -53,6 +55,7 @@ impl Default for Ui {
             led: false,
             typing: None,
             peek: None,
+            tuned: None,
             pictures: crate::action::Pictures::default(),
             naming: None,
             name_typed: None,
@@ -102,6 +105,13 @@ impl Model {
 
     /// Takes an action and says what has to happen outside the model.
     pub fn apply(&mut self, action: Action) -> Vec<Effect> {
+        // Escape shuts an open drawer first, and the keyboard goes back to the row's choices
+        if action == Action::Flow(crate::flow::Act::Escape)
+            && let Some(id) = self.ui.tuned.take()
+        {
+            self.ui.refused = None;
+            return vec![Effect::FocusRow(id)];
+        }
         // Escape shuts an open picture first, before it does anything else in the window
         if self.ui.peek.is_some() && action == Action::Flow(crate::flow::Act::Escape) {
             self.ui.peek = None;
@@ -130,6 +140,13 @@ impl Model {
         ) {
             self.ui.peek = None;
         }
+        // a drawer shuts with its tab or part, and at Install
+        if matches!(
+            action,
+            Action::Group(_) | Action::Part(_) | Action::Load { .. } | Action::Flow(Act::Go)
+        ) {
+            self.ui.tuned = None;
+        }
         let mut effects = match action.clone() {
             Action::Flow(act) => crate::flow::apply(self, act),
             other => crate::act::apply(self, other),
@@ -139,6 +156,7 @@ impl Model {
         crate::flow::after(self, &action, &mut effects);
         self.pack.follow(&mut self.s);
         self.peek_after();
+        self.tuned_after();
         // the name is kept before anything that follows from the action
         kept.append(&mut effects);
         kept

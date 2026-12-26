@@ -39,6 +39,18 @@ impl Figure {
     }
 }
 
+/// The figure of a value between named choices, percent: the smaller of its two neighbours' figures, so that it never
+/// promises too much. A neighbour without one counts as nothing. None where neither has one. The window's model keeps
+/// the same rule: the two must agree to the last digit.
+pub fn between_neighbours(neighbours: &[Option<f64>]) -> Option<f64> {
+    neighbours.iter().any(Option::is_some).then(|| {
+        neighbours
+            .iter()
+            .map(|f| f.unwrap_or(0.0))
+            .fold(f64::INFINITY, f64::min)
+    })
+}
+
 /// Every mod with a figure and its average, percent, in the pack's order. The page makes the same sum of the ones
 /// that are picked as `InGame::factor` makes of the ones in the game.
 pub fn averages(manifest: &Value) -> Vec<(String, f64)> {

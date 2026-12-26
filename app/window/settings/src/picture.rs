@@ -90,6 +90,10 @@ pub fn one_for_another(rows: &[RowView], kit: &Kit, window: &mut Window, cx: &mu
 
 /// Escape: shuts the open picture and puts the keyboard on its eye. False if none is open.
 pub fn escape(rows: &[RowView], send: &Send, window: &mut Window, cx: &mut App) -> bool {
+    // an open drawer shuts first: that is the model's to do
+    if rows.iter().any(crate::tune::is_open) {
+        return false;
+    }
     let Some(row) = rows.iter().find(|row| row.eye == Some(true)) else {
         return false;
     };

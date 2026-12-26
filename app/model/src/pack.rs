@@ -162,6 +162,9 @@ pub struct Setting {
     pub cost: f64,
     /// The gain of a switch, as a row shows it. "0": measured as nothing.
     pub fps: Option<String>,
+    /// The stretch of numbers the pack has proven for the row: a value of one's own can be picked on it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub exact: Option<crate::exact::Exact>,
 }
 
 impl Setting {
