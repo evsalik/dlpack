@@ -56,7 +56,7 @@ As you play now.	Как вы играете сейчас.
 As you play now, at {hz} Hz.	Как вы играете сейчас, {hz} Гц.
 Recommended	Рекомендуемое
 In your game now	Сейчас в игре
-Click a name to write your own.	Нажмите на название, чтобы написать своё.
+Click a name to write your own.	Нажмите на название, чтобы изменить его.
 Enter keeps it. Leave it empty for the name that was found.	Enter сохраняет. Оставьте пустым, чтобы вернуть найденное название.
 Moves to the backup.	Уйдёт в резервную копию.
 {why} Moves to the backup.	{why} Уйдёт в резервную копию.

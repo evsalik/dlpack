@@ -62,7 +62,7 @@ Goes to the backup	Уйдёт в резервную копию
 Your own commands and values stay	Ваши команды и значения останутся
 Old config	Старый конфиг
 Backup	Резервная копия
-Paste setup	Вставить настройки
+Paste setup	Импортировать настройки
 Put mine back	Вернуть мои
 Share	Поделиться
 About 	Около 
