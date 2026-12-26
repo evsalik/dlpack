@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use dlpack_kit::gpui::{AnyElement, App, ElementId, RenderImage, Window, div, prelude::*};
 use dlpack_kit::{Eye, Fade, GamePicture, GentlePanel, Key, Kit, Side, z, zoom};
-use dlpack_model::view::{RowKey, RowView, Sides};
+use dlpack_model::view::{Places, RowKey, RowView, Sides};
 use dlpack_model::{Action, Val, folder_of};
 use dlpack_pictures::{Album, Pixels, Shown};
 
@@ -144,28 +144,33 @@ impl Draw<'_> {
     /// The picture under a row, with the height it takes now. It has to be asked for in every
     /// drawing, also for a row that is hidden: a picture that shuts goes on without its row.
     pub fn picture(&mut self, row: &RowView) -> Option<(f32, AnyElement)> {
-        let folder = folder(&row.key)?;
+        folder(&row.key)?;
         let open = drawn_eye(row) == Some(true);
         let tall = OVER + GamePicture::height(self.window) + UNDER;
         let id = panel_id(&row.key);
         let room = GentlePanel::room(&self.kit, &id, open, tall);
-        // what a picture showed is still drawn while it shuts because it has gone from this PC
+        // what a picture showed is still drawn while it shuts because it has gone from this PC. One that
+        // shuts keeps its place too: the model is back at the first one by then
         let last = self
             .window
-            .use_keyed_state(part(&row.key, "sides"), self.cx, |_, _| None::<Sides>);
-        if row.sides.is_some() {
-            last.update(self.cx, |last, _| last.clone_from(&row.sides));
+            .use_keyed_state(part(&row.key, "sides"), self.cx, |_, _| {
+                None::<(Sides, Option<Places>)>
+            });
+        if let Some(sides) = row.sides.as_ref().filter(|_| open || room <= 0.0) {
+            last.update(self.cx, |last, _| {
+                *last = Some((sides.clone(), row.places.clone()))
+            });
         }
-        let sides = last.read(self.cx).clone()?;
+        let (sides, places) = last.read(self.cx).clone()?;
         self.ends.picture(Key::new(&id), open, tall, room / tall);
         if room <= 0.0 {
             if self.on_eye(&row.key) {
                 // read now, they are there when the eye is pressed
-                self.sides(&folder, &sides);
+                self.sides(&sides);
             }
             return None;
         }
-        let picture = self.drawn(row, &folder, sides);
+        let picture = self.drawn(row, sides, places);
         let share = self.fade.share;
         let panel = GentlePanel::new(id, tall).open(open).content(move |reveal| {
             let picture = picture.alpha(reveal.alpha as f32 * share);
@@ -181,24 +186,56 @@ impl Draw<'_> {
             || self.kit.walking() && self.kit.focus_handle(key, self.cx).is_focused(self.window)
     }
 
-    fn drawn(&mut self, row: &RowView, folder: &str, sides: Sides) -> GamePicture {
-        let [left, right] = self.sides(folder, &sides);
+    fn drawn(&mut self, row: &RowView, sides: Sides, places: Option<Places>) -> GamePicture {
+        // one id for every place of a row: the line stays where it is
         let id = part(&row.key, "game");
-        let left = Side::new(left, sides.left_words);
-        if sides.right.is_some() {
-            let name = format!("{}, before and after", row.name);
-            return GamePicture::new(id, name, left).against(Side::new(right, sides.right_words));
+        let mut both = self.sides(&sides);
+        let mut name = row.name.clone();
+        if let Some(places) = &places {
+            // the pictures of the name under the pointer are read before it is pressed
+            if let Some(folder) = GamePicture::pointed_place(&self.kit, &id, places.names.len())
+                .and_then(|n| places.folders.get(n))
+            {
+                self.sides(&Sides {
+                    folder: folder.clone(),
+                    ..sides.clone()
+                });
+            }
+            // the two come together: until both are read the two before them stay
+            if sides.right.is_some() && both.iter().any(Option::is_none) {
+                both = [None, None];
+            }
+            if let Some(place) = places.names.get(places.open) {
+                name = format!("{name}, {place}");
+            }
         }
-        let alone = GamePicture::new(id, row.name.clone(), left);
-        if folder == FOV {
-            alone.closer(closer(&sides.left))
+        let [left, right] = both;
+        let left = Side::new(left, sides.left_words);
+        let picture = if sides.right.is_some() {
+            let name = format!("{name}, before and after");
+            GamePicture::new(id, name, left).against(Side::new(right, sides.right_words))
         } else {
-            alone.beside(sides.right_words)
+            let alone = GamePicture::new(id, name, left);
+            if sides.folder == FOV {
+                alone.closer(closer(&sides.left))
+            } else {
+                alone.beside(sides.right_words)
+            }
+        };
+        match places {
+            Some(places) => {
+                let (send, key) = (self.send.clone(), row.key.clone());
+                picture.places(places.names, places.open, move |n, window, cx| {
+                    send(Action::Place(key.clone(), n), window, cx);
+                })
+            }
+            None => picture,
         }
     }
 
     /// The pictures of both sides, as far as they have been read.
-    fn sides(&mut self, folder: &str, sides: &Sides) -> [Option<Arc<RenderImage>>; 2] {
+    fn sides(&mut self, sides: &Sides) -> [Option<Arc<RenderImage>>; 2] {
+        let folder = &sides.folder;
         let Some(album) = Album::of(self.cx) else {
             return [None, None];
         };

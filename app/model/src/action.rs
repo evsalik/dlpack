@@ -85,6 +85,10 @@ pub enum Action {
     Peek(crate::view::RowKey),
     /// Which choices have a picture on this PC.
     Pictures(Pictures),
+    /// The names of the places of the rows whose picture shows the game in more than one, by folder.
+    PlaceNames(std::collections::BTreeMap<String, Vec<String>>),
+    /// A place was picked on the open picture: its number among the names on it, from 0.
+    Place(crate::view::RowKey, usize),
     /// How the player's own mods are shown, once their files are read.
     OwnNames(Vec<crate::setup::OwnName>),
     /// A click on the name of an own mod: it becomes a box to type in.
