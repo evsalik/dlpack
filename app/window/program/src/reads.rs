@@ -6,7 +6,7 @@ use dlpack_kit::gpui::{self, Entity, TestAppContext, VisualTestContext};
 use dlpack_kit::{Kit, KitOptions};
 use dlpack_model::flow::{Act, Link, MainView, Piece};
 use dlpack_model::view::Control;
-use dlpack_model::{Action, Group, Model, Panel, View};
+use dlpack_model::{Action, GraphicsPart, Group, Model, Panel, View};
 
 use crate::{Args, Frame};
 
@@ -135,9 +135,7 @@ fn shown(view: &View) -> Vec<String> {
         for row in rows.rows.iter().filter(|row| row.shown) {
             all.push(row.name.clone());
             match &row.control {
-                Control::Link(words) | Control::Part(words) | Control::Aside(words) => {
-                    all.push(words.clone())
-                }
+                Control::Aside(words) => all.push(words.clone()),
                 Control::Choice(choice) => all.extend(choice.options.iter().map(|o| o.label.clone())),
                 _ => {}
             }
@@ -171,10 +169,13 @@ fn every_panel_of_settings_is_read_and_walked(cx: &mut TestAppContext) {
         let mut model = model();
         model.apply(Action::Toggle(panel));
         check(&format!("{panel:?}"), &frame.clone(), &model.view(), cx);
+        if panel == Panel::Graphics {
+            for part in [GraphicsPart::Detail, GraphicsPart::More] {
+                model.apply(Action::Part(part));
+                check(&format!("{part:?}"), &frame.clone(), &model.view(), cx);
+            }
+        }
         if panel != Panel::Mods {
-            // the rows behind "Fine-tune"
-            model.apply(Action::Fine);
-            check(&format!("{panel:?}, fine"), &frame.clone(), &model.view(), cx);
             continue;
         }
         model.apply(Action::What);
@@ -245,4 +246,86 @@ fn every_state_of_an_install_is_read_and_walked(cx: &mut TestAppContext) {
         view.main = main;
         check(name, &frame.clone(), &view, cx);
     }
+}
+
+#[gpui::test]
+fn the_introduction_is_read_and_its_switch_is_a_stop(cx: &mut TestAppContext) {
+    let (frame, cx) = &mut open(cx);
+    let setup = include_str!("../../../model/tests/setups/first-4k.json");
+    let mut with: serde_json::Value = serde_json::from_str(setup).expect("the engine's setup");
+    with["choices"]["clean"] = "on".into();
+    let mut off = with.clone();
+    off["choices"]["clean"] = "off".into();
+    with["clean"] = serde_json::json!({ "on": true, "other": off });
+    let mut model = Model::new();
+    model.apply(Action::Load {
+        setup: serde_json::from_value(with).expect("a setup"),
+        picks: None,
+    });
+    let view = model.view();
+    let intro = view.intro.clone().expect("the introduction");
+    check("the introduction", frame, &view, cx);
+
+    let read = said(&tree(cx));
+    let how = intro.how.expect("how to go on");
+    for words in [&intro.title, &intro.what, &how, &intro.safe] {
+        assert!(read.contains(words.as_str()), "\"{words}\" is not read:\n{read}");
+    }
+    let stops = walk("the introduction", cx);
+    let switch = stops.iter().find(|(role, _)| *role == Role::Switch);
+    let (_, name) = switch.unwrap_or_else(|| panic!("no switch among {stops:?}"));
+    assert!(name.starts_with("Start clean (recommended)"), "{name}");
+}
+
+/// The Graphics tab at one of its parts.
+fn graphics(part: GraphicsPart) -> View {
+    let mut model = model();
+    model.apply(Action::Toggle(Panel::Graphics));
+    model.apply(Action::Part(part));
+    model.view()
+}
+
+/// The line with the parts is one stop between the tabs and the rows, as the kinds of mod are on Mods.
+#[gpui::test]
+fn the_tab_key_goes_from_the_tabs_to_the_parts_and_on_to_the_rows_of_one(cx: &mut TestAppContext) {
+    let (frame, cx) = &mut open(cx);
+    let parts = [
+        (GraphicsPart::Main, "Main", "1920×1080"),
+        (GraphicsPart::Detail, "Detail", "4, lowest"),
+        (
+            GraphicsPart::More,
+            "Show more (costs FPS)",
+            "Small things far away, −6% FPS",
+        ),
+    ];
+    for (part, label, first) in parts {
+        show(frame, &graphics(part), cx);
+        let stops = walk(label, cx);
+        let at = stops
+            .iter()
+            .position(|(role, _)| *role == Role::Tab)
+            .unwrap_or_else(|| panic!("no stop on the parts: {stops:?}"));
+        assert_eq!(stops[at].1, label);
+        assert_eq!(stops[at - 1].1, "Full list", "{stops:?}");
+        assert_eq!(stops[at + 1].1, first, "{stops:?}");
+        let tabs = stops.iter().filter(|(role, _)| *role == Role::Tab).count();
+        assert_eq!(tabs, 1, "{stops:?}");
+    }
+}
+
+/// How high the window is, in px of the design, once it has stopped moving.
+fn height(frame: &Entity<Frame>, view: &View, cx: &mut VisualTestContext) -> f32 {
+    show(frame, view, cx);
+    cx.update(|window, _| f32::from(window.viewport_size().height))
+}
+
+/// The window is as high as the open part, not as all of Graphics: Detail has five rows to Main's three.
+/// "Show more" has one row fewer than Detail here, and no line of marks under it. The test's letters are
+/// wider than the real ones, so a line at the foot folds here that does not on a screen.
+#[gpui::test]
+fn the_window_is_as_high_as_the_open_part(cx: &mut TestAppContext) {
+    let (frame, cx) = &mut open(cx);
+    let heights = [GraphicsPart::Main, GraphicsPart::Detail, GraphicsPart::More]
+        .map(|part| height(frame, &graphics(part), cx));
+    assert_eq!(heights, [418.0, 504.0, 478.0]);
 }

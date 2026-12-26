@@ -68,8 +68,9 @@ fn no_sharing_on_the_tabs_with_rows() {
     for panel in Panel::TABS {
         p.tab(panel);
         for row in p.panel().rows {
-            let link = matches!(&row.control, Control::Link(t) if t.contains("setup"));
-            assert!(!link, "{panel:?}: {row:?}");
+            let offered = row.name.contains("setup")
+                || matches!(&row.control, Control::Aside(t) if t.contains("setup"));
+            assert!(!offered, "{panel:?}: {row:?}");
         }
     }
 }

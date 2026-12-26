@@ -102,6 +102,7 @@ fn what_is_known_of_the_pc_is_carried_over() {
         name: "Red Abrams".to_string(),
         file: "pak21_dir.vpk".to_string(),
         note: "3 shared files".to_string(),
+        ..Skin::default()
     };
     assert_eq!(pack.skins, [skin]);
     assert_eq!(

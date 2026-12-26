@@ -4,7 +4,7 @@
 use super::{Broke, Problem, Waits, install, rows};
 use crate::action::{Cue, Effect};
 use crate::flow::engine::{Fetch, UNREADABLE_MODS, Update};
-use crate::flow::{Act, State, build, memory, turn_to, update};
+use crate::flow::{Act, State, build, clean, memory, turn_to, update};
 use crate::model::Model;
 use crate::setup::Setup;
 use crate::view::Panel;
@@ -140,6 +140,12 @@ fn arrived(model: &mut Model, ready: bool, setup: &Setup, fx: &mut Vec<Effect>) 
 /// There is something to read now: takes it, and keeps what the player has picked meanwhile. False without a game
 /// folder.
 fn adopt(model: &mut Model) -> bool {
+    // the switch first, where the player has it
+    let wanted = match (&model.flow.start.seen_view, &model.flow.memory.kept) {
+        (Some(_), _) => model.s.word(clean::KEY).to_string(),
+        (None, kept) => kept.as_ref().map_or("", |k| k.word(clean::KEY)).to_string(),
+    };
+    clean::stand_on(model, &wanted);
     let found = model.flow.world.found.clone();
     let there = found.is_some();
     let base = found.unwrap_or_else(|| model.pack.empty());
@@ -151,7 +157,8 @@ fn adopt(model: &mut Model) -> bool {
     // what "Use everything recommended" or a pasted setup has set aside stays there
     model.take(base);
     model.flow.start.seen_view = Some(model.s.clone());
-    if let Some(picked) = picked {
+    if let Some(mut picked) = picked {
+        clean::settle(model, &mut picked);
         model.s = picked;
     } else if there {
         memory::recall(model);

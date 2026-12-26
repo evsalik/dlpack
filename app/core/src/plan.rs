@@ -10,7 +10,7 @@ use crate::ps::{self, CiMap, eq_ci, list, long_of, prop, str_of, truthy};
 use crate::quality;
 use crate::variants;
 use crate::video::{self, Values};
-use regex::Regex;
+use regex_lite::Regex;
 use serde_json::Value;
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
@@ -22,6 +22,8 @@ pub struct State {
     pub mods: Vec<ModEntry>,
     /// "pakNN_dir.vpk" -> keep.
     pub keep_foreign: CiMap<bool>,
+    /// "pakNN_dir.vpk" -> the name the log gives a mod of the player's own, instead of its description.
+    pub foreign_titles: CiMap<String>,
     /// "keep", "preset" or "custom".
     pub res_mode: String,
     pub res_w: String,
@@ -269,7 +271,8 @@ pub fn build(ctx: &Context, manifest: &Value, state: &State, env: &Env) -> Plan 
             } else {
                 "kept".to_string()
             };
-            review.push(format!("    {:<15} {}: {}", f.name, f.label, what));
+            let title = state.foreign_titles.get(&f.name).unwrap_or(&f.label);
+            review.push(format!("    {:<15} {title}: {}", f.name, what));
             if f.keep {
                 for c in &f.conflicts {
                     let who = if c.yours_wins {

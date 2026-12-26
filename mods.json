@@ -1,19 +1,19 @@
 {
   "schema": 1,
-  "serial": 17,
+  "serial": 18,
   "minApp": "2.1.0",
-  "commit": "8c6bcb43a9d00bcf98edc76a7d0f16e9f5cee7b3",
-  "pack": "6.10.1",
+  "commit": "2b1d76e0b3bdf07b4efd13f3c962f9c18970fd2c",
+  "pack": "6.10.2",
   "files": [
     {
       "path": "manifest.json",
-      "size": 50640,
-      "sha256": "98f6032e7dfeec82c145cf23d19564bb93f6df95fd1fc5ea84efb13901955a54"
+      "size": 51141,
+      "sha256": "76f118cddaf48c024b4941fa5870c063be688faeb74a40f71eb6f2435463b8d1"
     },
     {
       "path": "CHANGELOG.txt",
-      "size": 80614,
-      "sha256": "4b05292a6629d7483ddf30580045ff5bfc9b294b09ef60bff213d6721d93613c"
+      "size": 80792,
+      "sha256": "b8a83aec28d25ccc9754c6cd4c3d881737cbeea42cd83d47954fe484edc952fb"
     },
     {
       "path": "addons/pak01_dir.vpk",
@@ -96,11 +96,11 @@
     },
     {
       "path": "addons/pak08_dir.vpk",
-      "size": 31132,
-      "sha256": "12bc0a67e3e362b665ead627866ba4de77a59e4a090f293bc18683883de14473",
+      "size": 31307,
+      "sha256": "66a15b4de8d1dde66719e29d51ff10c996d748c907351b79ad8ee2c4ee82ae3a",
       "gz": {
-        "size": 10209,
-        "sha256": "33d22e58250d0c349a34839c3655b4881de379364532da67f528cf26abcf9827"
+        "size": 10237,
+        "sha256": "ef0054a800a09c05f8b48c6e7583d6193b7df9d7cc815398a60ff9e955f6d6ca"
       }
     },
     {
@@ -132,11 +132,11 @@
     },
     {
       "path": "addons/pak12_dir.vpk",
-      "size": 22174,
-      "sha256": "0012dbcb57d3bb08c7e0aab791da084aaede302a8865d268395d997c41fbd9e4",
+      "size": 22812,
+      "sha256": "5c1ea3b9ab6db1dee0d3010f655680a512a290d988fc5a098f24395b0799e118",
       "gz": {
-        "size": 6196,
-        "sha256": "f9f337fd3a88d39f9129e0ed5d668b19132871c47b054c9385ba5a2f8947c684"
+        "size": 6212,
+        "sha256": "4379aca75cbd0e4d431b6b369741a2fd6e3eaa56058a41453c2f3cfe5a5bbd93"
       }
     },
     {
@@ -295,15 +295,15 @@
     {
       "path": "basecrc.txt",
       "size": 625743,
-      "sha256": "b5cecef1879aa55e1ae4a2fb5f91512a242acc81712e5a4808404c16ee0ff780"
+      "sha256": "5dbb8f43cecaf292c6b2ff73a89c3f454c3b21924f07d00355221e2d27e14e30"
     },
     {
       "path": "flash/pak08_classic.vpk",
-      "size": 31295,
-      "sha256": "918754284e4cbbd0a00f2b40ef92bff4028b4dac3f137c460da76772ca1f4293",
+      "size": 31470,
+      "sha256": "fcb262a1182b66e997b97e80c9007af5cae6b19dfb5d65fa32fc10038c53c419",
       "gz": {
-        "size": 10250,
-        "sha256": "89cabe6736f6b2c641076895b4c51f3c4221aa84d692e1e8e274dd333b514462"
+        "size": 10284,
+        "sha256": "bba32517eff41cfec43bdb21e157c0a8456175ee8b9773d2c3057ab9361358cd"
       }
     },
     {

@@ -195,6 +195,14 @@ fn choices(s: &Setup) -> Choices {
     serde_json::from_value(s.choices.clone()).unwrap()
 }
 
+/// The setup with "Start clean" off: the player's own config is read, as it is where the switch does not show.
+fn kept(s: Setup) -> Setup {
+    match &s.clean {
+        Some(c) if c.on => (*c.other).clone(),
+        _ => s,
+    }
+}
+
 /// What Auto writes on the PC running the test: the pick for its processor, else the pack's own value.
 fn auto_value(session: &Session) -> String {
     let ctx = session.ctx.as_ref().unwrap();
@@ -296,7 +304,7 @@ fn a_config_from_elsewhere_is_still_a_first_install() {
     let theirs = theirs.replace(cap, &format!("{cap}\t\t\"r_farz\"\t\t\"9000\"\r\n"));
     put(&pc.citadel().join("gameinfo.gi"), theirs);
     put(&pc.citadel().join("cfg/autoexec.cfg"), "fps_max 300\r\n");
-    let s = pc.session().setup("test");
+    let s = kept(pc.session().setup("test"));
     assert_eq!(s.choices["fresh"], json!(true), "{}", s.choices);
     let c = choices(&s);
     let start = |id: &str| row(&s, id).rec.as_str().unwrap().to_string();
@@ -642,6 +650,199 @@ mod installs {
     }
 
     #[test]
+    fn a_players_own_mod_starts_off_only_where_it_would_not_work() {
+        need_pack!();
+        let _t = turn();
+        let pc = Pc::new("own-rule");
+        let mods = [
+            (
+                "pak50_dir.vpk",
+                vpk(&["panorama/layout/hud_mine.vxml_c".to_string()]),
+            ),
+            (
+                "pak51_dir.vpk",
+                vpk(&["panorama/styles/hud_minimap.vcss_c".to_string()]),
+            ),
+            ("pak52_dir.vpk", vpk(&["scripts/mine.vdata_c".to_string()])),
+            ("pak53_dir.vpk", vpk(&["maps/mine.vpk".to_string()])),
+            ("pak54_dir.vpk", vpk(&["cursors/mine.cur".to_string()])),
+            ("pak55_dir.vpk", b"not a mod file".to_vec()),
+        ];
+        for (name, bytes) in mods {
+            put(&pc.addon(name), bytes);
+        }
+        let s = pc.session().setup("test");
+        let c = choices(&s);
+        let got: Vec<(&str, bool, &str)> = s
+            .skins
+            .iter()
+            .map(|k| (k.file.as_str(), c.skins[&k.name], k.why.as_str()))
+            .collect();
+        assert_eq!(
+            got,
+            [
+                ("pak50", true, ""),
+                ("pak51", false, "Off because HUD++ changes the same files."),
+                (
+                    "pak52",
+                    false,
+                    "Off because it changes game data, which doesn't work on servers."
+                ),
+                ("pak53", false, "Off because it changes the map."),
+                ("pak54", true, ""),
+                ("pak55", false, "This file can't be read. It may be damaged."),
+            ]
+        );
+        assert!(
+            s.skins.iter().all(|k| k.recommended == c.skins[&k.name]),
+            "{:?}",
+            s.skins
+        );
+    }
+
+    #[test]
+    fn a_typed_name_stays_with_its_mod_through_an_install_and_a_new_start() {
+        need_pack!();
+        let _t = turn();
+        let pc = Pc::new("own-names");
+        // on a number the pack uses: an install moves it
+        put(&pc.addon("pak13_dir.vpk"), hero("wraith", 1));
+        let session = pc.session();
+        let c = choices(&session.setup("test"));
+        let s = session.setup("test");
+        assert_eq!(
+            (s.skins[0].title.as_str(), s.skins[0].source),
+            ("Wraith skin", "none")
+        );
+        assert_eq!(s.skins[0].about, "Changes Wraith's model, pak13");
+        let names = session.keep_name("pak13", "  My   Wraith ");
+        assert_eq!(names[0].shown.title, "My Wraith");
+        assert_eq!(names[0].key, s.skins[0].name);
+        let (_, plan) = session.plan(&c).unwrap();
+        assert!(
+            plan.review.iter().any(|line| line.contains("My Wraith: ")),
+            "{:?}",
+            plan.review
+        );
+
+        let after = installed(&mut pc.session(), &c);
+        assert_ne!(after.skins[0].file, "pak13");
+        assert_eq!(after.skins[0].name, s.skins[0].name, "the key stays");
+        assert_eq!(
+            (after.skins[0].title.as_str(), after.skins[0].source),
+            ("My Wraith", "typed")
+        );
+
+        let session = pc.session();
+        let file = session.setup("test").skins[0].file.clone();
+        // the name that was found is no typed one
+        session.keep_name(&file, "Wraith skin");
+        assert_eq!(pc.session().setup("test").skins[0].source, "none");
+        session.keep_name(&file, "Again");
+        session.keep_name(&file, "");
+        assert_eq!(pc.session().setup("test").skins[0].title, "Wraith skin");
+    }
+
+    /// A model of Wraith's, and an `addoninfo.txt` that gives it a title.
+    fn titled(title: &str) -> Vec<u8> {
+        let held = format!("addontitle \"{title}\"");
+        let mut tree = Vec::new();
+        let entry = |tree: &mut Vec<u8>, ext: &str, dir: &str, name: &str, held: &[u8]| {
+            for s in [ext, dir, name] {
+                tree.extend_from_slice(s.as_bytes());
+                tree.push(0);
+            }
+            tree.extend_from_slice(&crc32fast::hash(held).to_le_bytes());
+            tree.extend_from_slice(&(held.len() as u16).to_le_bytes());
+            tree.extend_from_slice(&0x7fffu16.to_le_bytes());
+            tree.extend_from_slice(&[0; 8]);
+            tree.extend_from_slice(&0xffffu16.to_le_bytes());
+            tree.extend_from_slice(held);
+            tree.extend_from_slice(&[0, 0]);
+        };
+        entry(&mut tree, "vmdl_c", "models/heroes_wip/wraith", "a", b"");
+        entry(&mut tree, "txt", " ", "addoninfo", held.as_bytes());
+        tree.push(0);
+        let mut out = Vec::new();
+        for n in [0x55aa_1234u32, 2, tree.len() as u32, 0, 0, 0, 0] {
+            out.extend_from_slice(&n.to_le_bytes());
+        }
+        out.extend_from_slice(&tree);
+        out
+    }
+
+    /// The list of names as a pass saves it.
+    fn listed(pc: &Pc, lines: &str) {
+        let list = format!(
+            "{{\"schema\":1,\"serial\":1,\"file\":{{\"path\":\"modnames/{}.txt\",\"size\":{},\"sha256\":\"{}\"}}}}",
+            "0".repeat(16),
+            lines.len(),
+            "0".repeat(64)
+        );
+        put(&pc.root.join("modnames/names.txt"), lines);
+        put(&pc.root.join("modnames/modnames.json"), list);
+    }
+
+    #[test]
+    fn a_name_of_the_list_goes_before_the_files_own_and_a_typed_one_before_both() {
+        need_pack!();
+        let _t = turn();
+        let pc = Pc::new("own-listed");
+        let bytes = titled("Inside title");
+        put(&pc.addon("pak50_dir.vpk"), &bytes);
+        let session = pc.session();
+        let shown = |s: &Session| {
+            let skin = s.setup("test").skins.remove(0);
+            (skin.title, skin.about, skin.source)
+        };
+        assert_eq!(shown(&session).0, "Inside title");
+        listed(
+            &pc,
+            &format!("m1\tFrom the list\t{:08x}\n", crc32fast::hash(&bytes)),
+        );
+        // nothing is read of the file before it was read once
+        session.own_names();
+        assert_eq!(
+            shown(&session),
+            (
+                "From the list".into(),
+                "From GameBanana. Skin, pak50".into(),
+                "list"
+            )
+        );
+        assert_eq!(session.own_names()[0].shown.title, "From the list");
+        let names = session.keep_name("pak50", "Typed");
+        assert_eq!(names[0].shown.title, "Typed");
+        let names = session.keep_name("pak50", "");
+        assert_eq!(names[0].shown.title, "From the list");
+        // the found name, typed again, is no typed one
+        session.keep_name("pak50", "From the list");
+        listed(&pc, "m1\tAnother\t00000000\n");
+        assert_eq!(shown(&session).0, "Inside title");
+    }
+
+    #[test]
+    fn damaged_notes_are_no_error_and_a_file_written_anew_is_read_again() {
+        need_pack!();
+        let _t = turn();
+        let pc = Pc::new("own-notes");
+        let file = pc.addon("pak50_dir.vpk");
+        put(&file, hero("wraith", 1));
+        let notes = pc.root.join("own-mods.json");
+        put(&notes, "no json {");
+        let session = pc.session();
+        session.setup("test");
+        session.keep_name("pak50", "Mine");
+        assert_eq!(session.setup("test").skins[0].title, "Mine");
+        // other bytes under the same name, a moment later: not the mod that was named
+        std::thread::sleep(std::time::Duration::from_millis(20));
+        put(&file, hero("haze", 2));
+        let session = pc.session();
+        session.setup("test");
+        assert_eq!(session.own_names()[0].shown.title, "Haze skin");
+    }
+
+    #[test]
     fn a_skin_on_a_pack_number_survives_two_installs() {
         need_pack!();
         let _t = turn();
@@ -838,7 +1039,7 @@ mod installs {
                 put(&pc.citadel().join("cfg/autoexec.cfg"), auto);
             }
             let mut session = pc.session();
-            let mut c = choices(&session.setup("test"));
+            let mut c = choices(&kept(session.setup("test")));
             assert_eq!(c.fov, shown, "{what}");
             c.fov = 1.9;
             installed(&mut session, &c);
@@ -873,7 +1074,7 @@ mod installs {
             put(&pc.citadel().join("gameinfo.gi"), gi);
             let mut session = pc.session();
             for time in ["first install", "second install"] {
-                let mut c = choices(&session.setup("test"));
+                let mut c = choices(&kept(session.setup("test")));
                 c.fov = 1.9;
                 installed(&mut session, &c);
                 let text = std::fs::read_to_string(pc.citadel().join("gameinfo.gi")).unwrap();
@@ -2817,6 +3018,86 @@ mod going_back {
         assert!(!back::undo(&mut session, &mut |_| {}).ok);
     }
 
+    /// The pack's file of a mod, as a player has it who got that mod from its maker.
+    pub(super) fn packs_copy(session: &Session, file: &str) -> Vec<u8> {
+        std::fs::read(session.pack.dir.join("addons").join(file)).unwrap()
+    }
+
+    /// The files under `dir` whose names start with `start`.
+    fn files_named(dir: &Path, start: &str) -> Vec<PathBuf> {
+        let mut out = Vec::new();
+        for e in std::fs::read_dir(dir).into_iter().flatten().flatten() {
+            if e.path().is_dir() {
+                out.extend(files_named(&e.path(), start));
+            } else if e.file_name().to_string_lossy().starts_with(start) {
+                out.push(e.path());
+            }
+        }
+        out
+    }
+
+    #[test]
+    fn a_mod_of_the_packs_put_in_by_hand_is_still_a_first_start() {
+        need_pack!();
+        let _t = turn();
+        let pc = Pc::new("by-hand");
+        let mut session = pc.session();
+        // HUD++ and an optional mod of the pack's, both from elsewhere, on numbers the pack does not use
+        let (hud, extra) = (
+            packs_copy(&session, "pak02_dir.vpk"),
+            packs_copy(&session, "pak14_dir.vpk"),
+        );
+        put(&pc.addon("pak80_dir.vpk"), &hud);
+        put(&pc.addon("pak81_dir.vpk"), &extra);
+        session.reload();
+        let before = pc.files();
+        let s = session.setup("test");
+        assert_eq!(s.choices["fresh"], json!(true), "{}", s.choices);
+        assert_eq!(s.choices["dropped"], json!(""));
+        assert_eq!(s.pack_in_game, "");
+        // the recommended setup, not what the two files would say
+        let c = choices(&s);
+        assert_eq!(c.low, "on", "{}", s.choices);
+        for name in ["HUD++", "No camera shake"] {
+            assert_eq!(c.mods.get(name), Some(&true), "{name}: {}", s.choices);
+        }
+        assert_eq!(c.mods.get("Souls missing for Quickbuy"), Some(&false));
+        // there is nothing to remove: the pack was never here
+        assert!(ways(&mut session).remove.is_none());
+
+        installed(&mut session, &c);
+        assert_eq!(std::fs::read(pc.addon("pak02_dir.vpk")).unwrap(), hud);
+        assert!(!pc.addon("pak80_dir.vpk").exists() && !pc.addon("pak81_dir.vpk").exists());
+        // and their own two files are in the backup
+        let kept: Vec<Vec<u8>> = files_named(&session.env.backup_root, "pak8")
+            .iter()
+            .map(|p| std::fs::read(p).unwrap())
+            .collect();
+        assert!(kept.contains(&hud) && kept.contains(&extra));
+        undo(&mut session);
+        same(&pc, &before);
+    }
+
+    #[test]
+    fn a_first_start_takes_no_variant_from_a_file_that_is_already_there() {
+        need_pack!();
+        let _t = turn();
+        let pc = Pc::new("by-hand-variant");
+        let session = pc.session();
+        // the whole-body flash, the 2x outline and quieter voices, on the pack's own numbers
+        for (from, to) in [
+            ("width/pak03_2x.vpk", "pak03_dir.vpk"),
+            ("voice/pak28_50.vpk", "pak28_dir.vpk"),
+        ] {
+            put(&pc.addon(to), std::fs::read(session.pack.dir.join(from)).unwrap());
+        }
+        let plain = Pc::new("by-hand-plain").session().setup("test");
+        let s = pc.session().setup("test");
+        assert_eq!(s.choices["voice"], plain.choices["voice"]);
+        assert_eq!(s.choices["thick"], plain.choices["thick"]);
+        assert_eq!(s.choices["options"], plain.choices["options"]);
+    }
+
     #[test]
     fn undoing_an_update_brings_the_older_pack_back() {
         need_pack!();
@@ -2951,5 +3232,257 @@ mod going_back {
             (1, 3, 0, "")
         );
         assert_eq!(ways(&mut session).backups.count, 7);
+    }
+}
+
+/// "Start clean" on the first install: what is written is what a plain game would get, and everything comes back.
+#[cfg(not(feature = "practice-only"))]
+mod start_clean {
+    use super::*;
+    use dlpack_shell::back;
+
+    const THEIRS_AUTOEXEC: &str = "// theirs\r\nfps_max 300\r\nbind \"k\" \"+jump\"\r\nxx_their_own 1\r\n";
+
+    /// A config from somewhere else: an addons line of their own, values the app reads and one it does not know.
+    fn theirs(tag: &str) -> Pc {
+        let pc = Pc::new(tag);
+        let core = "Game\t\t\t\tcore\r\n";
+        let gi = STOCK_GI.replace(core, &format!("{core}\t\t\tGame\t\t\t\tcitadel/addons\r\n"));
+        let cap = "\"fps_max\"\t\t\"400\"\r\n";
+        let own = [
+            "r_farz\"\t\t\"9000",
+            "r_aspectratio\"\t\t\"2.1",
+            "xx_their_own\"\t\t\"1",
+        ];
+        let own: String = own.iter().map(|l| format!("\t\t\"{l}\"\r\n")).collect();
+        put(
+            &gameinfo(&pc),
+            gi.replace(cap, &format!("\"fps_max\"\t\t\"300\"\r\n{own}")),
+        );
+        put(&autoexec(&pc), THEIRS_AUTOEXEC);
+        pc
+    }
+
+    fn gameinfo(pc: &Pc) -> PathBuf {
+        pc.citadel().join("gameinfo.gi")
+    }
+    fn autoexec(pc: &Pc) -> PathBuf {
+        pc.citadel().join("cfg/autoexec.cfg")
+    }
+
+    /// What an install writes, as it is on the disk.
+    fn written(pc: &Pc) -> [Vec<u8>; 3] {
+        [gameinfo(pc), autoexec(pc), pc.video()].map(|p| std::fs::read(p).unwrap())
+    }
+
+    fn with_clean(s: &Setup, clean: &str) -> Choices {
+        Choices {
+            clean: clean.into(),
+            ..choices(s)
+        }
+    }
+
+    fn record(pc: &Pc) -> Value {
+        let text = std::fs::read_to_string(pc.citadel().join("deadlockpack_install.json")).unwrap();
+        serde_json::from_str(&text).unwrap()
+    }
+
+    /// The setup with the switch on, however it starts.
+    fn switched_on(s: &Setup) -> Setup {
+        let clean = s.clean.as_ref().expect("the switch shows");
+        if clean.on {
+            s.clone()
+        } else {
+            (*clean.other).clone()
+        }
+    }
+
+    fn take_out(session: &mut Session) {
+        let reply = back::remove(session, true, &mut |_| {});
+        assert!(reply.ok, "{}: {}", reply.title, reply.why);
+    }
+
+    #[test]
+    fn a_mod_of_the_packs_put_in_by_hand_counts_as_their_own_for_start_clean() {
+        need_pack!();
+        let _t = turn();
+        let pc = theirs("clean-by-hand");
+        let session = pc.session();
+        put(
+            &pc.addon("pak80_dir.vpk"),
+            crate::going_back::packs_copy(&session, "pak02_dir.vpk"),
+        );
+        let s = pc.session().setup("test");
+        assert_eq!(s.clean.map(|c| c.on), Some(false), "{}", s.choices);
+    }
+
+    #[test]
+    fn a_clean_start_writes_what_a_plain_game_gets_to_the_byte() {
+        need_pack!();
+        let _t = turn();
+        for fov in [None, Some(2.2)] {
+            let plain = Pc::new("plain-twin");
+            let other = theirs("theirs");
+            for (pc, clean) in [(&plain, ""), (&other, "on")] {
+                let mut session = pc.session();
+                let s = session.setup("test");
+                let s = if clean.is_empty() { s } else { switched_on(&s) };
+                let mut c = choices(&s);
+                assert_eq!(c.clean, clean);
+                c.fov = fov.unwrap_or(c.fov);
+                installed(&mut session, &c);
+            }
+            assert_eq!(written(&other), written(&plain), "field of view {fov:?}");
+        }
+    }
+
+    #[test]
+    fn keys_video_lines_and_own_mods_stay_and_undo_gives_everything_back() {
+        need_pack!();
+        let _t = turn();
+        let pc = theirs("clean-undo");
+        let skin = hero("abrams", 1);
+        put(&pc.addon("pak60_dir.vpk"), &skin);
+        let keys = pc
+            .root
+            .join("steam/userdata/1001/1422450/local/cfg/user_keys_0_slot0.vcfg");
+        put(&keys, "keys of theirs");
+        let before = pc.files();
+        let mut session = pc.session();
+        let s = session.setup("test");
+        assert!(!s.clean.as_ref().unwrap().on, "off with mods of their own");
+        let c = with_clean(&s, "on");
+        installed(&mut session, &c);
+        assert_eq!(std::fs::read(&keys).unwrap(), b"keys of theirs");
+        assert_eq!(std::fs::read(pc.addon("pak60_dir.vpk")).unwrap(), skin);
+        for (key, value) in VIDEO
+            .iter()
+            .filter(|(k, _)| k.contains("res") || k.ends_with("ID"))
+        {
+            let text = std::fs::read_to_string(pc.video()).unwrap();
+            assert!(
+                text.contains(&format!("\"{key}\"\t\t\"{value}\"")),
+                "{key}: {text}"
+            );
+        }
+        assert_eq!(record(&pc)["cleanStart"], json!(true));
+        let reply = back::undo(&mut session, &mut |_| {});
+        assert!(reply.ok, "{}: {}", reply.title, reply.why);
+        assert_eq!(pc.files(), before);
+        // a later install still says that the first one started clean
+        let c = choices(&switched_on(&session.setup("test")));
+        installed(&mut session, &c);
+        let s = session.setup("test");
+        assert!(s.clean.is_none(), "no switch once the pack is in the game");
+        let mut c = choices(&s);
+        c.voice = 50;
+        installed(&mut session, &c);
+        assert_eq!(record(&pc)["cleanStart"], json!(true));
+    }
+
+    #[test]
+    fn switched_off_it_is_todays_install_and_an_update_never_cleans() {
+        need_pack!();
+        let _t = turn();
+        let (today, off) = (theirs("today"), theirs("off"));
+        for (pc, clean) in [(&today, ""), (&off, "off")] {
+            let mut session = pc.session();
+            let s = session.setup("test");
+            let off_setup = match &s.clean {
+                Some(c) if c.on => (*c.other).clone(),
+                _ => s.clone(),
+            };
+            let mut c = choices(&off_setup);
+            c.clean = clean.into();
+            installed(&mut session, &c);
+        }
+        assert_eq!(written(&off), written(&today));
+        let text = std::fs::read_to_string(autoexec(&off)).unwrap();
+        assert!(text.contains("xx_their_own 1"), "{text}");
+        assert_eq!(record(&off).get("cleanStart"), None);
+        // on a PC with the pack, "on" changes nothing
+        let after = written(&off);
+        let mut session = off.session();
+        let s = session.setup("test");
+        installed(&mut session, &with_clean(&s, "on"));
+        assert_eq!(written(&off), after);
+        assert_eq!(record(&off).get("cleanStart"), None);
+    }
+
+    #[test]
+    fn removing_brings_the_old_autoexec_back_whole() {
+        need_pack!();
+        let _t = turn();
+        for added in ["", "mine_since 1\r\n"] {
+            let pc = theirs("clean-remove");
+            let mut session = pc.session();
+            let c = choices(&switched_on(&session.setup("test")));
+            installed(&mut session, &c);
+            let text = std::fs::read_to_string(autoexec(&pc)).unwrap();
+            put(&autoexec(&pc), format!("{text}{added}"));
+            session.reload();
+            assert!(back::going_back(&mut session).remove.unwrap().autoexec_back);
+            take_out(&mut session);
+            let back = std::fs::read_to_string(autoexec(&pc)).unwrap();
+            assert_eq!(back, format!("{THEIRS_AUTOEXEC}{added}"));
+        }
+    }
+
+    #[test]
+    fn removing_without_the_old_copy_keeps_only_what_was_added_since() {
+        need_pack!();
+        let _t = turn();
+        let pc = theirs("clean-no-copy");
+        let mut session = pc.session();
+        let c = choices(&switched_on(&session.setup("test")));
+        installed(&mut session, &c);
+        let text = std::fs::read_to_string(autoexec(&pc)).unwrap();
+        put(&autoexec(&pc), format!("{text}mine_since 1\r\n"));
+        // the copy from before the pack is gone
+        fn drop_copies(dir: &Path, game: &Path) {
+            for e in std::fs::read_dir(dir).into_iter().flatten().flatten() {
+                let p = e.path();
+                if p.is_dir() {
+                    drop_copies(&p, game);
+                } else if p.file_name().is_some_and(|n| n == "autoexec.cfg") && !p.starts_with(game) {
+                    std::fs::remove_file(p).unwrap();
+                }
+            }
+        }
+        drop_copies(&pc.root, &pc.root.join("game"));
+        session.reload();
+        assert!(!back::going_back(&mut session).remove.unwrap().autoexec_back);
+        take_out(&mut session);
+        assert_eq!(
+            std::fs::read_to_string(autoexec(&pc)).unwrap(),
+            "mine_since 1\r\n"
+        );
+    }
+
+    #[test]
+    fn the_switch_shows_where_it_makes_a_difference() {
+        need_pack!();
+        let _t = turn();
+        let shown = |pc: &Pc| pc.session().setup("test").clean.map(|c| c.on);
+        assert_eq!(shown(&Pc::new("row-plain")), None);
+        let pc = theirs("row-theirs");
+        let s = pc.session().setup("test");
+        assert_eq!(shown(&pc), Some(true));
+        assert_eq!(s.choices["clean"], json!("on"));
+        let other = s.clean.unwrap().other;
+        assert_eq!(
+            (other.choices["clean"].clone(), other.clean.is_none()),
+            (json!("off"), true)
+        );
+        // the other way their own values are theirs still
+        assert_eq!(other.choices["farz"], json!("keep"));
+        assert_eq!(s.choices["farz"], json!("6000"));
+        put(&pc.addon("pak60_dir.vpk"), hero("abrams", 1));
+        assert_eq!(shown(&pc), Some(false));
+        // and not once the pack is in the game
+        let mut session = pc.session();
+        let c = choices(&session.setup("test"));
+        installed(&mut session, &c);
+        assert_eq!(shown(&pc), None);
     }
 }

@@ -8,7 +8,7 @@
 //! |---|---|
 //! | `flow/start.rs` | the first start, installing, waiting, the heading and the big button in every state |
 //! | `flow/full.rs` | "Full list": what Install changes, "New", the FPS total, the finished screen |
-//! | `flow/memory.rs` | picks kept and recalled, "Use everything recommended", "Put mine back", a pasted setup |
+//! | `flow/memory.rs` | picks kept and recalled, "Only my changes", "Put everything back", "Put mine back", a pasted setup |
 //! | `flow/update.rs` | every update sentence, the title bar, the versions panel, "What's new" |
 //! | `flow/back.rs` | undo, removal, clean-up: what is possible, the question, what was done |
 //! | `flow/say.rs` | small words many of them need: numbers, counts, days |
@@ -19,8 +19,10 @@
 //! what has to happen later comes back as `Effect::After`.
 
 pub mod back;
+pub mod clean;
 pub mod engine;
 pub mod full;
+pub mod intro;
 pub mod memory;
 pub mod say;
 pub mod start;
@@ -30,6 +32,11 @@ pub mod text;
 #[path = "../tests/parity/trace.rs"]
 pub(crate) mod trace;
 pub mod update;
+
+/// The runs of the page say the changes its own way: one module for the tests of this crate that replay them.
+#[cfg(test)]
+#[path = "../tests/parity/as_page.rs"]
+mod as_page;
 
 use crate::action::{Action, Effect};
 use crate::model::Model;
@@ -43,7 +50,8 @@ pub use engine::{
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 pub use text::{
-    BarView, Block, Chip, GainView, LinkPiece, NewsView, Piece, Say, SayKind, SwitchRow, TextPanel, Trend,
+    BarView, Block, Chip, GainView, LinkPiece, MineBar, NewsView, Piece, Say, SayKind, SwitchRow, TextPanel,
+    Trend,
 };
 
 /// Where the window stands.
@@ -90,6 +98,8 @@ pub struct World {
     pub gain: Option<Gain>,
     /// What the last install wants the player to know.
     pub notes: Vec<String>,
+    /// The two setups of the "Start clean" switch. None where there is no switch.
+    pub clean: Option<clean::Flip>,
 }
 
 /// What the states need to remember: the page's variables, area by area.
@@ -148,10 +158,14 @@ pub enum Link {
     Check,
     /// "Restart to update the app", "Restart now".
     Restart,
-    /// "Use everything recommended".
+    /// "Put everything back": what is recommended, everywhere.
     Reset,
-    /// "Put mine back", after "Use everything recommended".
+    /// "Put mine back", after "Put everything back".
     Undo,
+    /// The switch "Only my changes" of "Full list".
+    Only,
+    /// "Take me there" under a category of the changes: which category.
+    Go(u16),
     /// "Drop them", "Drop last picks".
     Forget,
     /// "Change something", "Pack 6.7.0 is ready" in the title bar: back to the settings.
@@ -176,12 +190,69 @@ pub enum Link {
     UpdateDetails,
     /// "Add it", "Remove": the Start menu entry.
     Menu,
-    /// "Open folder", "Open backup", "Your old files are in the backup".
+    /// "Open folder", "Open backup".
     Backup,
     /// "Open log".
     Log,
     /// "Change": another game folder.
     Folder,
+    /// The switch "Start clean" of the first start.
+    Clean,
+}
+
+/// What a link looks like in the window. **A plate does something. Words with an arrow lead somewhere or
+/// unfold something.**
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Look {
+    /// Words with an arrow to the right: another place in the window.
+    Goes,
+    /// Words with an arrow down: something unfolds here.
+    Unfolds,
+    /// A plate that does something, with its sign if the thing is known by one.
+    Does(Option<Sign>),
+}
+
+/// The signs a plate may carry: only copy, paste, open folder, undo and remove.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Sign {
+    Copy,
+    Paste,
+    Folder,
+    Undo,
+    Bin,
+}
+
+impl Link {
+    /// What it looks like. [`LinkPiece::look`] knows the one link whose look hangs on its words.
+    pub fn look(self) -> Look {
+        use Look::{Does, Goes, Unfolds};
+        match self {
+            Link::Plan | Link::Changes | Link::About | Link::Go(_) => Goes,
+            Link::Older => Unfolds,
+            Link::Copy | Link::Details | Link::UpdateDetails => Does(Some(Sign::Copy)),
+            Link::Paste => Does(Some(Sign::Paste)),
+            Link::Backup => Does(Some(Sign::Folder)),
+            Link::Back | Link::Reset | Link::Undo | Link::Mine => Does(Some(Sign::Undo)),
+            Link::Out | Link::Tidy => Does(Some(Sign::Bin)),
+            // "Own", "Only" and "Clean" are switches and never drawn as links
+            Link::Use
+            | Link::Leave
+            | Link::Shut
+            | Link::Check
+            | Link::Restart
+            | Link::Forget
+            | Link::Again
+            | Link::Hold
+            | Link::Stay
+            | Link::Own
+            | Link::Only
+            | Link::Clean
+            | Link::Steam
+            | Link::Menu
+            | Link::Log
+            | Link::Folder => Does(None),
+        }
+    }
 }
 
 /// What was copied for the player.
@@ -492,6 +563,8 @@ fn link(model: &mut Model, link: Link, fx: &mut Vec<Effect>) {
         Link::Restart => update::restart(model, fx),
         Link::Reset => memory::use_recommended(model, fx),
         Link::Undo => memory::put_back(model, fx),
+        Link::Only => only(model, fx),
+        Link::Go(n) => go(model, n, fx),
         Link::Forget => memory::forget(model, fx),
         Link::Again => turn_to(model, State::Ready, None, fx),
         Link::Hold => start::hold(model, fx),
@@ -507,7 +580,36 @@ fn link(model: &mut Model, link: Link, fx: &mut Vec<Effect>) {
         Link::Backup => fx.push(Effect::Open(crate::action::Place::Backup)),
         Link::Log => fx.push(Effect::Open(crate::action::Place::Log)),
         Link::Folder => fx.push(Effect::ChooseFolder),
+        Link::Clean => clean::flip(model, fx),
     }
+}
+
+/// "Only my changes": "Full list" shows the changes alone, or all of it again. The tab stays open.
+fn only(model: &mut Model, fx: &mut Vec<Effect>) {
+    let to = match model.ui.open {
+        Some(Panel::Plan) => Panel::Full,
+        _ => Panel::Plan,
+    };
+    before_build(model);
+    build(model, Some(to), fx);
+}
+
+/// "Take me there": the tab of the nth category, with the mods group and the row of its first change.
+fn go(model: &mut Model, n: u16, fx: &mut Vec<Effect>) {
+    let Some(there) = memory::there(model, n) else {
+        return;
+    };
+    before_build(model);
+    build(model, Some(there.panel), fx);
+    if let Some(group) = there.group {
+        model.ui.group = group;
+    }
+    if let Some(part) = there.part {
+        model.ui.part = part;
+    }
+    // the link goes away with its list: the keyboard goes to the tab, or on to the row's own choices
+    fx.push(Effect::Focus(crate::action::Focus::Tab(there.panel)));
+    fx.extend(there.row.map(Effect::FocusRow));
 }
 
 /// The Escape key (the page's keydown handler, in its order).
@@ -517,7 +619,9 @@ fn escape(model: &mut Model, fx: &mut Vec<Effect>) {
         Some(Panel::Paste) => memory::leave(model, fx),
         Some(open) if matches!(state, State::Ready | State::Lost | State::Getting | State::Nonet) => {
             toggle(model, open, fx);
-            fx.push(Effect::Focus(crate::action::Focus::Tab(open)));
+            // the changes alone are "Full list" with its switch on
+            let tab = if open == Panel::Plan { Panel::Full } else { open };
+            fx.push(Effect::Focus(crate::action::Focus::Tab(tab)));
         }
         _ if state == State::Ask => back::stay(model, fx),
         _ => {}
@@ -635,6 +739,7 @@ fn follow_renames(model: &mut Model) {
 /// What a setup says besides its rows and the picks in the game.
 pub(crate) fn known(model: &mut Model, setup: &Setup) {
     let world = &mut model.flow.world;
+    world.clean = clean::Flip::of(setup);
     world.last = setup.last_picks.clone().filter(|_| setup.found);
     world.changelog = setup.changelog.clone();
     world.whats_new = setup.whats_new.clone();
@@ -652,6 +757,10 @@ pub(crate) fn after(model: &mut Model, action: &Action, effects: &mut Vec<Effect
             built(model, effects);
         }
         _ => {}
+    }
+    // with nothing changed there is no switch: taking the last change back on its tab leaves the whole list
+    if model.ui.open == Some(Panel::Plan) && memory::nothing_changed(model) {
+        model.ui.open = Some(Panel::Full);
     }
     memory::keep(model, effects);
 }
@@ -706,7 +815,13 @@ fn panel(model: &Model) -> Option<TextPanel> {
         Panel::News => update::news(model),
         Panel::Ask => back::ask(model),
         Panel::Went => back::went(model),
-        Panel::Map | Panel::Graphics | Panel::Network | Panel::Sound | Panel::Mods | Panel::Yours => {
+        Panel::Map
+        | Panel::Graphics
+        | Panel::Network
+        | Panel::Sound
+        | Panel::Mods
+        | Panel::Yours
+        | Panel::Intro => {
             return None;
         }
     };

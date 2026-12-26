@@ -9,6 +9,7 @@
   ci.py lists                     checks release.json and app.json against the program on the release page
   ci.py tidy app|window           before the dependencies are saved: takes out what is built from this repository
   ci.py verdict                   whether every job this change needs is green ($NEEDS)
+  ci.py searched                  whether all four shares of the passwords check are green and add up ($NEEDS)
 """
 import argparse
 import concurrent.futures
@@ -61,6 +62,8 @@ PARTS = {'session': 8, 'dlp-ship': 3}
 # of 25 Dec 2026). The longest start first, and two machines share them out by it. One that is not here counts as 5.
 SECONDS = {'dlp-ship': 250, 'session': 205, 'ship': 110, 'engine': 40, 'dlpack_core': 28, 'progress': 22, 'step': 18,
            'trouble': 11, 'swap': 10, 'fetch': 7, 'wait': 6}
+# On how many machines the passwords check searches the history: the matrix of the job "keys" in checks.yml.
+SHARES = 4
 # Run by itself, before all others: it starts a stand-in for the game, and every program on the PC can see that.
 ALONE = 'wait'
 
@@ -403,12 +406,33 @@ def verdict(_):
         sys.exit('\nNOT GREEN: ' + ', '.join(bad))
 
 
+def searched(_):
+    """The job main asks for by the passwords check's name. Red unless every share ran, was green and, together, they
+    searched as many versions as there are."""
+    keys = json.loads(os.environ['NEEDS'])['keys']
+    if keys['result'] != 'success':
+        sys.exit(f'NOT GREEN: the search: {keys["result"]}')
+    said = [(keys.get('outputs') or {}).get(f'share{part}', '').split() for part in range(1, SHARES + 1)]
+    if any(len(share) != 3 for share in said):
+        sys.exit(f'NOT GREEN: not all {SHARES} shares said what they searched: {said}')
+    for part, (own, every, _whole) in enumerate(said, 1):
+        print(f'share {part} of {SHARES}: {own} of {every} file versions')
+    if len({(every, whole) for _own, every, whole in said}) == 1:
+        total, every = sum(int(own) for own, _every, _whole in said), int(said[0][1])
+        if total != every:
+            sys.exit(f'NOT GREEN: the shares searched {total} of {every} file versions')
+        print(f'all {every} file versions were searched')
+    else:
+        # a branch was pushed while the shares started: each dealt out what it saw, by the object id alone
+        print('::notice::the shares saw different histories, so their counts are not added up')
+
+
 def main():
     # a test can print what the runner's own character set has no place for
     sys.stdout.reconfigure(encoding='utf-8', errors='replace')
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = parser.add_subparsers(required=True)
-    for command in (plan, keys, build, run, docs, lists, tidy, verdict):
+    for command in (plan, keys, build, run, docs, lists, tidy, verdict, searched):
         p = sub.add_parser(command.__name__)
         p.set_defaults(command=command)
         if command is run:

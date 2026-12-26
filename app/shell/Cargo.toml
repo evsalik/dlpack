@@ -1,6 +1,6 @@
 [package]
 name = "dlpack-shell"
-version = "2.1.1"
+version = "2.2.0"
 edition = "2024"
 description = "Deadlock Pack Installer"
 publish = false
@@ -38,6 +38,7 @@ static-loader = []
 dlpack-core = { path = "../core", features = ["http"] }
 sha2 = "0.11"
 semver = "1"
+crc32fast = "1"
 flate2 = { version = "1", default-features = false, features = ["zlib-rs"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order"] }

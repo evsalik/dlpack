@@ -1,7 +1,7 @@
 //! Text as the window shows it above and instead of the rows: words, the white and the grey ones among them, links,
 //! and the lists of the text panels. No markup: a window draws each piece in its own way.
 
-use super::Link;
+use super::{Link, Look};
 use crate::view::Panel;
 use serde::{Deserialize, Serialize};
 
@@ -13,6 +13,16 @@ pub struct LinkPiece {
     /// For the links that open a panel ("3 changes from recommended", "What's new"): whether it is open.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub expanded: Option<bool>,
+}
+
+impl LinkPiece {
+    /// [`Link::look`], but "Try again" after a paste that held no setup carries no sign.
+    pub fn look(&self) -> Look {
+        match self.act {
+            Link::Paste if self.label != "Paste setup" => Look::Does(None),
+            act => act.look(),
+        }
+    }
 }
 
 /// One piece of a line of text.
@@ -144,6 +154,9 @@ pub struct Say {
     pub mark: Option<String>,
     pub body: Vec<Piece>,
     pub kind: SayKind,
+    /// "Take me there", under the label: the way to the tab of what the list holds.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub go: Option<LinkPiece>,
 }
 
 impl Say {
@@ -158,6 +171,11 @@ impl Say {
     /// A label with one plain text.
     pub fn text(name: impl Into<String>, text: impl Into<String>) -> Say {
         Say::new(name, vec![Piece::Text(text.into())])
+    }
+
+    pub fn go(mut self, link: LinkPiece) -> Say {
+        self.go = Some(link);
+        self
     }
 
     pub fn kind(mut self, kind: SayKind) -> Say {
@@ -179,6 +197,8 @@ pub enum Block {
     Say(Say),
     /// One line of a changelog, as the news after an update lists them.
     Item(String),
+    /// The switch "Only my changes" over "Full list", with the words on its left.
+    Mine(MineBar),
     /// A mod in "What's new": its name, its version, "New" for one the game does not have, and its own lines.
     News(NewsView),
     /// A line of short facts side by side ("12 mods in place", "Your 2 own mods kept"). `end`: the last line of a
@@ -199,6 +219,15 @@ pub enum Block {
         #[serde(skip_serializing_if = "Option::is_none")]
         more: Option<LinkPiece>,
     },
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
+pub struct MineBar {
+    /// What the list under it holds.
+    pub text: String,
+    /// Beside the switch.
+    pub label: String,
+    pub on: bool,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Default)]
