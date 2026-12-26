@@ -201,3 +201,52 @@ fn close_takes_a_press_a_second_after_it_appears() {
     finished_at(&mut m, 10_000);
     assert_eq!(press_at(&mut m, 11_000), [Effect::Close]);
 }
+
+/// The same "Close" comes after an undo and after "Remove everything", where "Undo" or "Remove" was.
+#[test]
+fn clicking_on_and_on_at_undo_or_remove_never_closes_the_app() {
+    let undo = serde_json::json!({
+        "what": "install", "when": "2026-12-24_03-12-05", "pack": "6.6.1", "to": "6.6.0",
+        "first": false, "changed": [], "stays": [], "blocked": ""
+    });
+    let remove = serde_json::json!({
+        "restores": "your own settings", "own": 0, "files": 1, "pack": "6.6.1"
+    });
+    for link in [Link::Back, Link::Out] {
+        let back = serde_json::json!({
+            "undo": undo,
+            "remove": remove,
+            "backups": {"count": 1, "bytes": 1, "dir": "B:\\Games\\DeadlockPack\\backup", "old": null}
+        });
+        let mut m = installed();
+        m.apply(Action::Toggle(Panel::About));
+        act(&mut m, Act::Link(link));
+        let look = m.flow.back.looks;
+        let back = serde_json::from_value(back).unwrap();
+        act(&mut m, Act::Back { look, back });
+        assert_eq!(m.flow.state, State::Ask, "{link:?}");
+        assert!(press_at(&mut m, 10_000).iter().all(|e| *e != Effect::Close));
+        let run = m.flow.run;
+        act(&mut m, Act::GameClosed { run, closed: true });
+        let reply = Box::new(Reply {
+            ok: true,
+            ..Reply::default()
+        });
+        act(
+            &mut m,
+            Act::WentBack {
+                run,
+                reply,
+                setup: Some(setup(|_| {})),
+            },
+        );
+        assert_eq!(m.flow.state, State::Went, "{link:?}");
+        for n in 0..20 {
+            assert!(
+                press_at(&mut m, 10_100 + n * 400).is_empty(),
+                "{link:?}, click {n}"
+            );
+        }
+        assert_eq!(press_at(&mut m, 10_100 + 19 * 400 + 1000), [Effect::Close]);
+    }
+}

@@ -186,7 +186,7 @@ fn rows(pack: &Pack) -> usize {
     pack.settings.len() + pack.mods.len()
 }
 
-/// "Close" comes where "Install" was, and someone who clicks on and on would close the app before seeing what
+/// "Close" comes where "Install", "Undo" or "Remove" was, and someone who clicks on and on would close the app before seeing what
 /// became of it. So it takes a press only once it has been left alone this long, ms: since it appeared, and since
 /// the last press that it did not take.
 pub(crate) const CLOSE_QUIET: u64 = 1000;
@@ -203,7 +203,7 @@ pub(crate) fn go(model: &mut Model, fx: &mut Vec<Effect>) {
         State::Ready | State::Failed => install::install(model, fx),
         State::Nonet => fetch_mods(model, fx),
         State::Lost => fx.push(Effect::ChooseFolder),
-        State::Done if model.flow.now < model.flow.start.close_from => {
+        State::Done | State::Went if model.flow.now < model.flow.start.close_from => {
             model.flow.start.close_from = model.flow.now + CLOSE_QUIET;
         }
         State::Done | State::Went => fx.push(Effect::Close),

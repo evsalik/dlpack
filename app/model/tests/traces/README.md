@@ -91,3 +91,8 @@ switch on. `tests/parity/as_page.rs` says what the window shows the page's way b
 lists of lines in the pack's order, "Use everything recommended" for "Put everything back", no switch, categories,
 figures or "Take me there"), so the runs keep the page's words. Where the page left an empty panel standing, the window shows the whole
 list.
+
+## Undo and removal
+
+"Close" waits the same second after an undo or a removal, where "Undo" or "Remove" stood. The run that presses it there
+(`back-steps`) does so a second later (`tests/installed.rs`).
