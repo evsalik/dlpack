@@ -253,6 +253,13 @@ impl Pack {
         {
             self.settings[at].about = r.sol_colors_about.clone();
         }
+        // the keybind goes with the extras, where the pack has that kind
+        if self.has_extras()
+            && let Some(at) = self.at("bind")
+        {
+            self.settings[at].topic = Topic::Mods;
+            self.settings[at].group = Some(Group::Extras);
+        }
     }
 
     /// The figures of the choices in a row, all from the pack: what was measured as nothing has no label. The

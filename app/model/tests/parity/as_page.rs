@@ -56,6 +56,7 @@ pub fn as_page(main: &mut Value, about: About) {
             lead.as_object_mut().expect("a heading").remove("link");
         }
     }
+    hideout_on_the_map(blocks);
     if plan {
         *blocks = lists(blocks, about);
     }
@@ -70,6 +71,49 @@ fn newer_line(block: &Value) -> bool {
             .iter()
             .any(|start| t.starts_with(start))
     })
+}
+
+/// The page had the Hideout fix among the map's rows, the window lists it with the must-have fixes.
+/// `tests/kinds.rs` has that.
+fn hideout_on_the_map(blocks: &mut Vec<Value>) {
+    const NAME: &str = "Hideout fix";
+    let named = |name: &str, b: &Value| b["say"]["name"] == name;
+    let Some(at) = blocks.iter().position(|b| named("Must-have fixes", b)) else {
+        return;
+    };
+    let Some(line) = blocks[at]["say"]["body"][0]["text"].as_str() else {
+        return;
+    };
+    let mut names: Vec<&str> = line.split(", ").collect();
+    let Some(n) = names.iter().position(|n| *n == NAME) else {
+        return;
+    };
+    names.remove(n);
+    let rest = names.join(", ");
+    if rest.is_empty() {
+        blocks.remove(at);
+    } else {
+        blocks[at]["say"]["body"][0]["text"] = json!(rest);
+    }
+    // where nothing else of the map stays, the page still had its line, behind those of the mods
+    if !blocks.iter().any(|b| named("Map", b)) {
+        let kinds = ["More FPS", "Must-have fixes", "Quality of life"];
+        let after = blocks.iter().rposition(|b| kinds.iter().any(|k| named(k, b)));
+        let empty = json!({ "say": { "name": "Map", "body": [], "kind": "plain" } });
+        blocks.insert(after.map_or(at, |n| n + 1), empty);
+    }
+    let map = blocks.iter_mut().find(|b| named("Map", b));
+    let body = map
+        .and_then(|b| b["say"]["body"].as_array_mut())
+        .expect("the map's line");
+    // the chips of the rows stand before the line of the tab's mods
+    let end = body
+        .iter()
+        .position(|x| x["chip"]["line"] == true)
+        .unwrap_or(body.len());
+    let chip = json!({ "chip": { "line": false, "from": false,
+        "pieces": [{ "text": format!("{NAME} ") }, { "strong": "On" }] } });
+    body.insert(end, chip);
 }
 
 fn lists(blocks: &[Value], about: About) -> Vec<Value> {

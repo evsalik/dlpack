@@ -75,6 +75,11 @@ impl Setting {
         self
     }
 
+    fn kind(mut self, group: Group) -> Setting {
+        self.group = Some(group);
+        self
+    }
+
     fn only_sol(mut self) -> Setting {
         self.only = Some(("light".to_string(), "sol".to_string()));
         self
@@ -240,7 +245,7 @@ fn settings() -> Vec<Setting> {
         },
         row(
             "hide",
-            Map,
+            Mods,
             "Hideout fix",
             "Fixes the lights in the first Hideout after launch.",
             vec![
@@ -254,6 +259,7 @@ fn settings() -> Vec<Setting> {
         )
         .rec("on")
         .toggle()
+        .kind(Group::Fix)
         .fine(),
         row(
             "res",

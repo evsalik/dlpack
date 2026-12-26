@@ -996,7 +996,7 @@ pub struct Skin {
 #[derive(Serialize, Debug, Clone)]
 pub struct ModInfo {
     pub name: String,
-    /// "fps", "fix" or "qol".
+    /// "fps", "fix", "qol" or "extras".
     pub group: &'static str,
     pub tip: String,
     pub fps: String,
@@ -1273,6 +1273,7 @@ fn group_of(m: &ModEntry) -> &'static str {
     match category.as_str() {
         "fps" => "fps",
         "fixes" | "fix" => "fix",
+        "extras" => "extras",
         _ => "qol",
     }
 }

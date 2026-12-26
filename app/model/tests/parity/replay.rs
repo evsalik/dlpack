@@ -72,6 +72,22 @@ impl Replay {
         out
     }
 
+    /// The page's "All on" and "All off", which the window no longer has: every mod of the open kind that stands
+    /// otherwise is clicked, and what the last click asks for is what the page asked for at once.
+    fn whole_kind(&mut self) -> Vec<Effect> {
+        let m = &self.model;
+        let mods = m.pack.mods.iter().filter(|x| x.group == m.ui.group);
+        let names: Vec<String> = mods.map(|x| x.name.clone()).collect();
+        let to = !names.iter().all(|n| m.s.has(n));
+        let mut last = Vec::new();
+        for name in names {
+            if self.model.s.has(&name) != to {
+                last = self.apply(Action::Mod(name));
+            }
+        }
+        last
+    }
+
     /// Moves the clock to `t`: what is due until then happens first.
     pub fn at(&mut self, t: u64) -> Vec<Effect> {
         let mut out = Vec::new();
@@ -108,9 +124,6 @@ impl Replay {
         self.fill(&mut v);
         let panel = |x: &Value| -> Panel { serde_json::from_value(x.clone()).expect("a panel") };
         let text = |x: &Value| x.as_str().expect("a name").to_string();
-        if v == json!("groupall") {
-            return Action::GroupAll;
-        }
         if let Some(o) = v.as_object().filter(|o| o.len() == 1) {
             let (k, x) = o.iter().next().expect("one key");
             match k.as_str() {
@@ -297,6 +310,10 @@ pub fn replay(name: &str) -> Replay {
             // the page offered the same picks again after an install; the window greys Install out then
             if act == "reinstall" {
                 r.model.flow.start.installed = None;
+                continue;
+            }
+            if act == "groupall" {
+                fx.extend(r.whole_kind());
                 continue;
             }
             let action = r.action(act.clone());

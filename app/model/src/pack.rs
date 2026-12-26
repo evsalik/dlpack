@@ -64,16 +64,19 @@ pub enum Group {
     Fps,
     Fix,
     Qol,
+    /// What starts off and is for who wants it. Only there when the pack puts something in it.
+    Extras,
 }
 
 impl Group {
-    pub const ALL: [Group; 3] = [Group::Fps, Group::Fix, Group::Qol];
+    pub const ALL: [Group; 4] = [Group::Fps, Group::Fix, Group::Qol, Group::Extras];
 
     pub fn title(self) -> &'static str {
         match self {
             Group::Fps => "More FPS",
             Group::Fix => "Must-have fixes",
             Group::Qol => "Quality of life",
+            Group::Extras => "Extras",
         }
     }
 
@@ -82,6 +85,7 @@ impl Group {
             Group::Fps => "fps",
             Group::Fix => "fix",
             Group::Qol => "qol",
+            Group::Extras => "extras",
         }
     }
 
@@ -90,6 +94,7 @@ impl Group {
         match id {
             "fps" => Group::Fps,
             "fix" => Group::Fix,
+            "extras" => Group::Extras,
             _ => Group::Qol,
         }
     }

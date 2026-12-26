@@ -107,7 +107,11 @@ fn what_they_do_shows_the_packs_lines() {
     let mut p = Page::with(setup.clone());
     p.tab(Panel::Mods).act(Action::What);
     assert!(p.groups().telling);
-    let rows: Vec<_> = p.panel().rows.into_iter().filter(|r| r.group.is_some()).collect();
+    // the Hideout fix is a row of the window's own among them
+    let rows = p.panel().rows.into_iter();
+    let rows: Vec<_> = rows
+        .filter(|r| r.group.is_some() && r.name != "Hideout fix")
+        .collect();
     assert_eq!(rows.len(), 18);
     for r in rows {
         let name = if r.name == "Outline width" {

@@ -385,7 +385,24 @@ pub(crate) fn full(model: &Model) -> Vec<Block> {
                     && here(&m.name)
             })
             .map(|m| t(&m.name).to_string());
-        choices.chain(switches).collect::<Vec<_>>().join(", ")
+        // the rows that are no mod and stand among a kind of them
+        let others = p
+            .settings
+            .iter()
+            .filter(|d| {
+                g.is_some()
+                    && d.mod_name.is_none()
+                    && d.topic == tab
+                    && d.group == g
+                    && here(&d.id)
+                    && p.value(s, &d.id).is_some_and(|v| v.is("on"))
+            })
+            .map(|d| t(&d.name).to_string());
+        choices
+            .chain(switches)
+            .chain(others)
+            .collect::<Vec<_>>()
+            .join(", ")
     };
     let sets = |tab: Topic| -> Vec<Piece> {
         let mix = p.preset_of(s) == "mix";
@@ -473,7 +490,7 @@ pub(crate) fn full(model: &Model) -> Vec<Block> {
     for tab in [Topic::Map, Topic::Graphics, Topic::Network, Topic::Sound] {
         let body = sets(tab);
         if !body.is_empty() {
-            out.push(Block::Say(Say::new(t(tab.title()), body)));
+            out.push(Block::Say(Say::new(t(p.title(tab)), body)));
         }
     }
     let kept: Vec<&String> = p

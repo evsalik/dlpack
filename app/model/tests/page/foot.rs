@@ -24,7 +24,7 @@ fn explanations(p: &Page) -> Vec<(String, bool)> {
 /// in each kind of mod.
 #[test]
 fn what_they_do_opens_and_closes() {
-    for group in Group::ALL {
+    for group in [Group::Fps, Group::Fix, Group::Qol] {
         let mut p = Page::open(Who::Yours);
         p.mods(group);
         assert!(!told(&p), "{group:?}: closed at first");
@@ -49,7 +49,7 @@ fn every_mod_has_its_line() {
         "Flat bars, yellow for enemies, with a large HP number.",
     ];
     assert_eq!(explanations(&p), lines.map(|l| (l.to_string(), false)));
-    for (group, count) in [(Group::Fix, 5), (Group::Qol, 9)] {
+    for (group, count) in [(Group::Fix, 6), (Group::Qol, 9)] {
         p.act(Action::Group(group));
         let all = explanations(&p);
         assert_eq!(all.len(), count, "{group:?}");

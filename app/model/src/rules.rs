@@ -1,6 +1,6 @@
 //! The rules between the rows: what is recommended, what counts as a change, what a pick sets.
 
-use crate::pack::{Mod, PRESETS, Pack, Rec, Setting};
+use crate::pack::{Group, Mod, PRESETS, Pack, Rec, Setting, Topic};
 use crate::picks::Picks;
 use crate::val::Val;
 
@@ -115,6 +115,38 @@ impl Pack {
     /// Recommended on or off, None for neither.
     pub fn advice(&self, s: &Picks, m: &Mod) -> Option<bool> {
         if self.fits(s, m) { m.rec } else { None }
+    }
+
+    /// Whether the mod has a row: one for some shapes of the picture only at those, or while it is on.
+    pub fn listed(&self, s: &Picks, m: &Mod) -> bool {
+        m.at.is_empty() || s.has(&m.name) || self.fits(s, m)
+    }
+
+    /// The kinds of mod the Mods tab has. "Extras" only with something in it: an older pack has nothing for it.
+    pub fn kinds(&self) -> impl Iterator<Item = Group> {
+        let extras = self.has_extras();
+        Group::ALL
+            .into_iter()
+            .filter(move |g| *g != Group::Extras || extras)
+    }
+
+    pub(crate) fn has_extras(&self) -> bool {
+        let of_extras = |g: Option<Group>| g == Some(Group::Extras);
+        self.mods
+            .iter()
+            .any(|m| m.tab == Topic::Mods && of_extras(Some(m.group)))
+            || self
+                .settings
+                .iter()
+                .any(|d| d.topic == Topic::Mods && of_extras(d.group))
+    }
+
+    /// A tab's name in the lists. "keys" only while the keybind stands there.
+    pub fn title(&self, topic: Topic) -> &'static str {
+        match topic {
+            Topic::Sound if self.by("bind").is_none_or(|d| d.topic != Topic::Sound) => "Sound",
+            _ => topic.title(),
+        }
     }
 
     /// Before the first install a mod for some shapes goes with the resolution that is picked, until someone

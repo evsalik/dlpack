@@ -49,8 +49,6 @@ pub enum Action {
     Part(crate::view::GraphicsPart),
     /// "What they do": every mod's line under its name, or away again.
     What,
-    /// "All on" / "All off" for the kind of mod that is open.
-    GroupAll,
 
     // ---- rows ----
     /// A choice of a row. `id` is the row's, `value` the choice's.

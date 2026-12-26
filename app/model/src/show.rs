@@ -266,26 +266,13 @@ impl Model {
                 m.tab == topic
                     && group.is_none_or(|g| m.group == g)
                     && p.as_choice(&m.name).is_none()
+                    && p.listed(&self.s, m)
                     && self.is_new(&m.name)
             })
             .map(|m| m.name.clone());
         rows.chain(mods)
             .filter(|name| !self.ui.met.contains(name))
             .collect()
-    }
-
-    /// The mods of the kind that is open on the Mods tab.
-    pub fn in_group(&self) -> Vec<&Mod> {
-        self.pack
-            .mods
-            .iter()
-            .filter(|m| m.group == self.ui.group && m.tab == Topic::Mods)
-            .collect()
-    }
-
-    /// Every one of them is on.
-    pub fn group_on(&self) -> bool {
-        self.in_group().iter().all(|m| self.s.has(&m.name))
     }
 
     /// A mod that is still being downloaded: the first start says so, or the engine did with `Action::Pending`.
@@ -547,11 +534,16 @@ impl Model {
                 text: self.explains(d, value.as_ref()),
                 always: true,
             }),
-            Kind::Choice if d.topic == Topic::Mods => Some(What {
+            // under its name like every mod's, when its row stands among them
+            Kind::Choice | Kind::Switch if d.topic == Topic::Mods && !d.explained => Some(What {
                 text: t(&self.tell_of(d)).to_string(),
                 always: false,
             })
             .filter(|w| !w.text.is_empty()),
+            Kind::Choice if d.explained => Some(What {
+                text: self.explains(d, value.as_ref()),
+                always: true,
+            }),
             _ => None,
         };
 
@@ -646,7 +638,7 @@ impl Model {
             key: RowKey::Setting(d.id.clone()),
             shown,
             group,
-            half: false,
+            half: switch && group == Some(Group::Fix),
             waits: shown && !can,
             coming: self.awaited(&self.row_mod(d)),
             name: t(&d.name).to_string(),
@@ -704,9 +696,10 @@ impl Model {
         RowView {
             key: RowKey::Mod(m.name.clone()),
             shown: group.is_none_or(|g| g == ui.group)
-                && (topic != Topic::Graphics || ui.part == GraphicsPart::Main),
+                && (topic != Topic::Graphics || ui.part == GraphicsPart::Main)
+                && self.pack.listed(s, m),
             group,
-            half: listed && m.group != Group::Fps,
+            half: listed && matches!(m.group, Group::Fix | Group::Qol),
             waits: false,
             coming,
             name: t(&m.name).to_string(),
@@ -828,7 +821,6 @@ impl Model {
                     add(id, kind, &mut rows, &mut told);
                 }
                 add("snow", Kind::Choice, &mut rows, &mut told);
-                add("hide", Kind::Switch, &mut rows, &mut told);
             }
             Topic::Graphics => {
                 add("res", Kind::Size, &mut rows, &mut told);
@@ -880,7 +872,9 @@ impl Model {
             }
             Topic::Sound => {
                 add("voice", Kind::Slider, &mut rows, &mut told);
-                add("bind", Kind::Switch, &mut rows, &mut told);
+                if p.by("bind").is_some_and(|d| d.topic == topic) {
+                    add("bind", Kind::Switch, &mut rows, &mut told);
+                }
             }
             Topic::Mods => {}
             Topic::Yours => rows.extend(p.skins.iter().map(|k| self.skin_row(k, &mut told))),
@@ -888,13 +882,22 @@ impl Model {
         if topic != Topic::Yours {
             self.pack_rows(topic, &mut rows, &mut told);
         }
+        if topic == Topic::Mods {
+            // the rows that are no mod stand behind the mods of their kind
+            for id in ["hide", "bind"] {
+                if p.by(id).is_some_and(|d| d.topic == topic) {
+                    add(id, Kind::Switch, &mut rows, &mut told);
+                }
+            }
+        }
         (rows, told)
     }
 
     fn groups_bar(&self) -> GroupsBar {
         let ui = &self.ui;
-        let tabs = Group::ALL
-            .into_iter()
+        let tabs = self
+            .pack
+            .kinds()
             .map(|group| {
                 let tip: Vec<String> = self
                     .news(Topic::Mods, Some(group))
@@ -927,14 +930,6 @@ impl Model {
                 } else {
                     t("Explains every mod under its name.")
                 },
-            ),
-            all: link(
-                if self.group_on() {
-                    t("All off")
-                } else {
-                    t("All on")
-                },
-                t("Switches this whole group."),
             ),
         }
     }
@@ -1061,7 +1056,7 @@ impl Model {
         let title = |topic: Topic| match topic {
             // the line has no room for the whole name beside "Network"
             Topic::Sound if network => t("Sound"),
-            _ => t(topic.title()),
+            _ => t(self.pack.title(topic)),
         };
         let tab = |panel: Panel, label: &str, mine: Vec<String>, news: Vec<String>| TabView {
             panel,

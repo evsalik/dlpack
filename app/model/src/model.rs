@@ -161,6 +161,10 @@ impl Model {
         self.pack.follow(&mut self.s);
         crate::flow::after(self, &action, &mut effects);
         self.pack.follow(&mut self.s);
+        // a pack without extras has taken the place of one with them
+        if self.ui.group == Group::Extras && !self.pack.has_extras() {
+            self.ui.group = Group::Fps;
+        }
         self.peek_after();
         self.tuned_after();
         // the name is kept before anything that follows from the action

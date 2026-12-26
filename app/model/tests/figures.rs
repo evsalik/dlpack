@@ -99,9 +99,13 @@ fn every_figure_is_the_packs() {
         ("light brighter", "+2.1% FPS"),
         ("low", "+1.4% FPS"),
         ("snow off", "+1.5% FPS"),
-        ("hide", "−1.1% FPS"),
     ];
     assert_eq!(labels(&mut m, Panel::Map), those(&map));
+    // the Hideout fix stands with the must-have fixes
+    m.apply(Action::Group(Group::Fix));
+    let mut fixes = labels(&mut m, Panel::Mods);
+    fixes.retain(|(name, _)| name == "hide");
+    assert_eq!(fixes, those(&[("hide", "−1.1% FPS")]));
     // the words for a missing figure go where there is one
     let tip = |row: &str, v: &str| {
         let row = m.pack.by(row).unwrap();

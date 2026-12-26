@@ -1,13 +1,13 @@
-//! The Mods panel: three kinds of mod, "What they do", and rows of which two can stand side by
+//! The Mods panel: the kinds of mod, "What they do", and rows of which two can stand side by
 //! side.
 
 use std::borrow::Cow;
 use std::rc::Rc;
 
-use dlpack_kit::gpui::{AnyElement, SharedString, Window, div, prelude::*};
+use dlpack_kit::gpui::{AnyElement, SharedString, div, prelude::*};
 use dlpack_kit::motion::{ARRIVE_MS, ARRIVE_SLIDE, arrived};
-use dlpack_kit::{Column, Dot, Key, Kit, Link, Look, Place, SwitchRow, Tab, Tabs, Type, coming, z};
-use dlpack_model::view::{Control, GroupTab, GroupsBar, LinkView, RowView};
+use dlpack_kit::{Column, Dot, Key, Link, Look, Place, SwitchRow, Tab, Tabs, Type, coming, z};
+use dlpack_model::view::{Control, GroupTab, GroupsBar, RowView};
 use dlpack_model::{Action, Group};
 use dlpack_words::t;
 
@@ -19,8 +19,6 @@ use crate::{PAD, ROW, Send};
 pub const BAR: f32 = 52.0;
 pub const TABS_TOP: f32 = 6.0;
 const LINKS_TOP: f32 = 14.0;
-/// Between "What they do" and the plate "All off" at the right.
-const LINKS_GAP: f32 = 16.0;
 
 /// Which kind of mod or part of Graphics was open in the last picture, and from which side the rows
 /// of this one come: 1 from the right, -1 from the left.
@@ -30,7 +28,7 @@ struct Side {
 }
 
 /// The bar above the rows, as wide as the window.
-pub fn bar(view: &GroupsBar, send: &Send, kit: &Kit, window: &Window) -> AnyElement {
+pub fn bar(view: &GroupsBar, send: &Send) -> AnyElement {
     let open = view.tabs.iter().position(|tab| tab.open);
     let groups: Vec<Group> = view.tabs.iter().map(|tab| tab.group).collect();
     let tabs = Tabs::thin("settings-groups")
@@ -42,40 +40,23 @@ pub fn bar(view: &GroupsBar, send: &Send, kit: &Kit, window: &Window) -> AnyElem
             let send = send.clone();
             move |n: &usize, window, cx| send(Action::Group(groups[*n]), window, cx)
         });
-    let link = |name: &'static str, view: &LinkView, action: Action| {
+    let what = Link::new("settings-what", view.what.label.clone()).on_click({
         let send = send.clone();
-        let link = Link::new(name, view.label.clone())
-            .on_click(move |_, window, cx| send(action.clone(), window, cx));
-        match hint(&view.hint) {
-            Some(hint) => link.hint(hint),
-            None => link,
-        }
+        move |_, window, cx| send(Action::What, window, cx)
+    });
+    let what = match hint(&view.what.hint) {
+        Some(hint) => what.hint(hint),
+        None => what,
     };
-    let what = link("settings-what", &view.what, Action::What)
+    let what = what
         .look(Look::Unfolds)
         .lit(view.telling)
         .opens(Some(view.telling));
-    // "All off" and "All on" are one plate's width, and "What they do" does not move with them
-    let all_words = [t("All off"), t("All on"), &view.all.label]
-        .map(|words| kit.width(window, words, Type::SMALL))
-        .into_iter()
-        .fold(0.0, f32::max);
-    let all = link("settings-all", &view.all, Action::GroupAll)
-        .look(Look::Does(None))
-        .min_width(all_words)
-        .middle();
-    let all_room = all_words + Look::Does(None).extra();
-    let right = PAD + ROW;
-    let place = |right_edge: f32, link: Link| {
-        let from_right = 2.0 * PAD + ROW - right_edge;
-        div().right(z(from_right)).child(link).at(LINKS_TOP)
-    };
     div()
         .relative()
         .size_full()
         .child(div().absolute().left(z(PAD)).child(tabs).at(TABS_TOP))
-        .child(place(right - all_room - LINKS_GAP, what))
-        .child(place(right, all))
+        .child(div().right(z(PAD)).child(what).at(LINKS_TOP))
         .into_any_element()
 }
 

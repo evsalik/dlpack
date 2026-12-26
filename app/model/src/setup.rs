@@ -172,7 +172,7 @@ impl Default for Skin {
 #[serde(default)]
 pub struct ModInfo {
     pub name: String,
-    /// "fps", "fix" or "qol".
+    /// "fps", "fix", "qol" or "extras".
     pub group: String,
     pub tip: String,
     /// The gain as a row shows it: "" for none, "0" for one that was measured as nothing, "~" in front of an estimate.

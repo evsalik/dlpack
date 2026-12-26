@@ -107,15 +107,13 @@ pub struct RowsPanel {
     pub foot: Foot,
 }
 
-/// The line above the mods: three kinds, "What they do" and "All on".
+/// The line above the mods: the kinds and "What they do".
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
 pub struct GroupsBar {
     pub tabs: Vec<GroupTab>,
     /// "What they do" is open.
     pub telling: bool,
     pub what: LinkView,
-    /// "All off" when every mod of the open kind is on, else "All on".
-    pub all: LinkView,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]

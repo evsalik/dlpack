@@ -10,7 +10,7 @@ use super::say::{self, Labels};
 use super::{Block, Link, LinkPiece, MineBar, Piece, Say, SayKind, State, clean};
 use crate::action::{Cue, Effect, Focus};
 use crate::model::Model;
-use crate::pack::{Group, Setting, Topic};
+use crate::pack::{Group, Pack, Setting, Topic};
 use crate::picks::Picks;
 use crate::range::span;
 use crate::rules::Neighbour;
@@ -379,7 +379,7 @@ pub(crate) fn plan(model: &Model) -> Vec<Block> {
             .collect();
         if !values.is_empty() {
             let way = piece(Link::Go(n), t("Take me there"));
-            out.push(Block::Say(Say::new(t(place.title()), values).go(way)));
+            out.push(Block::Say(Say::new(t(place.title(&model.pack)), values).go(way)));
         }
     }
     if !now.is_empty() {
@@ -394,7 +394,9 @@ pub(crate) fn plan(model: &Model) -> Vec<Block> {
         for place in PLACES {
             let values: Vec<Piece> = here(model, &old, place).map(|c| c.chip(String::new())).collect();
             if !values.is_empty() {
-                out.push(Block::Say(Say::new(t(place.title()), values).kind(SayKind::Past)));
+                out.push(Block::Say(
+                    Say::new(t(place.title(&model.pack)), values).kind(SayKind::Past),
+                ));
             }
         }
         out.push(link(Link::Undo, t("Put mine back")));
@@ -410,10 +412,11 @@ enum Place {
 }
 
 /// The categories in the order of "Full list".
-const PLACES: [Place; 8] = [
+const PLACES: [Place; 9] = [
     Place::Group(Group::Fps),
     Place::Group(Group::Fix),
     Place::Group(Group::Qol),
+    Place::Group(Group::Extras),
     Place::Tab(Topic::Map),
     Place::Tab(Topic::Graphics),
     Place::Tab(Topic::Network),
@@ -422,10 +425,10 @@ const PLACES: [Place; 8] = [
 ];
 
 impl Place {
-    fn title(self) -> &'static str {
+    fn title(self, pack: &Pack) -> &'static str {
         match self {
             Place::Group(g) => g.title(),
-            Place::Tab(t) => t.title(),
+            Place::Tab(t) => pack.title(t),
         }
     }
 }

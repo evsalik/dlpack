@@ -66,17 +66,6 @@ fn every_mod_with_a_figure_moves_it() {
     }
 }
 
-/// gain.js 1: "All on" and "All off" count like single clicks.
-#[test]
-fn a_whole_group_moves_it() {
-    let mut p = Page::open(Who::First);
-    p.mods(Group::Fps).switch("Flat HP bars");
-    for now in ["about +52% FPS", "about +19% FPS", "about +52% FPS"] {
-        p.act(Action::GroupAll);
-        assert_eq!(total(&p), now);
-    }
-}
-
 /// gain.js 1: what the pack has no figure for counts nothing, as on the finished screen.
 #[test]
 fn without_a_figure_it_counts_nothing() {

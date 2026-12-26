@@ -87,7 +87,8 @@ fn rows(model: &mut Model) -> Vec<RowView> {
         model.apply(Action::Toggle(panel));
         // Mods shows one kind at a time and Graphics one part; the other tabs are the same whatever they are
         if panel == Panel::Mods {
-            for group in Group::ALL {
+            let kinds: Vec<Group> = model.pack.kinds().collect();
+            for group in kinds {
                 model.apply(Action::Group(group));
                 rows.extend(model.view().rows.expect("a panel with rows").rows);
             }
@@ -303,11 +304,17 @@ fn no_name_of_a_pack_mod_is_cut() {
     let mods = setup["mods"].as_array_mut().expect("mods");
     mods.retain(|m| of_pack.iter().any(|p| p["name"] == m["name"]));
     for p in of_pack {
-        let Some(group) = p["category"].as_str() else {
+        // where it is listed, as the engine says it
+        let Some(group) = p["section"].as_str().or(p["category"].as_str()) else {
             continue; // a setting of another tab, shown under the setting's own words
         };
         match mods.iter_mut().find(|m| m["name"] == p["name"]) {
-            Some(there) => there["group"] = group.into(),
+            Some(there) => {
+                there["group"] = group.into();
+                if let Some(tab) = p["tab"].as_str() {
+                    there["tab"] = tab.into();
+                }
+            }
             None => mods.push(json!({ "name": p["name"], "group": group, "tip": "", "fps": "",
                 "tab": "mods", "about": "", "start": true, "recommended": true, "at": [] })),
         }
@@ -321,7 +328,8 @@ fn no_name_of_a_pack_mod_is_cut() {
 
     let width = fonts();
     let mut seen = Vec::new();
-    for group in Group::ALL {
+    let kinds: Vec<Group> = model.pack.kinds().collect();
+    for group in kinds {
         model.apply(Action::Group(group));
         for row in model.view().rows.expect("a panel with rows").rows {
             if !row.shown {
@@ -352,7 +360,7 @@ fn no_name_of_a_pack_mod_is_cut() {
     // the two with choices of their own are named by their setting
     for p in of_pack
         .iter()
-        .filter(|p| p["category"].is_string() && p.get("choice").is_none())
+        .filter(|p| p["category"].is_string() && p.get("choice").is_none() && p.get("tab").is_none())
     {
         let name = p["name"].as_str().expect("a name");
         assert!(seen.iter().any(|row| row == name), "{name} has no row: {seen:?}");

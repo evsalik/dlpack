@@ -4,9 +4,8 @@
 //! longest list, the scrolling of the versions (all T2), and every check of the ring around what has the
 //! focus (T3).
 
-use crate::page::{Page, against, on, words};
+use crate::page::{Page, against, words};
 use crate::pc::{Who, changed, setup, with};
-use dlpack_model::view::RowKey;
 use dlpack_model::{Action, Group, Panel};
 use serde_json::{Value, json};
 
@@ -42,15 +41,14 @@ fn fresh_groups(p: &Page) -> Vec<String> {
 #[test]
 fn a_dot_where_something_is_new() {
     let mut p = mine();
-    assert_eq!(p.fresh_tabs(), ["Map", "Mods"]);
+    assert_eq!(p.fresh_tabs(), ["Mods"]);
     p.tab(Panel::Mods);
-    assert_eq!(
-        p.fresh_tabs(),
-        ["Map", "Mods"],
-        "still there while it is looked at"
-    );
+    assert_eq!(p.fresh_tabs(), ["Mods"], "still there while it is looked at");
     assert_eq!(fresh_groups(&p), ["Must-have fixes", "Quality of life"]);
-    assert_eq!(p.group_tab(Group::Fix).tip, ["New: Vindicta scope"]);
+    assert_eq!(
+        p.group_tab(Group::Fix).tip,
+        ["New: Hideout fix", "New: Vindicta scope"]
+    );
     assert_eq!(p.group_tab(Group::Qol).tip, ["New: No air move indicator"]);
     assert!(
         p.group_tab(Group::Fix).open,
@@ -84,15 +82,11 @@ fn a_dot_goes_when_it_was_seen() {
         "the scope was on the screen"
     );
     p.mods(Group::Qol);
-    assert_eq!(p.fresh_tabs(), ["Map", "Mods"]);
+    assert_eq!(p.fresh_tabs(), ["Mods"], "it is looked at right now");
     p.mods(Group::Fix);
     assert_eq!(fresh_groups(&p), Vec::<String>::new());
-    assert_eq!(p.fresh_tabs(), ["Map"], "nothing new is left on the Mods tab");
+    assert_eq!(p.fresh_tabs(), Vec::<String>::new(), "nothing new is left");
     assert_eq!(words(&p.mod_row("Vindicta scope")), "New");
-    p.click_tab(Panel::Map);
-    assert_eq!(p.fresh_tabs(), ["Map"], "it is looked at right now");
-    p.click_tab(Panel::Map);
-    assert_eq!(p.fresh_tabs(), Vec::<String>::new());
 }
 
 /// tabs.js 1: something else that is new brings the dot back, and names only that. What was seen stays seen.
@@ -110,30 +104,6 @@ fn another_new_thing_brings_the_dot_back() {
         p.tab_view(Panel::Mods).tip,
         ["New: HUD++", "Sound update cap off"]
     );
-}
-
-// ---- 2. the two links beside them
-
-/// tabs.js 2: "All off" switches every mod of the open kind off and is "All on" then, and the other way
-/// round.
-#[test]
-fn all_off_and_all_on() {
-    let mut p = mine();
-    p.tab(Panel::Mods);
-    let fixes = |p: &Page| -> Vec<bool> {
-        let rows = p.panel().rows.into_iter();
-        rows.filter(|r| r.shown && matches!(r.key, RowKey::Mod(_)))
-            .map(|r| on(&r))
-            .collect()
-    };
-    assert_eq!(p.groups().all.label, "All off");
-    p.act(Action::GroupAll);
-    assert_eq!(p.groups().all.label, "All on");
-    assert_eq!(fixes(&p), [false; 5]);
-    assert!(p.s().has("HUD++"), "another kind stays as it is");
-    p.act(Action::GroupAll);
-    assert_eq!(p.groups().all.label, "All off");
-    assert_eq!(fixes(&p), [true; 5]);
 }
 
 // ---- 3. "changes from recommended" on its own, "Full list" as the last tab
@@ -311,12 +281,9 @@ fn a_dot_on_every_tab_with_a_change() {
         let mut p = five_changes(setup);
         p.skin("Ivy skin");
         assert_eq!(p.mine_tabs(), ["Map", "Graphics", "Mods", "Your mods"]);
-        assert_eq!(p.fresh_tabs(), ["Map", "Mods"]);
+        assert_eq!(p.fresh_tabs(), ["Mods"]);
         for (panel, tip) in [
-            (
-                Panel::Map,
-                &["New: Hideout fix", "Sol version: 1.1", "Snow: None"][..],
-            ),
+            (Panel::Map, &["Sol version: 1.1", "Snow: None"][..]),
             (
                 Panel::Graphics,
                 &["Field of view: 1.75", "Draw distance: Game's own"],
@@ -325,6 +292,7 @@ fn a_dot_on_every_tab_with_a_change() {
             (
                 Panel::Mods,
                 &[
+                    "New: Hideout fix",
                     "New: Vindicta scope",
                     "New: No air move indicator",
                     "Sound update cap off",

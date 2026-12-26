@@ -280,14 +280,7 @@ fn every_setting_is_on_its_tab() {
     let ids: Vec<&str> = p.pack().settings.iter().map(|d| d.id.as_str()).collect();
     assert_eq!(ids, SETTINGS);
     p.tab(Panel::Map).pick("light", "sol");
-    let map = [
-        "Lighting",
-        "Sol version",
-        "Sol colours",
-        "Low detail map",
-        "Snow",
-        "Hideout fix",
-    ];
+    let map = ["Lighting", "Sol version", "Sol colours", "Low detail map", "Snow"];
     assert_eq!(settings_seen(&p), map);
     p.tab(Panel::Graphics);
     let graphics = [
@@ -696,33 +689,6 @@ fn mods_show_their_gain() {
     }
 }
 
-/// main.js 1 ("group off"): the link switches every mod of the open kind, also the two that are rows of
-/// choices.
-#[test]
-fn a_whole_kind_of_mod_off_and_on() {
-    let mut p = Page::open(Who::Yours);
-    for group in Group::ALL {
-        p.mods(group);
-        assert_eq!(p.groups().all.label, "All off", "{group:?}");
-        let others = |p: &Page| -> Vec<(String, bool)> {
-            let other = p.pack().mods.iter().filter(|m| m.group != group);
-            other.map(|m| (m.name.clone(), p.s().has(&m.name))).collect()
-        };
-        let before = others(&p);
-        for (now, label) in [(false, "All on"), (true, "All off")] {
-            p.act(Action::GroupAll);
-            let all: Vec<_> = p.pack().mods.iter().filter(|m| m.group == group).collect();
-            assert!(all.iter().all(|m| p.s().has(&m.name) == now), "{group:?} {now}");
-            assert_eq!(others(&p), before, "{group:?}: the other kinds stay");
-            assert_eq!(p.groups().all.label, label, "{group:?}");
-            if group == Group::Qol {
-                assert_eq!(p.val("flash"), if now { "classic" } else { "off" });
-                assert_eq!(p.val("thick"), if now { "1" } else { "off" });
-            }
-        }
-    }
-}
-
 /// main.js 1: each own mod can be switched off.
 #[test]
 fn own_mods_can_be_switched_off() {
@@ -877,10 +843,13 @@ fn the_preset_in_the_game_is_outlined() {
 #[test]
 fn tabs_with_something_new() {
     let mut p = Page::open(Who::Yours);
-    assert_eq!(p.fresh_tabs(), ["Map", "Mods"]);
-    assert_eq!(p.tab_view(Panel::Map).tip, ["New: Hideout fix", "Snow: None"]);
-    assert_eq!(p.tab_view(Panel::Mods).tip, ["New: No air move indicator"]);
-    p.tab(Panel::Map);
+    assert_eq!(p.fresh_tabs(), ["Mods"]);
+    assert_eq!(p.tab_view(Panel::Map).tip, ["Snow: None"]);
+    assert_eq!(
+        p.tab_view(Panel::Mods).tip,
+        ["New: Hideout fix", "New: No air move indicator"]
+    );
+    p.mods(Group::Fix);
     let marked: Vec<String> = p
         .panel()
         .rows
