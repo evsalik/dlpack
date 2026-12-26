@@ -1,3 +1,12 @@
+2.2.1 (26 Dec)
+- A skin mod put in by hand no longer counts as your own draw distance
+- Clicking Install again and again no longer closes the app when it finishes
+- A very long name of your own mod is shown whole at the foot, inside the window
+- A new pack or app version is found as soon as you start the app, not up to 5 minutes after it is out
+- A mod you switch on beyond the recommended ones now counts as your change
+- Clicking Undo or Remove again and again no longer closes the app when it finishes
+- A mod file that can't be read no longer has a full stop in front of its description
+
 2.2.0 (26 Dec)
 - A new player gets a short introduction on the first start
 - "Start clean" takes out the config and commands you had from before
