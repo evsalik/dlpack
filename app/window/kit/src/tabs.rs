@@ -228,7 +228,7 @@ impl RenderOnce for Tabs {
             let colour = mix(col(MID), col(INK), lit.max(on));
             let focus = stop(k, window, cx);
             // of the thin ones Tab only comes to the open one
-            let walked_to = thick || open.map_or(i == 0, |open| open == i);
+            let walked_to = !kit.is_still() && (thick || open.map_or(i == 0, |open| open == i));
             let mut one = div()
                 .id(("tab", i))
                 .role(if thick { Role::Button } else { Role::Tab })

@@ -161,8 +161,10 @@ pub struct Stop {
 pub fn stop(key: Key, window: &Window, cx: &mut App) -> Stop {
     let kit = Kit::of(cx);
     let handle = kit.focus_handle(key, cx);
-    let focused = handle.is_focused(window);
-    kit.stop_drawn(key, focused);
+    let focused = handle.is_focused(window) && !kit.is_still();
+    if !kit.is_still() {
+        kit.stop_drawn(key, focused);
+    }
     let ring = kit.walking() && focused;
     if ring {
         kit.ring_stop(key);

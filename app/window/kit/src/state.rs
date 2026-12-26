@@ -7,7 +7,7 @@ use std::hash::{Hash, Hasher};
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
-use dlpack_motion::{Bez, Elastic, FADE_MS, Gentle, LIGHT_MS, Tween, Unroll};
+use dlpack_motion::{Bez, Elastic, FADE_MS, Gentle, LIGHT_MS, Settle, Tween, Unroll};
 use gpui::{App, Bounds, ElementId, FocusHandle, Global, Pixels, SharedString, TextRun, Window, black, font};
 
 use crate::scale::{set_zoom, z, zoom};
@@ -87,6 +87,9 @@ struct State {
     strips: HashMap<Key, Elastic>,
     gentles: HashMap<Key, Gentle>,
     unrolls: HashMap<Key, Unroll>,
+    settles: HashMap<Key, Settle>,
+    /// What is drawn now is not to be walked to by Tab.
+    still: bool,
     /// What last changed for a key, and when.
     changes: HashMap<Key, (u64, Option<f64>)>,
     /// For what plays once each time it comes: which time this is, and when it began. Kept while it is not drawn,
@@ -174,6 +177,8 @@ impl State {
             strips: HashMap::new(),
             gentles: HashMap::new(),
             unrolls: HashMap::new(),
+            settles: HashMap::new(),
+            still: false,
             changes: HashMap::new(),
             turns: HashMap::new(),
             asked: HashSet::new(),
@@ -216,6 +221,9 @@ impl State {
         for u in self.unrolls.values_mut() {
             u.step(now);
         }
+        for s in self.settles.values_mut() {
+            s.step(now);
+        }
     }
 
     /// Forgets the parts that were not in the last picture. A part that is not drawn any more
@@ -229,6 +237,7 @@ impl State {
         self.strips.retain(|key, _| asked.contains(key));
         self.gentles.retain(|key, _| asked.contains(key));
         self.unrolls.retain(|key, _| asked.contains(key));
+        self.settles.retain(|key, _| asked.contains(key));
         self.changes.retain(|key, _| asked.contains(key));
         self.places.retain(|key, _| asked.contains(key));
 
@@ -256,6 +265,7 @@ impl State {
 
     fn moving(&self, now: f64) -> bool {
         self.rolling()
+            || self.settles.values().any(Settle::moving)
             || self.turning
             || self.tweens.values().any(|t| t.moving(now))
             || self.strips.values().any(|e| e.moving(now))
@@ -379,6 +389,37 @@ impl Kit {
     /// Whether something is opening or shutting. The light on rows is off meanwhile.
     pub fn rolling(&self) -> bool {
         self.0.borrow().rolling()
+    }
+
+    // ---- a height that glides ----
+
+    /// How much to add to the true height that goes by this key, so that what is shown glides after a jump.
+    /// Ask at every picture, also when there was none.
+    pub fn settle(&self, key: Key) -> f32 {
+        let mut s = self.0.borrow_mut();
+        s.asked.insert(key);
+        s.settles.get(&key).map_or(0.0, |settle| settle.off() as f32)
+    }
+
+    /// The true height jumped: `by` is the old one minus the new one.
+    pub fn settle_jump(&self, key: Key, by: f32) {
+        let mut s = self.0.borrow_mut();
+        let now = s.now();
+        s.settles.entry(key).or_default().jump(now, f64::from(by));
+    }
+
+    /// The height is the true one at once.
+    pub fn settle_stop(&self, key: Key) {
+        self.0.borrow_mut().settles.remove(&key);
+    }
+
+    /// While `on`, the Tab key has no stop in what is drawn. For [`crate::Unheard`].
+    pub(crate) fn still(&self, on: bool) {
+        self.0.borrow_mut().still = on;
+    }
+
+    pub(crate) fn is_still(&self) -> bool {
+        self.0.borrow().still
     }
 
     // ---- keys and pointer ----
@@ -725,10 +766,12 @@ impl Kit {
     /// The focus handle of a part: a stop for the Tab key.
     pub fn focus_handle(&self, key: Key, cx: &mut App) -> FocusHandle {
         let mut s = self.0.borrow_mut();
+        let still = s.still;
         s.focus
             .entry(key)
             .or_insert_with(|| cx.focus_handle().tab_index(0).tab_stop(true))
             .clone()
+            .tab_stop(!still)
     }
 
     /// The stop `key` is in this picture, `focused` or not. Every part that is a stop says so, in the order
