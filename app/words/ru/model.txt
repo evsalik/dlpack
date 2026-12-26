@@ -86,7 +86,7 @@ As you have it now.	Как у вас сейчас.
 Your own mix	Своя смесь
 {version} · Practice	{version} · Тестовый режим
 # the window's own rows and mods (rows.rs)
-Voice lines and pain sounds only. Pings stay as they are.	Только реплики и крики боли. Сигналы остаются как были.
+Voice lines and pain sounds only. Pings stay as they are.	Только войслайны и крики боли. Пинги остаются как были.
 Headshot-only hit flash	Хедшот-вспышка
 Body hits never flash, headshots do.	Попадания в тело не подсвечиваются, хедшоты подсвечиваются.
 off	выкл.
@@ -196,11 +196,11 @@ Far Z 6000: the far skyline is not drawn.	Far Z 6000: дальний гориз�
 Game's own	Как в игре
 Everything is drawn, however far.	Рисуется всё, на любом расстоянии.
 Hero voices	Голоса героев
-Voice lines and pain sounds. Pings stay as they are.	Реплики и крики боли. Сигналы остаются как были.
+Voice lines and pain sounds. Pings stay as they are.	Войслайны и крики боли. Пинги остаются как были.
 Valve's own volume.	Обычная громкость Valve.
-IAD (instant air dash) keybind	Бинд IAD (мгновенный рывок в воздухе)
-Mouse wheel down does an instant air dash and bhop.	Колесо мыши вниз: мгновенный рывок в воздухе и банни-хоп.
-One notch down on the mouse wheel does an instant air dash and bhop.	Один щелчок колеса вниз делает мгновенный рывок в воздухе и банни-хоп.
+IAD (instant air dash) keybind	Бинд IAD (мгновенный дэш в воздухе)
+Mouse wheel down does an instant air dash and bhop.	Колесо мыши вниз: мгновенный дэш в воздухе и банни-хоп.
+One notch down on the mouse wheel does an instant air dash and bhop.	Один щелчок колеса вниз делает мгновенный дэш в воздухе и банни-хоп.
 Your mouse wheel stays as you have it.	Колесо мыши остаётся как у вас.
 Sound update cap	Реже обновлять звук
 Updates positional sound less often. Not audible.	Позиционный звук обновляется реже. На слух не заметно.
@@ -226,8 +226,8 @@ No camera shake	Без тряски камеры
 No screen shake from abilities, bosses and objectives.	Экран не трясётся от способностей, боссов и целей.
 No UI blur	Без размытия меню
 No blur behind menus and HUD, which can cut stutter.	Нет размытия за меню и HUD, из-за которого бывают статтеры.
-No air move indicator	Без значков рывка
-Hides the air jump and dash pips by the stamina bar.	Прячет значки прыжка и рывка в воздухе у полоски выносливости.
+No air move indicator	Без значков дэша
+Hides the air jump and dash pips by the stamina bar.	Прячет значки прыжка и дэша в воздухе у полоски стамины.
 No music, quieter guns	Без музыки, тише
 No music, quieter deaths, your own gun 5 dB quieter.	Без музыки, тише смерти, ваше оружие тише на 5 дБ.
 Kill sounds	Звуки убийств
@@ -237,7 +237,7 @@ Builds editor, draft, profile, Watch page, scoreboard.	Редактор сбор
 lowest	минимум
 highest	максимум
 Brighter lighting	Яркое освещение
-Voice lines	Реплики героев
+Voice lines	Войслайны героев
 Daytime maps by Mesh82023. 1 GB, once.	Дневные карты от Mesh82023. 1 ГБ, один раз.
 From CompLock's tests and our estimate for the settings, not measured on this PC	Моды: по тестам CompLock, настройки: наша оценка. На этом ПК не замерен
 # the window's own short lines under a mod's name (shell/src/pack.rs): shown through the rows

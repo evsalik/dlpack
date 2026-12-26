@@ -347,17 +347,23 @@ fn the_voices_are_recommended_by_650_only() {
 }
 
 /// e2e-packs.js 3: with the defaults of 6.5.0 in the game, 6.6.0 recommends two things differently and
-/// nothing else. The three mods it no longer recommends stay on and are no change.
+/// nothing else in its rows. The mods it no longer recommends stay on. The two that are optional now count as
+/// changes (the page did not count them); the 4:3 menu fixes, recommended at 4:3, do not.
 #[test]
 fn the_update_brings_two_changes() {
     let mut p = Page::with(update());
     assert_eq!(p.pack().changes(p.s()), ["flash", "thick"]);
-    assert_eq!(p.changes(), 2);
+    assert_eq!(p.changes(), 4);
     assert_eq!(off(&p), Vec::<&str>::new());
     assert_eq!(p.mine_tabs(), ["Mods"]);
     assert_eq!(
         p.tab_view(Panel::Mods).tip,
-        ["Headshot-only hit flash: Whole body", "Outline width: 1.5x"]
+        [
+            "Headshot-only hit flash: Whole body",
+            "Outline width: 1.5x",
+            "No music, quieter guns on",
+            "Kill sounds on"
+        ]
     );
     p.mods(Group::Qol);
     assert_eq!(read(&p, "flash"), ["Off", "Whole body <", "Classic *"]);
@@ -372,7 +378,7 @@ fn the_update_brings_two_changes() {
     }
 }
 
-/// e2e-packs.js 3: "everything recommended" changes only those two.
+/// e2e-packs.js 3: "everything recommended" changes only those two, and takes the optional mods out.
 #[test]
 fn everything_recommended_after_the_update() {
     let p = Page::with(update());
@@ -381,29 +387,32 @@ fn everything_recommended_after_the_update() {
     let mut wanted = p.s().clone();
     wanted.set("flash", "classic");
     wanted.set("thick", "1");
+    for name in ["No music, quieter guns", "Kill sounds"] {
+        wanted.mods.insert(name.to_string(), false);
+    }
     assert_eq!(s, wanted);
 }
 
-const PLAN: &str =
-    "Headshot-only hit flash Whole body, recommended Classic | Outline width 1.5x, recommended 1x";
+const PLAN: &str = "Headshot-only hit flash Whole body, recommended Classic | \
+    Outline width 1.5x, recommended 1x | On No music, quieter guns, Kill sounds";
 
 /// e2e-packs.js 3: 6.6.0 comes in while the window is open. The picks stay, and the list has those two lines
-/// and nothing else.
+/// and the two optional mods, nothing else.
 #[test]
 fn the_update_arrives_in_the_open_window() {
     let mut p = Page::with(in_game("6.5.0"));
     assert_eq!(p.sub(), "20 mods, recommended settings");
     p.arrives(update(), "12:41");
     assert_eq!(p.heading(), "Pack 6.6.0 is ready");
-    assert_eq!(p.sub_links(), ["What's new", "2 changes"]);
+    assert_eq!(p.sub_links(), ["What's new", "4 changes"]);
     assert_eq!((p.val("flash"), p.val("thick")), ("full".into(), "1.5".into()));
-    p.press("2 changes");
+    p.press("4 changes");
     assert_eq!(p.lines(), [format!("Your picks: {PLAN}")]);
     assert_eq!(p.panel_links(), ["Use everything recommended"]);
 }
 
 /// e2e-packs.js 3: an install of the update keeps the picks. "Use everything recommended" then changes the
-/// two, and after another install nothing differs any more.
+/// two rows and takes the two optional mods out, and after another install nothing differs any more.
 #[test]
 fn the_update_is_installed_and_then_everything_recommended() {
     let worked = || json!({"ok": true, "title": "", "why": "", "notes": []});
@@ -414,14 +423,16 @@ fn the_update_is_installed_and_then_everything_recommended() {
     let mut p = Page::with(update());
     p.install(kept.clone(), worked()).press("Change something");
     assert_eq!((p.val("flash"), p.val("thick")), ("full".into(), "1.5".into()));
-    p.press("2 changes from recommended")
+    p.press("4 changes from recommended")
         .press("Use everything recommended");
     assert_eq!(p.says("Your old picks").as_deref(), Some(PLAN));
     assert_eq!((p.val("flash"), p.val("thick")), ("classic".into(), "1".into()));
-    assert_eq!(off(&p), Vec::<&str>::new());
-    p.install(picked(kept, json!({"flash": "classic", "thick": "1"})), worked());
+    let optional = ["No music, quieter guns", "Kill sounds"];
+    assert_eq!(off(&p), optional);
+    let done = json!({"flash": "classic", "thick": "1", "mods": {optional[0]: false, optional[1]: false}});
+    p.install(picked(kept, done), worked());
     p.press("Change something");
-    assert_eq!(p.sub(), "20 mods, recommended settings");
+    assert_eq!(p.sub(), "18 mods, recommended settings");
 }
 
 // ---- 4. Project Sol with one of its colours through the update
@@ -498,7 +509,11 @@ fn four_switches_after_the_update() {
         assert!(!on(&p.row(id)), "{id}");
         assert_eq!(words(&p.row(id)), "", "{id}");
     }
-    assert_eq!(p.changes(), 2, "none of them is a change");
+    assert_eq!(
+        p.changes(),
+        4,
+        "none of them is a change: flash, thick and the two optional mods are"
+    );
 }
 
 /// e2e-packs.js 5: a switch the player's pack did not have yet is off, and no news: no dot, no "New".

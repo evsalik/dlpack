@@ -8,6 +8,7 @@
 pub mod back;
 mod backup;
 mod clock;
+mod cut;
 mod digest;
 mod fsops;
 pub mod journal;
@@ -289,10 +290,16 @@ impl Bar {
 
 /// `Write-Log`: a line in the log file; a log that cannot be written is no reason to stop.
 fn log_line(options: &Options, text: &str) {
+    if let Some(path) = &options.log_path {
+        log_to(path, text);
+    }
+}
+
+/// Lies in the folder of the backups.
+pub const LOG_NAME: &str = "install-log.txt";
+
+fn log_to(path: &Path, text: &str) {
     use std::io::Write;
-    let Some(path) = &options.log_path else {
-        return;
-    };
     let line = format!("{}  {text}\r\n", clock::log_time());
     let _ = std::fs::OpenOptions::new()
         .append(true)
@@ -402,6 +409,7 @@ impl Run<'_> {
                 if let Some(slot) = built.get_mut(i) {
                     *slot = Some(out.clone());
                 }
+                cut::copying(&self.env.backup_root, &out, &pj(&ctx.addons_dir, &m.file))?;
                 out
             } else {
                 variants::mod_source(m, &self.env.pack_dir)
@@ -622,6 +630,19 @@ impl Run<'_> {
         })
     }
 
+    /// Only what is on the disk may be noted as done: the power can go right after it.
+    fn settle(&self, record: &Record) {
+        for e in cut::settle_all(record) {
+            self.log_error("Making sure that every file is on the disk", &e);
+        }
+    }
+
+    fn end_cut_list(&self) {
+        if let Err(e) = cut::end(&self.env.backup_root) {
+            self.log_error("Closing the list of this install", &e);
+        }
+    }
+
     /// `Install-Pack`. An error means nothing was changed.
     fn install_pack(&mut self) -> Result<Finished, String> {
         if (self.options.game_running)() {
@@ -648,10 +669,6 @@ impl Run<'_> {
             error = Some(e);
         }
         failed |= checks.iter().any(|c| !c.ok);
-        for path in built.iter().flatten() {
-            let _ = fsops::remove(path);
-        }
-
         // Anything went wrong: put everything back from the backup.
         let mut restore_problems = Vec::new();
         let mut restored = false;
@@ -660,25 +677,42 @@ impl Run<'_> {
             self.progress("Putting your files back...", 50.0);
             restore_problems = backup::restore(&record);
             restored = restore_problems.is_empty();
+            self.settle(&record);
+            // should neither work, the list stays and the next start tries to put everything back once more
+            let mut noted = false;
             if !restored {
                 match self.note_mixed(&record) {
-                    Ok(changed) => (undo, restored) = (changed, !changed),
+                    Ok(changed) => (undo, restored, noted) = (changed, !changed, true),
                     Err(e) => self.log_error("Noting how to undo this failed install", &e),
                 }
             }
             if restored {
                 backup::close_failed(self, &record);
             }
+            if restored || noted {
+                self.end_cut_list();
+            }
         } else {
             self.progress("Cleaning up...", 70.0);
             let maps = self.map_notes(&record);
-            sol::complete_maps(self, &record);
             if let Err(e) = self.write_install_record() {
                 self.log_error("Remembering the picks for the next install", &e);
             }
+            self.settle(&record);
+            // the install is good without its note too: the next start must not take it for one that was cut off
             if let Err(e) = self.note_undo(&record, maps, false) {
                 self.log_error("Noting how to undo this install", &e);
+                self.end_cut_list();
             }
+            // (only now: until the note is written, a cut off install goes back, and needs the old maps. With the note
+            // there, a list that stays has the next start delete the ones that can't be deleted now)
+            if sol::complete_maps(self, &record) {
+                self.end_cut_list();
+            }
+        }
+        // (not before the files are on the disk: what the power leaves of a copy is known by it)
+        for path in built.iter().flatten() {
+            let _ = fsops::remove(path);
         }
         self.advance(100.0);
         Ok(Finished {

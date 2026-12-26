@@ -160,3 +160,27 @@ fn the_line_under_the_heading_counts_the_players_own_mods() {
         assert!(line(&m).ends_with(said), "{own:?}: {}", line(&m));
     }
 }
+
+/// An optional mod is marked neither way on its row, yet the recommended setup does not have it: switched on, it is
+/// a change.
+#[test]
+fn an_optional_mod_switched_on_is_a_change() {
+    let mut m = model(include_str!("setups/installed-1080.json"));
+    assert!(line(&m).ends_with("mods, recommended settings"), "{}", line(&m));
+    m.apply(Action::Mod("Kill sounds".into()));
+    assert!(line(&m).contains("1 change from recommended"), "{}", line(&m));
+    assert!(listed(&mut m).contains("Kill sounds On"), "{}", listed(&mut m));
+    m.apply(Action::Flow(Act::Link(Link::Reset)));
+    assert!(!m.s.has("Kill sounds"));
+    assert!(line(&m).contains("0 changes"), "{}", line(&m));
+}
+
+/// Found in the game after a restart, it counts just the same.
+#[test]
+fn an_optional_mod_already_in_the_game_counts_too() {
+    let mut setup: serde_json::Value =
+        serde_json::from_str(include_str!("setups/installed-1080.json")).unwrap();
+    setup["choices"]["mods"]["Kill sounds"] = json!(true);
+    let m = model(&setup.to_string());
+    assert!(line(&m).contains("1 change from recommended"), "{}", line(&m));
+}

@@ -7,7 +7,6 @@ use dlpack_shell::previews::{self, List, Outcome, Pictures, Previews};
 use dlpack_shell::update::{Redirect, Store, Update};
 use serde_json::{Value, json};
 use std::io::Read;
-use std::net::TcpListener;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::time::Duration;
@@ -539,15 +538,10 @@ fn what_does_not_arrive_holds_back_its_row_only() {
 fn without_a_connection_what_is_here_stays() {
     let (server, store, previews) = setup("offline");
     let (a, b, c) = (picture(1, 900), picture(2, 800), picture(3, 700));
-    // a port nobody listens on
-    let port = TcpListener::bind("127.0.0.1:0")
-        .unwrap()
-        .local_addr()
-        .unwrap()
-        .port();
+    // port 1, where nobody listens: a port that was free a moment ago may be another test's server by now
     let nobody = Redirect {
         inner: HttpDownloader,
-        server: format!("http://127.0.0.1:{port}/"),
+        server: "http://127.0.0.1:1/".into(),
     };
     assert_eq!(previews.run(&nobody, &go(), &mut |_, _| {}), Outcome::Offline);
     assert!(!dir(&store).exists());

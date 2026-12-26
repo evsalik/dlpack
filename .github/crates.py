@@ -4,7 +4,7 @@
   crates.py check    fails when a list no longer says what its Cargo.lock brings in
   crates.py write    writes the lists anew, with the licence files the crates ship (run it on Linux)
 
-The list of the 1.3.x app and the list of the window of app 2.0; one that is not in this checkout is left out.
+A list of a folder that is not in this checkout is left out.
 """
 import json
 import os
@@ -16,12 +16,9 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parent.parent
 # (folder of the workspace, the package whose exe it is, its list)
 LISTS = [
-    ('app', 'dlpack-shell', 'app/shell/ui/licences/Rust-crates.txt'),
     ('app/window', 'dlpack-window', 'app/window/licences/Rust-crates.txt'),
 ]
 RULE = '=' * 100
-# Text that is in no crate's licence file is kept in the list itself, from this heading on.
-KEPT = 'Microsoft WebView2 SDK'
 ROW = re.compile(r'^([A-Za-z0-9_-]+) (\d\S*): (.+?)(?: \(\S+\))?$')
 
 
@@ -66,7 +63,7 @@ def notices(package):
             yield file.name, text
 
 
-def document(packages, old):
+def document(packages):
     copied = [p for p in packages if not p['source']]
     out = ['Rust crates built into DeadlockPack.exe', '',
            f'DeadlockPack.exe is built from these {len(packages)} crates made by other people. Each stays under its own',
@@ -92,9 +89,7 @@ def document(packages, old):
     if missing:
         out += ['', RULE, 'These crates ship no licence file of their own. Their stated licence and authors:', RULE, '']
         out += missing
-    text = '\n'.join(out) + '\n'
-    at = old.find(f'\n{RULE}\n{KEPT}')
-    return text + (old[at:] if at >= 0 else '')
+    return '\n'.join(out) + '\n'
 
 
 def main():
@@ -103,15 +98,14 @@ def main():
     write, stale, looked = sys.argv[1] == 'write', False, 0
     for folder, root, path in LISTS:
         file = REPO / path
-        # the window's list has to be there; the 1.3.x one may not be on this branch yet
-        if not (REPO / folder / 'Cargo.toml').is_file() or (folder == 'app' and not file.is_file()):
+        if not (REPO / folder / 'Cargo.toml').is_file():
             continue
         looked += 1
         packages = crates(folder, root)
         old = file.read_text(encoding='utf-8') if file.is_file() else ''
         if write:
             file.parent.mkdir(parents=True, exist_ok=True)
-            file.write_text(document(packages, old), encoding='utf-8', newline='\n')
+            file.write_text(document(packages), encoding='utf-8', newline='\n')
             print(f'{path}: {len(packages)} crates written')
             continue
         now, then = {row(p) for p in packages}, listed(old)

@@ -13,15 +13,15 @@ Refits the builds editor, item draft, profile, Watch page and post-game scoreboa
 Menu layouts only.	Только раскладка меню.
 
 # No air move indicator
-No air move indicator	Без значков рывка
-Hides the air jump and dash pips by the stamina bar.	Прячет значки прыжка и рывка в воздухе у полоски выносливости.
-Hides the small air jump and dash pips next to the stamina bar, which came with build 6871. The stamina bar stays, and your moves work as before.	Прячет маленькие значки прыжка и рывка в воздухе у полоски выносливости, добавленные в сборке 6871. Полоска выносливости остаётся, движения работают как раньше.
+No air move indicator	Без значков дэша
+Hides the air jump and dash pips by the stamina bar.	Прячет значки прыжка и дэша в воздухе у полоски стамины.
+Hides the small air jump and dash pips next to the stamina bar, which came with build 6871. The stamina bar stays, and your moves work as before.	Прячет маленькие значки прыжка и дэша в воздухе у полоски стамины, добавленные в сборке 6871. Полоска стамины остаётся, движения работают как раньше.
 Hides two small icons.	Скрыты только два маленьких значка.
 
 # HUD++
 HUD++	HUD++
 CompLock's faster HUD, with 4:3 fixes.	Быстрый HUD от CompLock с фиксами для 4:3.
-CompLock's cleaner HUD: cooldowns in seconds, team souls, boss timers, a clean minimap and one running damage total per target. The top bar, lower HUD and minimap redraw 30 times a second, which saves FPS. It has its own settings panel.	Более чистый HUD от CompLock: перезарядка в секундах, души команд, таймеры боссов, чистая миникарта и один общий счётчик урона на каждую цель. Верхняя панель, нижний HUD и миникарта обновляются 30 раз в секунду, что экономит FPS. Есть своя панель настроек.
+CompLock's cleaner HUD: cooldowns in seconds, team souls, boss timers, a clean minimap and one running damage total per target. The top bar, lower HUD and minimap redraw 30 times a second, which saves FPS. It has its own settings panel.	Более чистый HUD от CompLock: кулдауны в секундах, души команд, таймеры боссов, чистая миникарта и один общий счётчик урона на каждую цель. Верхняя панель, нижний HUD и миникарта обновляются 30 раз в секунду, что экономит FPS. Есть своя панель настроек.
 CompLock benchmark (build 6861, Ryzen 7 9800X3D, 1440p low, CPU-bound): +7.9% average, +8.1% 1% lows.	Замер CompLock (сборка 6861, Ryzen 7 9800X3D, 1440p, низкие настройки, упор в процессор): +7,9% в среднем, +8,1% по 1% low.
 DeadlockPack test, build 6959: +8.2% average (margin 1.2), +9.2% 1% lows (margin 4.4).	Замер DeadlockPack, сборка 6959: +8,2% в среднем (погрешность 1,2), +9,2% по 1% low (погрешность 4,4).
 
@@ -52,7 +52,7 @@ A headshot gives the game's orange burst at the hit spot, at half size.	Хедш
 # Flat HP bars
 Flat HP bars	Плоские полоски HP
 Flat bars, yellow for enemies, with a large HP number.	Плоские полоски, у врагов жёлтые, с крупным числом HP.
-jcStani's flat health bars for heroes, yellow for enemies, with a large HP number. Names, stamina pips, the kill streak flame and the Assassinate text are left out, so there is less over each head. Troopers and bosses keep the game's own bars.	Плоские полоски здоровья героев от jcStani, у врагов жёлтые, с крупным числом HP. Имена, деления выносливости, пламя серии убийств и надпись «Контрольный выстрел» убраны, так что над головами меньше лишнего. У солдат и боссов остаются обычные полоски игры.
+jcStani's flat health bars for heroes, yellow for enemies, with a large HP number. Names, stamina pips, the kill streak flame and the Assassinate text are left out, so there is less over each head. Troopers and bosses keep the game's own bars.	Плоские полоски здоровья героев от jcStani, у врагов жёлтые, с крупным числом HP. Имена, деления стамины, пламя серии убийств и надпись «Контрольный выстрел» убраны, так что над головами меньше лишнего. У крипов и боссов остаются обычные полоски игры.
 DeadlockPack test, build 6959: no difference that can be measured (margin 1.1%).	Замер DeadlockPack, сборка 6959: заметной разницы нет (погрешность 1,1%).
 
 # Alive counter
@@ -63,8 +63,8 @@ Runs only when a hero dies or respawns (estimate).	Срабатывает тол
 
 # Souls missing for Quickbuy
 Souls missing for Quickbuy	Не хватает душ
-Souls you still need for the next quickbuy item.	Сколько душ не хватает на следующий предмет быстрой покупки.
-Shows how many souls you still need for your next quickbuy item, right above it. The number goes away when you can buy it. Parts you own and items marked for sale are counted in. Based on Improved Quickbuy by luxus.	Показывает прямо над следующим предметом быстрой покупки, сколько душ на него ещё не хватает. Число пропадает, когда предмет можно купить. Учтены уже купленные компоненты и предметы, отмеченные на продажу. Основано на Improved Quickbuy от luxus.
+Souls you still need for the next quickbuy item.	Сколько душ не хватает на следующий предмет из квикбая.
+Shows how many souls you still need for your next quickbuy item, right above it. The number goes away when you can buy it. Parts you own and items marked for sale are counted in. Based on Improved Quickbuy by luxus.	Показывает прямо над следующим предметом из квикбая, сколько душ на него ещё не хватает. Число пропадает, когда предмет можно купить. Учтены уже купленные компоненты и предметы, отмеченные на продажу. Основано на Improved Quickbuy от luxus.
 Two small checks a second; not measured (estimate).	Две лёгкие проверки в секунду; не замерено (оценка).
 
 # Parry seconds
@@ -153,18 +153,18 @@ CompLock's brighter, flatter light for the map, made by BreadRollius. The dark c
 CompLock benchmark (build 6861, Ryzen 7 9800X3D, 1440p low, CPU-bound): +2.1% average, +1.2% 1% lows.	Замер CompLock (сборка 6861, Ryzen 7 9800X3D, 1440p, низкие настройки, упор в процессор): +2,1% в среднем, +1,2% по 1% low.
 
 # Voice lines
-Voice lines	Реплики героев
-Turns down hero voice lines, pain and effort sounds and the lines at hero pick: 75% is about 2.5 dB quieter, 50% about 6 dB and 25% about 12 dB. Pings and the announcer stay as loud as they are.	Делает тише реплики героев, звуки боли и усилий и фразы при выборе героя: 75% примерно на 2,5 дБ тише, 50% на 6 дБ, 25% на 12 дБ. Сигналы и диктор звучат так же громко.
+Voice lines	Войслайны героев
+Turns down hero voice lines, pain and effort sounds and the lines at hero pick: 75% is about 2.5 dB quieter, 50% about 6 dB and 25% about 12 dB. Pings and the announcer stay as loud as they are.	Делает тише войслайны героев, звуки боли и усилий и войслайны при выборе героя: 75% примерно на 2,5 дБ тише, 50% на 6 дБ, 25% на 12 дБ. Пинги и диктор звучат так же громко.
 Volume only; no FPS change.	Меняется только громкость; на FPS не влияет.
 Hero voices	Голоса героев
-Voice lines and pain sounds. Pings stay as they are.	Реплики и крики боли. Сигналы остаются как были.
-Voice lines and pain sounds only. Pings stay as they are.	Только реплики и крики боли. Сигналы остаются как были.
+Voice lines and pain sounds. Pings stay as they are.	Войслайны и крики боли. Пинги остаются как были.
+Voice lines and pain sounds only. Pings stay as they are.	Только войслайны и крики боли. Пинги остаются как были.
 Valve's own volume.	Обычная громкость Valve.
 
 # Bhop timing and strafe guide
 Bhop timing and strafe guide	Тайминг банни-хопа
 Hop timing sounds and an air strafe needle.	Звуки тайминга прыжков и стрелка для стрейфа в воздухе.
-Grades your bunny hops, short hops and air dashes with a sound and text, and shows a needle for how to steer an air strafe, in matches too. Needs the game's speedometer switched on; the needle also needs a minimap. Options: BHOP TIMING in the Esc menu. No hop sound for scroll wheel jumps. By wouwei (CC BY-NC-ND 4.0).	Оценивает звуком и текстом банни-хопы, короткие прыжки и рывки в воздухе и показывает стрелкой, куда вести стрейф в воздухе, в матчах тоже. Нужен включённый спидометр игры, для стрелки ещё и миникарта. Настройки: BHOP TIMING в меню по Esc. Для прыжков колесом мыши звука нет. Автор: wouwei (CC BY-NC-ND 4.0).
+Grades your bunny hops, short hops and air dashes with a sound and text, and shows a needle for how to steer an air strafe, in matches too. Needs the game's speedometer switched on; the needle also needs a minimap. Options: BHOP TIMING in the Esc menu. No hop sound for scroll wheel jumps. By wouwei (CC BY-NC-ND 4.0).	Оценивает звуком и текстом банни-хопы, короткие прыжки и дэши в воздухе и показывает стрелкой, куда вести стрейф в воздухе, в матчах тоже. Нужен включённый спидометр игры, для стрелки ещё и миникарта. Настройки: BHOP TIMING в меню по Esc. Для прыжков колесом мыши звука нет. Автор: wouwei (CC BY-NC-ND 4.0).
 
 # Project Sol
 Project Sol	Project Sol
@@ -219,7 +219,7 @@ Adds area lights and reflections on rough surfaces. Sol's warm reflections show 
 # switches
 On	Вкл.
 Small things far away	Мелочи вдали
-Crates, golden statues, troopers and their health bars stay visible about twice as far away.	Ящики, золотые статуи, солдаты и их полоски здоровья видны примерно вдвое дальше.
+Crates, golden statues, troopers and their health bars stay visible about twice as far away.	Ящики, золотые статуи, крипы и их полоски здоровья видны примерно вдвое дальше.
 what looks small on the screen is not drawn. More FPS.	мелкое на экране не рисуется. Больше FPS.
 drawn as far away as in the game itself.	рисуется так же далеко, как в самой игре.
 Full hero models	Полные модели героев
@@ -230,9 +230,9 @@ Complete effects	Полные эффекты
 Effects run at the game's own speed and keep their full version in big fights.	Эффекты идут с обычной скоростью игры и остаются полными в больших боях.
 effects end a little early, and simpler ones take their place when much is going on.	эффекты заканчиваются чуть раньше, а в гуще событий заменяются на простые.
 the game's own speed and versions. Their detail stays low.	скорость и версии эффектов из игры. Детализация остаётся низкой.
-Trooper and boss glow	Свечение солдат и боссов
-Troopers, Guardians, Walkers and the Patron have their glowing edge again.	У солдат, стражей, шагоходов и покровителя снова есть светящийся край.
-no glow on troopers and bosses. Troopers keep their thin outline.	солдаты и боссы не светятся. У солдат остаётся тонкая обводка.
+Trooper and boss glow	Свечение крипов и боссов
+Troopers, Guardians, Walkers and the Patron have their glowing edge again.	У крипов, стражей, шагоходов и покровителя снова есть светящийся край.
+no glow on troopers and bosses. Troopers keep their thin outline.	крипы и боссы не светятся. У крипов остаётся тонкая обводка.
 the game's own glow.	свечение из игры.
 Contact shadows	Контактные тени
 Soft dark edges where things touch, so heroes look less pasted on.	Мягкие тёмные края там, где предметы соприкасаются, и герои меньше кажутся наклеенными.
@@ -261,7 +261,7 @@ Normal lights, shadows, sky and fog in the first Hideout after launch. No FPS di
 Fixes the Hideout being lit wrongly on the first load. It switches off 33 gameinfo.gi lines and 2 autoexec.cfg lines that the game only obeys until you first join a game, and turns shadows and live lights on in video.txt. Off puts every line back as 6.4.0 has it.	Чинит неправильный свет в убежище при первой загрузке. Отключает 33 строки gameinfo.gi и 2 строки autoexec.cfg, которые игра слушает только до первого входа в матч, и включает тени и динамический свет в video.txt. «Выкл.» возвращает все строки, как в 6.4.0.
 
 # the key bind, the figures
-Mouse wheel down: instant air dash + bhop	Колесо вниз: рывок в воздухе + банни-хоп
+Mouse wheel down: instant air dash + bhop	Колесо вниз: дэш в воздухе + банни-хоп
 No particle limit	Без лимита частиц
 Measured on one PC, the mods by CompLock. Yours can differ.	Замерено на одном ПК, моды: по тестам CompLock. У вас может отличаться.
 Measured on one PC. Yours can differ.	Замерено на одном ПК. У вас может отличаться.

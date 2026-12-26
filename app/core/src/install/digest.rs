@@ -42,9 +42,60 @@ pub fn sha256(path: &Path) -> Result<Vec<u8>, String> {
     hash::<sha2::Sha256>(path)
 }
 
+/// The SHA-256 of many files, several at a time: `None` for no file. The answers are in the order of the paths.
+pub fn sha256_all(paths: &[Option<&Path>]) -> Vec<Result<Option<String>, String>> {
+    let next = std::sync::atomic::AtomicUsize::new(0);
+    // (more would only wait for the disk)
+    let threads = std::thread::available_parallelism().map_or(1, |n| n.get().min(4));
+    let work = || {
+        let mut out = Vec::new();
+        loop {
+            let i = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            let Some(path) = paths.get(i) else {
+                return out;
+            };
+            let there = path.filter(|p| p.is_file());
+            out.push((i, there.map(|p| sha256(p).map(|h| hex(&h))).transpose()));
+        }
+    };
+    let mut all: Vec<_> = std::thread::scope(|scope| {
+        let others: Vec<_> = (1..threads.min(paths.len())).map(|_| scope.spawn(work)).collect();
+        let mut all = work();
+        for other in others {
+            all.extend(other.join().unwrap_or_else(|e| std::panic::resume_unwind(e)));
+        }
+        all
+    });
+    all.sort_by_key(|(i, _)| *i);
+    all.into_iter().map(|(_, sha)| sha).collect()
+}
+
 /// `Get-FileMd5` (L2519): upper case.
 pub fn md5(path: &Path) -> Result<String, String> {
     hash::<md5::Md5>(path).map(|h| hex(&h))
+}
+
+#[cfg(test)]
+mod all_tests {
+    use super::*;
+
+    #[test]
+    fn many_files_are_hashed_in_their_order() {
+        let root = std::env::temp_dir().join(format!("dlp-hash-all-{}", std::process::id()));
+        std::fs::create_dir_all(&root).unwrap();
+        let paths: Vec<_> = (0..30).map(|i| root.join(format!("{i}"))).collect();
+        for (i, p) in paths.iter().enumerate().filter(|(i, _)| *i != 7) {
+            std::fs::write(p, vec![b'x'; i * 1000]).unwrap();
+        }
+        let mut asked: Vec<Option<&Path>> = paths.iter().map(|p| Some(p.as_path())).collect();
+        asked[3] = None;
+        for (i, sha) in sha256_all(&asked).into_iter().enumerate() {
+            let want = (i != 3 && i != 7).then(|| hex(&sha256_of(&vec![b'x'; i * 1000])));
+            assert_eq!(sha, Ok(want), "{i}");
+        }
+        assert!(sha256_all(&[]).is_empty());
+        std::fs::remove_dir_all(root).unwrap();
+    }
 }
 
 #[cfg(all(test, windows))]
