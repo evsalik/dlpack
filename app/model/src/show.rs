@@ -550,14 +550,7 @@ impl Model {
         let control = match kind {
             Kind::Switch => Control::Switch(SwitchView {
                 on: v == "on",
-                gain: gain(
-                    d.fps.as_deref(),
-                    Some(if d.hides() {
-                        t("no FPS cost")
-                    } else {
-                        t("no FPS gain")
-                    }),
-                ),
+                gain: gain(d.fps.as_deref(), (!d.hides()).then_some(t("no FPS gain"))),
             }),
             Kind::Choice => Control::Choice(ChoiceView {
                 options: self.options(d, &v, here),

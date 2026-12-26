@@ -88,10 +88,8 @@ fn every_figure_is_the_packs() {
         ("shader med", "about −2% FPS"),
         ("shader high", "about −6% FPS"),
         ("farz 6000", "about +4.5% FPS"),
+        // switches the pack hides something with say a cost and nothing else: not heroes, effects and glow
         ("see-far", "−6% FPS"),
-        ("see-heroes", "no FPS cost"),
-        ("see-effects", "no FPS cost"),
-        ("see-glow", "no FPS cost"),
     ];
     assert_eq!(labels(&mut m, Panel::Graphics), those(&graphics));
     let map = [
