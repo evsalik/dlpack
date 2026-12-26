@@ -50,7 +50,7 @@ everything", the clean-up of old backups. `smoke`: the window as it comes up.
   they end: how things move is the window's.
 - "Close" on the finished screen takes a press only after a second without one, so that clicks on "Install" don't
   close the app. The run that presses it (`start-done`) does so a second later (`tests/installed.rs`).
-- Twelve things the window says better than the page did. Where a run showed the page's words, the run was changed
+- Fourteen things the window says better than the page did. Where a run showed the page's words, the run was changed
   by hand, sentence by sentence (the runs named in brackets); the others have a test of their own:
   1. A newer pack that arrives on the finished screen does not change the pack that screen names
      (`update-done`, `update-pack-waits`).
@@ -81,6 +81,10 @@ everything", the clean-up of old backups. `smoke`: the window as it comes up.
      the order is "Change something", "Undo this install", "Open backup", and what the install wants the player to
      know has a line of its own above them; after a removal the way on stands before "Open backup" (the runs in
      `back`, `full`, `start` and `update` were changed by hand).
+  14. An optional mod (marked neither way and left out of a first install, such as "Kill sounds") that is switched
+     on counts as a change from recommended, and "Put everything back" (the page's "Use everything recommended")
+     takes it out. The page did neither
+     (runs in `full` and `memory`; `tests/changes.rs`).
 
 "Only my changes" is newer than the page: its panel of the changes from recommended is "Full list" with that
 switch on. `tests/parity/as_page.rs` says what the window shows the page's way before the two are compared (two
