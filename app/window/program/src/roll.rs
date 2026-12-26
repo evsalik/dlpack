@@ -171,6 +171,44 @@ fn after_a_key_it_is_there_in_one_picture(cx: &mut TestAppContext) {
     assert!(w.frame.read_with(&w.cx, |frame, _| frame.leaving.is_none()));
 }
 
+/// Windows gives the window its new height only after the picture: a picture that is already lower is
+/// seen in the window as it was, and what is under it there must not be the title's colour.
+#[gpui::test]
+fn while_the_window_shrinks_the_panel_ground_reaches_its_old_foot(cx: &mut TestAppContext) {
+    let mut w = Window::open(Some(Panel::Mods), cx);
+    w.pointer();
+    // to a lower panel, and then shut: the ground while it glides, the leaving panel while it fades
+    let mut checked = 0;
+    for panel in [Some(Panel::Sound), None] {
+        w.show(with(panel));
+        for _ in 0..8 {
+            let before = w.height();
+            // one picture, drawn in the window as the picture before it left it
+            w.cx.update(|window, cx| {
+                Kit::of(cx).advance(10.0);
+                window.refresh();
+            });
+            w.cx.run_until_parked_with_frame();
+            let faded = panel.is_none() && w.frame.read_with(&w.cx, |frame, _| frame.leaving.is_none());
+            if w.height() < before - 0.5 && !faded {
+                let name = if panel.is_some() {
+                    "frame-ground"
+                } else {
+                    "frame-gone"
+                };
+                let under = w.cx.debug_bounds(name).expect(name);
+                assert!(
+                    f32::from(under.bottom()) >= before - 0.5,
+                    "{name}: {under:?}, {before}"
+                );
+                checked += 1;
+            }
+        }
+        w.pass(1000.0);
+    }
+    assert!(checked >= 4, "{checked}");
+}
+
 fn named(cx: &mut VisualTestContext, name: &str) -> Option<(bool, bool)> {
     let tree = cx.update(|window, _| window.last_a11y_tree_update().cloned().expect("a tree"));
     let node = |id| tree.nodes.iter().find(|(n, _)| *n == id).map(|(_, node)| node);

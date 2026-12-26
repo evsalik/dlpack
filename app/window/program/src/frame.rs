@@ -454,7 +454,10 @@ impl Frame {
             .child(whole)
             // over it, so that the pointer finds nothing to light or to press
             .child(div().absolute().left(z(0.0)).top(z(0.0)).size_full().occlude());
-        Unheard::new("frame-gone", place.at(gone.top))
+        Unheard::new(
+            "frame-gone",
+            place.debug_selector(|| "frame-gone".into()).at(gone.top),
+        )
     }
 
     /// The window stands somewhere else, in the screen's pixels.
@@ -1011,13 +1014,22 @@ impl Render for Frame {
         // a height that jumps is shown as one that glides: the window follows what is shown
         let goal = height.min(self.tallest(window, cx));
         let shown = self.glide(goal, open, &view, window, cx);
+        // Windows gives the window its new height only after this picture: while it shrinks, the picture is
+        // seen in the higher window of the one before it.
+        let window_high = f32::from(window.viewport_size().height) + down as f32 / scale;
+        let reach = (window_high / zoom()).max(shown);
         // while the window is higher than the panel, the panel's ground reaches its foot
-        if open.is_some() && shown > goal {
-            let ground = div().absolute().left(z(0.0)).w(z(WIDTH)).h(tall(shown - goal));
-            all = all.child(ground.bg(col(PANEL)).at(goal));
+        if open.is_some() && reach > goal {
+            let ground = div().absolute().left(z(0.0)).w(z(WIDTH)).h(tall(reach - goal));
+            all = all.child(
+                ground
+                    .bg(col(PANEL))
+                    .debug_selector(|| "frame-ground".into())
+                    .at(goal),
+            );
         }
         if let Some((gone, since)) = self.leaving.clone() {
-            all = all.child(self.gone(&gone, kit.now() - since, shown, window, cx));
+            all = all.child(self.gone(&gone, kit.now() - since, reach, window, cx));
             window.request_animation_frame();
         }
 
