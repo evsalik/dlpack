@@ -146,18 +146,6 @@ jobs:
         if: ${{ !cancelled() && needs.plan.outputs.style == 'true' }}
         working-directory: app/window
         run: cargo fmt --check
-      # fetched by itself first, so that only the download is tried again, never what eslint says
-      - name: fetch eslint
-        id: eslint
-        if: ${{ !cancelled() && needs.plan.outputs.style == 'true' }}
-        run: |
-          for try in 1 2 3; do
-            timeout -k 10 2m npx --yes eslint@9 --version && exit 0
-            echo "::warning::try $try of 3 failed: eslint"
-          done
-          exit 1
-      - if: ${{ !cancelled() && steps.eslint.outcome == 'success' }}
-        run: npx --yes eslint@9 shell/ui
       # a few crates bring C code, which their build scripts compile for Windows
       - name: what clippy needs to look at the code as for Windows
         id: windows

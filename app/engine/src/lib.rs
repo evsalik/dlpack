@@ -1,5 +1,4 @@
-//! What the window asks of the installer, as plain Rust calls. The page asked for the same through Tauri commands
-//! (../shell/src/desktop.rs); there is no window, no page and no Tauri in here.
+//! What the window asks of the installer, as plain Rust calls. There is no window in here.
 //!
 //! Every call blocks: it reads files, waits for the network or for the game. The window makes them away from its own
 //! thread. Answers have the types of the window's model (`dlpack_model`).
