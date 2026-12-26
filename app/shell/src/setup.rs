@@ -3,6 +3,7 @@
 use crate::gain::{self, Figure, InGame, Loaded};
 use crate::keep;
 use crate::own as own_names;
+use crate::own_words;
 use crate::pack::{self, Pack};
 use crate::pc;
 use dlpack_core::addons::{Slot, SlotKind};
@@ -13,6 +14,7 @@ use dlpack_core::plan::{self, Plan};
 use dlpack_core::ps::{self, eq_ci, prop, str_of};
 use dlpack_core::state::{self, ResPick, SolOffer, Window};
 use dlpack_core::{maps, quality, variants};
+use dlpack_words::{t, tf};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
@@ -128,7 +130,7 @@ impl Session {
     /// Another game folder. A practice folder stays the only one there is.
     pub fn choose(&mut self, picked: &Path) -> Result<(), String> {
         if self.options.sandbox.is_some() {
-            return Err("This is a practice run.".into());
+            return Err(t("This is a practice run.").into());
         }
         let dir = pc::normalise(picked).ok_or_else(|| keep::why_not(picked))?;
         self.remember_folder(&dir);
@@ -720,8 +722,9 @@ impl Session {
             .into_iter()
             .map(|(file, mut skin)| {
                 if let Some((_, s)) = shown.iter().find(|(n, _)| eq_ci(n, &file)) {
-                    skin.title = s.title.clone();
-                    skin.about = s.about.clone();
+                    let s = own_words::shown(s.clone());
+                    skin.title = s.title;
+                    skin.about = s.about;
                     skin.source = s.source;
                 }
                 let tags = self.tags(ctx, &w);
@@ -1577,21 +1580,29 @@ fn why_off(s: &Slot, installed: bool) -> String {
             .any(|p| p.split_once('/').is_some_and(|(first, _)| eq_ci(first, folder)))
     };
     if !s.readable {
-        "This file can't be read. It may be damaged.".into()
+        t("This file can't be read. It may be damaged.").into()
     } else if installed {
         String::new()
     } else if under("scripts") {
-        "Off because it changes game data, which doesn't work on servers.".into()
+        t("Off because it changes game data, which doesn't work on servers.").into()
     } else if under("maps") {
-        "Off because it changes the map.".into()
+        t("Off because it changes the map.").into()
     } else if under("panorama") && !s.pack_overlap.is_empty() {
-        let same = match s.pack_overlap.as_slice() {
-            [a] => format!("{a} changes"),
-            [a, b] => format!("{a} and {b} change"),
-            [a, b, ..] => format!("{a}, {b} and more change"),
+        // the pack's mods by the names the window gives them
+        match s.pack_overlap.as_slice() {
+            [a] => tf!("Off because {a} changes the same files.", a = t(a)),
+            [a, b] => tf!(
+                "Off because {a} and {b} change the same files.",
+                a = t(a),
+                b = t(b)
+            ),
+            [a, b, ..] => tf!(
+                "Off because {a}, {b} and more change the same files.",
+                a = t(a),
+                b = t(b)
+            ),
             [] => unreachable!(),
-        };
-        format!("Off because {same} the same files.")
+        }
     } else {
         String::new()
     }

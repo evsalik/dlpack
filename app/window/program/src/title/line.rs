@@ -142,9 +142,9 @@ fn set(main: &MainView, room: f32, width: impl Fn(&str, bool) -> f32) -> Vec<Par
     let all = |parts: &[Part]| parts.iter().map(|part| part.room).sum::<f32>();
     if all(&parts) > room
         && let [one] = parts.as_mut_slice()
-        && let Some(pack) = one.words.strip_prefix(LONG)
+        && let Some(pack) = one.words.strip_prefix(dlpack_words::t(LONG))
     {
-        *one = part(&format!("{SHORT}{pack}"), None);
+        *one = part(&format!("{}{pack}", dlpack_words::t(SHORT)), None);
     }
     let over = all(&parts) - room;
     if over > 0.0
