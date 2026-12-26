@@ -2865,7 +2865,15 @@ fn a_newer_skin_on_the_players_own_number_stays() {
     assert!(files.values().any(|b| *b == skin("abrams")), "{mods:?}");
     let log = pc.log();
     assert!(
-        log.contains("pak01_dir.vpk stays: it is not what the install wrote. The one from before is game"),
+        log.contains("pak01_dir.vpk stays: it is not what the install wrote. The one from before is ")
+            && log.contains(
+                &pj(
+                    &pc.env.backup_root.join(pc.backups().pop().unwrap()),
+                    "game\\citadel\\addons\\pak01_dir.vpk"
+                )
+                .display()
+                .to_string()
+            ),
         "{log}"
     );
     assert!(log.contains("another mod has its old number now"), "{log}");

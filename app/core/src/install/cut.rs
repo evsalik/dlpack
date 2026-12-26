@@ -302,7 +302,7 @@ const SOLS_RECORD: &str = "project_sol_install.json";
 const THEIRS: &str = "it is not what the install wrote";
 
 /// `updated`: the game has another version since.
-fn step_for(f: &Value, updated: bool) -> Result<Step, String> {
+fn step_for(dir: &Path, f: &Value, updated: bool) -> Result<Step, String> {
     let path = path_of(f);
     let kind = text_of(f, "kind");
     let had = !text_of(f, "copy").is_empty();
@@ -329,7 +329,8 @@ fn step_for(f: &Value, updated: bool) -> Result<Step, String> {
         (true, false) if kind == "keys" => Step::Stays("the game has saved it since".into()),
         // a mod that the game can load is somebody's choice
         (true, false) if kind == "addon" && vpk::is_whole(&now) => {
-            Step::Stays(format!("{THEIRS}. The one from before is {}", text_of(f, "copy")))
+            let copy = pj(dir, &text_of(f, "copy"));
+            Step::Stays(format!("{THEIRS}. The one from before is {}", copy.display()))
         }
         (true, false) if kind == "gameinfo" => {
             let text = ps::decode(&now);
@@ -618,7 +619,7 @@ pub(super) fn recover(root: &Path, game: Option<&Path>) -> Result<bool, String> 
         .unwrap_or_default();
     let updated = !build.is_empty() && ![String::new(), build].contains(&text_of(&note, "build"));
     for (i, f) in files.iter().enumerate().filter(|(_, f)| !is_done(f)) {
-        match step_for(f, updated) {
+        match step_for(&dir, f, updated) {
             Ok(step) => steps.push((i, step)),
             Err(e) => problems.push(e),
         }
