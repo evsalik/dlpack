@@ -634,6 +634,7 @@ impl Session {
             hz: 0,
             backup: ps::show(&self.env.backup_root),
             fps_limit: None,
+            vsync: false,
             sol: false,
             sol_stale: false,
             sol_versions: Vec::new(),
@@ -734,6 +735,7 @@ impl Session {
             .iter()
             .find(|r| eq_ci(&r.id, FPS_ROW))
             .map(|r| r.mine.clone());
+        setup.vsync = video.get("setting.mat_vsync").and_then(number) == Some(1.0);
         // what the window calls "yours": the value that is in the game
         for control in quality::controls(manifest) {
             let id = str_of(prop(control, "id"));
@@ -1122,6 +1124,8 @@ pub struct Setup {
     pub backup: String,
     /// The player's own FPS limit, when it differs from the pack's.
     pub fps_limit: Option<String>,
+    /// VSync is on. An install keeps it.
+    pub vsync: bool,
     /// Whether Project Sol can be picked.
     pub sol: bool,
     /// A Sol map in the game is for an older version of the game's map. It stays; nothing is preselected for it.
