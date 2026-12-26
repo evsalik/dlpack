@@ -57,13 +57,13 @@ fn line(m: &Model) -> String {
 fn the_words_with_the_recommended_setup_picked() {
     let m = loaded(answer(None, false, "6.7.1"), None);
     let intro = m.view().intro.unwrap();
-    assert_eq!(intro.title, "More FPS and a clearer picture in Deadlock");
+    assert_eq!(intro.title, "More FPS and clearer fights in Deadlock");
     assert_eq!(
         intro.what,
         "This pack puts tested mods and settings into your game. The recommended setup is already picked."
     );
     let names: Vec<&str> = intro.parts.iter().map(|p| p.0.as_str()).collect();
-    assert_eq!(names, ["Faster", "Clearer", "Fixed"]);
+    assert_eq!(names, ["Faster", "Clearer", "Fixed", "Plainer"]);
     assert_eq!(
         intro.how.as_deref(),
         Some(
@@ -71,7 +71,25 @@ fn the_words_with_the_recommended_setup_picked() {
         )
     );
     assert_eq!(intro.clean, None);
-    assert!(intro.safe.starts_with("Your files are backed up"));
+    assert_eq!(
+        intro.safe,
+        "Resolution and keybinds stay, your other graphics settings are replaced. All of it is backed up first: to go back, press Deadlock Pack at the top."
+    );
+}
+
+#[test]
+fn own_mods_stay_is_said_only_while_every_one_is_on() {
+    let mut m = loaded(answer(Some(false), true, "6.7.1"), None);
+    let safe = |m: &Model| m.view().intro.unwrap().safe;
+    assert!(safe(&m).starts_with("Your own mods stay. Resolution and keybinds stay"));
+    m.apply(Action::Skin("Abrams skin".into()));
+    assert!(
+        safe(&m).starts_with("Resolution and keybinds stay"),
+        "{}",
+        safe(&m)
+    );
+    m.apply(Action::Skin("Abrams skin".into()));
+    assert!(safe(&m).starts_with("Your own mods stay. "));
 }
 
 #[test]
@@ -118,7 +136,7 @@ fn the_switch_by_whether_there_are_own_mods() {
     assert_eq!((name.as_str(), on), ("Start clean (recommended)", true));
     assert_eq!(
         text,
-        "Takes out the config and commands you had from before. Your in-game keybinds and resolution stay."
+        "Takes out settings files and commands from guides or other packs. Your in-game keybinds and resolution stay."
     );
     let mut m = loaded(answer(Some(false), true, "6.7.1"), None);
     let (name, text, on) = switch(&m).unwrap();

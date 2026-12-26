@@ -385,7 +385,7 @@ pub const SOURCE: &str = "From CompLock's tests and our estimate for the setting
 
 /// What the full list says behind "FPS": the total, "+52%", and the line under it.
 pub fn against(total: &str) -> String {
-    format!("About {total} against the plain game | {SOURCE}")
+    format!("About {total} compared with no pack | {SOURCE}")
 }
 
 pub fn switch(row: &RowView) -> SwitchView {
@@ -562,7 +562,7 @@ pub enum Ask {
 pub struct Figure {
     /// "+49%", "−3%", or the words in its place.
     pub number: String,
-    /// The words under it: "FPS from this install", "1% low about +8%".
+    /// The words under it: "FPS from this install", "Slowest moments +8%".
     pub words: Vec<String>,
     pub bars: Vec<Bar>,
     /// "and 3 more", "" when all are listed.
@@ -743,7 +743,7 @@ impl Page {
         });
         let all: Vec<String> = facts.unwrap_or_default().iter().map(|p| words_of(p)).collect();
         all.into_iter()
-            .find(|text| text.ends_with("the plain game") || text.contains("the plain game, "))
+            .find(|text| text.contains("compared with no pack") || text.contains("without the pack"))
             .unwrap_or_default()
     }
 

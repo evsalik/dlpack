@@ -170,7 +170,7 @@ fn the_rows_are_there_before_the_answer() {
         assert!(p.asked().is_empty(), "{name}: looking does nothing");
         let heading = match name {
             "nothing" => "Ready to install",
-            _ => "Your setup is ready",
+            _ => "The pack is in your game",
         };
         assert_eq!(p.heading(), heading, "{name}");
     }

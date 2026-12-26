@@ -217,7 +217,7 @@ fn all_figures_multiply() {
     let source = "Measured on one PC, the mods by CompLock. Yours can differ.";
     assert_eq!(
         listed(&mut m, "FPS"),
-        ["About +76% against the plain game", source]
+        ["About +76% compared with no pack", source]
     );
     let own = "About +33% FPS by themselves, part of the total above";
     assert_eq!(listed(&mut m, "Config files"), [own]);
@@ -301,7 +301,7 @@ fn only_a_measured_pack_makes_no_difference() {
         s["measured"] = json!("On our PC.");
     });
     assert_eq!(percent(&m), Some(0.0));
-    let same = "About the same as the plain game";
+    let same = "About the same as without the pack";
     assert_eq!(listed(&mut m, "FPS"), [same, "On our PC."]);
     // a pack that was measured but does not say how
     let mut m = model(|s| s["measured"] = json!(""));
@@ -314,14 +314,14 @@ fn only_a_measured_pack_makes_no_difference() {
 fn the_figure_counts_from_the_game() {
     // the game has all but the particle limit: 1.7618 / 1.184
     let mut m = model(|s| s["fpsNow"] = json!(1.761_787 / 1.184 - 1.0));
-    let tip = "Against your game as it is now. In all about +76% against the plain game";
+    let tip = "Against your game as it is now. In all about +76% compared with no pack";
     assert_eq!(beside(&m), ("about +18% FPS".into(), tip.into()));
     let source = "Measured on one PC, the mods by CompLock. Yours can differ.";
     assert_eq!(
         listed(&mut m, "FPS"),
         [
             "About +18% against your game as it is now",
-            "About +76% against the plain game",
+            "About +76% compared with no pack",
             source
         ]
     );
@@ -331,12 +331,12 @@ fn the_figure_counts_from_the_game() {
     assert_eq!(beside(&m), ("same FPS as now".into(), tip.into()));
     assert_eq!(listed(&mut m, "FPS")[0], "About the same as in your game now");
     pick(&mut m, "see-far", "on");
-    let tip = "Against your game as it is now. In all about +66% against the plain game";
+    let tip = "Against your game as it is now. In all about +66% compared with no pack";
     assert_eq!(beside(&m), ("about −6% FPS".into(), tip.into()));
 
     // nothing of the pack is in the game
     let m = model(|s| s["fpsNow"] = Value::Null);
-    let plain = "Against the plain game";
+    let plain = "Compared with no pack";
     assert_eq!(beside(&m), ("about +76% FPS".into(), plain.into()));
 }
 

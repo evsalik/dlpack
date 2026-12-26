@@ -336,12 +336,12 @@ fn every_row_explains_itself() {
         ),
         (
             "preset",
-            "Texture resolution, filtering and shader detail in one.",
+            "How sharp the game looks. Too soft for you? Try Balanced.",
         ),
         ("textures", "Lower is sharper. 4 uses the least video memory."),
         ("filter", "How sharp floors and walls stay at a distance."),
         ("shader", "How detailed light and reflections are."),
-        ("cpu", "Not a thread count. Effect unproven: keep Auto."),
+        ("cpu", "Leave it on Auto. No effect has been proven."),
         ("farz", "How far away the game still draws."),
         (
             "see-glow",
@@ -1144,7 +1144,7 @@ fn the_finished_screen() {
     assert_eq!(p.state(), State::Done);
     let figure = p.figure().expect("the gain");
     assert_eq!(figure.number, "FPS is as before");
-    assert_eq!(p.in_all(), "About +49% FPS against the plain game");
+    assert_eq!(p.in_all(), "About +49% FPS compared with no pack");
     let bars: Vec<(&str, &str)> = figure
         .bars
         .iter()

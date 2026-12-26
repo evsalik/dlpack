@@ -101,7 +101,7 @@ fn first_install_lists_what_has_a_figure() {
     let p = finish(has_everything(), gain);
     let f = figure(&p);
     assert_eq!(f.number, "+52%");
-    assert_eq!(words(&f), "About this much more FPS than the plain game");
+    assert_eq!(words(&f), "About this much more FPS than without the pack");
     assert_eq!(p.in_all(), "", "it is the same number");
     let bars = [
         bar("Settings", "", "about +15%"),
@@ -124,8 +124,8 @@ fn an_update_with_a_figure() {
     let f = figure(&p);
     assert_eq!(p.sub(), "Your game now has HUD++ v4");
     assert_eq!(f.number, "+2.6%");
-    assert_eq!(words(&f), "FPS from this update 1% low about +3.1%");
-    assert_eq!(p.in_all(), "About +49% FPS against the plain game");
+    assert_eq!(words(&f), "FPS from this update Slowest moments +3.1%");
+    assert_eq!(p.in_all(), "About +49% FPS compared with no pack");
     assert_eq!(f.bars, [bar("HUD++", "updated", "+2.6%")]);
     assert!(p.figure_adds());
 }
@@ -160,7 +160,7 @@ fn fps_as_before_has_no_number() {
         let f = figure(&p);
         assert_eq!(f.number, "FPS is as before", "{change}");
         assert_eq!(words(&f), "", "{change}");
-        assert_eq!(p.in_all(), "About +49% FPS against the plain game", "{change}");
+        assert_eq!(p.in_all(), "About +49% FPS compared with no pack", "{change}");
         assert_eq!(f.bars, bars, "{change}");
         assert!(!p.figure_adds(), "{change}");
     }
@@ -175,8 +175,8 @@ fn a_loss_is_said_as_it_is() {
     let p = finish(has_everything(), gain);
     let f = figure(&p);
     assert_eq!(f.number, "−7.3%");
-    assert_eq!(words(&f), "FPS from this install 1% low about −7.5%");
-    assert_eq!(p.in_all(), "About +38% FPS against the plain game");
+    assert_eq!(words(&f), "FPS from this install Slowest moments −7.5%");
+    assert_eq!(p.in_all(), "About +38% FPS compared with no pack");
     assert_eq!(f.bars, [bar("HUD++", "off", "−7.3%")]);
     assert!(!p.figure_adds());
 
@@ -185,7 +185,7 @@ fn a_loss_is_said_as_it_is() {
     let f = figure(&p);
     assert_eq!(f.number, "−34%");
     assert_eq!(words(&f), "FPS from this install");
-    assert_eq!(p.in_all(), "About the same FPS as the plain game");
+    assert_eq!(p.in_all(), "About the same FPS compared with no pack");
     assert_eq!(f.bars, [bar("A", "off", "−34%")]);
 }
 
@@ -304,11 +304,11 @@ fn without_figures_the_screen_still_stands() {
     let mut p = p;
     p.press("Change something");
     assert_eq!(p.state(), State::Ready);
-    assert_eq!(p.heading(), "Your setup is ready");
+    assert_eq!(p.heading(), "The pack is in your game");
 }
 
 /// After parity, 3: a first install of a pack without any figure says that FPS is as before, without a number. The
-/// page said "+0%" and "About this much more FPS than the plain game".
+/// page said "+0%" and "About this much more FPS than without the pack".
 #[test]
 fn after_parity_a_first_install_without_figures_has_no_number() {
     let gain = json!({"first": true, "change": 0, "total": 0, "changeLow": null, "totalLow": null,
@@ -317,7 +317,10 @@ fn after_parity_a_first_install_without_figures_has_no_number() {
     let lines = p.lines().join(" | ");
     assert!(lines.contains("FPS is as before"), "{lines}");
     assert!(!lines.contains("0%"), "{lines}");
-    assert!(!lines.contains("plain game"), "{lines}");
+    assert!(
+        !lines.contains("no pack") && !lines.contains("without the pack"),
+        "{lines}"
+    );
 }
 
 /// finished.js, "the real way through": a first install, HUD++ off, on again, and once more without a change.

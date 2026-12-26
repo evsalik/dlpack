@@ -356,7 +356,7 @@ impl Pack {
         }
     }
 
-    /// "Put everything back": every row and mod the pack recommends something for goes to that, and the optional
+    /// "Use everything recommended": every row and mod the pack recommends something for goes to that, and the optional
     /// mods go out.
     pub fn reset(&self, s: &mut Picks) {
         // the preset goes back with its three rows
