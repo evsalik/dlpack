@@ -69,6 +69,27 @@ pub fn setting_of(row: &str) -> &str {
 /// The names of each setting's places, as places.json and previews.json have them.
 pub type Names = BTreeMap<String, Vec<String>>;
 
+/// Where the line of each folder's picture starts, in percent, as line.json and previews.json have it.
+pub type Starts = BTreeMap<String, u8>;
+
+/// What is wrong between the folders of pictures and the starts of their lines.
+pub fn starts_wrong(folders: &BTreeMap<String, BTreeSet<String>>, starts: &Starts) -> Vec<String> {
+    let mut out = Vec::new();
+    for (folder, at) in starts {
+        if !(10..=90).contains(at) {
+            out.push(format!(
+                "{folder}: the line starts at a whole number from 10 to 90, not {at}."
+            ));
+        }
+        if !folders.contains_key(folder) {
+            out.push(format!(
+                "{folder}: there is a start for its line, but no such folder of pictures."
+            ));
+        }
+    }
+    out
+}
+
 /// Why the app would not show these names.
 fn bad_names(names: &[String]) -> Option<&'static str> {
     if !(2..=3).contains(&names.len()) {
