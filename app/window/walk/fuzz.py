@@ -156,7 +156,10 @@ class Play:
         if plan.get('sol', True):
             for zipped in place.pack.parent.glob('*.zip'):
                 shutil.copy(zipped, cache)
+        before = None
         if plan['kind'] in ('had', 'older'):
+            # the PC as its player left it: what is theirs, and what an undo of this install gives back
+            before = pcs.Files(self.pc).look()
             self.headless(self.pc, None, place.older if plan['kind'] == 'older' else place.pack)
         self.github = pcs.GitHub()
         self.github.offer_app('0.0.1', None)
@@ -173,7 +176,9 @@ class Play:
         self.files = pcs.Files(self.pc)
         self.first = self.expected = self.files.look()
         # what is the player's own, by its contents
-        self.own = set(self.first.values()) - self.place.pack_files
+        self.own = set((before or self.first).values()) - self.place.pack_files
+        if before:
+            self.found.append(before)
         self.start()
 
     def start(self):
