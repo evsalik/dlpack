@@ -33,10 +33,12 @@ fn pack_dir() -> PathBuf {
     static DIR: OnceLock<PathBuf> = OnceLock::new();
     DIR.get_or_init(|| {
         let dir = common::unpack_zip(zip_bytes().unwrap(), &temp("pack")).unwrap();
-        // the newer figures this app lays over the others change with every test of the pack: the tests that
-        // are about them write their own
+        // the newer figures this app lays over the others change with every test of the pack, and its stretches
+        // change what a number of the player's own reads as: the tests that are about them write their own
         let mut manifest = manifest_of(&dir);
-        manifest.as_object_mut().unwrap().remove("tested");
+        for key in ["tested", "exact"] {
+            manifest.as_object_mut().unwrap().remove(key);
+        }
         put(&dir.join("manifest.json"), manifest.to_string());
         dir
     })
@@ -1851,6 +1853,7 @@ fn measured_pack(tag: &str, serial: u64, edit: impl FnOnce(&mut Value)) -> Set {
             mod_of(m, file)["gain"] = figure(average, low);
         }
         m["estimate"] = json!({ "base": 12, "farz": 2, "ext": 1 });
+        m.as_object_mut().unwrap().remove("exact");
         edit(m);
     });
     set
