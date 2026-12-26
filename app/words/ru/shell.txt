@@ -219,7 +219,7 @@ Skins for {n} heroes	Скины для {n} {героя|героев|героев
 Mod with {n} files	Мод из {n} {файла|файлов|файлов}
 # lines under the pack mods (pack.rs), looked up where the model shows them
 Fixes menus and the scoreboard on 4:3 screens.	Чинит меню и таблицу счёта на экранах 4:3.
-Hides the air jump and dash pips by the stamina bar.	Прячет значки прыжка и рывка в воздухе у полоски выносливости.
+Hides the air jump and dash pips by the stamina bar.	Прячет значки прыжка и дэша в воздухе у полоски стамины.
 CompLock's faster HUD.	Быстрый HUD от CompLock.
 No screen shake from abilities and objectives.	Экран не трясётся от способностей и целей.
 No blur behind menus and HUD panels.	Нет размытия за меню и панелями HUD.
