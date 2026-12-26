@@ -2,4 +2,3 @@
 # A line goes out with the fix; the walk says STALE once it may.
 
 # the longest name of a mod does not fit into half a row
-mods-qol: cut: "Bhop timing and strafe gui…" was shortened to fit
