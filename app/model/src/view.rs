@@ -177,7 +177,7 @@ pub enum RowKey {
     Mod(String),
     /// One of the player's own mods.
     Skin(String),
-    /// A setting of the player's own ("fps").
+    /// A setting of the player's own ("fps", "scale").
     Own(String),
     /// The note that Project Sol is not updated for this Deadlock build.
     SolNote,
