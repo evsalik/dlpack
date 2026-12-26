@@ -229,6 +229,9 @@ pub struct Sides {
     /// The folder the two are read from: the row's own, or "<row>--2" for its second place.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub folder: String,
+    /// Where the line starts, in percent from the left. None: in the middle, or there is no line.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub line: Option<u8>,
 }
 
 /// The places of a picture: the same setting seen somewhere else.

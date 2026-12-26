@@ -177,6 +177,7 @@ impl Model {
         let mut sides = self.sides_of_the_first(key)?;
         let right = sides.right.as_ref().map(ToString::to_string);
         sides.folder = self.folder_shown(key, &sides.left.to_string(), right.as_deref());
+        sides.line = right.and_then(|_| self.ui.line_starts.get(&sides.folder).copied());
         Some(sides)
     }
 
@@ -203,6 +204,7 @@ impl Model {
                     left_words: now(here, "off", t("Off").to_string()),
                     right_words: now(here, "on", t("On").to_string()),
                     folder: String::new(),
+                    line: None,
                 })
             }
             RowKey::Setting(id) if id == "fov" => {
@@ -216,6 +218,7 @@ impl Model {
                     left_words: now(here.as_deref(), &label, label.clone()),
                     right_words: String::new(),
                     folder: String::new(),
+                    line: None,
                 })
             }
             RowKey::Setting(id) => {
@@ -244,6 +247,7 @@ impl Model {
                         left_words: now(here, "off", label("off")),
                         right_words: now(here, "on", label("on")),
                         folder: String::new(),
+                        line: None,
                     });
                 }
                 let plain = Model::plain(d);
@@ -258,6 +262,7 @@ impl Model {
                         left_words,
                         right_words: tf!("No picture of {name}", name = said(&p.label(s, id))),
                         folder: String::new(),
+                        line: None,
                     });
                 }
                 let rec = match &d.rec {
@@ -276,6 +281,7 @@ impl Model {
                     right: right.map(|r| typed(&r)),
                     left_words,
                     folder: String::new(),
+                    line: None,
                 })
             }
             _ => None,

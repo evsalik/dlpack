@@ -85,6 +85,9 @@ pub enum Action {
     Pictures(Pictures),
     /// The names of the places of the rows whose picture shows the game in more than one, by folder.
     PlaceNames(std::collections::BTreeMap<String, Vec<String>>),
+    /// Where the line of a picture starts, in percent from the left, for the folders that don't start in the
+    /// middle.
+    LineStarts(std::collections::BTreeMap<String, u8>),
     /// A place was picked on the open picture: its number among the names on it, from 0.
     Place(crate::view::RowKey, usize),
     /// How the player's own mods are shown, once their files are read.
