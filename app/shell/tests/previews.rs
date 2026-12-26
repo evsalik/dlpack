@@ -1124,3 +1124,93 @@ fn the_model_and_the_page_can_take_the_pictures() {
     fn both<T: Send + Sync>(_: &T) {}
     both(&previews);
 }
+
+// ---- places ----
+
+/// The list of these pictures with names of places.
+fn with_places(server: &Server, files: &[(&str, &[u8])], serial: u64, places: Value) -> Value {
+    let mut list: Value = serde_json::from_str(&server.publish_preview_files(files, serial)).unwrap();
+    list["places"] = places;
+    list
+}
+
+#[test]
+fn names_of_places_are_read_and_saved() {
+    let (server, store, previews) = setup("places");
+    let (a, b) = (picture(1, 900), picture(2, 800));
+    let files: [(&str, &[u8]); 2] = [("light/game.webp", &a), ("light--2/game.webp", &b)];
+    let list = with_places(&server, &files, 1, json!({"light": ["Street", "Dark corner"]}));
+    server.put("raw/previews.json", list.to_string());
+    assert_eq!(pass(&previews, &server), Outcome::Complete);
+    assert_eq!(shown(&previews), "light: game, light--2: game");
+    assert_eq!(previews.places()["light"], ["Street", "Dark corner"]);
+    assert_eq!(saved_serial(&store), Some(1));
+    // and from the saved list at the next start
+    assert_eq!(Previews::new(&store).places()["light"], ["Street", "Dark corner"]);
+}
+
+#[test]
+fn names_that_cannot_be_shown_leave_the_row_with_one_place() {
+    let places = |p: Value| {
+        let mut v = list();
+        v["places"] = p;
+        parse(&v).unwrap().places
+    };
+    let good = json!({"light": ["Street", "Dark corner", "a name of 20 letters"]});
+    assert_eq!(places(good)["light"].len(), 3);
+    for bad in [
+        json!(["Street"]),
+        json!(["Street", "Avenue", "Roof", "Cellar"]),
+        json!(["Street", ""]),
+        json!(["Street", "  "]),
+        json!(["Street", "Street"]),
+        json!(["Street", "a name of 21 letters!"]),
+        json!(["Street", "Ave\nnue"]),
+        json!(["Street", 2]),
+        json!("Street"),
+    ] {
+        let read = places(json!({"light": bad.clone(), "low": ["Near", "Far"]}));
+        assert_eq!(read.keys().collect::<Vec<_>>(), ["low"], "{bad}");
+    }
+    for bad in [json!(null), json!(7), json!([["light"]]), json!("light")] {
+        assert!(places(bad.clone()).is_empty(), "{bad}");
+    }
+}
+
+#[test]
+fn names_come_to_a_list_that_an_older_app_saved_without_them() {
+    let (server, store, previews) = setup("places-older");
+    let (a, b) = (picture(1, 900), picture(2, 800));
+    let files: [(&str, &[u8]); 2] = [("light/game.webp", &a), ("light--2/game.webp", &b)];
+    // what 2.2 leaves behind: the list of this number, without the key it does not know
+    server.publish_previews(&files, 4);
+    assert_eq!(pass(&previews, &server), Outcome::Complete);
+    assert!(previews.places().is_empty());
+    let list = with_places(&server, &files, 4, json!({"light": ["Street", "Avenue"]}));
+    server.put("raw/previews.json", list.to_string());
+    let next = Previews::new(&store);
+    let mut told = Vec::new();
+    let end = next.run(&server.net(), &go(), &mut |_, rows| told.extend_from_slice(rows));
+    assert_eq!(end, Outcome::Complete);
+    // first the pictures of the saved list, then the row whose names came
+    assert_eq!(told, ["light", "light--2", "light"]);
+    assert_eq!(Previews::new(&store).places()["light"], ["Street", "Avenue"]);
+    // the same number with other names is not taken: the saved one has its own
+    let other = with_places(&server, &files, 4, json!({"light": ["Roof", "Cellar"]}));
+    server.put("raw/previews.json", other.to_string());
+    assert_eq!(pass(&next, &server), Outcome::Complete);
+    assert_eq!(next.places()["light"], ["Street", "Avenue"]);
+}
+
+#[test]
+fn a_place_half_here_is_not_offered() {
+    let (server, _store, previews) = setup("places-half");
+    let (a, b) = (picture(1, 900), picture(2, 800));
+    let files: [(&str, &[u8]); 2] = [("light/game.webp", &a), ("light--2/game.webp", &b)];
+    let mut list = with_places(&server, &files, 1, json!({"light": ["Street", "Avenue"]}));
+    let missing = json!({"path": "light--2/sol.webp", "size": 700, "sha256": sha(b"not on GitHub")});
+    list["files"].as_array_mut().unwrap().push(missing);
+    server.put("raw/previews.json", list.to_string());
+    assert!(matches!(pass(&previews, &server), Outcome::NotComplete(_)));
+    assert_eq!(shown(&previews), "light: game");
+}
