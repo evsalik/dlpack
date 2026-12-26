@@ -30,6 +30,10 @@ pub struct Ui {
     pub typing: Option<(crate::action::Side, String)>,
     /// The row whose picture is open.
     pub peek: Option<crate::view::RowKey>,
+    /// The names of the places, by folder.
+    pub place_names: std::collections::BTreeMap<String, Vec<String>>,
+    /// The place the open picture was last asked to show: 0 is the first.
+    pub place: usize,
     /// The choices that have a picture on this PC.
     pub pictures: crate::action::Pictures,
     /// The own mods whose switch the player has clicked.
@@ -53,6 +57,8 @@ impl Default for Ui {
             led: false,
             typing: None,
             peek: None,
+            place_names: Default::default(),
+            place: 0,
             pictures: crate::action::Pictures::default(),
             naming: None,
             name_typed: None,

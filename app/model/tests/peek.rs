@@ -343,3 +343,116 @@ fn a_mods_folder_is_its_name_in_small_letters() {
         "mod-alive-counter-r6-style"
     );
 }
+
+// ---- places ----
+
+/// Lighting in three places, the last one without Project Sol; a mod in two.
+fn placed() -> Model {
+    let mut m = model(true, |s| s["sol"] = json!(true));
+    let names = json!({"light": ["Street", "Avenue", "Roof"], "mod-hud": ["Near", "Far"], "low": ["One", "Two"],
+        "fov": ["One", "Two"]});
+    m.apply(Action::PlaceNames(serde_json::from_value(names).unwrap()));
+    let pictures = json!({
+        "light": ["game", "brighter", "sol"], "light--2": ["game", "brighter", "sol"],
+        "light--3": ["game", "brighter"], "low": ["off", "on"], "low--2": ["on"], "mod-hud": ["off", "on"],
+        "mod-hud--2": ["off", "on"], "fov": ["3"], "fov--2": ["3"],
+    });
+    m.apply(Action::Pictures(serde_json::from_value(pictures).unwrap()));
+    m.apply(Action::Toggle(Panel::Map));
+    m
+}
+
+/// The names on the open picture, the one shown, and the folder the halves are read from.
+fn places(m: &Model, key: &RowKey) -> (String, String) {
+    let shown = m.sides(key).unwrap().folder;
+    let places = m.places(key).map_or(String::new(), |p| {
+        assert_eq!(p.folders[p.open], shown);
+        format!("{} of {}", p.names[p.open], p.names.join(", "))
+    });
+    (places, shown)
+}
+
+fn at(names: &str, folder: &str) -> (String, String) {
+    (names.to_string(), folder.to_string())
+}
+
+#[test]
+fn a_picture_opens_at_its_first_place_and_shows_the_one_pressed() {
+    let mut m = placed();
+    let light = row("light");
+    // shut: no names
+    assert_eq!(places(&m, &light), at("", "light"));
+    m.apply(Action::Peek(light.clone()));
+    assert_eq!(places(&m, &light), at("Street of Street, Avenue, Roof", "light"));
+    let words_before = words(&m, &light);
+    m.apply(Action::Place(light.clone(), 1));
+    assert_eq!(
+        places(&m, &light),
+        at("Avenue of Street, Avenue, Roof", "light--2")
+    );
+    assert_eq!(words(&m, &light), words_before);
+    let view = m.view().rows.unwrap().rows;
+    let with: Vec<_> = view.iter().filter(|r| r.places.is_some()).collect();
+    assert_eq!((with.len(), &with[0].key), (1, &light));
+    // a number that is not there, and a row that is not open
+    m.apply(Action::Place(light.clone(), 3));
+    m.apply(Action::Place(row("low"), 1));
+    assert_eq!(places(&m, &light).1, "light--2");
+}
+
+#[test]
+fn one_place_and_the_field_of_view_have_no_names() {
+    let mut m = placed();
+    // the second has no picture of the plain game's "off"
+    m.apply(Action::Peek(row("low")));
+    assert_eq!(places(&m, &row("low")), at("", "low"));
+    m.apply(Action::Toggle(Panel::Graphics));
+    m.apply(Action::Peek(row("fov")));
+    assert_eq!(m.places(&row("fov")), None);
+}
+
+#[test]
+fn another_choice_keeps_the_place_and_one_without_it_falls_back_and_returns() {
+    let mut m = placed();
+    let light = row("light");
+    let pick = |m: &mut Model, value: &str| {
+        m.apply(Action::Pick {
+            id: "light".into(),
+            value: value.into(),
+        });
+    };
+    m.apply(Action::Peek(light.clone()));
+    m.apply(Action::Place(light.clone(), 2));
+    assert_eq!(places(&m, &light).1, "light--3");
+    pick(&mut m, "game");
+    assert_eq!(places(&m, &light).1, "light--3");
+    pick(&mut m, "sol");
+    assert_eq!(places(&m, &light), at("Street of Street, Avenue, Roof", "light"));
+    pick(&mut m, "game");
+    assert_eq!(places(&m, &light).1, "light--3");
+}
+
+#[test]
+fn the_place_is_not_remembered() {
+    let mut m = placed();
+    let light = row("light");
+    let avenue = |m: &mut Model| {
+        m.apply(Action::Peek(row("light")));
+        m.apply(Action::Place(row("light"), 1));
+    };
+    avenue(&mut m);
+    // shut and opened again
+    m.apply(Action::Peek(light.clone()));
+    m.apply(Action::Peek(light.clone()));
+    assert_eq!(places(&m, &light).1, "light");
+    // another row in between
+    m.apply(Action::Place(light.clone(), 1));
+    m.apply(Action::Peek(row("low")));
+    m.apply(Action::Peek(light.clone()));
+    assert_eq!(places(&m, &light).1, "light");
+    // another tab
+    m.apply(Action::Place(light.clone(), 1));
+    m.apply(Action::Toggle(Panel::Graphics));
+    m.apply(Action::Toggle(Panel::Map));
+    assert_eq!(places(&m, &light), at("", "light"));
+}

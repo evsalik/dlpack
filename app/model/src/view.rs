@@ -210,6 +210,9 @@ pub struct RowView {
     /// What the picture shows, on every row with an eye: the window reads it when the pointer comes to the eye,
     /// and still draws it while it shuts.
     pub sides: Option<Sides>,
+    /// The places the open picture can show, when there is more than one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub places: Option<Places>,
     /// The name of an own mod can be typed over. True while it is a box.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rename: Option<bool>,
@@ -225,6 +228,20 @@ pub struct Sides {
     pub left_words: String,
     /// The label in the lower right corner; "No picture of ..." when the pick has none; "" for the field of view.
     pub right_words: String,
+    /// The folder the two are read from: the row's own, or "<row>--2" for its second place.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub folder: String,
+}
+
+/// The places of a picture: the same setting seen somewhere else.
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
+pub struct Places {
+    /// Two or three, as they stand on the picture.
+    pub names: Vec<String>,
+    /// Where the pictures of each are.
+    pub folders: Vec<String>,
+    /// Which one is shown.
+    pub open: usize,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
