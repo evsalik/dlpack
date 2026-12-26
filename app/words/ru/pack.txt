@@ -68,9 +68,9 @@ Shows how many souls you still need for your next quickbuy item, right above it.
 Two small checks a second; not measured (estimate).	Две лёгкие проверки в секунду; не замерено (оценка).
 
 # Parry seconds
-Parry seconds	Секунды отражения
-Seconds left on your parry, under its icon.	Сколько секунд до перезарядки отражения, под его значком.
-Shows the seconds left on your own parry, under the game's parry icon. It follows the game's own ring, so Rebuttal and early resets count too. Only your own parry, never an enemy's.	Показывает под значком отражения удара, сколько секунд до перезарядки вашего отражения удара. Отсчёт идёт по игровому кольцу, поэтому Rebuttal и досрочные сбросы тоже учтены. Только ваше отражение, вражеское не показывается.
+Parry seconds	Кулдаун парри
+Seconds left on your parry, under its icon.	Сколько секунд до конца кулдауна парри, под значком парри.
+Shows the seconds left on your own parry, under the game's parry icon. It follows the game's own ring, so Rebuttal and early resets count too. Only your own parry, never an enemy's.	Показывает под значком парри, сколько секунд до конца кулдауна вашего парри. Отсчёт идёт по игровому кольцу, поэтому Rebuttal и досрочные сбросы тоже учтены. Только ваше парри, вражеское не показывается.
 Four to five small checks a second; not measured (estimate).	Четыре-пять лёгких проверок в секунду; не замерено (оценка).
 
 # No music, quieter guns

@@ -136,7 +136,7 @@ Choose folder	Выбрать папку
 Undo this install	Отменить эту установку
 Open backup	Открыть копию
 Open log	Открыть лог
-Paste setup	Вставить настройки
+Paste setup	Импортировать настройки
 Ready to install	Всё готово к установке
 Your last picks are back	Прошлый выбор восстановлен
 Your setup is ready	Ваши настройки готовы
