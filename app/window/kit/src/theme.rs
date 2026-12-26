@@ -32,8 +32,22 @@ pub const PRESSED: u32 = 0x4a4a4a;
 /// The outlines in the key of the marks, a slider's fill.
 pub const GREY: u32 = 0x8c8c8c;
 
-/// How strong the white of a link's underline is at rest.
-pub const UNDERLINE_REST: f32 = 0.251;
+/// A plate at rest in a panel, and on [`BASE`] under the heading and in the title bar. Under the pointer it is
+/// [`FILL`].
+pub const PLATE: u32 = 0x323232;
+pub const PLATE_ON_BASE: u32 = 0x2b2b2b;
+/// A plate held down.
+pub const PLATE_DOWN: u32 = 0x444444;
+/// A plate that cannot be pressed now, and its words.
+pub const PLATE_OFF: u32 = 0x292929;
+pub const PLATE_OFF_ON_BASE: u32 = 0x1f1f1f;
+pub const OFF_INK: u32 = 0x6f6f6f;
+/// Words with an arrow behind them, at rest.
+pub const ARROW_WORDS: u32 = 0xc4c4c4;
+/// The plate that comes up behind words with an arrow: white this strong under the pointer, and held down.
+pub const ARROW_HOVER: f32 = 0.08;
+pub const ARROW_PRESSED: f32 = 0.12;
+
 /// The light on a row under the pointer, and held down.
 pub const LIGHT_HOVER: f32 = 0.043;
 pub const LIGHT_PRESSED: f32 = 0.078;

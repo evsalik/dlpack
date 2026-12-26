@@ -1,3 +1,13 @@
+6.10.2 (25 Dec)
+- Headshot-only hit flash and Alive counter updated for the new Deadlock build (6965): the game's message that the Christmas Broker is closed shows with them on
+
+6.10.1 (25 Dec)
+- The bhop mod has its old name back: whoever had it on keeps it when this pack arrives
+
+6.10.0 (25 Dec)
+- New Network tab: Enemy movement and Your inputs. Both start on Normal, what the pack already had
+- The bhop mod is now called Bhop timing guide
+
 6.9.1 (25 Dec)
 - Tidied up: 8 lines are gone from autoexec.cfg. Deadlock's console doesn't know those names, so the lines did nothing and nothing changes in the game
 

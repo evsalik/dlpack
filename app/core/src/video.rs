@@ -1,6 +1,6 @@
 //! video.txt (L531-584). Setting names are case-sensitive where the script keeps them in an ordered dictionary.
 use crate::ps::{self, fold};
-use regex::Regex;
+use regex_lite::Regex;
 use std::collections::HashSet;
 use std::sync::LazyLock;
 

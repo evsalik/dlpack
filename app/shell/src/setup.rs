@@ -2,6 +2,7 @@
 //! page's model), and the library's `Window` for any such set. Nothing here writes anywhere.
 use crate::gain::{self, Figure, InGame, Loaded};
 use crate::keep;
+use crate::own as own_names;
 use crate::pack::{self, Pack};
 use crate::pc;
 use dlpack_core::addons::{Slot, SlotKind};
@@ -15,6 +16,7 @@ use dlpack_core::{maps, quality, variants};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
+use std::borrow::Cow;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
@@ -157,14 +159,20 @@ impl Session {
     /// A mod the pack has renamed (`was`: its name before) is noted under the old name by earlier installs. It is
     /// read under the new one, or it would count as a mod the player never had and be switched off.
     pub(crate) fn renamed(&self, noted: &mut Value) {
-        let names: Vec<(String, String)> = ps::list(prop(&self.pack.manifest, "mods"))
-            .into_iter()
-            .map(|m| (str_of(prop(m, "was")), str_of(prop(m, "name"))))
-            .filter(|(was, _)| !was.is_empty())
-            .collect();
+        let names = self.renames();
         if !names.is_empty() {
             rename(noted, &names);
         }
+    }
+
+    /// The mods the pack has renamed: (the name before, the name now). The window gets the same list for the
+    /// picks it holds itself.
+    fn renames(&self) -> Vec<(String, String)> {
+        ps::list(prop(&self.pack.manifest, "mods"))
+            .into_iter()
+            .map(|m| (str_of(prop(m, "was")), str_of(prop(m, "name"))))
+            .filter(|(was, _)| !was.is_empty())
+            .collect()
     }
 
     /// Puts older notes back, or none: then no pack was installed, as far as the app knows.
@@ -459,12 +467,8 @@ impl Session {
             };
             c.picks.mods.insert(m.name.clone(), on);
         }
-        for (name, label) in skins(ctx) {
-            // with the pack in the game, a mod of the player's that is there was kept or put there by the player.
-            // One that cannot be read may be a broken file and keeps the window's answer.
-            let readable = ctx.scan.slots.iter().any(|s| eq_ci(&s.name, &name) && s.readable);
-            let keep = (installed && readable) || w.keep_foreign.iter().any(|(k, v)| eq_ci(k, &name) && *v);
-            c.picks.skins.insert(label.name, keep);
+        for (_, skin) in skins(ctx) {
+            c.picks.skins.insert(skin.name, skin.recommended);
         }
         for m in &w.listed {
             if let Some((_, id)) = w.options.iter().find(|(f, _)| eq_ci(f, &m.file))
@@ -585,7 +589,7 @@ impl Session {
         let mods = mod_list(&self.pack.manifest);
         let choice_mods = choice_mods(&self.pack.manifest);
         let changelog = self.pack.changelog.iter().take(4).cloned().collect();
-        let mut setup = Setup {
+        let setup = Setup {
             found: false,
             practice: self.options.sandbox.is_some(),
             path: String::new(),
@@ -639,10 +643,29 @@ impl Session {
             fps_now: self.in_game(true).share(),
             whats_new: self.whats_new(),
             last_picks: None,
+            renamed: self.renames(),
+            clean: None,
         };
         let Some(ctx) = &self.ctx else { return setup };
+        let Some(on) = self.start_clean(ctx) else {
+            return self.read_into(setup, ctx, "");
+        };
+        let clean = self.read_into(setup.clone(), &ctx.clean(), "on");
+        let kept = self.read_into(setup, ctx, "off");
+        let (mut start, other) = if on { (clean, kept) } else { (kept, clean) };
+        start.clean = Some(CleanStart {
+            on,
+            other: Box::new(other),
+        });
+        start
+    }
+
+    /// Fills in what is read from the PC, as `ctx` has it. `clean`: what the "Start clean" switch says there, "" where
+    /// there is none.
+    fn read_into(&self, mut setup: Setup, ctx: &Context, clean: &str) -> Setup {
         let manifest = &self.pack.manifest;
-        let (w, c) = self.found(ctx, true);
+        let (w, mut c) = self.found(ctx, true);
+        c.picks.clean = clean.into();
         setup.found = true;
         setup.pack_in_game = self.pack_in_game(ctx);
         setup.newer = self.newer(ctx);
@@ -692,9 +715,15 @@ impl Session {
         if let Some(v) = ctx.user_gi.get("r_farz") {
             setup.yours.entry("farz".into()).or_insert_with(|| v.clone());
         }
+        let shown = self.own_shown(ctx);
         setup.skins = skins(ctx)
             .into_iter()
             .map(|(file, mut skin)| {
+                if let Some((_, s)) = shown.iter().find(|(n, _)| eq_ci(n, &file)) {
+                    skin.title = s.title.clone();
+                    skin.about = s.about.clone();
+                    skin.source = s.source;
+                }
                 let tags = self.tags(ctx, &w);
                 if let Some((_, t)) = tags
                     .foreign
@@ -772,11 +801,45 @@ impl Session {
 
     /// What an install of these picks would write, built from the PC as it was last read.
     pub fn plan(&self, c: &Choices) -> Result<(Window, Plan), String> {
-        let ctx = self.ctx.as_ref().ok_or("Deadlock was not found.")?;
-        let w = apply(ctx, &self.pack, &self.env, c);
+        let ctx = self.context_for(c).ok_or("Deadlock was not found.")?;
+        self.plan_on(&ctx, c)
+    }
+
+    fn plan_on(&self, ctx: &Context, c: &Choices) -> Result<(Window, Plan), String> {
+        let mut w = apply(ctx, &self.pack, &self.env, c);
+        // the log calls a mod of the player's own what the window calls it
+        for (file, shown) in self.own_shown(ctx) {
+            w.foreign_titles.insert(file, shown.title);
+        }
         let picked = w.state(&self.pack.manifest)?;
         let plan = plan::build(ctx, &self.pack.manifest, &picked, &self.env);
         Ok((w, plan))
+    }
+
+    /// The PC as an install of these picks takes it: as read, or started clean. Only a first install can start clean,
+    /// so an update never does, whatever the picks say.
+    pub(crate) fn context_for(&self, c: &Choices) -> Option<Cow<'_, Context>> {
+        let ctx = self.ctx.as_ref()?;
+        Some(if c.clean == "on" && ctx.first_install {
+            Cow::Owned(ctx.clean())
+        } else {
+            Cow::Borrowed(ctx)
+        })
+    }
+
+    /// Whether the "Start clean" switch shows, and if so whether it starts on: not with mods of the player's own,
+    /// which here is every mod in the game, also one the pack has too. It shows where it makes a difference to what would be written.
+    fn start_clean(&self, ctx: &Context) -> Option<bool> {
+        if !ctx.first_install {
+            return None;
+        }
+        let written = |ctx: &Context| {
+            let picks = self.found(ctx, true).1.picks;
+            let plan = self.plan_on(ctx, &picks).ok()?.1;
+            Some([plan.gameinfo, plan.autoexec, plan.video])
+        };
+        let own_mods = ctx.scan.slots.iter().any(|s| s.kind != SlotKind::Parts);
+        (written(ctx)? != written(&ctx.clean())?).then_some(!own_mods)
     }
 }
 
@@ -846,6 +909,10 @@ pub struct Choices {
     pub skins: BTreeMap<String, bool>,
     /// "fps": keep the player's own frame limit.
     pub own: BTreeMap<String, bool>,
+    /// "Start clean", "on" or "off", where the window shows that switch: on a PC the pack was never on. "" counts as
+    /// off, and every install but the first ignores it.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub clean: String,
 }
 
 #[derive(Default)]
@@ -859,6 +926,17 @@ pub struct Skin {
     pub name: String,
     pub file: String,
     pub note: String,
+    /// Whether it starts switched on, and counts as recommended so.
+    pub recommended: bool,
+    /// Why it starts switched off, "" when it starts on.
+    pub why: String,
+    /// The name shown, and the line under it. `name` stays what the picks know the mod by.
+    pub title: String,
+    pub about: String,
+    /// Where `title` comes from: "typed", "inside" or "none".
+    pub source: &'static str,
+    /// It changes the HUD.
+    pub hud: bool,
 }
 
 #[derive(Serialize, Debug, Clone)]
@@ -1058,6 +1136,19 @@ pub struct Setup {
     pub whats_new: Vec<News>,
     /// Picks from the last start that were not installed, as the page gave them.
     pub last_picks: Option<Value>,
+    /// Mods the pack has renamed, [the name before, the name now].
+    pub renamed: Vec<(String, String)>,
+    /// The "Start clean" switch of the first start. None: there is none to show.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub clean: Option<CleanStart>,
+}
+
+/// The "Start clean" switch: the setup it stands in is as the switch starts, `other` is the same PC with the switch the
+/// other way.
+#[derive(Serialize, Debug, Clone)]
+pub struct CleanStart {
+    pub on: bool,
+    pub other: Box<Setup>,
 }
 
 /// The pack's mod list, as the page draws it.
@@ -1477,8 +1568,37 @@ fn mod_version(m: &ModEntry) -> u64 {
     prop(&m.raw, "version").and_then(Value::as_u64).unwrap_or(1)
 }
 
+/// Why a mod of the player's own starts switched off, "" when it starts on. With the pack in the game it was
+/// kept or put there by the player, so only a file that can't be read starts off.
+fn why_off(s: &Slot, installed: bool) -> String {
+    let under = |folder: &str| {
+        s.paths
+            .keys()
+            .any(|p| p.split_once('/').is_some_and(|(first, _)| eq_ci(first, folder)))
+    };
+    if !s.readable {
+        "This file can't be read. It may be damaged.".into()
+    } else if installed {
+        String::new()
+    } else if under("scripts") {
+        "Off because it changes game data, which doesn't work on servers.".into()
+    } else if under("maps") {
+        "Off because it changes the map.".into()
+    } else if under("panorama") && !s.pack_overlap.is_empty() {
+        let same = match s.pack_overlap.as_slice() {
+            [a] => format!("{a} changes"),
+            [a, b] => format!("{a} and {b} change"),
+            [a, b, ..] => format!("{a}, {b} and more change"),
+            [] => unreachable!(),
+        };
+        format!("Off because {same} the same files.")
+    } else {
+        String::new()
+    }
+}
+
 /// The player's own mods with the names the page knows them by, which are made unique.
-fn skins(ctx: &Context) -> Vec<(String, Skin)> {
+pub(crate) fn skins(ctx: &Context) -> Vec<(String, Skin)> {
     let mut seen: Vec<String> = Vec::new();
     ctx.scan
         .slots
@@ -1497,10 +1617,17 @@ fn skins(ctx: &Context) -> Vec<(String, Skin)> {
                 n += 1;
             }
             seen.push(name.clone());
+            let why = why_off(s, !ctx.first_install);
             let skin = Skin {
                 name,
                 file: s.name.trim_end_matches("_dir.vpk").to_string(),
                 note: rest,
+                recommended: why.is_empty(),
+                why,
+                title: String::new(),
+                about: String::new(),
+                source: "",
+                hud: own_names::hud(s),
             };
             (s.name.clone(), skin)
         })

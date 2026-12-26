@@ -266,9 +266,11 @@ fn attempt(
     running: &dyn Fn() -> bool,
     on: &mut dyn FnMut(Step),
 ) -> Reply {
-    let Some(ctx) = &session.ctx else {
+    // the same view of the PC that the plan is made from: an install that starts clean reads nothing of the old files
+    let Some(ctx) = session.context_for(choices) else {
         return refuse("Nothing was changed", "Deadlock was not found.");
     };
+    let ctx = ctx.as_ref();
     let env = &session.env;
     let log: PathBuf = env.backup_root.join(LOG_NAME);
     note_start(session, details::INSTALL);

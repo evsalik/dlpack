@@ -88,7 +88,7 @@ fn without_a_figure_it_counts_nothing() {
         p.pick("snow", snow);
         assert_eq!(total(&p), "about +52% FPS", "snow {snow}");
     }
-    p.tab(Panel::Graphics).act(Action::Fine);
+    p.tab(Panel::Graphics);
     for see in ["see-heroes", "see-effects", "see-glow"] {
         p.flip(see);
         assert_eq!(total(&p), "about +52% FPS", "{see}");
@@ -119,7 +119,7 @@ fn the_map_rows_move_it() {
 #[test]
 fn settings_and_the_way_back_move_it() {
     let mut p = Page::open(Who::First);
-    p.tab(Panel::Graphics).act(Action::Fine).pick("farz", "default");
+    p.tab(Panel::Graphics).pick("farz", "default");
     assert_eq!(total(&p), "about +48% FPS");
     p.flip("see-far");
     assert_eq!(total(&p), "about +39% FPS");
@@ -135,10 +135,7 @@ fn settings_and_the_way_back_move_it() {
 /// A player with five changes from what is recommended (sample-host.js calls it "mine").
 fn five_changes(setup: Value) -> Page {
     let mut p = Page::with(setup);
-    p.tab(Panel::Graphics)
-        .type_fov("1.75")
-        .act(Action::Fine)
-        .pick("farz", "default");
+    p.tab(Panel::Graphics).type_fov("1.75").pick("farz", "default");
     p.tab(Panel::Map).pick("solv", "1.1");
     p.mods(Group::Fps).switch("Sound update cap");
     p

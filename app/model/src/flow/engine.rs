@@ -163,6 +163,9 @@ pub struct Remove {
     pub sol: u64,
     pub sol_back: bool,
     pub size: u64,
+    /// The autoexec.cfg from before the pack comes back whole.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub autoexec_back: bool,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Default)]

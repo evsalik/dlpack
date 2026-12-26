@@ -2,7 +2,7 @@
 //! files answers that: it has the SHA-1 of every file. Where it can't be read, the game's version has to do.
 use crate::context::APP_ID;
 use crate::ps::{self, pj};
-use regex::Regex;
+use regex_lite::Regex;
 use sha1::Digest;
 use std::path::Path;
 use std::sync::LazyLock;

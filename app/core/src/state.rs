@@ -46,6 +46,8 @@ pub struct Window {
     pub ticked: CiSet,
     /// "pakNN_dir.vpk" -> keep, for the player's own mods.
     pub keep_foreign: CiMap<bool>,
+    /// "pakNN_dir.vpk" -> the name the log gives one of the player's own mods, where it has a better one.
+    pub foreign_titles: CiMap<String>,
     pub rows: Vec<quality::Row>,
     /// Row id -> keep mine.
     pub keep_mine: CiMap<bool>,
@@ -179,7 +181,12 @@ impl Window {
         let bind_line = str_of(prop(manifest, "bind").and_then(|b| prop(b, "line")));
         let bind_on = autoexec::has_line(ctx.user_autoexec.as_deref(), &bind_line);
 
-        let voice_pct = variants::installed_voice_pct(&ctx.addons_dir, manifest, pack_dir);
+        // where the pack never was, a file on one of its names is the player's own and says nothing of a choice
+        let voice_pct = if ctx.first_install {
+            100
+        } else {
+            variants::installed_voice_pct(&ctx.addons_dir, manifest, pack_dir)
+        };
 
         let sol = maps::sol(manifest);
         let sol_versions = if sol.is_some() {
@@ -218,7 +225,9 @@ impl Window {
         let mut options = CiMap::default();
         for m in &listed {
             if !variants::variant_keys(m, "choiceVariants").is_empty() {
-                let id = variants::installed_choice(&ctx.addons_dir, m, pack_dir)
+                let id = (!ctx.first_install)
+                    .then(|| variants::installed_choice(&ctx.addons_dir, m, pack_dir))
+                    .flatten()
                     .unwrap_or_else(|| variants::recommended_choice(m));
                 options.insert(&m.file, id);
             }
@@ -250,6 +259,7 @@ impl Window {
             listed,
             ticked,
             keep_foreign,
+            foreign_titles: CiMap::default(),
             rows,
             keep_mine,
             res_presets,
@@ -275,8 +285,11 @@ impl Window {
             sol_version,
             sol_color,
             hideout_fix: quality::hideout_fix_pick(Some(ctx)),
-            snow_mode: variants::installed_snow_mode(&ctx.addons_dir, manifest, pack_dir, &ctx.pack_paths)
-                .into(),
+            snow_mode: if ctx.first_install {
+                "ground".into()
+            } else {
+                variants::installed_snow_mode(&ctx.addons_dir, manifest, pack_dir, &ctx.pack_paths).into()
+            },
             flash_mode: if ctx.first_install {
                 variants::recommended_flash(manifest)
             } else {
@@ -336,6 +349,7 @@ impl Window {
         Ok(State {
             mods: variants::compose_mods(manifest, &self.ticked_mods(), &choices)?,
             keep_foreign: self.keep_foreign.clone(),
+            foreign_titles: self.foreign_titles.clone(),
             res_mode: res_mode.into(),
             res_w,
             res_h,

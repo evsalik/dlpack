@@ -149,7 +149,7 @@ pub struct Setting {
     pub toggle: bool,
     /// Its files are behind the installed game.
     pub old: bool,
-    /// Behind "Fine-tune".
+    /// One of the rows the preset goes with, in the part "Detail" of Graphics.
     pub fine: bool,
     /// Its explanation always stands under the row.
     pub explained: bool,
@@ -165,7 +165,7 @@ pub struct Setting {
 }
 
 impl Setting {
-    /// A switch for something the pack hides, behind "Fine-tune".
+    /// A switch for something the pack hides, in the part "Show more" of Graphics.
     pub fn hides(&self) -> bool {
         self.see.is_some() && self.topic == Topic::Graphics
     }
@@ -230,6 +230,9 @@ pub struct Pack {
     pub skins: Vec<Skin>,
     /// The mod behind the rows that are no mod's choice: low, light, voice.
     pub row_mod: BTreeMap<String, String>,
+    /// Mods the pack has renamed, (the name before, the name now).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub renamed: Vec<(String, String)>,
     /// The Sol colour choices as the pack names them.
     pub sol_colors: Vec<SolColor>,
     /// A Sol map in the game is for an older version of the game's map.
