@@ -7,6 +7,7 @@ use std::io::{BufRead, BufReader, Write};
 use std::net::TcpListener;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 /// Serves `files` by path; anything else is a 404.
 #[derive(Clone)]
@@ -15,6 +16,9 @@ pub struct Server {
     files: Arc<Mutex<HashMap<String, Vec<u8>>>>,
     /// Paths that are cut off half way, and how many more times.
     cuts: Arc<Mutex<HashMap<String, u32>>>,
+    /// Paths that are answered with this status, and those that answer late.
+    refused: Arc<Mutex<HashMap<String, &'static str>>>,
+    late: Arc<Mutex<HashMap<String, Duration>>>,
     pub asked: Arc<Mutex<Vec<String>>>,
 }
 
@@ -25,6 +29,8 @@ impl Server {
             base: format!("http://{}/", listener.local_addr().unwrap()),
             files: Arc::default(),
             cuts: Arc::default(),
+            refused: Arc::default(),
+            late: Arc::default(),
             asked: Arc::default(),
         };
         let at = server.clone();
@@ -49,7 +55,13 @@ impl Server {
         let path = path[1..].to_string();
         self.asked.lock().unwrap().push(path.clone());
         let body = self.files.lock().unwrap().get(&path).cloned();
+        let wait = self.late.lock().unwrap().get(&path).copied();
+        if let Some(wait) = wait {
+            std::thread::sleep(wait);
+        }
+        let refused = self.refused.lock().unwrap().get(&path).copied();
         let (status, body) = match body {
+            _ if refused.is_some() => (refused.unwrap(), Vec::new()),
             Some(b) => ("200 OK", b),
             None => ("404 Not Found", Vec::new()),
         };
@@ -76,6 +88,16 @@ impl Server {
 
     pub fn remove(&self, path: &str) {
         self.files.lock().unwrap().remove(path);
+    }
+
+    /// `path` is answered with `status`, as the API does past its hourly limit.
+    pub fn refuse(&self, path: &str, status: &'static str) {
+        self.refused.lock().unwrap().insert(path.into(), status);
+    }
+
+    /// `path` is answered only after `wait`.
+    pub fn delay(&self, path: &str, wait: Duration) {
+        self.late.lock().unwrap().insert(path.into(), wait);
     }
 
     /// Answers for `path` are cut off half way, `times` times.

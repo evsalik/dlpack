@@ -566,7 +566,8 @@ fn use_everything_recommended() {
             "Lighting: Game default",
             "Field of view: 2.9",
             "Preset: Quality",
-            "HUD++ off"
+            "HUD++ off",
+            "Kill sounds on"
         ]
     );
     let mut s: Picks = m.s.clone();
@@ -576,6 +577,8 @@ fn use_everything_recommended() {
     assert_eq!((m.pack.off(&s), s.fov()), (vec![], 2.4));
     // the Brighter lighting goes back in, though its row carries no mark
     assert!(s.is("light", "brighter"));
-    // what the pack recommends nothing for stays: the resolution, a mod without advice
-    assert!(s.is("res", "1440x1080") && s.has("Kill sounds"));
+    // an optional mod goes out: it is no part of the recommended setup
+    assert!(!s.has("Kill sounds"));
+    // what the pack recommends nothing for stays: the resolution
+    assert!(s.is("res", "1440x1080"));
 }

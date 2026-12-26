@@ -2,13 +2,13 @@
 
 use std::borrow::Cow;
 
-use dlpack_kit::gpui::{AnyElement, prelude::*};
+use dlpack_kit::gpui::{AnyElement, SharedString, prelude::*};
 use dlpack_kit::{Key, Link, NameBox, Switch, SwitchRow, Type, coming};
 use dlpack_model::Action;
 use dlpack_model::view::{Control, RowKey, RowView, SwitchView};
 
 use crate::picture::{behind_width, drawn_eye};
-use crate::row::{Draw, Measure, id, name_room, notes, part};
+use crate::row::{Draw, Measure, id, name_room, notes, part, shown_room};
 
 impl Draw<'_> {
     pub fn switch(&mut self, row: &RowView, view: &SwitchView) -> (f32, AnyElement) {
@@ -31,6 +31,7 @@ impl Draw<'_> {
         let behind_room = behind.as_ref().map_or(0.0, |(_, width)| 4.0 + width);
         let room = beside_switch(row, view, &self.measure());
         let (name, hint) = self.name(row, behind_room, room);
+        let shown = name.clone();
         let mut switch = SwitchRow::new(id, name)
             .called(row.name.clone())
             .on(view.on)
@@ -49,7 +50,8 @@ impl Draw<'_> {
             switch = switch.hint(hint);
         }
         if let Some(open) = row.rename {
-            switch = switch.in_place_of_name(self.own_name(row, view.on, open, room));
+            let room = shown_room(row, behind_room, room, &self.measure());
+            switch = switch.in_place_of_name(self.own_name(row, view.on, open, shown, room));
         }
         let Some(action) = flip(&row.key) else {
             return switch;
@@ -64,13 +66,11 @@ pub(crate) const NAME_FREE: f32 = 16.0;
 
 impl Draw<'_> {
     /// The name of an own mod: pressed it becomes a box to type another in.
-    fn own_name(&mut self, row: &RowView, on: bool, open: bool, room: f32) -> AnyElement {
+    fn own_name(&mut self, row: &RowView, on: bool, open: bool, name: SharedString, room: f32) -> AnyElement {
         let RowKey::Skin(key) = &row.key else {
             unreachable!("only an own mod can be renamed")
         };
-        let room = room - NAME_FREE;
         if !open {
-            let (name, _) = self.fitting(&row.name, room);
             let (send, key) = (self.send.clone(), key.clone());
             return Link::new(part(&row.key, "name"), name)
                 .ty(Type::NAME)

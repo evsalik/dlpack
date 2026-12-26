@@ -656,6 +656,9 @@ pub(crate) fn turn_to(model: &mut Model, state: State, to: Option<Panel>, fx: &m
         model.flow.back.known = back::Known::Unasked;
         model.flow.back.looks += 1;
     }
+    if matches!(state, State::Done | State::Went) {
+        model.flow.start.close_from = model.flow.now + start::CLOSE_QUIET;
+    }
     update::say_now(model);
     model.flow.run += 1;
     model.flow.start.bar = start::Bar::default();

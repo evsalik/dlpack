@@ -1,5 +1,5 @@
 //! What the engine answers, field for field as the shell sends it today (run.rs, back.rs, fetch.rs, update.rs,
-//! gain.rs, desktop.rs `About`). The window hands each answer to the model inside a [`super::Act`].
+//! gain.rs, `About`). The window hands each answer to the model inside a [`super::Act`].
 
 use crate::picks::Picks;
 use crate::setup::Entry;

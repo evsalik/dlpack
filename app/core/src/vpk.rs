@@ -235,6 +235,33 @@ fn entries<'a>(f: &'a [u8], label: &str) -> Result<Parsed<'a>, String> {
     })
 }
 
+/// The size of a block on a disk. A power cut can leave zeros for blocks that had not reached it.
+pub const BLOCK: usize = 512;
+
+/// A VPK with all of its data, as far as that is in the file itself. A wrong checksum alone does not make it half a one
+/// (some tools write wrong ones), only together with blocks of zeros where the data should be.
+pub fn is_whole(bytes: &[u8]) -> bool {
+    let empty = |from: usize, to: usize| {
+        let blocks = bytes.chunks(BLOCK).enumerate();
+        blocks
+            .skip(from / BLOCK)
+            .take_while(|(i, _)| i * BLOCK < to)
+            .any(|(_, block)| block.iter().all(|&b| b == 0))
+    };
+    entries(bytes, "").is_ok_and(|p| {
+        p.items.iter().all(|item| {
+            let Some(body) = item.body.filter(|b| !b.is_empty()) else {
+                return true;
+            };
+            let from = body.as_ptr() as usize - bytes.as_ptr() as usize;
+            let mut sum = crc32fast::Hasher::new();
+            sum.update(&item.rec[18..]);
+            sum.update(body);
+            !empty(from, from + body.len()) || sum.finalize() == u32_at(item.rec, 0)
+        })
+    })
+}
+
 /// What `filter` would write.
 pub struct Filtered {
     pub data: Vec<u8>,

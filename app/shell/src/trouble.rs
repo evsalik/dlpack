@@ -496,13 +496,13 @@ fn back_text(raw: &str, at: &Places) -> Option<String> {
     }
     if raw.ends_with(" can't be reached.") {
         return Some(
-            "An undo or a removal was cut off, and the game folder is out of reach now. Connect its drive, then try again."
+            "An install, an undo or a removal was cut off, and the game folder is out of reach now. Connect its drive, then try again."
                 .into(),
         );
     }
     // (the note about a video.txt that stays ends like this too, and is said as it is)
     if raw.ends_with(" can't be read.") && !raw.starts_with("A video.txt ") {
-        return Some("The app can't read its note about an undo or a removal that was cut off. Restart the PC, then try again. If it comes back, copy the details for a friend who can help.".into());
+        return Some("The app can't read its note about a change that was cut off. Restart the PC, then try again. If it comes back, copy the details for a friend who can help.".into());
     }
     if raw.ends_with(" is a link.") {
         return Some(

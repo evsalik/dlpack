@@ -1,6 +1,6 @@
 """Cuts the app's variable Archivo into the fixed files the window loads.
 
-    python3 mkfonts.py ../../../shell/ui/fonts/archivo.woff2 . [GolosText[wght].ttf]
+    python3 mkfonts.py archivo-variable.woff2 . [GolosText[wght].ttf]
 
 Archivo has no Cyrillic letters. With the third argument, Golos Text's are added to the
 four word weights (README.md here says where that file comes from).

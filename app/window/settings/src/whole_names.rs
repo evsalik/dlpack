@@ -11,7 +11,7 @@ use serde_json::{Value, json};
 use crate::choice::{beside_choices, choice};
 use crate::fit::cut;
 use crate::picture::{behind_width, drawn_eye, folder};
-use crate::row::name_room;
+use crate::row::{name_room, shown_room};
 use crate::switch::{NAME_FREE, beside_switch, laid};
 
 /// How wide words are in the kit's own font files.
@@ -357,4 +357,46 @@ fn no_name_of_a_pack_mod_is_cut() {
         let name = p["name"].as_str().expect("a name");
         assert!(seen.iter().any(|row| row == name), "{name} has no row: {seen:?}");
     }
+}
+
+/// The row and the foot line go by one width. A name that only just does not fit on its row is one the foot
+/// line has to say whole.
+#[test]
+fn an_own_mods_name_that_is_cut_on_its_row_is_cut_for_the_foot_line_too() {
+    let mut setup: Value =
+        serde_json::from_str(include_str!("../../../model/tests/setups/installed-1080.json"))
+            .expect("a setup");
+    setup["skins"] = json!([{ "name": "sounds", "file": "pak80_dir.vpk", "note": "", "title": "a",
+        "about": "Sounds, pak80", "source": "typed" }]);
+    setup["choices"]["skins"] = json!({ "sounds": true });
+    let mut model = Model::new();
+    model.apply(Action::Load {
+        setup: serde_json::from_value(setup).expect("the engine's setup"),
+        picks: None,
+    });
+    model.apply(Action::Toggle(Panel::Yours));
+    let width = fonts();
+    let rows = model.view().rows.expect("the tab").rows;
+    let row = rows
+        .iter()
+        .find(|row| row.key == RowKey::Skin("sounds".into()))
+        .expect("the mod's row");
+    let Control::Switch(view) = &row.control else {
+        panic!("no switch")
+    };
+    let free = beside_switch(row, view, &width);
+    // one letter more at a time, then thin ones, up to the first that is too long for the row
+    let mut name = String::new();
+    for letter in ["m", "i"] {
+        while width(&format!("{name}{letter}"), Type::NAME) <= free - NAME_FREE {
+            name.push_str(letter);
+        }
+    }
+    name.push('i');
+    let room = shown_room(row, 0.0, free, &width);
+    assert!(
+        cut(&name, room, |words| width(words, Type::NAME)).is_some(),
+        "{name} is cut on the row at {} px and whole for the foot at {room} px",
+        free - NAME_FREE
+    );
 }
