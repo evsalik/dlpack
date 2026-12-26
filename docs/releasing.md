@@ -128,22 +128,6 @@ A run on `main` saves what it built, and a run every three days fills that again
 
 The pictures go to `main` through a pull request like everything else, and the pack's number does not change.
 
-### More than one place
-
-A setting can be shown in two or three places of the game, and the words in the picture's corner switch between them. The first place's pictures are in the setting's own folder, the others' in `<folder>--2` and `<folder>--3`, and `places.json` beside the folders names them:
-
-    {"light": ["Street", "Dark corner"]}
-
-    light/game.png       light/brighter.png
-    light--2/game.png    light--2/brighter.png
-
-- Two or three names, different, 20 letters at most, in English.
-- Every further place has every choice the first one has.
-- The field of view is shown in one place.
-- The places come and go together: new pictures of a setting replace all of them, and `--drop light` takes all of them off.
-
-Apps up to 2.2 show the first place only. Publish places only once the app that reads them is released, with a `dlp-ship` built from that source.
-
 ## Pack version numbers
 
 `dlp-ship` writes the number and the date into `pack/manifest.json` and `mods.json`, and adds your notes at the top of `pack/CHANGELOG.txt`.
