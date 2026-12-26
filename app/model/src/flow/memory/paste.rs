@@ -65,9 +65,7 @@ impl<'a> Sheet<'a> {
 
 impl code::Setup for Sheet<'_> {
     fn value(&self, row: &str) -> String {
-        self.pack
-            .value(&self.s, row)
-            .map_or("undefined".into(), |v| v.to_string())
+        self.pack.code_value(&self.s, row)
     }
 
     fn put(&mut self, row: &str, value: &str) {
@@ -109,31 +107,13 @@ impl code::Setup for Sheet<'_> {
     fn set_fov(&mut self, fov: f64) {
         self.s.set("fov", fov);
     }
-}
 
-/// What the share code has to know about the pack.
-fn sheet_of(pack: &Pack) -> code::Pack {
-    code::Pack {
-        version: pack.pack.clone(),
-        rows: pack
-            .settings
-            .iter()
-            .map(|d| code::Row {
-                id: d.id.clone(),
-                name: d.name.clone(),
-                choices: d.opts.iter().map(|o| o.id.to_string()).collect(),
-                only: d.only.is_some(),
-            })
-            .collect(),
-        mods: pack
-            .mods
-            .iter()
-            .map(|m| code::Mod {
-                name: m.name.clone(),
-                is_row: pack.as_choice(&m.name).is_some(),
-                by_shape: !m.at.is_empty(),
-            })
-            .collect(),
+    fn place(&self, row: &str) -> Option<usize> {
+        self.pack.code_place(&self.s, row)
+    }
+
+    fn put_place(&mut self, row: &str, place: usize) -> bool {
+        self.pack.put_place(&mut self.s, row, place)
     }
 }
 
@@ -149,7 +129,7 @@ struct Offer {
 
 fn offer(model: &Model, code: &Code) -> Offer {
     let code = renamed(&model.pack, code);
-    let used = code::apply(&sheet_of(&model.pack), &Sheet::new(model), &code, FOV);
+    let used = code::apply(&model.pack.for_code(), &Sheet::new(model), &code, FOV);
     Offer {
         next: used.next.s,
         kept: used.kept,
@@ -182,7 +162,7 @@ fn renamed(pack: &Pack, code: &Code) -> Code {
 pub(crate) fn copy_setup(model: &mut Model, fx: &mut Vec<Effect>) {
     fx.push(Effect::Copy {
         what: Copied::Setup,
-        text: code::write(&sheet_of(&model.pack), &Sheet::new(model), FOV),
+        text: code::write(&model.pack.for_code(), &Sheet::new(model), FOV),
     });
 }
 

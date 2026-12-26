@@ -8,6 +8,7 @@ use gpui::{
     MouseMoveEvent, MouseUpEvent, Pixels, RenderOnce, Role, SharedString, Window, canvas, div, prelude::*,
 };
 
+use crate::link::Posed;
 use crate::motion::{Bez, FADE_MS, PRESS_MS};
 use crate::paint::{Brush, painted};
 use crate::plates::row_head;
@@ -17,7 +18,7 @@ use crate::scale::{Place, tall, z, zoom};
 use crate::state::{Key, Kit};
 use crate::switch::{Note, pointed_note, row_light, row_light_strength};
 use crate::text::{Type, text};
-use crate::theme::{Fade, GOLD, GREY, INK, PANEL, WELL, WHITE, col, mix, thinned};
+use crate::theme::{Fade, GOLD, GREY, INK, LINE, MID, PANEL, WELL, WHITE, col, mix, thinned};
 
 const KNOB: u64 = 0x5101;
 const SCALE: u64 = 0x5102;
@@ -45,6 +46,10 @@ const RING_LIT: u32 = 0x2c2c2c;
 
 /// Half the knob: its middle stays this far from both ends of the track.
 const HALF_KNOB: f32 = 8.0;
+/// The tick at a labelled place.
+const TICK: (f32, f32) = (2.0, 6.0);
+/// Two labels have at least this much free between them.
+const LABEL_FREE: f32 = 8.0;
 
 /// What is recommended on a slider.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -56,6 +61,67 @@ pub enum Best {
 }
 
 type Slide = Rc<dyn Fn(&usize, &mut Window, &mut App)>;
+type Digit = Rc<dyn Fn(&char, &mut Window, &mut App)>;
+
+/// Words under one place of a slider, with a tick on the track there (none at the two ends of the
+/// track, under the knob's own place). A press on the words brings the knob there.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Label {
+    place: usize,
+    words: SharedString,
+    unnamed: bool,
+}
+
+impl Label {
+    pub fn new(place: usize, words: impl Into<SharedString>) -> Self {
+        Self {
+            place,
+            words: words.into(),
+            unnamed: false,
+        }
+    }
+    /// It names no choice, only where the numbers end: the first to go where words come too close.
+    pub fn unnamed(mut self) -> Self {
+        self.unnamed = true;
+        self
+    }
+}
+
+/// Where the knob stands: said as a place, or as a share of the way.
+#[derive(Clone, Copy)]
+enum Stands {
+    Place(usize),
+    Share(f32),
+}
+
+/// How the places lie on the track.
+#[derive(Clone, Copy)]
+struct Track {
+    places: usize,
+    /// All places but the last lie evenly on the way up to this share, the last one at its end.
+    apart: Option<f32>,
+}
+
+impl Track {
+    fn share_of(self, place: usize) -> f32 {
+        let last = self.places - 1;
+        let place = place.min(last);
+        match self.apart {
+            Some(end) if place < last => end * place as f32 / (last - 1).max(1) as f32,
+            Some(_) => 1.0,
+            None => place as f32 / last as f32,
+        }
+    }
+    /// The place nearest to a share of the way.
+    fn nearest(self, share: f32) -> usize {
+        let last = self.places - 1;
+        match self.apart {
+            Some(end) if share >= (end + 1.0) / 2.0 => last,
+            Some(end) => nearest(share / end, last),
+            None => nearest(share, self.places),
+        }
+    }
+}
 
 /// A slider with a number of places, 190 x 24. The knob stands where `share` says, which may be
 /// between two places: a typed number.
@@ -66,7 +132,14 @@ type Slide = Rc<dyn Fn(&usize, &mut Window, &mut App)>;
 pub struct Slider {
     id: ElementId,
     places: usize,
-    share: f32,
+    stands: Stands,
+    apart: Option<f32>,
+    width: f32,
+    page: Option<usize>,
+    labels: Vec<Label>,
+    labels_hidden: bool,
+    posed: Option<Posed>,
+    on_digit: Option<Digit>,
     best: Option<Best>,
     in_game: Option<f32>,
     lit: bool,
@@ -82,13 +155,24 @@ pub struct Slider {
 impl Slider {
     pub const WIDTH: f32 = 190.0;
     pub const HEIGHT: f32 = 24.0;
+    /// How far under the slider's top its labels begin.
+    pub const LABELS_TOP: f32 = 27.0;
+    /// How high a slider with [`Slider::labels`] is, labels and all.
+    pub const LABELED_HEIGHT: f32 = Self::LABELS_TOP + Type::NOTE.line;
 
     /// `places`: how many places the knob can be put on, both ends among them.
     pub fn new(id: impl Into<ElementId>, places: usize) -> Self {
         Self {
             id: id.into(),
             places: places.max(2),
-            share: 0.0,
+            stands: Stands::Share(0.0),
+            apart: None,
+            width: Self::WIDTH,
+            page: None,
+            labels: Vec::new(),
+            labels_hidden: false,
+            posed: None,
+            on_digit: None,
             best: None,
             in_game: None,
             lit: false,
@@ -103,13 +187,66 @@ impl Slider {
     }
     /// Where the knob stands, 0 at the left end and 1 at the right.
     pub fn share(mut self, share: f32) -> Self {
-        self.share = share.clamp(0.0, 1.0);
+        self.stands = Stands::Share(share.clamp(0.0, 1.0));
         self
     }
     /// The knob stands on this place, from 0.
-    pub fn at(self, place: usize) -> Self {
-        let last = self.places - 1;
-        self.share(place.min(last) as f32 / last as f32)
+    pub fn at(mut self, place: usize) -> Self {
+        self.stands = Stands::Place(place.min(self.places - 1));
+        self
+    }
+    /// Another width than [`Slider::WIDTH`].
+    pub fn width(mut self, width: f32) -> Self {
+        self.width = width;
+        self
+    }
+    /// The last place stands apart at the right end, a stop of its own: all the others lie evenly
+    /// from the left end up to `end` of the way (0.72), and between there and the last one the knob
+    /// goes to the nearer. [`Slider::ends`] are then the numbers of the first place and of the last
+    /// but one.
+    pub fn apart(mut self, end: f32) -> Self {
+        self.apart = Some(end.clamp(0.01, 1.0));
+        self
+    }
+    /// Where a place lies on the track, 0 to 1: what [`Best`] and [`Slider::in_game`] take. After
+    /// [`Slider::apart`].
+    pub fn share_of(&self, place: usize) -> f32 {
+        self.track().share_of(place)
+    }
+    fn track(&self) -> Track {
+        Track {
+            places: self.places,
+            apart: self.apart,
+        }
+    }
+    /// Page up and down go this many places. Without it, a tenth of the way.
+    pub fn page(mut self, places: usize) -> Self {
+        self.page = Some(places.max(1));
+        self
+    }
+    /// Words under places of the track, in the order of the track. The slider is then
+    /// [`Slider::LABELED_HEIGHT`] high. The first one at the left end begins there, the last one at
+    /// the right end ends there, the others stand in the middle under their place. Where two come
+    /// closer than 8, one goes: an unnamed one first, then one in the middle.
+    pub fn labels(mut self, labels: impl IntoIterator<Item = Label>) -> Self {
+        self.labels = labels.into_iter().collect();
+        self
+    }
+    /// The words are not shown, their ticks and their room stay: something else is said there.
+    pub fn labels_hidden(mut self, hidden: bool) -> Self {
+        self.labels_hidden = hidden;
+        self
+    }
+    /// Called when a digit is typed while the slider has the keyboard.
+    pub fn on_digit(mut self, f: impl Fn(&char, &mut Window, &mut App) + 'static) -> Self {
+        self.on_digit = Some(Rc::new(f));
+        self
+    }
+    /// Held in one state, for the gallery's picture.
+    #[doc(hidden)]
+    pub fn posed(mut self, posed: Option<Posed>) -> Self {
+        self.posed = posed;
+        self
     }
     pub fn best(mut self, best: Option<Best>) -> Self {
         self.best = best;
@@ -164,22 +301,54 @@ impl Slider {
     }
 }
 
-/// The middle of the knob in px of the design.
-fn middle(share: f32) -> f32 {
-    HALF_KNOB + (Slider::WIDTH - 2.0 * HALF_KNOB) * share
+/// The middle of the knob in px of the design, on a track `width` wide.
+fn middle(share: f32, width: f32) -> f32 {
+    HALF_KNOB + (width - 2.0 * HALF_KNOB) * share
 }
 
 /// The place nearest to `x` px of the design.
-fn place_at(x: f32, places: usize) -> usize {
-    let share = (x - HALF_KNOB) / (Slider::WIDTH - 2.0 * HALF_KNOB);
-    nearest(share, places)
+fn place_at(x: f32, width: f32, track: Track) -> usize {
+    track.nearest((x - HALF_KNOB) / (width - 2.0 * HALF_KNOB))
+}
+
+/// A label as it would be drawn: its left edge and width, and whether it is unnamed.
+#[derive(Clone, Copy)]
+struct Spot {
+    left: f32,
+    width: f32,
+    unnamed: bool,
+}
+
+/// Which labels are shown, given from left to right: while two neighbours have less than
+/// [`LABEL_FREE`] between them, an unnamed one of the two goes, else one that is at neither end.
+fn shown(spots: &[Spot]) -> Vec<bool> {
+    let mut there = vec![true; spots.len()];
+    loop {
+        let left: Vec<usize> = (0..spots.len()).filter(|i| there[*i]).collect();
+        let close: Vec<(usize, usize)> = left
+            .windows(2)
+            .map(|w| (w[0], w[1]))
+            .filter(|(a, b)| spots[*b].left - (spots[*a].left + spots[*a].width) < LABEL_FREE)
+            .collect();
+        let both = || close.iter().flat_map(|(a, b)| [*a, *b]);
+        let middle = |i: &usize| *i != 0 && *i != spots.len() - 1;
+        let goes = both().find(|i| spots[*i].unnamed).or_else(|| both().find(middle));
+        match goes {
+            Some(i) => there[i] = false,
+            None => return there,
+        }
+    }
 }
 
 /// The place a screen reader moves the knob to from `place`, on a slider whose ends are these numbers.
-fn place_moved(to: Move, place: usize, places: usize, (from, until): (f64, f64)) -> usize {
+fn place_moved(to: Move, place: usize, track: Track, (from, until): (f64, f64)) -> usize {
     match to {
-        Move::By(steps) => place.saturating_add_signed(steps).min(places - 1),
-        Move::To(value) => nearest(((value - from) / (until - from)) as f32, places),
+        Move::By(steps) => place.saturating_add_signed(steps).min(track.places - 1),
+        // a number is never the stop that stands apart
+        Move::To(value) => nearest(
+            ((value - from) / (until - from)) as f32,
+            track.places - usize::from(track.apart.is_some()),
+        ),
     }
 }
 
@@ -187,10 +356,10 @@ fn nearest(share: f32, places: usize) -> usize {
     (share.clamp(0.0, 1.0) * (places - 1) as f32).round() as usize
 }
 
-/// Where a key brings the knob from `place`. Page up and down go a tenth of the way.
-fn place_after(key: &str, place: usize, places: usize) -> Option<usize> {
+/// Where a key brings the knob from `place`. Page up and down go `page` places, or a tenth of the way.
+fn place_after(key: &str, place: usize, places: usize, page: Option<usize>) -> Option<usize> {
     let last = places - 1;
-    let page = ((last as f32 / 10.0).round() as usize).max(1);
+    let page = page.unwrap_or(((last as f32 / 10.0).round() as usize).max(1));
     Some(match key {
         "left" | "down" => place.saturating_sub(1),
         "right" | "up" => (place + 1).min(last),
@@ -222,11 +391,16 @@ impl RenderOnce for Slider {
         let kit = Kit::of(cx);
         let key = Key::new(&self.id);
         let (places, fade) = (self.places, self.fade);
-        let at = nearest(self.share, places);
+        let (track_, width) = (self.track(), self.width);
+        let share = match self.stands {
+            Stands::Place(place) => track_.share_of(place),
+            Stands::Share(share) => share,
+        };
+        let at = track_.nearest(share);
         let steps = kit.drag(key).unwrap_or(0);
 
         let (ms, bez) = glide(steps, places);
-        let x = middle(kit.tween(key.part(KNOB), self.share, ms, bez, kit.keys()));
+        let x = middle(kit.tween(key.part(KNOB), share, ms, bez, kit.keys()), width);
         let size = match (kit.pressed(key), kit.hovered(key)) {
             (true, _) => KNOB_HELD,
             (false, true) => KNOB_HOVER,
@@ -245,15 +419,15 @@ impl RenderOnce for Slider {
         };
         let away = there(
             BEST,
-            still && dot.is_some_and(|share| nearest(share, places) != at),
+            still && dot.is_some_and(|share| track_.nearest(share) != at),
         );
-        let dot = dot.map(|share| (middle(share), away));
+        let dot = dot.map(|share| (middle(share, width), away));
         // a ring that goes fades where it stood
         let stood = kit.last_place(key.part(GAME), self.in_game);
         let here = there(GAME, still && self.in_game.is_some());
-        let game = stood.map(|share| (middle(share), here));
+        let game = stood.map(|share| (middle(share, width), here));
         let range = match self.best {
-            Some(Best::Range(from, to)) => Some((middle(from), middle(to))),
+            Some(Best::Range(from, to)) => Some((middle(from, width), middle(to, width))),
             _ => None,
         };
         let lit = kit.light(key.part(LIT), self.lit);
@@ -261,10 +435,28 @@ impl RenderOnce for Slider {
         let (well, grey) = (fade.solid(col(WELL)), fade.solid(col(GREY)));
         let (gold, ink) = (fade.solid(col(GOLD)), fade.solid(col(INK)));
         let inside = fade.solid(mix(col(PANEL), col(RING_LIT), lit));
+        let ticks: Vec<f32> = self
+            .labels
+            .iter()
+            .map(|label| track_.share_of(label.place))
+            .filter(|share| *share > 0.0 && *share < 1.0)
+            .map(|share| middle(share, width))
+            .collect();
+        let tick = fade.solid(col(LINE));
         // these two have edges on whole pixels, so each has its own true place; the knob glides
         let track = painted(move |b: &mut Brush| {
-            b.boxed(0.0, 0.0, Self::WIDTH, 4.0, 0.0, well);
+            b.boxed(0.0, 0.0, width, 4.0, 0.0, well);
             b.level_line(0.0, x, 0.0, 4.0, grey);
+        });
+        let ticked = (!ticks.is_empty()).then(|| {
+            painted(move |b: &mut Brush| {
+                for x in ticks {
+                    b.boxed(x - TICK.0 / 2.0, 0.0, x + TICK.0 / 2.0, TICK.1, 0.0, tick);
+                }
+            })
+            .w_full()
+            .h(tall(TICK.1))
+            .at(12.0 - TICK.1 / 2.0)
         });
         let under = range.map(|(from, to)| {
             let line = painted(move |b: &mut Brush| b.boxed(from, 0.0, to, 2.0, 1.0, gold));
@@ -299,7 +491,37 @@ impl RenderOnce for Slider {
             kit.set_hint_now(key, hint, window);
         }
         let on_slide = self.on_slide;
-        let ends = self.ends.unwrap_or((0.0, (places - 1) as f64));
+        let by_label = on_slide.clone();
+        let numbers = places - usize::from(self.apart.is_some());
+        let ends = self.ends.unwrap_or((0.0, (numbers - 1) as f64));
+        let (page, on_digit) = (self.page, self.on_digit);
+        let labels = (!self.labels.is_empty()).then(|| {
+            let hidden = self.labels_hidden;
+            let mut spots = Vec::with_capacity(self.labels.len());
+            for label in &self.labels {
+                let share = track_.share_of(label.place);
+                let wide = kit.width(window, &label.words, Type::NOTE);
+                let left = if share <= 0.0 {
+                    0.0
+                } else if share >= 1.0 {
+                    width - wide
+                } else {
+                    middle(share, width) - wide / 2.0
+                };
+                spots.push(Spot {
+                    left,
+                    width: wide,
+                    unnamed: label.unnamed,
+                });
+            }
+            let there = if hidden {
+                vec![false; spots.len()]
+            } else {
+                shown(&spots)
+            };
+            (self.labels, spots, there)
+        });
+        let whole = ElementId::NamedChild(std::sync::Arc::new(self.id.clone()), "labels".into());
         let by_reader = on_slide.clone();
         let mut slider = div()
             .id(self.id)
@@ -307,11 +529,11 @@ impl RenderOnce for Slider {
             .aria_label(self.called)
             .aria_min_numeric_value(ends.0)
             .aria_max_numeric_value(ends.1)
-            .aria_numeric_value_step((ends.1 - ends.0) / (places - 1) as f64)
-            .aria_numeric_value(number_at(self.share, ends))
+            .aria_numeric_value_step((ends.1 - ends.0) / (numbers - 1).max(1) as f64)
+            .aria_numeric_value(number_at((share / self.apart.unwrap_or(1.0)).min(1.0), ends))
             .reached(&focus.handle)
             .moved_by_reader(move |to, window, cx| {
-                let to = place_moved(to, at, places, ends);
+                let to = place_moved(to, at, track_, ends);
                 if to != at
                     && let Some(f) = &by_reader
                 {
@@ -320,22 +542,36 @@ impl RenderOnce for Slider {
             })
             .relative()
             .flex_none()
-            .w(z(Self::WIDTH))
+            .w(z(width))
             .h(z(Self::HEIGHT))
             .cursor_pointer()
             .track_focus(&focus.handle)
             .child(track.w_full().h(tall(4.0)).at(10.0))
+            .children(ticked)
             .children(under)
             .child(picture)
             .child(pointer(
                 key,
-                self.share,
-                places,
+                share,
+                width,
+                track_,
                 focus.handle.clone(),
                 on_slide.clone(),
             ))
             .on_key_down(move |ev, window, cx| {
-                let Some(to) = place_after(&ev.keystroke.key, at, places) else {
+                let keys = &ev.keystroke;
+                let typed = keys.key_char.as_deref().unwrap_or(&keys.key);
+                if let Some(f) = &on_digit
+                    && !keys.modifiers.control
+                    && !keys.modifiers.alt
+                    && !keys.modifiers.platform
+                    && let [digit @ b'0'..=b'9'] = typed.as_bytes()
+                {
+                    cx.stop_propagation();
+                    f(&char::from(*digit), window, cx);
+                    return;
+                }
+                let Some(to) = place_after(&keys.key, at, places, page) else {
                     return;
                 };
                 cx.stop_propagation();
@@ -351,10 +587,55 @@ impl RenderOnce for Slider {
         if let Some(described) = self.described {
             slider = slider.aria_description(described);
         }
-        if focus.ring {
-            slider = slider.child(ring(6.0, 3.0));
+        if focus.ring || self.posed == Some(Posed::Keyboard) {
+            // with a width of its own the knob is ringed, not the whole track
+            slider = slider.child(if width == Self::WIDTH {
+                ring(6.0, 3.0)
+            } else {
+                ring(HALF_KNOB, 3.0)
+                    .left(z(x - HALF_KNOB - 5.0))
+                    .top(z(12.0 - HALF_KNOB - 5.0))
+                    .right(z(width - x - HALF_KNOB - 5.0))
+                    .bottom(z(12.0 - HALF_KNOB - 5.0))
+            });
         }
-        slider.touch(key, cx)
+        let slider = slider.touch(key, cx);
+        let Some((labels, spots, there)) = labels else {
+            return slider.into_any_element();
+        };
+        let mut all = div()
+            .id(whole)
+            .relative()
+            .flex_none()
+            .w(z(width))
+            .h(z(Self::LABELED_HEIGHT))
+            .child(slider);
+        for (i, (label, spot)) in labels.into_iter().zip(spots).enumerate() {
+            if !there[i] {
+                continue;
+            }
+            let (place, on_slide) = (label.place, by_label.clone());
+            let ink = fade.ink(col(if place == at { INK } else { MID }));
+            all = all.child(
+                div()
+                    .id(("label", i))
+                    .absolute()
+                    .left(z(spot.left))
+                    .w(z(spot.width))
+                    .h(z(Type::NOTE.line))
+                    .cursor_pointer()
+                    .child(text(label.words, Type::NOTE, ink))
+                    .on_click(move |_, window, cx| {
+                        if place != at
+                            && let Some(f) = &on_slide
+                        {
+                            f(&place, window, cx);
+                        }
+                    })
+                    .at(Self::LABELS_TOP),
+            );
+        }
+        all.into_any_element()
     }
 }
 
@@ -362,7 +643,8 @@ impl RenderOnce for Slider {
 fn pointer(
     key: Key,
     share: f32,
-    places: usize,
+    width: f32,
+    track: Track,
     focus: FocusHandle,
     on_slide: Option<Slide>,
 ) -> impl IntoElement {
@@ -372,11 +654,11 @@ fn pointer(
             let kit = Kit::of(cx);
             let x_of = move |x: Pixels| f32::from(x - bounds.origin.x) / zoom();
             // where the drag is: more than one step can come between two pictures
-            let now = Rc::new(Cell::new(nearest(share, places)));
+            let now = Rc::new(Cell::new(track.nearest(share)));
             let go = {
                 let (kit, now) = (kit.clone(), now.clone());
                 move |x: f32, window: &mut Window, cx: &mut App| {
-                    let to = place_at(x, places);
+                    let to = place_at(x, width, track);
                     if to != now.replace(to) {
                         kit.step_drag(key);
                         if let Some(f) = &on_slide {
@@ -400,7 +682,7 @@ fn pointer(
                     window.refresh();
                     let x = x_of(ev.position.x);
                     // a press on the knob takes hold of it, one beside it brings it there
-                    if (x - middle(share)).abs() > HALF_KNOB {
+                    if (x - middle(share, width)).abs() > HALF_KNOB {
                         go(x, window, cx);
                     }
                 }
@@ -512,6 +794,7 @@ impl RenderOnce for SliderRow {
         let hint = pointed_note(&kit, key, &self.notes).or(self.hint.clone());
 
         let mut slider = self.slider.fade(fade).lit(hovered);
+        let slider_width = slider.width;
         let notes = self.notes.iter().map(|note| &*note.text);
         slider.called = said([&*self.name].into_iter().chain(notes));
         slider.value = slider.value.or(self.value.clone());
@@ -551,7 +834,7 @@ impl RenderOnce for SliderRow {
             .child(
                 div()
                     .absolute()
-                    .left(z(Self::WIDTH - width - Self::GAP - Slider::WIDTH))
+                    .left(z(Self::WIDTH - width - Self::GAP - slider_width))
                     .child(slider)
                     .at(9.0),
             );
@@ -574,44 +857,56 @@ impl RenderOnce for SliderRow {
 mod tests {
     use super::*;
 
+    fn even(places: usize) -> Track {
+        Track { places, apart: None }
+    }
+    // 6000 to 12000 in steps of 100, and the game's own
+    const DRAW: Track = Track {
+        places: 62,
+        apart: Some(0.72),
+    };
+
     // the field of view has 29 places from 1.6 to 3, the voices 4
     #[test]
     fn a_press_finds_its_place() {
-        assert_eq!(place_at(8.0, 4), 0);
-        assert_eq!(place_at(95.0, 4), 2);
-        assert_eq!(place_at(94.0, 4), 1);
-        assert_eq!(place_at(182.0, 4), 3);
+        assert_eq!(place_at(8.0, Slider::WIDTH, even(4)), 0);
+        assert_eq!(place_at(95.0, Slider::WIDTH, even(4)), 2);
+        assert_eq!(place_at(94.0, Slider::WIDTH, even(4)), 1);
+        assert_eq!(place_at(182.0, Slider::WIDTH, even(4)), 3);
         // beyond the ends
-        assert_eq!(place_at(-300.0, 29), 0);
-        assert_eq!(place_at(900.0, 29), 28);
+        assert_eq!(place_at(-300.0, Slider::WIDTH, even(29)), 0);
+        assert_eq!(place_at(900.0, Slider::WIDTH, even(29)), 28);
         // every place is found again where its knob stands
         for n in 0..29 {
-            assert_eq!(place_at(middle(n as f32 / 28.0), 29), n);
+            assert_eq!(
+                place_at(middle(n as f32 / 28.0, Slider::WIDTH), Slider::WIDTH, even(29)),
+                n
+            );
         }
     }
 
     #[test]
     fn keys_go_as_far_as_the_pages_did() {
-        assert_eq!(place_after("right", 3, 29), Some(4));
-        assert_eq!(place_after("down", 0, 29), Some(0));
-        assert_eq!(place_after("pageup", 3, 29), Some(6));
-        assert_eq!(place_after("pagedown", 1, 29), Some(0));
-        assert_eq!(place_after("pageup", 0, 4), Some(1));
-        assert_eq!(place_after("end", 0, 4), Some(3));
-        assert_eq!(place_after("a", 0, 4), None);
+        assert_eq!(place_after("right", 3, 29, None), Some(4));
+        assert_eq!(place_after("down", 0, 29, None), Some(0));
+        assert_eq!(place_after("pageup", 3, 29, None), Some(6));
+        assert_eq!(place_after("pagedown", 1, 29, None), Some(0));
+        assert_eq!(place_after("pageup", 0, 4, None), Some(1));
+        assert_eq!(place_after("end", 0, 4, None), Some(3));
+        assert_eq!(place_after("a", 0, 4, None), None);
     }
 
     #[test]
     fn a_screen_reader_moves_it_by_numbers() {
         let fov = (1.6, 3.0);
-        assert_eq!(place_moved(Move::To(2.1), 0, 29, fov), 10);
-        assert_eq!(place_moved(Move::To(9.0), 0, 29, fov), 28);
-        assert_eq!(place_moved(Move::By(-1), 0, 29, fov), 0);
-        assert_eq!(place_moved(Move::By(1), 28, 29, fov), 28);
-        assert_eq!(place_moved(Move::By(1), 1, 4, (0.0, 3.0)), 2);
+        assert_eq!(place_moved(Move::To(2.1), 0, even(29), fov), 10);
+        assert_eq!(place_moved(Move::To(9.0), 0, even(29), fov), 28);
+        assert_eq!(place_moved(Move::By(-1), 0, even(29), fov), 0);
+        assert_eq!(place_moved(Move::By(1), 28, even(29), fov), 28);
+        assert_eq!(place_moved(Move::By(1), 1, even(4), (0.0, 3.0)), 2);
         for n in 0..29 {
             let value = number_at(n as f32 / 28.0, fov);
-            assert_eq!(place_moved(Move::To(value), 5, 29, fov), n);
+            assert_eq!(place_moved(Move::To(value), 5, even(29), fov), n);
         }
     }
 
@@ -622,5 +917,58 @@ mod tests {
         assert_eq!(glide(1, 29), (200.0, Bez::SOFT));
         assert_eq!(glide(2, 29), (50.0, Bez::LINEAR));
         assert_eq!(glide(9, 4), (100.0, Bez::SOFT));
+    }
+
+    #[test]
+    fn the_last_stop_stands_apart() {
+        assert_eq!(DRAW.share_of(0), 0.0);
+        assert_eq!(DRAW.share_of(15), 0.18);
+        assert_eq!(DRAW.share_of(60), 0.72);
+        assert_eq!(DRAW.share_of(61), 1.0);
+        for n in 0..62 {
+            assert_eq!(DRAW.nearest(DRAW.share_of(n)), n);
+        }
+        // between the end of the numbers and the stop, the nearer one
+        assert_eq!(DRAW.nearest(0.85), 60);
+        assert_eq!(DRAW.nearest(0.87), 61);
+        assert_eq!(DRAW.nearest(9.0), 61);
+        // the knob of 7500 on a track 416 wide
+        assert_eq!(middle(DRAW.share_of(15), 416.0), 80.0);
+    }
+
+    #[test]
+    fn ten_steps_a_page_and_no_number_is_the_stop_apart() {
+        assert_eq!(place_after("pageup", 15, 62, Some(10)), Some(25));
+        assert_eq!(place_after("pagedown", 5, 62, Some(10)), Some(0));
+        assert_eq!(place_after("end", 0, 62, Some(10)), Some(61));
+        let ends = (6000.0, 12000.0);
+        assert_eq!(place_moved(Move::To(7500.0), 0, DRAW, ends), 15);
+        assert_eq!(place_moved(Move::To(99999.0), 0, DRAW, ends), 60);
+        assert_eq!(place_moved(Move::By(1), 60, DRAW, ends), 61);
+    }
+
+    #[test]
+    fn crowded_labels_go_the_unnamed_first_then_the_middle() {
+        let spot = |left, width, unnamed| Spot { left, width, unnamed };
+        let free = [
+            spot(0.0, 30.0, false),
+            spot(38.0, 30.0, true),
+            spot(80.0, 30.0, false),
+        ];
+        assert_eq!(shown(&free), [true, true, true]);
+        let close = [
+            spot(0.0, 30.0, false),
+            spot(40.0, 40.0, true),
+            spot(82.0, 30.0, false),
+        ];
+        assert_eq!(shown(&close), [true, false, true]);
+        let middle = [
+            spot(0.0, 30.0, false),
+            spot(33.0, 40.0, false),
+            spot(90.0, 30.0, false),
+        ];
+        assert_eq!(shown(&middle), [true, false, true]);
+        let ends = [spot(0.0, 30.0, false), spot(31.0, 30.0, false)];
+        assert_eq!(shown(&ends), [true, true]);
     }
 }

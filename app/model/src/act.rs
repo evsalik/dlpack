@@ -11,7 +11,7 @@ use crate::val::Val;
 use crate::view::Panel;
 
 /// The number a text begins with, as the page's `parseFloat` read it: "2.5 or so" is 2.5, "wide" is no number.
-fn leading_number(text: &str) -> f64 {
+pub(crate) fn leading_number(text: &str) -> f64 {
     let text = text.trim_start();
     let bytes = text.as_bytes();
     let digits = |from: usize| bytes[from..].iter().take_while(|b| b.is_ascii_digit()).count();
@@ -105,6 +105,7 @@ impl Model {
         let mut see = self.read.see.clone();
         see.extend(std::mem::take(&mut x.see));
         x.see = see;
+        self.pack.settle_own(&mut x, Some(&self.read));
         x
     }
 
@@ -132,6 +133,9 @@ impl Model {
     /// a refusal goes, and Mods opens the first time where something new is.
     pub fn open(&mut self, to: Option<Panel>) {
         self.meet();
+        if self.ui.open != to {
+            self.ui.tuned = None;
+        }
         self.ui.open = to;
         self.ui.refused = None;
         self.ui.typing = None;
@@ -219,7 +223,9 @@ pub(crate) fn apply(model: &mut Model, action: Action) -> Vec<Effect> {
             let Some(d) = model.pack.by(&id).filter(|_| model.pack.usable(&model.s, &id)) else {
                 return fx;
             };
-            if model.ui.refused.as_deref() == Some(id.as_str()) {
+            // the reason under a number box goes with any pick
+            let boxed = |r: &str| r == id || model.pack.by(r).is_some_and(|d| d.exact.is_some());
+            if model.ui.refused.as_deref().is_some_and(boxed) {
                 model.ui.refused = None;
             }
             // the choices of a row with numbers are numbers, all others words
@@ -312,6 +318,9 @@ pub(crate) fn apply(model: &mut Model, action: Action) -> Vec<Effect> {
             }
         }
         Action::Peek(key) => model.peek(key),
+        Action::Tune(id) => model.tune(id),
+        Action::Exact { id, place } => model.exact(&id, place),
+        Action::ExactTyped { id, text } => model.typed(&id, &text),
         Action::Pictures(pictures) => model.ui.pictures = pictures,
         Action::Flow(_) => {}
     }

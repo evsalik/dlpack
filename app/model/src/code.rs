@@ -16,9 +16,7 @@ pub struct Shared<'a> {
 
 impl code::Setup for Shared<'_> {
     fn value(&self, row: &str) -> String {
-        self.pack
-            .value(&self.s, row)
-            .map_or("undefined".to_string(), |v| v.to_string())
+        self.pack.code_value(&self.s, row)
     }
 
     fn put(&mut self, row: &str, value: &str) {
@@ -51,9 +49,43 @@ impl code::Setup for Shared<'_> {
     fn set_fov(&mut self, fov: f64) {
         self.s.set("fov", fov);
     }
+
+    fn place(&self, row: &str) -> Option<usize> {
+        self.pack.code_place(&self.s, row)
+    }
+
+    fn put_place(&mut self, row: &str, place: usize) -> bool {
+        self.pack.put_place(&mut self.s, row, place)
+    }
 }
 
 impl Pack {
+    /// What a code says in a row: its pick, and for a number of one's own the named choice closest to it.
+    pub(crate) fn code_value(&self, s: &Picks, row: &str) -> String {
+        let closest = self.own_at(s, row).and_then(|(exact, n)| {
+            let recommended = &self.by(row)?.rec;
+            exact.closest(n, recommended)
+        });
+        match closest {
+            Some(id) => id.to_string(),
+            None => self
+                .value(s, row)
+                .map_or("undefined".to_string(), |v| v.to_string()),
+        }
+    }
+
+    /// The place of a number of one's own, which a code carries beside that choice.
+    pub(crate) fn code_place(&self, s: &Picks, row: &str) -> Option<usize> {
+        self.own_at(s, row).and_then(|(exact, n)| exact.place(n))
+    }
+
+    /// Sets a row to a place of its track, one with a number. False where it has no such place.
+    pub(crate) fn put_place(&self, s: &mut Picks, row: &str, place: usize) -> bool {
+        let exact = self.by(row).and_then(|d| d.exact.as_ref());
+        let pick = exact.filter(|e| place < e.places()).and_then(|e| e.pick(place));
+        pick.map(|v| self.put(s, row, v)).is_some()
+    }
+
     /// The rows and mods as a share code names them.
     pub fn for_code(&self) -> code::Pack {
         code::Pack {

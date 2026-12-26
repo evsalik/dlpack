@@ -179,3 +179,56 @@ fn the_bar_stands_full_before_the_finished_screen() {
         }
     }
 }
+
+/// A number of one's own counts the smaller figure of its two neighbours, in the window's model and in the engine
+/// alike: what stands beside Install is what the finished screen works out from the game, also after a restart.
+#[test]
+fn model_and_engine_give_the_same_total_with_a_number_of_ones_own() {
+    need_pack!();
+    let _turn = turn();
+    let exact = |m: &mut Value| {
+        m["estimate"] = json!({"base": 70.3, "farz": 2.4, "ext": 1.7, "low": 15});
+        m["exact"] = json!([{"id": "farz", "line": "r_farz", "from": 6000, "to": 12000, "step": 100,
+            "unit": "", "at": {"6000": 6000}, "last": "default"}]);
+    };
+    let dir = pack("own figures pack", exact);
+    let far = |window: &mut Window, value: &str| {
+        let value = Val::text(value);
+        window.desk.act(Action::Pick {
+            id: "farz".into(),
+            value,
+        });
+    };
+    // what stands beside Install for each of the three on a first install
+    let pc = Pc::new("own figures");
+    let mut first = window(&pc, &dir);
+    let mut said = |value: &str| {
+        far(&mut first, value);
+        beside(&first).0
+    };
+    let [near, own, last] = ["6000", "=7500", "default"].map(&mut said);
+    assert_eq!(own, last, "the smaller of the two");
+    assert_ne!(own, near);
+    far(&mut first, "=7500");
+    let gain = install(&mut first);
+    let all = format!("{}{}%", gain.sign, gain.figure);
+    assert_eq!(own, format!("about {all} FPS"));
+    first.rest();
+
+    // read back: the model's sum of the picks and the engine's sum of the game are one number
+    let mut again = window(&pc, &dir);
+    let tip = format!("Against your game as it is now. In all about {all} against the plain game");
+    assert_eq!(beside(&again), ("same FPS as now".to_string(), tip));
+    far(&mut again, "6000");
+    let more = beside(&again).0;
+    let gain = install(&mut again);
+    assert_eq!(more, format!("about {}{}% FPS", gain.sign, gain.figure));
+    let total = in_all(&again).expect("the total");
+    let near = near.trim_end_matches(" FPS").trim_start_matches("about ");
+    assert!(
+        total.starts_with(&format!("About {near} FPS against the plain game")),
+        "{total}"
+    );
+    again.rest();
+    std::fs::remove_dir_all(dir.ancestors().nth(2).unwrap()).unwrap();
+}

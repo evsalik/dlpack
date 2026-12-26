@@ -5,6 +5,7 @@ use crate::pc;
 use crate::setup::{Choices, Session, choice_mods, record_id};
 use dlpack_core::addons::SlotKind;
 use dlpack_core::context::{self, Context};
+use dlpack_core::exact;
 use dlpack_core::ps::{self, eq_ci, prop, str_of};
 use dlpack_core::state::{SolOffer, Window};
 use serde_json::{Value, json};
@@ -168,8 +169,10 @@ impl Session {
             if ["auto", "-1", "0", "4"].contains(&last.cpu.as_str()) {
                 p.cpu = last.cpu;
             }
-            // a value of the player's own ("keep") went with the file
-            if last.farz == "default" {
+            // a value of the player's own ("keep") went with the file. An exact one is a pick, while the pack
+            // still has a stretch for it
+            let exact = exact::of(&self.pack.manifest, "farz").and_then(|s| s.picked(&last.farz));
+            if last.farz == "default" || exact.is_some() {
                 p.farz = last.farz;
             }
         }

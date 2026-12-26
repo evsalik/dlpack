@@ -47,7 +47,7 @@ pub use reader::{Move, Reader, Words, said, words};
 pub use root::{Stop, Touch, ring, rings_watched, root, stop};
 pub use scale::{Place, Placed, dots, screen, spot, tall, z, zoom};
 pub use signs::Sign;
-pub use slider::{Best, Slider, SliderRow};
+pub use slider::{Best, Label, Slider, SliderRow};
 pub use state::{Key, Kit, KitOptions, wrap_words};
 pub use switch::{Note, Switch, SwitchRow, explanation, row_light, row_light_strength};
 pub use tabs::{Dot, Tab, Tabs, gap_in};

@@ -281,7 +281,8 @@ impl Model {
                 .opts
                 .iter()
                 .find(|o| v.as_ref().is_some_and(|v| o.id.same(v)))
-                .map(said);
+                .map(said)
+                .or_else(|| self.own_line(d).map(|line| format!(" {line}")));
             return Hint {
                 text: d.about.clone(),
                 now: now.unwrap_or_default(),
@@ -372,7 +373,8 @@ impl Model {
             };
             Some(format!("\n{name}{}", o.tip))
         });
-        d.about.clone() + &picked.unwrap_or_default()
+        let own = || self.own_line(d).map(|line| format!("\n{line}"));
+        d.about.clone() + &picked.or_else(own).unwrap_or_default()
     }
 
     fn options(&self, d: &Setting, v: &str, here: Option<&str>) -> Vec<OptionView> {
@@ -498,9 +500,11 @@ impl Model {
             Kind::Choice => Control::Choice(ChoiceView {
                 options: self.options(d, &v, here),
                 size: None,
+                tune: self.tune_view(d, &v, here).map(Box::new),
             }),
             Kind::Size => Control::Choice(ChoiceView {
                 options: self.options(d, &v, here),
+                tune: None,
                 size: Some(SizeView {
                     shown: s.is("res", "custom"),
                     width: s.get("cw").map_or(String::new(), Val::to_string),
@@ -532,6 +536,7 @@ impl Model {
                 };
                 let step = d.opts.iter().position(|o| Some(&o.id) == s.get(id));
                 Control::Slider(SliderView {
+                    entry: self.entry(d),
                     steps: d.opts.len(),
                     at: step.unwrap_or(0),
                     text: step.map_or(String::new(), |n| d.opts[n].label.clone()),
@@ -539,6 +544,21 @@ impl Model {
                 })
             }
         };
+
+        let mut control = control;
+        if let Control::Choice(c) = &mut control {
+            let own = self.own_options(d, &v, here, &mut c.options);
+            if let Some(tune) = c.tune.as_mut().filter(|_| own) {
+                let hint = self.row_hint(d, switch, group.is_some());
+                tune.crowded = c.options.iter().find(|o| o.picked).and_then(|o| {
+                    let text = format!("{} {}.", hint.text, o.gain.as_ref()?);
+                    Some(Hint {
+                        text: text.trim_start().to_string(),
+                        ..hint
+                    })
+                });
+            }
+        }
 
         // the foot's room is measured with the row itself pointed at, never its switch
         let mut hints = vec![self.row_hint(d, false, group.is_some())];
@@ -1021,6 +1041,7 @@ fn legend(rows: &[RowView]) -> Vec<LegendKey> {
             Control::Choice(c) => {
                 bar |= c.options.iter().any(|o| o.recommended);
                 boxed |= c.options.iter().any(|o| o.in_game);
+                ball |= c.tune.as_ref().is_some_and(|t| t.open && t.marks.ring.is_some());
                 continue;
             }
             Control::Slider(v) => &v.marks,
