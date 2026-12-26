@@ -218,8 +218,8 @@ fn model_and_engine_give_the_same_total_with_a_number_of_ones_own() {
 
     // read back: the model's sum of the picks and the engine's sum of the game are one number
     let mut again = window(&pc, &dir);
-    let tip = format!("Against your game as it is now. In all about {all} compared with no pack");
-    assert_eq!(beside(&again), ("same FPS as now".to_string(), tip));
+    // with nothing to do "Install again" stands alone
+    assert_eq!(beside(&again), (String::new(), String::new()));
     far(&mut again, "6000");
     let more = beside(&again).0;
     let gain = install(&mut again);
