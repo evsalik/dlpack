@@ -256,7 +256,7 @@ impl RenderOnce for Slider {
             Some(Best::Range(from, to)) => Some((middle(from), middle(to))),
             _ => None,
         };
-        let lit = kit.fade(key.part(LIT), if self.lit { 1.0 } else { 0.0 });
+        let lit = kit.light(key.part(LIT), self.lit);
 
         let (well, grey) = (fade.solid(col(WELL)), fade.solid(col(GREY)));
         let (gold, ink) = (fade.solid(col(GOLD)), fade.solid(col(INK)));
@@ -507,7 +507,7 @@ impl RenderOnce for SliderRow {
         let fade = self.fade;
         let hovered = kit.hovered(key);
         let light = row_light_strength(&kit, key, hovered, false);
-        let hover = kit.fade(key, if hovered { 1.0 } else { 0.0 });
+        let hover = kit.light(key, hovered);
         let name_colour = fade.ink(mix(col(INK), col(WHITE), hover));
         let hint = pointed_note(&kit, key, &self.notes).or(self.hint.clone());
 

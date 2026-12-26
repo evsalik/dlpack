@@ -368,7 +368,7 @@ fn count(id: &'static str, n: Option<f64>, window: &mut Window, cx: &mut App) ->
 
 /// The colour and the place of the heading: it rises 4 px when it says something else. One that tells of a new pack
 /// comes in mustard, stands for a second and cools down.
-fn heading_now(kit: &Kit, window: &Window, main: &MainView, cues: Cues) -> (Rgba, f32) {
+fn heading_now(kit: &Kit, window: &Window, cues: Cues) -> (Rgba, f32) {
     let ink = col(INK);
     // a pack comes by itself: that shows whatever was pressed last, a key too
     let arrived = kit.since_turn(Key::from("head-arrived"), cues.arrived);
@@ -380,12 +380,7 @@ fn heading_now(kit: &Kit, window: &Window, main: &MainView, cues: Cues) -> (Rgba
         let colour = thinned(mix(col(GOLD), ink, cool), there);
         return (colour, (1.0 - there) * ARRIVED_RISE);
     }
-    let ms = if matches!(main.state, State::Done | State::Went) {
-        200.0
-    } else {
-        WORD_MS
-    };
-    let k = coming(kit, window, Key::from("head-heading"), cues.heading, ms);
+    let k = coming(kit, window, Key::from("head-heading"), cues.heading, WORD_MS);
     let there = k.map_or(1.0, |k| Bez::OUT.at(k)) as f32;
     (thinned(ink, there), (1.0 - there) * RISE)
 }
@@ -440,7 +435,7 @@ impl RenderOnce for Head {
         let at = Layout::of(&kit, window, &main);
         let mut head = div().relative().flex_none().w(z(WIDTH)).h(z(at.height));
 
-        let (colour, down) = heading_now(&kit, window, &main, self.cues);
+        let (colour, down) = heading_now(&kit, window, self.cues);
         let high = at.heading.len() as f32 * Type::HEADING.line;
         let whole = read("head-heading", main.heading.clone()).heading().told();
         head = head.child(over((PAD, TOP), (at.left, high), whole));
