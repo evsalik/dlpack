@@ -3829,3 +3829,153 @@ fn an_exact_value_of_a_control_is_written_and_stays() {
     assert_eq!(game_lines(&pc, far), ["1.6", "600"]);
     assert!(logged(&session).contains("far: 9 is not on the pack's stretch"));
 }
+
+/// A player who had the game draw fewer pixels ("render scale" below 100%) keeps that, unless they say otherwise.
+#[cfg(not(feature = "practice-only"))]
+mod render_scale {
+    use super::*;
+    use dlpack_shell::back;
+
+    const SCALE: &str = "setting.mat_viewportscale";
+    const UPSCALING: &str = "setting.r_citadel_upscaling";
+
+    /// A PC whose video.txt has these lines too.
+    fn with_video(tag: &str, lines: &[(&str, &str)]) -> Pc {
+        let pc = Pc::new(tag);
+        add_video(&pc, lines);
+        pc
+    }
+
+    fn add_video(pc: &Pc, lines: &[(&str, &str)]) {
+        let mut text = std::fs::read_to_string(pc.video()).unwrap();
+        let at = text.rfind('}').unwrap();
+        for (key, value) in lines {
+            text.insert_str(at, &format!("\t\"{key}\"\t\t\"{value}\"\r\n"));
+        }
+        put(&pc.video(), text);
+    }
+
+    fn video(pc: &Pc, key: &str) -> String {
+        let text = std::fs::read_to_string(pc.video()).unwrap();
+        let values = dlpack_core::video::read(Some(&text));
+        values.get(key).unwrap_or_default().to_string()
+    }
+
+    fn packs(key: &str) -> String {
+        let text = std::fs::read_to_string(pack_dir().join("video.txt")).unwrap();
+        let values = dlpack_core::video::read(Some(&text));
+        values.get(key).unwrap().to_string()
+    }
+
+    fn switched(s: &Setup, on: bool) -> Choices {
+        let mut c = choices(s);
+        assert_eq!(c.own.insert("scale".into(), on), Some(true), "{}", s.choices);
+        c
+    }
+
+    #[test]
+    fn a_first_install_keeps_it_and_the_upscaler_still_goes_off() {
+        need_pack!();
+        let _t = turn();
+        let pc = with_video("scale-kept", &[(SCALE, "0.600000"), (UPSCALING, "2")]);
+        let mut session = pc.session();
+        let s = session.setup("test");
+        assert_eq!(s.render_scale.as_deref(), Some("0.600000"));
+        installed(&mut session, &switched(&s, true));
+        assert_eq!(video(&pc, SCALE), "0.600000");
+        assert_eq!(video(&pc, UPSCALING), packs(UPSCALING));
+    }
+
+    #[test]
+    fn switched_off_the_pack_draws_every_pixel_and_undo_gives_the_file_back() {
+        need_pack!();
+        let _t = turn();
+        let pc = with_video("scale-off", &[(SCALE, "0.6")]);
+        let before = pc.files();
+        let mut session = pc.session();
+        let s = session.setup("test");
+        installed(&mut session, &switched(&s, false));
+        assert_eq!(video(&pc, SCALE), packs(SCALE));
+        let reply = back::undo(&mut session, &mut |_| {});
+        assert!(reply.ok, "{}: {}", reply.title, reply.why);
+        assert_eq!(pc.files(), before);
+    }
+
+    #[test]
+    fn at_full_scale_or_above_or_with_no_number_there_is_no_row() {
+        need_pack!();
+        let _t = turn();
+        for scale in [Some("1"), Some("1.000000"), Some("1.5"), Some("abc"), None] {
+            let pc = Pc::new("scale-none");
+            if let Some(v) = scale {
+                add_video(&pc, &[(SCALE, v)]);
+            }
+            let mut session = pc.session();
+            let s = session.setup("test");
+            assert_eq!(s.render_scale, None, "{scale:?}");
+            let c = choices(&s);
+            assert_eq!(c.own.get("scale"), None, "{scale:?}");
+            installed(&mut session, &c);
+            assert_eq!(video(&pc, SCALE), packs(SCALE), "{scale:?}");
+        }
+        // no video.txt at all
+        let pc = Pc::new("scale-no-file");
+        std::fs::remove_file(pc.video()).unwrap();
+        let s = pc.session().setup("test");
+        assert_eq!(s.render_scale, None);
+        assert_eq!(choices(&s).own.get("scale"), None);
+    }
+
+    #[test]
+    fn a_clean_start_shows_the_row_and_keeps_the_scale() {
+        need_pack!();
+        let _t = turn();
+        let pc = with_video("scale-clean", &[(SCALE, "0.6")]);
+        // a config from elsewhere, so that the switch "Start clean" shows
+        let core = "Game\t\t\t\tcore\r\n";
+        let gi = STOCK_GI.replace(core, &format!("{core}\t\t\tGame\t\t\t\tcitadel/addons\r\n"));
+        let cap = "\"fps_max\"\t\t\"400\"\r\n";
+        let gi = gi.replace(cap, &format!("{cap}\t\t\"r_farz\"\t\t\"9000\"\r\n"));
+        put(&pc.citadel().join("gameinfo.gi"), gi);
+        let mut session = pc.session();
+        let s = session.setup("test");
+        let clean = s.clean.clone().expect("the switch shows");
+        let on = if clean.on {
+            s.clone()
+        } else {
+            (*clean.other).clone()
+        };
+        assert_eq!(on.render_scale.as_deref(), Some("0.6"));
+        let mut c = switched(&on, true);
+        c.clean = "on".into();
+        installed(&mut session, &c);
+        assert_eq!(video(&pc, SCALE), "0.6");
+    }
+
+    #[test]
+    fn a_later_install_keeps_it_as_before_and_can_let_it_go() {
+        need_pack!();
+        let _t = turn();
+        let pc = Pc::new("scale-later");
+        let mut session = pc.session();
+        let c = choices(&session.setup("test"));
+        installed(&mut session, &c);
+        // turned down in the game's menu since
+        pc.set_video(SCALE, "0.6");
+        let mut session = pc.session();
+        let s = session.setup("test");
+        assert_eq!(s.render_scale.as_deref(), Some("0.6"));
+        installed(&mut session, &switched(&s, true));
+        assert_eq!(video(&pc, SCALE), "0.6");
+        // picks that say nothing of it, as kept by an older app: it stays
+        let s = session.setup("test");
+        let mut c = switched(&s, true);
+        c.own.remove("scale");
+        installed(&mut session, &c);
+        assert_eq!(video(&pc, SCALE), "0.6");
+        let s = session.setup("test");
+        installed(&mut session, &switched(&s, false));
+        assert_eq!(video(&pc, SCALE), packs(SCALE));
+        assert_eq!(session.setup("test").render_scale, None);
+    }
+}

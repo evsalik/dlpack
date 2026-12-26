@@ -364,6 +364,9 @@ fn differs(model: &Model, t: &Between, x: &Offer) -> Vec<Block> {
     if model.s.own.contains_key("fps") {
         own.push("FPS limit".into());
     }
+    if model.s.own.contains_key("scale") {
+        own.push("render scale".into());
+    }
     if !model.pack.skins.is_empty() {
         own.push("your own mods".into());
     }

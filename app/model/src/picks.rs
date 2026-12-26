@@ -34,7 +34,7 @@ pub struct Picks {
     pub options: BTreeMap<String, String>,
     /// The player's own mods, by the name shown -> kept.
     pub skins: BTreeMap<String, bool>,
-    /// "fps": keep the player's own frame limit.
+    /// "fps": keep the player's own frame limit. "scale": keep their render scale.
     pub own: BTreeMap<String, bool>,
     /// The mods that go with the picture's shape and were switched by hand.
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]

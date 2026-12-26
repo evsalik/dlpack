@@ -107,6 +107,9 @@ impl Model {
         if keeps_limit(was) && !keeps_limit(s) {
             t.off.push("Your FPS limit".to_string());
         }
+        if keeps_scale(was) && !keeps_scale(s) {
+            t.off.push("Your render scale".to_string());
+        }
         Some(t)
     }
 
@@ -179,6 +182,11 @@ impl Model {
 /// "Keep your FPS limit" is on.
 fn keeps_limit(x: &Picks) -> bool {
     x.own.get("fps").copied().unwrap_or(false)
+}
+
+/// "Keep your render scale" is on.
+fn keeps_scale(x: &Picks) -> bool {
+    x.own.get("scale").copied().unwrap_or(false)
 }
 
 /// The hero voices are turned down: their mod goes in.
@@ -375,6 +383,12 @@ pub(crate) fn full(model: &Model) -> Vec<Block> {
                 "Your FPS limit".to_string(),
                 limit.unwrap_or_else(|| "240".to_string()),
             ));
+        }
+        if tab == Topic::Graphics
+            && keeps_scale(s)
+            && let Some(percent) = p.render_scale
+        {
+            l.push(("Your render scale".to_string(), format!("{percent}%")));
         }
         let mut out: Vec<Piece> = l
             .into_iter()

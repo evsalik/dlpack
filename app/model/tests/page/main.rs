@@ -30,6 +30,7 @@ mod main_set;
 mod movement;
 mod progress;
 mod renamed;
+mod render_scale;
 mod share;
 mod share_code;
 mod small;

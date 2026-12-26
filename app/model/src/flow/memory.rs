@@ -185,6 +185,10 @@ pub(crate) fn seeing(model: &Model, x: &Picks) -> Picks {
         for (k, v) in &now.skins {
             x.skins.entry(k.clone()).or_insert(*v);
         }
+        // a setting of their own that the picks do not know: as found
+        for (k, v) in &now.own {
+            x.own.entry(k.clone()).or_insert(*v);
+        }
     }
     model.pack.settle_own(&mut x, model.flow.world.found.as_ref());
     x

@@ -613,6 +613,7 @@ impl Pack {
             sol_stale: false,
             fps_limit: None,
             vsync: false,
+            render_scale: None,
             version: String::new(),
             pack: String::new(),
             pack_in_game: String::new(),

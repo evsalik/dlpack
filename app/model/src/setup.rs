@@ -26,6 +26,8 @@ pub struct Setup {
     pub fps_limit: Option<String>,
     /// VSync is on. An install keeps it.
     pub vsync: bool,
+    /// The player's own render scale, when it is below 1.
+    pub render_scale: Option<String>,
     /// Whether Project Sol can be picked.
     pub sol: bool,
     /// A Sol map in the game is for an older version of the game's map.
