@@ -200,18 +200,20 @@ pub enum Wanted {
 }
 
 pub fn wanted(store: &Store, net: &dyn Downloader, app: &str) -> Result<Wanted, NoList> {
-    wanted_latest(store, net, app, false, &mut false)
+    wanted_from(store, app, read_index(net)?)
 }
 
-/// [`wanted`] for a check the player asked for: see [`update::read_latest`].
+/// [`wanted`] for a check for updates: see [`update::Look`].
 pub fn wanted_latest(
     store: &Store,
     net: &dyn Downloader,
     app: &str,
-    asked: bool,
-    stale_copy: &mut bool,
+    look: &mut update::Look<'_>,
 ) -> Result<Wanted, NoList> {
-    let index = update::read_latest(net, INDEX_NAME, INDEX_LIMIT, asked, stale_copy, Index::parse)?;
+    wanted_from(store, app, look.read(net, INDEX_NAME, INDEX_LIMIT, Index::parse)?)
+}
+
+fn wanted_from(store: &Store, app: &str, index: Index) -> Result<Wanted, NoList> {
     let have = current(store).map(|(i, _)| i.serial);
     let stale = match have {
         Some(serial) => index.serial <= serial,

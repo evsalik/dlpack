@@ -77,6 +77,8 @@ fn install_undo_install_and_remove() {
     };
     window.until("why Steam does not check", says);
     window.desk.asks();
+    // "Close" takes a press only a second after it appears, so that clicks on "Remove" don't close the app
+    std::thread::sleep(std::time::Duration::from_secs(1));
     go(&mut window);
     assert_eq!(window.asks(), [Ask::Close]);
 }
