@@ -15,9 +15,11 @@ mod left;
 mod left_windows;
 mod mods;
 mod news;
+mod own;
 mod pc;
 mod pictures;
 mod read;
+mod renamed;
 #[cfg(unix)]
 mod restart;
 mod shown;

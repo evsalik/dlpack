@@ -255,10 +255,15 @@ fn remove(r: &Remove, own: bool) -> Vec<Block> {
             format!("Its maps, {}, are not copied. {back}", room(r.sol)),
         ));
     }
-    says.push(Say::text(
-        "Stays",
-        "Your keybinds and your own lines in autoexec.cfg",
-    ));
+    if r.autoexec_back {
+        says.push(Say::text("Stays", "Your keybinds"));
+        says.push(Say::text("Comes back", "Your autoexec.cfg from before the pack"));
+    } else {
+        says.push(Say::text(
+            "Stays",
+            "Your keybinds and your own lines in autoexec.cfg",
+        ));
+    }
     if r.own > 0 {
         let mods = if own {
             "They stay and keep loading"
@@ -375,10 +380,7 @@ pub(crate) fn went(model: &Model) -> Vec<Block> {
         Piece::link(Link::Back, "Undo")
     };
     out.push(Block::Facts {
-        parts: vec![
-            vec![Piece::link(Link::Backup, "Your old files are in the backup")],
-            vec![on],
-        ],
+        parts: vec![vec![on], vec![Piece::link(Link::Backup, "Open backup")]],
         end: !removed && went.notes.is_empty(),
     });
     out

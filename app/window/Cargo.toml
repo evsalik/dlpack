@@ -38,6 +38,7 @@ strip = true
 [profile.release.package]
 image.opt-level = 3
 image-webp.opt-level = 3
+dlpack-pictures.opt-level = 3
 
 [profile.dev.package]
 image.opt-level = 3

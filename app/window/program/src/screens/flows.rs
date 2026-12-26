@@ -4,7 +4,7 @@
 use std::rc::Rc;
 
 use dlpack_engine::Ask;
-use dlpack_flows::{Cues, FlowPanel, focus_key};
+use dlpack_flows::{Cues, FlowPanel, IntroPanel, focus_key};
 use dlpack_kit::Kit;
 use dlpack_kit::gpui::{App, Window, prelude::*};
 use dlpack_model::View;
@@ -71,6 +71,39 @@ impl Screen for Head {
     }
 }
 
+/// The introduction of the first start.
+#[derive(Default)]
+pub struct Intro {
+    coming: Coming,
+}
+
+fn arrival(coming: Coming) -> Arrival {
+    match coming {
+        Coming::There => Arrival::There,
+        Coming::Beside { ms, side } => Arrival::Beside { ms, side },
+        Coming::Below { ms } => Arrival::Below { ms },
+    }
+}
+
+impl Screen for Intro {
+    fn coming(&mut self, coming: Coming) {
+        self.coming = coming;
+    }
+
+    fn draw(&mut self, view: &View, send: &Send, window: &mut Window, cx: &mut App) -> Drawn {
+        let kit = Kit::of(cx);
+        let intro = Rc::new(view.intro.clone().expect("the open panel is the introduction"));
+        let send = send.clone();
+        Drawn {
+            height: IntroPanel::height(&kit, window, &intro),
+            element: IntroPanel::new(intro)
+                .arrival(arrival(self.coming))
+                .on(move |action, window, cx| send(action.clone(), window, cx))
+                .into_any_element(),
+        }
+    }
+}
+
 /// The panels `Done`, `Ask` and `Went`.
 #[derive(Default)]
 pub struct Panel {
@@ -97,11 +130,7 @@ impl Screen for Panel {
             height: FlowPanel::height(&kit, window, &panel),
             element: FlowPanel::new(Rc::new(panel))
                 .cues(self.cues)
-                .arrival(match self.coming {
-                    Coming::There => Arrival::There,
-                    Coming::Beside { ms, side } => Arrival::Beside { ms, side },
-                    Coming::Below { ms } => Arrival::Below { ms },
-                })
+                .arrival(arrival(self.coming))
                 .on(move |action, window, cx| send(action.clone(), window, cx))
                 .into_any_element(),
         }

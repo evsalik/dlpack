@@ -167,7 +167,12 @@ pub(crate) fn installed(model: &mut Model) {
 /// A new pack's rows are there. The picks stay; what the pack adds starts as on a first install and is marked
 /// "New".
 fn arrived(model: &mut Model, fx: &mut Vec<Effect>) {
-    model.s = model.full(&super::memory::seeing(model, &model.s));
+    // a switch the player moved is put there first, then the picks
+    let wanted = model.s.word(super::clean::KEY).to_string();
+    super::clean::stand_on(model, &wanted);
+    let mut s = model.full(&super::memory::seeing(model, &model.s));
+    super::clean::settle(model, &mut s);
+    model.s = s;
     model.read = super::memory::seeing(model, &model.read);
     model.was = model.was.as_ref().map(|was| super::memory::seeing(model, was));
     let n = model.pack.settings.len() + model.pack.mods.len();

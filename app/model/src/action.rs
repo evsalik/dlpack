@@ -24,7 +24,7 @@ impl Side {
     }
 }
 
-/// As JSON an action is `{"pick": {"id": "light", "value": "sol"}}`, `{"mod": "HUD++"}`, `"fine"`: a test or a script can
+/// As JSON an action is `{"pick": {"id": "light", "value": "sol"}}`, `{"mod": "HUD++"}`, `"what"`: a test or a script can
 /// write them down.
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
 #[serde(rename_all = "camelCase")]
@@ -45,10 +45,8 @@ pub enum Action {
     Toggle(Panel),
     /// A kind of mod on the Mods tab.
     Group(Group),
-    /// "Fine-tune": the rows behind it are shown from now on.
-    Fine,
-    /// "Less": they go again. What was picked in them stays.
-    Less,
+    /// A part of the Graphics tab.
+    Part(crate::view::GraphicsPart),
     /// "What they do": every mod's line under its name, or away again.
     What,
     /// "All on" / "All off" for the kind of mod that is open.
@@ -87,6 +85,18 @@ pub enum Action {
     Peek(crate::view::RowKey),
     /// Which choices have a picture on this PC.
     Pictures(Pictures),
+    /// How the player's own mods are shown, once their files are read.
+    OwnNames(Vec<crate::setup::OwnName>),
+    /// A click on the name of an own mod: it becomes a box to type in.
+    Rename(String),
+    /// What stands in that box, after everything typed.
+    Typing(String),
+    /// Keeps what is typed and shuts the box: before the window closes.
+    KeepTyped,
+    /// That box is left or Enter is pressed. "" gives the name that was found.
+    Renamed { key: String, text: String },
+    /// Escape in that box: what was typed is dropped.
+    RenameLeft,
 }
 
 /// The pictures that are on this PC, as the list of pictures names them: the folder (a row's id such as "light" or
@@ -101,10 +111,12 @@ pub struct Pictures(pub std::collections::BTreeMap<String, Vec<String>>);
 pub enum Effect {
     /// The picks changed: the engine keeps those that are not in the game yet (keep_picks, after 400 ms of quiet).
     Changed,
-    /// Put the keyboard focus on the first choice of this row ("Fine-tune" leads to the mip bias).
+    /// Put the keyboard focus on the first choice of this row ("Take me there" leads to it).
     FocusRow(String),
     /// Put the cursor into the width box and select what is in it ("Custom" was picked).
     FocusSize,
+    /// Keep the name the player typed for the mod in `file` ("pak23"). "": the found one again.
+    KeepName { file: String, text: String },
 
     // ---- for the states (flow.rs) ----
     /// The picks that are not in the game yet have changed: keep them for the next start, None: there are none
@@ -219,7 +231,7 @@ mod tests {
         );
         let read = |v| serde_json::from_value::<Action>(v).unwrap();
         assert_eq!(read(json!({"mod": "HUD++"})), Action::Mod("HUD++".to_string()));
-        assert_eq!(read(json!("fine")), Action::Fine);
+        assert_eq!(read(json!("what")), Action::What);
         assert_eq!(
             read(json!({"toggle": "graphics"})),
             Action::Toggle(Panel::Graphics)

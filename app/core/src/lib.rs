@@ -11,6 +11,7 @@ pub mod gameinfo;
 pub mod install;
 pub mod maps;
 pub mod model;
+pub mod own;
 pub mod plan;
 pub mod ps;
 pub mod quality;

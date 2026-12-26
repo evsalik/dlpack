@@ -522,6 +522,8 @@ impl Frame {
     /// How the open panel comes in at this picture, by the page's rule: between two that have a tab (the Full
     /// list is the last of them) it slides from the newer one's side, otherwise its rows come from above.
     fn coming(&mut self, open: Option<Panel>, cx: &App) -> Coming {
+        // "Only my changes" is the Full list still: the switch slides nothing in
+        let open = open.map(|panel| if panel == Panel::Plan { Panel::Full } else { panel });
         if open != self.shown {
             let place = |panel: Option<Panel>| self.view.tabs.iter().position(|tab| Some(tab.panel) == panel);
             self.side = match (place(self.shown), place(open)) {

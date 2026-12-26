@@ -1,7 +1,7 @@
 {
  "heading": "Your setup is ready",
  "panel": {"panel": "plan", "blocks": [{"say": {"name": "Your picks", "body": [{"chip": {"line": true, "from": false, "pieces": [{"text": "Snow "}, {"strong": "None"}, {"text": ", recommended "}, {"strong": "On the ground"}]}}, {"chip": {"line": true, "from": false, "pieces": [{"text": "Field of view "}, {"strong": "1.8"}, {"text": ", recommended "}, {"strong": "1.9 to 2.5"}]}}, {"link": {"label": "Use everything recommended", "act": "reset"}}], "kind": "plain"}}]},
- "height": 70,
+ "height": 76,
  "runs": [
   ["Your picks", 0, 58.86, 15, "mid", "13px 400", false],
   ["Snow", 120, 152.83, 15, "mid", "13px 400", true],
@@ -12,6 +12,6 @@
   ["1.8", 193.52, 211.36, 35, "ink", "13px 400", true],
   [", recommended", 211.36, 301.83, 35, "mid", "13px 400", true],
   ["1.9 to 2.5", 304.53, 357.47, 35, "ink", "13px 400", true],
-  ["Use everything recommended", 120, 293.09, 55, "mid", "13px 400", true]
+  ["Use everything recommended", 120, 293.08, 61, "mid", "13px 400", true]
  ]
 }

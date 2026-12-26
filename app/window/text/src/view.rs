@@ -3,18 +3,22 @@
 use std::rc::Rc;
 
 use dlpack_kit::{
-    Fade, GOLD, INK, Key, Kit, MID, PANEL, PRESSED, Place, Placed, Type, col, mix, spot, tall, text, z,
+    Fade, GOLD, INK, Key, Kit, MID, PANEL, PRESSED, Place, Placed, Reader, Switch, Touch, Type, col, mix,
+    ring, spot, stop, tall, text, z,
 };
 use dlpack_model::flow::{Block, Link};
-use gpui::{App, ElementId, IntoElement, RenderOnce, Rgba, Window, div, prelude::*};
+use gpui::{
+    App, Div, ElementId, IntoElement, RenderOnce, Rgba, Role, Stateful, Toggled, Window, div, prelude::*,
+};
 
 use crate::answer::answered;
 use crate::layout::BODY_LEFT;
 use crate::log::{LEFT, follow, log_list, scrolled};
 use crate::marks::{self, answers, marked, seen};
+use crate::only::switching;
 use crate::read::read;
 use crate::run::Run;
-use crate::{Arrival, Ink, Laid, Measure, Swapped, WIDTH, lay_out};
+use crate::{Arrival, Ink, LIST, Laid, Measure, Swapped, SwitchAt, WIDTH, kit_look, lay_out};
 
 /// Measures on the screen the window is on.
 pub(crate) struct OnScreen<'a>(pub &'a Kit, pub &'a Window);
@@ -30,7 +34,7 @@ type OnLink = Rc<dyn Fn(&Link, &mut Window, &mut App)>;
 /// The id of the link that does `act`, for setting the keyboard focus on it:
 /// `kit.focus_handle(Key::new(&link_id(act)), cx)`.
 pub fn link_id(act: Link) -> ElementId {
-    ElementId::from(("text-link", act as usize))
+    ElementId::Name(format!("text-link {act:?}").into())
 }
 
 /// The blocks of a panel under one another, [`WIDTH`] wide and [`TextBlocks::height`] high.
@@ -92,7 +96,8 @@ impl RenderOnce for TextBlocks {
             runs,
             links,
             log,
-            ..
+            switch,
+            blocks: tops,
         } = lay_out(&OnScreen(&kit, window), &self.blocks);
         let list = self
             .blocks
@@ -136,11 +141,19 @@ impl RenderOnce for TextBlocks {
             .enumerate()
             .map(|(n, block)| answered(&kit, n, block))
             .collect();
+        let (glide, come) = switching(&kit, &self.blocks, &tops);
+        // drawn before the words: Tab comes to it before the links under it
+        if let Some(at) = switch {
+            let (share, right, down) = self.arrival.at(at.block);
+            let fade = Fade::new(share, PANEL);
+            let button = mine_switch(&at, fade, self.on_link.clone(), window, cx);
+            page = page.child(spot(at.label_x + right, at.y + down, button));
+        }
         let mut read = read(&runs).into_iter().peekable();
         for (n, (run, mark)) in runs.into_iter().zip(marked).enumerate() {
             let (mut share, right, mut down) = self.arrival.at(run.block);
             if let Some(piece) = read.next_if(|piece| piece.first == n) {
-                page = page.child(piece.place("text-read", right, down));
+                page = page.child(piece.place("text-read", right, down + glide[run.block]));
             }
             let mut ink = colour(run.style.ink);
             if let Some((act, block)) = swap
@@ -154,8 +167,12 @@ impl RenderOnce for TextBlocks {
                     ink = mix(colour(from), ink, way);
                 }
             }
+            down += glide[run.block];
             if run.x >= BODY_LEFT {
-                share *= answered[run.block];
+                share *= answered[run.block] * come;
+            } else if run.style.link.is_some() {
+                // "Take me there" comes with the values; the labels stay
+                share *= come;
             }
             let fade = Fade::new(share, PANEL);
             let (x, y) = (run.x + right, run.y + down);
@@ -163,16 +180,13 @@ impl RenderOnce for TextBlocks {
                 None => words_at(&run, (x, y), mark, fade.ink(ink)),
                 Some(n) => {
                     let act = links[n].act;
+                    let at = &links[n];
                     let mut link = dlpack_kit::Link::new(link_id(act), run.words)
+                        .look(kit_look(at.look))
                         .ty(run.style.ty)
+                        .opens(at.expanded)
+                        .lit(run.style.ink == Ink::Ink)
                         .fade(fade);
-                    if run.style.ink == Ink::Ink {
-                        link = link.lit(true);
-                        // its line lights up with the pointer on it, as under a grey link
-                        if !kit.hovered(Key::new(&link_id(act))) {
-                            link = link.quiet_line();
-                        }
-                    }
                     if let Some(f) = self.on_link.clone() {
                         link = link.on_click(move |_, window, cx| f(&act, window, cx));
                     }
@@ -182,6 +196,70 @@ impl RenderOnce for TextBlocks {
         }
         answers(page, marks, seen, cx)
     }
+}
+
+/// "Only my changes" with its switch: one button from the words' first letter to the switch's end.
+fn mine_switch(
+    at: &SwitchAt,
+    fade: Fade,
+    on_link: Option<OnLink>,
+    window: &mut Window,
+    cx: &mut App,
+) -> Stateful<Div> {
+    let kit = Kit::of(cx);
+    let id = link_id(Link::Only);
+    let key = Key::new(&id);
+    let focus = stop(key, window, cx);
+    let width = at.x + Switch::WIDTH - at.label_x;
+    let mut button = div()
+        .id(id)
+        .role(Role::Switch)
+        .aria_label(at.label.clone())
+        .aria_toggled(Toggled::from(at.on))
+        .relative()
+        .flex_none()
+        .w(z(width))
+        .h(z(LIST.line))
+        .child(
+            text(at.label.clone(), LIST, fade.ink(col(INK)))
+                .absolute()
+                .left(z(0.0))
+                .at(0.0),
+        )
+        .child(
+            div()
+                .absolute()
+                .left(z(at.x - at.label_x))
+                .child(Switch::new(key).on(at.on).held(kit.pressed(key)).fade(fade))
+                .at(0.0),
+        );
+    if focus.ring {
+        button = button.child(
+            div()
+                .absolute()
+                .left(z(0.0))
+                .top(z(0.0))
+                .w(z(width))
+                .h(z(LIST.line))
+                .child(ring(6.0, 3.0)),
+        );
+    }
+    let by_reader = on_link.clone();
+    button
+        .track_focus(&focus.handle)
+        .reached(&focus.handle)
+        .pressed_by_reader(move |window, cx| {
+            if let Some(f) = &by_reader {
+                f(&Link::Only, window, cx);
+            }
+        })
+        .cursor_pointer()
+        .touch(key, cx)
+        .on_click(move |_, window, cx| {
+            if let Some(f) = &on_link {
+                f(&Link::Only, window, cx);
+            }
+        })
 }
 
 /// Words at their place, with what is marked of them behind them.
