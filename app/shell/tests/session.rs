@@ -857,6 +857,16 @@ mod installs {
     }
 
     #[test]
+    fn a_mod_with_nothing_to_read_is_said_without_a_stray_full_stop() {
+        need_pack!();
+        let _t = turn();
+        let pc = Pc::new("own-empty");
+        put(&pc.addon("pak81_dir.vpk"), vpk(&[]));
+        let skin = pc.session().setup("test").skins.remove(0);
+        assert_eq!(skin.about, "No name in the file, pak81");
+    }
+
+    #[test]
     fn damaged_notes_are_no_error_and_a_file_written_anew_is_read_again() {
         need_pack!();
         let _t = turn();
