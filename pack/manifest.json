@@ -1,6 +1,6 @@
 {
   "title": "Deadlock Pack",
-  "version": "6.10.2 (2026-12-25)",
+  "version": "6.10.3 (2026-12-26)",
   "categories": [
     {
       "id": "qol",
@@ -538,8 +538,14 @@
         "build": 6861
       },
       "category": "fps",
-      "version": 1,
+      "version": 2,
       "changes": [
+        {
+          "version": 2,
+          "lines": [
+            "Brought up to date with Valve's change of 22 December: in very busy fights the quietest sound is the one cut again, as in the game's own file."
+          ]
+        },
         {
           "version": 1,
           "lines": [

@@ -7510,7 +7510,7 @@ pak13_dir.vpk	particles/weapon_fx/wraith/wraith_weapon_beam_end_light.vpcf_c	c62
 pak13_dir.vpk	particles/weapon_fx/wraith/wraith_weapon_beam_end_sparks.vpcf_c	d9efe30b
 pak13_dir.vpk	particles/weapon_fx/yamato/yamato_tracer_impact.vpcf_c	b723bc02
 pak13_dir.vpk	particles/weapon_fx/yamato/yamato_tracer_impact_bits.vpcf_c	d51c7fc4
-pak15_dir.vpk	soundstacks/soundstacks_citadel_base_3d.vsndstck_c	05e90a2c
+pak15_dir.vpk	soundstacks/soundstacks_citadel_base_3d.vsndstck_c	4a9edf0a
 pak25_dir.vpk	panorama/images/hud/crosshair/scope_common_psd.vtex_c	47634780
 pak25_dir.vpk	panorama/styles/ability_hud_elements/element_circular_progress.vcss_c	4a2ab3d2
 pak26_dir.vpk	models/props_gameplay/sinners_sacrifice_vault/materials/lights_multimode_sequencer_emmisive_mask_psd_721acad7.vtex_c	0f5b1e20
