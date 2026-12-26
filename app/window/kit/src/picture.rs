@@ -4,6 +4,7 @@ use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::sync::Arc;
 
+use dlpack_words::tf;
 use gpui::{
     AnyElement, App, Bounds, ContentMask, CursorStyle, DispatchPhase, ElementId, FocusHandle, IntoElement,
     MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels, RenderImage, RenderOnce, Rgba, Role,
@@ -390,7 +391,11 @@ impl RenderOnce for GamePicture {
             .aria_max_numeric_value(100.0)
             .aria_numeric_value_step(f64::from(STEP * 100.0))
             .aria_numeric_value(f64::from((share * 100.0).round()))
-            .aria_value(SharedString::from(format!("{left} left, {right} right")))
+            .aria_value(SharedString::from(tf!(
+                "{left} left, {right} right",
+                left = left,
+                right = right
+            )))
             .track_focus(&focus.handle)
             .cursor(CursorStyle::ResizeLeftRight)
             .child(pointer(key, memory.clone(), focus.handle))

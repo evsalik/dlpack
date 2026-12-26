@@ -1502,6 +1502,7 @@ dependencies = [
  "dlpack-core",
  "dlpack-model",
  "dlpack-shell",
+ "dlpack-words",
  "serde",
  "serde_json",
 ]
@@ -1513,6 +1514,7 @@ dependencies = [
  "dlpack-kit",
  "dlpack-model",
  "dlpack-text",
+ "dlpack-words",
  "gpui",
  "gpui_platform",
  "gpui_platform_windows",
@@ -1523,6 +1525,7 @@ name = "dlpack-kit"
 version = "0.1.0"
 dependencies = [
  "dlpack-motion",
+ "dlpack-words",
  "gpui",
  "gpui_platform",
  "gpui_platform_windows",
@@ -1535,6 +1538,7 @@ dependencies = [
  "dlpack-kit",
  "dlpack-model",
  "dlpack-text",
+ "dlpack-words",
  "gpui",
  "gpui_platform",
  "gpui_platform_windows",
@@ -1547,6 +1551,7 @@ name = "dlpack-model"
 version = "0.1.0"
 dependencies = [
  "dlpack-setup-code",
+ "dlpack-words",
  "serde",
  "serde_json",
 ]
@@ -1570,6 +1575,7 @@ dependencies = [
  "dlpack-kit",
  "dlpack-model",
  "dlpack-pictures",
+ "dlpack-words",
  "gpui_platform",
  "gpui_platform_windows",
  "harfrust 0.5.2",
@@ -1587,6 +1593,7 @@ version = "2.2.0"
 dependencies = [
  "crc32fast",
  "dlpack-core",
+ "dlpack-words",
  "flate2",
  "rfd",
  "semver",
@@ -1605,6 +1612,7 @@ version = "0.1.0"
 dependencies = [
  "dlpack-kit",
  "dlpack-model",
+ "dlpack-words",
  "gpui",
  "harfrust 0.5.2",
  "serde",
@@ -1626,6 +1634,7 @@ dependencies = [
  "dlpack-settings",
  "dlpack-shell",
  "dlpack-text",
+ "dlpack-words",
  "embed-resource",
  "gpui",
  "gpui_platform",
@@ -1636,6 +1645,10 @@ dependencies = [
  "serde",
  "serde_json",
 ]
+
+[[package]]
+name = "dlpack-words"
+version = "0.1.0"
 
 [[package]]
 name = "document-features"

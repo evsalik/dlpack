@@ -4,6 +4,7 @@ use dlpack_kit::gpui::{AnyElement, div, prelude::*};
 use dlpack_kit::{Column, Dot, Place, Tab, Tabs, z};
 use dlpack_model::Action;
 use dlpack_model::view::{GraphicsPart, PartTab, PartsBar, RowView};
+use dlpack_words::t;
 
 use crate::mods::TABS_TOP;
 use crate::row::Draw;
@@ -13,7 +14,7 @@ use crate::{PAD, ROW, Send};
 pub fn bar(view: &PartsBar, send: &Send) -> AnyElement {
     let parts: Vec<GraphicsPart> = view.tabs.iter().map(|tab| tab.part).collect();
     let tabs = Tabs::thin("settings-parts")
-        .called("Part of Graphics")
+        .called(t("Part of Graphics"))
         .tabs(view.tabs.iter().map(tab))
         .open(view.tabs.iter().position(|tab| tab.open))
         .rule(-PAD, ROW + 2.0 * PAD)
