@@ -1,19 +1,19 @@
 {
   "schema": 1,
-  "serial": 18,
+  "serial": 19,
   "minApp": "2.1.0",
-  "commit": "2b1d76e0b3bdf07b4efd13f3c962f9c18970fd2c",
-  "pack": "6.10.2",
+  "commit": "ac05a80911d89af1302df5156f3d0a1f175d71b3",
+  "pack": "6.10.3",
   "files": [
     {
       "path": "manifest.json",
-      "size": 51141,
-      "sha256": "76f118cddaf48c024b4941fa5870c063be688faeb74a40f71eb6f2435463b8d1"
+      "size": 51376,
+      "sha256": "e30c56410e3cc0b6bce251c15923f0fa4adfff2fd8abb37d9aaa7bc6acbf667c"
     },
     {
       "path": "CHANGELOG.txt",
-      "size": 80792,
-      "sha256": "b8a83aec28d25ccc9754c6cd4c3d881737cbeea42cd83d47954fe484edc952fb"
+      "size": 80970,
+      "sha256": "55f302eb81a717a08bf75ef489abbc2e95bdf4da44a672a2579fe973138260ae"
     },
     {
       "path": "addons/pak01_dir.vpk",
@@ -167,11 +167,11 @@
     },
     {
       "path": "addons/pak15_dir.vpk",
-      "size": 24989,
-      "sha256": "af99a150bd456254ebb4edff9540a01033abc52325fba093d44224972d2b7936",
+      "size": 25009,
+      "sha256": "7c365716e2c0ef032a9e0c4fee95deecedb79ab1bdbc9e59829a860864fe56f9",
       "gz": {
-        "size": 7633,
-        "sha256": "cb6bf5d28deebd0a9cc5bf967a4998290b0dc1f9f6673f9c254dd61ad2b49130"
+        "size": 7637,
+        "sha256": "b2bcaead58686352ff432d65bc4080bc31d7c267d123cded84219bcd7930d016"
       }
     },
     {
@@ -295,7 +295,7 @@
     {
       "path": "basecrc.txt",
       "size": 625743,
-      "sha256": "5dbb8f43cecaf292c6b2ff73a89c3f454c3b21924f07d00355221e2d27e14e30"
+      "sha256": "b065dda0697ee098536fa9c5d344f0892e76a54e796d5aa76206a4591c46fe15"
     },
     {
       "path": "flash/pak08_classic.vpk",
