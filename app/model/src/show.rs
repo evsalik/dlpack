@@ -74,7 +74,10 @@ fn gain(fps: Option<&str>, none: Option<&str>) -> Option<String> {
     match fps {
         Some("0") => none.map(str::to_string),
         fps => fps.filter(|f| !f.is_empty()).map(|f| {
-            let f = f.replacen('-', "\u{2212}", 1);
+            let mut f = f.replacen('-', "\u{2212}", 1);
+            if dlpack_words::lang() == dlpack_words::Lang::Ru {
+                f = f.replace('.', ",");
+            }
             match f.strip_prefix('~') {
                 Some(estimate) => tf!("about {fps} FPS", fps = estimate),
                 None => format!("{f} FPS"),
