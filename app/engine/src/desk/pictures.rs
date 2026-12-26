@@ -36,7 +36,10 @@ pub(super) fn show(engine: &Engine, post: &Post) {
     post.action(Action::Pictures(engine.pictures()));
 }
 
-/// Fetches the missing ones, on this thread.
+/// Fetches the missing ones, on this thread, and after them the list of mods' names.
 pub(super) fn fetch(engine: &Engine, post: &Post) {
     engine.fetch_pictures(&mut |here| post.action(Action::Pictures(here)));
+    if engine.fetch_names() {
+        super::work::read_own_names(engine, post);
+    }
 }

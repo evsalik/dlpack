@@ -2,16 +2,17 @@
 
 use std::collections::HashMap;
 
-use dlpack_kit::{ARCHIVO_400, ARCHIVO_500, ARCHIVO_600, Type, gap_in, wrap_words};
+use dlpack_kit::{ARCHIVO_400, ARCHIVO_500, ARCHIVO_600, Switch, Type, gap_in, wrap_words};
 use dlpack_model::view::{Control, RowKey, RowView};
-use dlpack_model::{Action, Group, Model, Panel, Val};
+use dlpack_model::{Action, GraphicsPart, Group, Model, Panel, Val};
 use harfrust::{FontRef, ShaperData, UnicodeBuffer};
 use serde_json::{Value, json};
 
 use crate::choice::{beside_choices, choice};
+use crate::fit::cut;
 use crate::picture::{behind_width, drawn_eye, folder};
 use crate::row::name_room;
-use crate::switch::beside_switch;
+use crate::switch::{NAME_FREE, beside_switch, laid};
 
 /// How wide words are in the kit's own font files.
 fn fonts() -> impl Fn(&str, Type) -> f32 {
@@ -84,15 +85,21 @@ fn rows(model: &mut Model) -> Vec<RowView> {
     let mut rows = Vec::new();
     for panel in [Panel::Map, Panel::Graphics, Panel::Mods] {
         model.apply(Action::Toggle(panel));
-        model.apply(Action::Fine);
-        let groups: &[Group] = if panel == Panel::Mods {
-            &Group::ALL
-        } else {
-            &[Group::Fps]
-        };
-        for group in groups {
-            model.apply(Action::Group(*group));
-            rows.extend(model.view().rows.expect("a panel with rows").rows);
+        // Mods shows one kind at a time and Graphics one part; the other tabs are the same whatever they are
+        if panel == Panel::Mods {
+            for group in Group::ALL {
+                model.apply(Action::Group(group));
+                rows.extend(model.view().rows.expect("a panel with rows").rows);
+            }
+            continue;
+        }
+        for part in [GraphicsPart::Main, GraphicsPart::Detail, GraphicsPart::More] {
+            model.apply(Action::Part(part));
+            let all = model.view().rows.expect("a panel with rows").rows;
+            rows.extend(all.into_iter().filter(|row| row.shown));
+            if panel != Panel::Graphics {
+                break;
+            }
         }
     }
     rows.retain(|row| row.shown && drawn_eye(row).is_some());
@@ -244,5 +251,110 @@ fn the_packs_network_rows_fit() {
                 assert_eq!(lines(&what), 3, "{what}");
             }
         }
+    }
+}
+
+/// An own mod's name can be as long as anything: cut to one line, it stops 16 px short of the switch. The
+/// sizes of the window scale the letters and the row alike, so this holds at each of them.
+#[test]
+fn a_very_long_name_of_an_own_mod_is_cut_before_its_switch() {
+    let mut setup: Value =
+        serde_json::from_str(include_str!("../../../model/tests/setups/installed-1080.json"))
+            .expect("a setup");
+    let title = "W".repeat(80);
+    setup["skins"] = json!([{ "name": "sounds", "file": "pak80_dir.vpk", "note": "", "title": title,
+        "about": "Sounds, pak80", "source": "inside" }]);
+    setup["choices"]["skins"] = json!({ "sounds": true });
+    let mut model = Model::new();
+    model.apply(Action::Load {
+        setup: serde_json::from_value(setup).expect("the engine's setup"),
+        picks: None,
+    });
+    model.apply(Action::Toggle(Panel::Yours));
+    let width = fonts();
+    let rows = model.view().rows.expect("the tab").rows;
+    let row = rows
+        .iter()
+        .find(|row| row.key == RowKey::Skin("sounds".into()))
+        .expect("the mod's row");
+    let Control::Switch(view) = &row.control else {
+        panic!("no switch")
+    };
+    let room = beside_switch(row, view, &width) - NAME_FREE;
+    let short = cut(&row.name, room, |words| width(words, Type::NAME)).expect("it is cut");
+    assert!(
+        short.ends_with('…') && width(&short, Type::NAME) <= room,
+        "{short}"
+    );
+    assert!(room + NAME_FREE + Switch::WIDTH <= crate::ROW);
+}
+
+/// Every mod the pack has in the Mods tab, on or off, arrived or on its way. A half row has room for less than
+/// some names are long: such a row takes a whole line. Lengths are the design's own, so this holds at every
+/// scaling of the display.
+#[test]
+fn no_name_of_a_pack_mod_is_cut() {
+    let manifest: Value =
+        serde_json::from_str(include_str!("../../../../pack/manifest.json")).expect("the pack's manifest");
+    let of_pack = manifest["mods"].as_array().expect("mods");
+    let mut setup: Value =
+        serde_json::from_str(include_str!("../../../model/tests/setups/installed-1080.json"))
+            .expect("a setup");
+    let mods = setup["mods"].as_array_mut().expect("mods");
+    mods.retain(|m| of_pack.iter().any(|p| p["name"] == m["name"]));
+    for p in of_pack {
+        let Some(group) = p["category"].as_str() else {
+            continue; // a setting of another tab, shown under the setting's own words
+        };
+        match mods.iter_mut().find(|m| m["name"] == p["name"]) {
+            Some(there) => there["group"] = group.into(),
+            None => mods.push(json!({ "name": p["name"], "group": group, "tip": "", "fps": "",
+                "tab": "mods", "about": "", "start": true, "recommended": true, "at": [] })),
+        }
+    }
+    let mut model = Model::new();
+    model.apply(Action::Load {
+        setup: serde_json::from_value(setup).expect("the engine's setup"),
+        picks: None,
+    });
+    model.apply(Action::Toggle(Panel::Mods));
+
+    let width = fonts();
+    let mut seen = Vec::new();
+    for group in Group::ALL {
+        model.apply(Action::Group(group));
+        for row in model.view().rows.expect("a panel with rows").rows {
+            if !row.shown {
+                continue;
+            }
+            // without the ring and with it, as wide as the kit draws it in a half row and in a whole one
+            for (half_ring, whole_ring) in [(None, None), (Some(15.0), Some(17.0))] {
+                let laid = laid(&row, half_ring, &width);
+                let ring = if laid.half { half_ring } else { whole_ring };
+                let room = match &laid.control {
+                    Control::Choice(view) => {
+                        let choices: Vec<_> = view.options.iter().map(choice).collect();
+                        beside_choices(&choices, &width)
+                    }
+                    Control::Switch(view) => beside_switch(&laid, view, &width),
+                    other => panic!("{} is {other:?}", row.name),
+                };
+                let behind = match drawn_eye(&laid) {
+                    Some(_) => 4.0 + behind_width(laid.waits, ring.unwrap_or(0.0)),
+                    None => ring.map_or(0.0, |wide| 4.0 + wide),
+                };
+                let spare = name_room(&laid, behind, room, &width) - width(&laid.name, Type::NAME);
+                assert!(spare >= 0.0, "{} lacks {} px (ring {ring:?})", row.name, -spare);
+            }
+            seen.push(row.name.clone());
+        }
+    }
+    // the two with choices of their own are named by their setting
+    for p in of_pack
+        .iter()
+        .filter(|p| p["category"].is_string() && p.get("choice").is_none())
+    {
+        let name = p["name"].as_str().expect("a name");
+        assert!(seen.iter().any(|row| row == name), "{name} has no row: {seen:?}");
     }
 }

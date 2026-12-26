@@ -7,6 +7,10 @@
 //!                     +------- Action -----------+
 //! ```
 
+// so that `tests/parity/as_page.rs` reads the same here and in the test programs
+#[cfg(test)]
+extern crate self as dlpack_model;
+
 mod act;
 pub mod action;
 pub mod code;
@@ -31,4 +35,4 @@ pub use peek::folder_of;
 pub use picks::{Picks, YOURS_MIP};
 pub use setup::Setup;
 pub use val::Val;
-pub use view::{Panel, View};
+pub use view::{GraphicsPart, Panel, View};

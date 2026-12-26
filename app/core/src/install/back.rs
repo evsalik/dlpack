@@ -45,6 +45,8 @@ pub struct RemoveWay {
     pub sol_back: bool,
     /// Bytes of the files that are copied first.
     pub size: u64,
+    /// The pack's first install took the player's autoexec.cfg out, and it comes back whole.
+    pub autoexec_back: bool,
 }
 
 #[derive(Clone, Debug)]
@@ -323,12 +325,12 @@ fn removal(ctx: &Context, manifest: &Value, env: &Env, keep_own: bool) -> Option
     let map_record = maps::map_record_path(&ctx.citadel);
     let block = ctx.user_autoexec.as_deref().is_some_and(autoexec::has_block);
     let maps: Vec<maps::MapRow> = rows().filter(|r| r.class.is_sol()).cloned().collect();
-    if !(record.is_file()
-        || map_record.is_file()
-        || block
-        || !maps.is_empty()
-        || of(SlotKind::Pack).next().is_some())
-    {
+    // (the pack's mods alone are no mark of it, see `Context::first_install`, unless a failed install left them)
+    let half = || {
+        let last = journal::chain(&env.backup_root, &ctx.game_path);
+        last.first().is_some_and(|(_, note)| note.mixed)
+    };
+    if !(record.is_file() || map_record.is_file() || block || !maps.is_empty() || half()) {
         return None;
     }
     let mut files = Vec::new();
@@ -371,10 +373,19 @@ fn removal(ctx: &Context, manifest: &Value, env: &Env, keep_own: bool) -> Option
     // the player's own settings from before the pack
     let before = journal::before_pack(&env.backup_root, &ctx.game_path);
     let copy = |path: &Path| before.as_ref().map(|d| pj(d, &place_of(ctx, path)));
+    // a first install that started clean left none of their lines in the file, so the old one comes back whole
+    let clean = ps::truthy(crate::quality::record(Some(ctx), "cleanStart"));
+    let mut autoexec_back = false;
     if let Some(now) = ctx.user_autoexec.as_deref().filter(|_| block) {
         let theirs = copy(&ctx.autoexec_path).filter(|c| c.is_file());
         let text = theirs.as_deref().and_then(ps::read_text);
-        let own = autoexec::without_pack(now, text.as_deref());
+        let own = match text.as_deref().filter(|_| clean) {
+            Some(before) => {
+                autoexec_back = true;
+                autoexec::before_and_since(before, &autoexec::without_pack(now, None))
+            }
+            None => autoexec::without_pack(now, text.as_deref()),
+        };
         let want = if own.is_empty() {
             Want::Gone
         } else if let Some(theirs) = theirs.filter(|_| text.as_ref() == Some(&own)) {
@@ -475,6 +486,7 @@ fn removal(ctx: &Context, manifest: &Value, env: &Env, keep_own: bool) -> Option
         sol: maps.iter().map(|r| r.bytes).sum(),
         sol_back: false,
         size: files.iter().filter_map(|c| fsops::length(&c.path).ok()).sum(),
+        autoexec_back,
     };
     Some(Removal {
         way,
@@ -874,7 +886,12 @@ pub fn clean(ctx: Option<&Context>, env: &Env, names: &[String]) -> Cleaned {
 
 /// Was an undo or a removal cut off?
 pub fn unfinished(env: &Env) -> bool {
-    swap::unfinished(&env.backup_root)
+    unfinished_in(&env.backup_root)
+}
+
+/// The same by the folder of the backups, before anything else of this PC is read.
+pub fn unfinished_in(backups: &Path) -> bool {
+    swap::unfinished(backups)
 }
 
 /// Finishes an undo or a removal that was cut off. Call it before the game is read, and never while one runs. True

@@ -3,10 +3,11 @@
 
 use dlpack_kit::gpui::{App, Window, div, prelude::*};
 use dlpack_kit::motion::{Bez, WORD_MS};
-use dlpack_kit::{BASE, Fade, Key, Kit, Link, MID, Place, Placed, Type, col, text, words as told, z};
+use dlpack_kit::{BASE, Fade, Key, Kit, Link, Look, MID, Place, Placed, Type, col, text, words as told, z};
 use dlpack_model::Action;
 use dlpack_model::flow::text::{Piece, plain};
 use dlpack_model::flow::{Act, Link as Linked, MainView, State};
+use dlpack_text::kit_look;
 
 use crate::screen::Send;
 
@@ -17,6 +18,9 @@ const BYE_MS: f64 = 300.0;
 const END: f32 = 430.0;
 /// Between the version and the line there is at least this much room.
 const APART: f32 = 8.0;
+/// The plate behind a link with an arrow reaches this far beside it: the bar must not take a press there for
+/// itself. The arrow's button begins 4 px right of the line.
+const BEHIND: (f32, f32) = (8.0, 4.0);
 /// The room of "100%", so that the words before it stand still.
 const SHARE_ROOM: f32 = 2.66 * LINE.size;
 /// The one sentence that says the same in fewer words when it does not fit beside a long version.
@@ -91,20 +95,23 @@ struct Part {
     /// The words before they were cut, for a screen reader.
     whole: String,
     link: Option<Linked>,
+    /// How that link looks.
+    look: Option<Look>,
     /// The share of a download: its figures are all as wide as each other.
     share: bool,
-    /// How much room it has. The words are at its left end.
+    /// How much room it has. The words are at its left end, or behind a plate's edge.
     room: f32,
 }
 
 /// The line in its parts, no wider than `room`. `width` measures words, with figures of one width or not.
 fn set(main: &MainView, room: f32, width: impl Fn(&str, bool) -> f32) -> Vec<Part> {
-    let part = |words: &str, link: Option<Linked>| Part {
+    let part = |words: &str, link: Option<(Linked, Look)>| Part {
         words: words.to_string(),
         whole: words.trim().to_string(),
-        link,
+        link: link.map(|(act, _)| act),
+        look: link.map(|(_, look)| look),
         share: false,
-        room: width(words, false),
+        room: width(words, false) + link.map_or(0.0, |(_, look)| look.extra()),
     };
     let mut parts = Vec::new();
     if let Some((words, share)) = split_share(main) {
@@ -113,13 +120,21 @@ fn set(main: &MainView, room: f32, width: impl Fn(&str, bool) -> f32) -> Vec<Par
             words: share.to_string(),
             whole: share.to_string(),
             link: None,
+            look: None,
             share: true,
             room: width(share, true).max(SHARE_ROOM),
         });
     } else {
         flat(&main.title.line, &mut |piece| {
             parts.push(match piece {
-                Piece::Link(link) => part(&link.label, Some(link.act)),
+                Piece::Link(link) => {
+                    // "Pack 6.7.0 is ready" leads back to the settings, though "Change something" is a plate
+                    let look = match link.act {
+                        Linked::Again => Look::Goes,
+                        _ => kit_look(link.look()),
+                    };
+                    part(&link.label, Some((link.act, look)))
+                }
                 other => part(&plain(std::slice::from_ref(other)), None),
             });
         });
@@ -135,9 +150,11 @@ fn set(main: &MainView, room: f32, width: impl Fn(&str, bool) -> f32) -> Vec<Par
     if over > 0.0
         && let Some(first) = parts.first_mut()
     {
-        let left = first.room - over;
+        // only the words are cut: the plate or the arrow keep their room
+        let extra = first.look.map_or(0.0, Look::extra);
+        let left = first.room - extra - over;
         first.words = cut(&first.words, left, |words| width(words, false));
-        first.room = width(&first.words, false);
+        first.room = width(&first.words, false) + extra;
     }
     parts
 }
@@ -182,7 +199,6 @@ pub fn line(
     let read = kit.tween(Key::from("title-line"), read, BYE_MS, Bez::EASE, coming.is_some());
     let there = coming.unwrap_or(1.0) * read;
     if main.title.bye && there == 0.0 {
-        // read and gone: the bar can be dragged there again
         return None;
     }
     let fade = Fade::new(there, BASE);
@@ -193,22 +209,22 @@ pub fn line(
     let wide: f32 = parts.iter().map(|part| part.room).sum();
     let mut line = div()
         .id("title-line")
-        // Windows takes a press on the bar for itself, to move the window: not one on a link
-        .occlude()
         .absolute()
-        .left(z(END - wide))
-        .w(z(wide))
+        .left(z(END - wide - BEHIND.0))
+        .w(z(wide + BEHIND.0 + BEHIND.1))
         .h(z(LINE.line));
     let mut left = 0.0;
     for (n, part) in parts.into_iter().enumerate() {
-        let place = div().absolute().left(z(left)).top(z(0.0));
+        let place = div().absolute().left(z(BEHIND.0 + left)).top(z(0.0));
         left += part.room;
         line = line.child(match part.link {
             Some(act) => {
                 let send = send.clone();
                 place.child(
                     Link::new(("title-link", n), part.words)
-                        .light()
+                        .look(part.look.unwrap_or(Look::Goes))
+                        .on_base()
+                        .ty(LINE)
                         .fade(fade)
                         .on_click(move |_, window, cx| send(Action::Flow(Act::Link(act)), window, cx)),
                 )
@@ -239,6 +255,21 @@ mod tests {
             title,
             ..MainView::default()
         }
+    }
+
+    #[test]
+    fn a_plate_takes_its_room_and_only_its_words_are_cut() {
+        let restart = main(
+            "restart",
+            vec![Piece::link(Linked::Restart, "Restart to update the app")],
+        );
+        let parts = set(&restart, 900.0, width);
+        assert_eq!(parts[0].room, 25.0 * 6.0 + 20.0);
+        let cut = set(&restart, 100.0, width);
+        assert!(cut[0].words.ends_with('\u{2026}'));
+        assert!(cut[0].room <= 100.0 && cut[0].room > 80.0);
+        let ready = main("pack", vec![Piece::link(Linked::Again, "Pack 6.8.0 is ready")]);
+        assert_eq!(set(&ready, 900.0, width)[0].look, Some(Look::Goes));
     }
 
     fn told(up: &str, words: &str) -> MainView {
@@ -334,7 +365,7 @@ mod tests {
         let parts = set(&again, 66.0, width);
         assert_eq!(
             (parts[0].words.as_str(), parts[0].link),
-            ("Pack 6.8.0\u{2026}", Some(Linked::Again))
+            ("Pack 6.8\u{2026}", Some(Linked::Again))
         );
         assert_eq!(cut("Pack", 1.0, |words| width(words, false)), "");
     }

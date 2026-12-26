@@ -154,6 +154,19 @@ pub fn kinds<S: AsRef<str>>(names: &[S]) -> Vec<String> {
         .collect()
 }
 
+/// The names behind each entry of [`kinds`], in its order.
+pub(crate) fn kind_members(names: &[&String]) -> Vec<Vec<String>> {
+    let mut out: Vec<(Option<String>, Vec<String>)> = Vec::new();
+    for &name in names {
+        let kind = kind_of(name).map(|k| k.0);
+        match out.iter_mut().find(|(k, _)| k.is_some() && *k == kind) {
+            Some((_, l)) => l.push(name.clone()),
+            None => out.push((kind, vec![name.clone()])),
+        }
+    }
+    out.into_iter().map(|x| x.1).collect()
+}
+
 /// "HUD, 3 files 2" is ("HUD", 3): the page's `/^(.+), (\d+) files?( \d+)?$/`.
 fn kind_of(name: &str) -> Option<(String, u64)> {
     let digits = |t: &str| !t.is_empty() && t.bytes().all(|b| b.is_ascii_digit());

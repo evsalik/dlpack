@@ -98,11 +98,14 @@ fn none_is_fetched_while_the_game_is_changed_and_a_removal_takes_them_away() {
     let mut window = Window::started(with(&pc, &server, &whole("1.0.0")).with_menu(pc.menu()));
     window.until("the look", |d| d.model().flow.update.up.state == "current");
     server.publish_previews(&LIGHT, 1);
+    crate::own::publish_names(&server, b"a mod", "A mod");
     let is = |state: State| move |d: &Desk| d.view().main.state == state;
     window.desk.act(Action::Flow(Act::Go));
     window.until("the finished screen", is(State::Done));
     // they are looked for again once the install is over
     window.until("the pictures", |d| known(d) == "light: brighter game");
+    let names = pc.root.join("modnames/names.txt");
+    window.until("the names", move |_| names.is_file());
     window.desk.act(Action::Flow(Act::Link(Link::Again)));
     window.desk.act(Action::Toggle(Panel::About));
     window.until("what can be undone", |d| {
@@ -117,4 +120,6 @@ fn none_is_fetched_while_the_game_is_changed_and_a_removal_takes_them_away() {
     window.until("the removal", is(State::Went));
     window.until("the pictures to go", |d| known(d).is_empty());
     assert!(!pc.root.join("previews").exists());
+    // and the downloaded names with them
+    assert!(!pc.root.join("modnames").exists());
 }

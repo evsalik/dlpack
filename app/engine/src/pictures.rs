@@ -2,6 +2,7 @@
 //! files and lists is in ../shell/src/previews.rs. Nothing here is ever said to the player.
 use crate::{Engine, caught};
 use dlpack_model::Pictures;
+use dlpack_shell::modnames::Outcome;
 use std::sync::atomic::Ordering;
 
 impl Engine {
@@ -30,6 +31,15 @@ impl Engine {
         }
     }
 
+    /// Looks for a newer list of mods' names, on the same terms as the pictures. True: one came, and the own mods
+    /// are to be looked up again.
+    pub fn fetch_names(&self) -> bool {
+        let Some(names) = &self.names else { return false };
+        self.pictures_may_come.load(Ordering::SeqCst)
+            && caught(|| names.run(self.net.as_ref(), &self.pictures_wait))
+                .is_ok_and(|end| end == Outcome::New)
+    }
+
     /// Nothing is fetched while something is written to the game: a pass under way ends. Afterwards the caller lets
     /// it go on with [`Engine::fetch_pictures`].
     pub(crate) fn hold_pictures(&self, hold: bool) {
@@ -41,6 +51,9 @@ impl Engine {
         self.pictures_may_come.store(false, Ordering::SeqCst);
         if let Some(previews) = &self.previews {
             let _ = caught(|| previews.remove());
+        }
+        if let Some(names) = &self.names {
+            let _ = caught(|| names.remove());
         }
     }
 }

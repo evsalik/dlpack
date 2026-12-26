@@ -59,15 +59,11 @@ fn those(list: &[(&str, &str)]) -> Vec<(String, String)> {
     list.iter().map(|(a, b)| (a.to_string(), b.to_string())).collect()
 }
 
-/// The small heading over the switches for what the pack hides.
+/// The name of the part with the switches for what the pack hides.
 fn heading(model: &mut Model) -> String {
     model.apply(Action::Toggle(Panel::Graphics));
-    let rows = model.view().rows.expect("the tab is open").rows;
-    let head = rows.into_iter().find(|r| r.key == RowKey::SeeHead);
-    match head.expect("a heading").control {
-        Control::Part(text) => text,
-        other => panic!("{other:?}"),
-    }
+    let parts = model.view().rows.expect("the tab is open").parts;
+    parts.expect("the line of parts").tabs[2].label.clone()
 }
 
 #[test]

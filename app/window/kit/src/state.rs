@@ -232,15 +232,22 @@ impl State {
         self.changes.retain(|key, _| asked.contains(key));
         self.places.retain(|key, _| asked.contains(key));
 
+        self.forget_hint();
         let drawn = std::mem::take(&mut self.drawn);
-        let hint = &mut self.hint;
-        self.flags.retain(|(key, _)| {
-            let there = drawn.contains(key);
-            if !there && hint.as_ref().is_some_and(|(k, _)| k == key) {
-                *hint = None;
-            }
-            there
-        });
+        self.flags.retain(|(key, _)| drawn.contains(key));
+    }
+
+    /// The foot line stops speaking of a part that the last picture did not draw: with the pointer on it
+    /// or not, as when the pointer left it for the line of another part. True if it did.
+    fn forget_hint(&mut self) -> bool {
+        let gone = self
+            .hint
+            .as_ref()
+            .is_some_and(|(key, _)| !self.drawn.contains(key));
+        if gone {
+            self.hint = None;
+        }
+        gone
     }
 
     fn rolling(&self) -> bool {
@@ -317,8 +324,9 @@ impl Kit {
         let kit = self.clone();
         window.on_next_frame(move |window, _| {
             let unfinished = {
-                let s = kit.0.borrow();
-                s.moving(s.drawn_at)
+                let mut s = kit.0.borrow_mut();
+                let unsaid = s.forget_hint();
+                unsaid || s.moving(s.drawn_at)
             };
             if unfinished {
                 window.refresh();
@@ -643,6 +651,8 @@ impl Kit {
     /// have been built already, so the window is drawn once more if this is news.
     pub fn set_hint_now(&self, key: Key, text: &SharedString, window: &mut Window) {
         let mut s = self.0.borrow_mut();
+        // whoever says it here is being drawn
+        s.drawn.insert(key);
         if s.hint.as_ref().is_some_and(|(k, t)| *k == key && t == text) {
             return;
         }
@@ -843,6 +853,32 @@ mod tests {
         // running already: nothing happens
         kit.run();
         assert!(kit.now() >= now);
+    }
+
+    /// The pointer has left the row before another part takes its place, so nothing says that the row is gone.
+    #[test]
+    fn a_hint_goes_with_its_part_also_when_the_pointer_left_it_before() {
+        let kit = Kit(Rc::new(RefCell::new(State::new(Clock::Stopped(0.0)))));
+        let row = Key::from("preset");
+        let picture = |drawn: bool| {
+            kit.0.borrow_mut().forget_gone();
+            if drawn {
+                kit.draws(row, None);
+            }
+        };
+        picture(true);
+        kit.set_hovered(row, true);
+        kit.set_hint(row, "Texture resolution".into());
+        kit.set_hovered(row, false);
+        picture(true);
+        assert!(kit.hint().is_some(), "between two rows it goes on saying it");
+        picture(false);
+        assert!(
+            kit.0.borrow_mut().forget_hint(),
+            "gone from the picture just drawn"
+        );
+        assert!(kit.hint().is_none());
+        assert!(!kit.0.borrow_mut().forget_hint(), "nothing more to draw for");
     }
 
     #[test]

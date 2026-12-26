@@ -75,28 +75,29 @@ fn another_kind_of_mod_leaves_it_as_it_is() {
 }
 
 /// The line at the foot is as high as the longest thing it can say on the tab, or the window cuts it. An own
-/// mod says its files and whose mods it shares them with, which is several lines.
+/// mod that starts off says why, which is several lines.
 #[test]
 fn the_foot_keeps_room_for_what_an_own_mod_says() {
-    let note = "(model, weapon, ability effects), 222 files Thicker outlines shows on 1 shared file. \
-                Particle Pruning shows on 32 shared files. Vindicta scope shows on 1 shared file.";
+    let why = "Off to start with: it changes the minimap, the health bars and the scoreboard the way an older \
+               Deadlock build had them, so parts of the screen would be missing or in the wrong place.";
     let mut pc = with(
         setup(Who::Yours),
         json!({"skins": [
             {"name": "Wraith skin", "file": "pak60", "note": ""},
-            {"name": "Mina skin", "file": "pak61", "note": note},
+            {"name": "Mina skin", "file": "pak61", "note": "", "why": why, "recommended": false},
         ]}),
     );
-    pc["choices"]["skins"] = json!({"Wraith skin": true, "Mina skin": true});
+    pc["choices"]["skins"] = json!({"Wraith skin": true, "Mina skin": false});
     let mut p = Page::with(pc);
     p.tab(Panel::Yours);
+    let off = format!("{why} Moves to the backup.");
     for flips in 0..3 {
         for row in p.panel().rows {
             let line = row.hint.line();
             assert!(p.has_room_for(&line), "no room after {flips} clicks for {line:?}");
         }
-        // switched off and on again it says something else, and the window keeps its height
-        assert!(p.has_room_for(note) && p.has_room_for("Moves to the backup."));
+        // switched on and off again it says something else, and the window keeps its height
+        assert!(p.has_room_for(&off) && p.has_room_for("Moves to the backup."));
         p.act(Action::Skin("Mina skin".into()));
     }
 }

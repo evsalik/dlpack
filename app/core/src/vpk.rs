@@ -1,6 +1,6 @@
 //! The C# VPK helper (L686-1031): reading a file list, building a copy with entries dropped and added (`filter`
 //! returns the bytes), and copying and patching Project Sol's maps on disk.
-use crate::ps::{CiMap, CiSet, trim};
+use crate::ps::{CiMap, CiSet, eq_ci, trim};
 use md5::{Digest, Md5};
 use std::collections::HashMap;
 use std::io::{Read, Seek, SeekFrom, Write};
@@ -110,6 +110,69 @@ pub fn read(path: &Path, wanted: Option<&[&str]>) -> Result<CiMap<u32>, String> 
         Ok(())
     })?;
     Ok(out)
+}
+
+/// The bytes of one file packed in a VPK, by its path (case does not count): what stands in the list itself and what
+/// stands behind it, in this file or in a numbered part beside it. None: there is no such file, it is longer than
+/// `limit`, it is not all there, or its bytes are not the ones the list was made for.
+pub fn read_entry(path: &Path, name: &str, limit: usize) -> Result<Option<Vec<u8>>, String> {
+    let file = label(path);
+    let fail = |e: std::io::Error| format!("{file}: {e}");
+    let mut f = std::fs::File::open(path).map_err(fail)?;
+    let len = f.metadata().map_err(fail)?.len();
+    let mut b = vec![0u8; 12];
+    if f.read_exact(&mut b).is_err() || u32_at(&b, 0) != MAGIC {
+        return Err(format!("{file} is not a VPK file"));
+    }
+    let head: u64 = if u32_at(&b, 4) == 2 { 28 } else { 12 };
+    let total = head + u32_at(&b, 8) as u64;
+    if total > len {
+        return Err(cut_off(&file));
+    }
+    b.resize(total as usize, 0);
+    f.read_exact(&mut b[12..]).map_err(|_| cut_off(&file))?;
+    let mut found = None;
+    walk(&b, head as usize, b.len(), &file, |ext, dir, entry, pos| {
+        if eq_ci(&entry_name(ext, dir, entry), name) {
+            found = Some(pos);
+        }
+        Ok(())
+    })?;
+    let Some(pos) = found else {
+        return Ok(None);
+    };
+    let preload = u16_at(&b, pos + 4) as usize;
+    let (archive, offset, length) = (
+        u16_at(&b, pos + 6),
+        u32_at(&b, pos + 8),
+        u32_at(&b, pos + 12) as usize,
+    );
+    let Some(mut out) = b.get(pos + 18..pos + 18 + preload).map(<[u8]>::to_vec) else {
+        return Ok(None);
+    };
+    if preload.saturating_add(length) > limit {
+        return Ok(None);
+    }
+    if length > 0 {
+        let (mut from, start) = if archive == 0x7FFF {
+            (f, total + u64::from(offset))
+        } else {
+            let part = file
+                .to_ascii_lowercase()
+                .strip_suffix("_dir.vpk")
+                .map(|stem| path.with_file_name(format!("{}_{archive:03}.vpk", &file[..stem.len()])));
+            let Some(Ok(part)) = part.map(std::fs::File::open) else {
+                return Ok(None);
+            };
+            (part, u64::from(offset))
+        };
+        let at = out.len();
+        out.resize(at + length, 0);
+        if from.seek(SeekFrom::Start(start)).is_err() || from.read_exact(&mut out[at..]).is_err() {
+            return Ok(None);
+        }
+    }
+    Ok((crc32fast::hash(&out) == u32_at(&b, pos)).then_some(out))
 }
 
 struct Item<'a> {
@@ -483,6 +546,73 @@ pub(crate) mod tests {
         std::fs::write(&p, b"nonsense here").unwrap();
         assert!(read(&p, None).unwrap_err().ends_with("is not a VPK file"));
         std::fs::remove_file(p).unwrap();
+    }
+
+    #[test]
+    fn one_entry_is_read_from_wherever_its_bytes_are() {
+        let body = b"addontitle X".to_vec();
+        let p = temp(
+            "entry",
+            &make(
+                2,
+                false,
+                &[
+                    ("txt", "d", "addoninfo", b"", b"in a folder"),
+                    ("TXT", " ", "AddonInfo", b"add", &body[3..]),
+                    ("txt", " ", "other", b"only the start", b""),
+                ],
+            ),
+        );
+        // `make` gives the sum of the part behind the preload; the file has the sum of the whole
+        let mut bytes = std::fs::read(&p).unwrap();
+        for (name, whole) in [("AddonInfo", &body[..]), ("other", &b"only the start"[..])] {
+            let name = format!("{name}\0");
+            let at = bytes
+                .windows(name.len())
+                .position(|w| w == name.as_bytes())
+                .unwrap()
+                + name.len();
+            bytes[at..at + 4].copy_from_slice(&crc32fast::hash(whole).to_le_bytes());
+        }
+        std::fs::write(&p, &bytes).unwrap();
+        assert_eq!(read_entry(&p, "addoninfo.txt", 64), Ok(Some(body.clone())));
+        assert_eq!(
+            read_entry(&p, "other.txt", 64),
+            Ok(Some(b"only the start".to_vec()))
+        );
+        assert_eq!(read_entry(&p, "missing.txt", 64), Ok(None));
+        assert_eq!(read_entry(&p, "addoninfo.txt", 5), Ok(None), "too long");
+        let at = bytes.windows(9).position(|w| w == &body[3..]).unwrap();
+        bytes[at] ^= 1;
+        std::fs::write(&p, &bytes).unwrap();
+        assert_eq!(read_entry(&p, "addoninfo.txt", 64), Ok(None), "wrong sum");
+        bytes.truncate(at + 2);
+        std::fs::write(&p, &bytes).unwrap();
+        assert_eq!(read_entry(&p, "addoninfo.txt", 64), Ok(None), "cut off");
+        std::fs::remove_file(p).unwrap();
+    }
+
+    #[test]
+    fn an_entry_in_a_part_file_is_read_from_beside_it() {
+        let dir = std::env::temp_dir().join(format!("dlpack-vpk-part-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let body = b"addontitle Parted";
+        let mut bytes = make(2, false, &[("txt", " ", "addoninfo", b"", body)]);
+        let at = bytes
+            .windows(2)
+            .position(|w| w == 0x7FFFu16.to_le_bytes())
+            .unwrap();
+        bytes[at..at + 2].copy_from_slice(&0u16.to_le_bytes());
+        bytes[at + 2..at + 6].copy_from_slice(&3u32.to_le_bytes());
+        std::fs::write(dir.join("pak09_dir.vpk"), bytes).unwrap();
+        let dir_file = dir.join("pak09_dir.vpk");
+        assert_eq!(read_entry(&dir_file, "addoninfo.txt", 64), Ok(None), "no part");
+        std::fs::write(dir.join("pak09_000.vpk"), [b"...".as_slice(), body].concat()).unwrap();
+        assert_eq!(
+            read_entry(&dir_file, "addoninfo.txt", 64),
+            Ok(Some(body.to_vec()))
+        );
+        std::fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]
