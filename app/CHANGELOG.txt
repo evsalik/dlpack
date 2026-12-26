@@ -1,3 +1,11 @@
+2.3.0 (26 Dec)
+- Draw distance can be set to an exact value and Hero voices in steps of 5 %
+- The window opens and closes smoothly, and a slider's knob stays under your pointer
+- Clearer words for new players, and after an install the app says how to see that it worked
+- "Put everything back" is now "Use everything recommended", and Undo is at the top of the versions panel
+- Deadlock's own values are marked "stock"
+- A first install keeps your render scale if it is below 100%, with a switch to turn that off
+
 2.2.1 (26 Dec)
 - A skin mod put in by hand no longer counts as your own draw distance
 - Clicking Install again and again no longer closes the app when it finishes
