@@ -45,7 +45,7 @@ fn in_all(window: &Window) -> Option<String> {
         _ => None,
     });
     let mut facts = facts.expect("facts").iter().map(|part| words(part));
-    facts.find(|fact| fact.contains("plain game"))
+    facts.find(|fact| fact.contains("no pack"))
 }
 
 fn words(pieces: &[Piece]) -> String {
@@ -103,18 +103,18 @@ fn the_finished_screen_says_what_the_window_said_before() {
     let said = beside(&first);
     let gain = install(&mut first);
     let all = format!("{}{}%", gain.sign, gain.figure);
-    let plain = "Against the plain game";
+    let plain = "Compared with no pack";
     assert_eq!(said, (format!("about {all} FPS"), plain.to_string()));
     assert_eq!(in_all(&first), None, "it is the same number");
     let under = words(&gain.words);
-    let start = "About this much more FPS than the plain game / 1% low about +";
+    let start = "About this much more FPS than without the pack / Slowest moments +";
     assert!(under.starts_with(start), "{under}");
     assert_eq!(gain.source, "Measured on one PC.");
     // 1.2 x 1.03: a first install has its settings in one row, the config's own gain among them
     assert!(bars(&gain).contains(&("Settings", "about +24%")), "{gain:?}");
     // what was installed is what the next one counts from
     first.desk.act(Action::Flow(Act::Link(Link::Again)));
-    let tip = format!("Against your game as it is now. In all about {all} against the plain game");
+    let tip = format!("Against your game as it is now. In all about {all} compared with no pack");
     assert_eq!(beside(&first), ("same FPS as now".to_string(), tip.clone()));
     first.rest();
 
@@ -126,7 +126,7 @@ fn the_finished_screen_says_what_the_window_said_before() {
     assert_eq!(gain.sign.clone() + &gain.figure, "+19");
     assert_eq!(words(&gain.words), "FPS from this install");
     let total = in_all(&update).expect("the total");
-    let said = format!("About {all} FPS against the plain game, 1% low +");
+    let said = format!("About {all} FPS compared with no pack, slowest moments +");
     assert!(total.starts_with(&said), "{total}");
     assert_eq!(bars(&gain), [("No particle limit", "about +19%")]);
     update.rest();
@@ -217,7 +217,7 @@ fn model_and_engine_give_the_same_total_with_a_number_of_ones_own() {
 
     // read back: the model's sum of the picks and the engine's sum of the game are one number
     let mut again = window(&pc, &dir);
-    let tip = format!("Against your game as it is now. In all about {all} against the plain game");
+    let tip = format!("Against your game as it is now. In all about {all} compared with no pack");
     assert_eq!(beside(&again), ("same FPS as now".to_string(), tip));
     far(&mut again, "6000");
     let more = beside(&again).0;
@@ -226,7 +226,7 @@ fn model_and_engine_give_the_same_total_with_a_number_of_ones_own() {
     let total = in_all(&again).expect("the total");
     let near = near.trim_end_matches(" FPS").trim_start_matches("about ");
     assert!(
-        total.starts_with(&format!("About {near} FPS against the plain game")),
+        total.starts_with(&format!("About {near} FPS compared with no pack")),
         "{total}"
     );
     again.rest();

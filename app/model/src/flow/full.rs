@@ -225,11 +225,11 @@ pub(crate) fn tally_tip(model: &Model) -> String {
         return String::new();
     }
     if model.pack.fps_now.is_none() {
-        return "Against the plain game".to_string();
+        return "Compared with no pack".to_string();
     }
     let all = model.total().filter(|x| !flat(*x));
     let all = all.map_or_else(String::new, |x| {
-        format!(". In all about {} against the plain game", points(x))
+        format!(". In all about {} compared with no pack", points(x))
     });
     format!("Against your game as it is now{all}")
 }
@@ -470,14 +470,14 @@ fn total_line(model: &Model) -> Option<Block> {
         Some(x) if !now && !flat(x) => {
             rows.push(about([
                 Piece::Strong(points(x)),
-                Piece::text(" against the plain game"),
+                Piece::text(" compared with no pack"),
             ]));
         }
         Some(x) => {
             let text = if flat(x) {
-                "the same as the plain game".to_string()
+                "the same as without the pack".to_string()
             } else {
-                format!("{} against the plain game", points(x))
+                format!("{} compared with no pack", points(x))
             };
             rows.push(Piece::row(vec![Piece::text(format!("About {text}"))]));
         }
@@ -552,6 +552,13 @@ fn done_now(model: &Model) -> Vec<Block> {
         parts: facts,
         end: false,
     });
+    if s.has("Flat HP bars") {
+        out.push(said_once(
+            "Start Deadlock as usual. A large HP number over every hero shows that it works.".to_string(),
+        ));
+    }
+    let more = world.gain.as_ref().is_some_and(gain::more);
+    out.extend(held_back(model).filter(|_| more).map(said_once));
     // what the install wants the player to know stands on a line of its own above the ways on
     if !world.notes.is_empty() {
         out.push(Block::Facts {
@@ -568,6 +575,34 @@ fn done_now(model: &Model) -> Vec<Block> {
         end: true,
     });
     out
+}
+
+/// A line of its own on the finished screen.
+fn said_once(text: String) -> Block {
+    Block::Facts {
+        parts: vec![vec![Piece::text(text)]],
+        end: false,
+    }
+}
+
+/// Why the player may not see the gain: VSync or an FPS limit of their own, both of which an install keeps.
+fn held_back(model: &Model) -> Option<String> {
+    let p = &model.pack;
+    let kept = model.s.own.get("fps") == Some(&true);
+    let limit = p.fps_limit.as_deref().filter(|l| kept && !l.is_empty());
+    match (p.vsync, limit) {
+        (true, Some(limit)) => Some(format!(
+            "VSync and your FPS limit of {limit} are on, so the gain may not show."
+        )),
+        (true, None) => Some(
+            "VSync is on, so the gain may not show. For more FPS, switch it off in the game's Video settings."
+                .to_string(),
+        ),
+        (false, Some(limit)) => Some(format!(
+            "Your FPS limit of {limit} is kept, so the gain may not show above it."
+        )),
+        (false, None) => None,
+    }
 }
 
 impl Model {

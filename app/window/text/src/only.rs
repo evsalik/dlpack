@@ -81,7 +81,7 @@ mod tests {
         let want = [Some("Map 0"), Some(" 0"), None, Some("Map 1")];
         assert_eq!(keys, want.map(|k| k.map(str::to_string)));
     }
-    /// "Put everything back" has no name: it rides with the row above, or that row would glide over it.
+    /// "Use everything recommended" has no name: it rides with the row above, or that row would glide over it.
     #[test]
     fn a_row_without_a_label_rides_with_the_one_above() {
         let blocks = [say("Map"), say("Graphics"), say("")];

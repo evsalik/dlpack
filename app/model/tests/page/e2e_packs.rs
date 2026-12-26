@@ -612,7 +612,7 @@ fn a_switch_among_the_last_picks() {
     assert_eq!(p.heading(), "Your last picks are back");
     assert_eq!(state(&p), ["on", "on", "off", "on"]);
     p.press("Drop them");
-    assert_eq!(p.heading(), "Your setup is ready");
+    assert_eq!(p.heading(), "The pack is in your game");
     assert_eq!(state(&p), ["on", "off", "off", "on"]);
 }
 
@@ -713,7 +713,7 @@ fn a_pack_that_names_no_tabs() {
     );
     assert_eq!(
         hint(&p.mod_row("HUD++")),
-        "CompLock's faster HUD, with 4:3 fixes."
+        "A cleaner HUD with cooldowns and timers. Costs less FPS."
     );
     p.mods(Group::Qol);
     assert_eq!(hint(&p.mod_row("Brand new")), "Its own text.");

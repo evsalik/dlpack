@@ -8,7 +8,7 @@
 //! |---|---|
 //! | `flow/start.rs` | the first start, installing, waiting, the heading and the big button in every state |
 //! | `flow/full.rs` | "Full list": what Install changes, "New", the FPS total, the finished screen |
-//! | `flow/memory.rs` | picks kept and recalled, "Only my changes", "Put everything back", "Put mine back", a pasted setup |
+//! | `flow/memory.rs` | picks kept and recalled, "Only my changes", "Use everything recommended", "Put mine back", a pasted setup |
 //! | `flow/update.rs` | every update sentence, the title bar, the versions panel, "What's new" |
 //! | `flow/back.rs` | undo, removal, clean-up: what is possible, the question, what was done |
 //! | `flow/say.rs` | small words many of them need: numbers, counts, days |
@@ -158,9 +158,9 @@ pub enum Link {
     Check,
     /// "Restart to update the app", "Restart now".
     Restart,
-    /// "Put everything back": what is recommended, everywhere.
+    /// "Use everything recommended": what is recommended, everywhere.
     Reset,
-    /// "Put mine back", after "Put everything back".
+    /// "Put mine back", after "Use everything recommended".
     Undo,
     /// The switch "Only my changes" of "Full list".
     Only,

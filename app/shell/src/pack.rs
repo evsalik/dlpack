@@ -126,12 +126,15 @@ fn is_pak_name(f: &str) -> bool {
 
 /// Short texts from the redesign. A later manifest can carry them as `short`.
 const SHORT: &[(&str, &str)] = &[
-    ("4:3 menu fixes", "Fixes menus and the scoreboard on 4:3 screens."),
+    ("4:3 menu fixes", "For 4:3 screens: makes the menus fit."),
     (
         "No air move indicator",
         "Hides the air jump and dash pips by the stamina bar.",
     ),
-    ("HUD++", "CompLock's faster HUD."),
+    (
+        "HUD++",
+        "A cleaner HUD with cooldowns and timers. Costs less FPS.",
+    ),
     (
         "No camera shake",
         "No screen shake from abilities and objectives.",
@@ -146,11 +149,14 @@ const SHORT: &[(&str, &str)] = &[
         "Alive counter (R6 style)",
         "Shows 4 v 3 under the clock after a death or respawn.",
     ),
-    ("No music, quieter guns", "Music off, your own gun 5 dB quieter."),
-    ("Kill sounds", "Quake kill sounds."),
+    (
+        "No music, quieter guns",
+        "No music, quieter deaths, and your own gun a bit quieter.",
+    ),
+    ("Kill sounds", "The Quake announcer calls your kill streaks."),
     (
         "Thicker outlines (1.5x)",
-        "Hero outlines 1.5x thicker. DX11 only.",
+        "Thicker outlines around heroes. No effect with Vulkan.",
     ),
     (
         "Bigger damage numbers",
@@ -169,7 +175,7 @@ const SHORT: &[(&str, &str)] = &[
     ),
     (
         "Sound update cap",
-        "Positional sound updates less often. Sounds the same.",
+        "Less work for the processor. You can't hear it.",
     ),
 ];
 

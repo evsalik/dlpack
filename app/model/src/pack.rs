@@ -245,6 +245,8 @@ pub struct Pack {
     pub sol_stale: bool,
     /// The player's own FPS limit, when it differs from the pack's.
     pub fps_limit: Option<String>,
+    /// VSync is on in the game.
+    pub vsync: bool,
     /// The app's version as the title bar shows it.
     pub version: String,
     /// The pack version in use, and the one in the game ("" when not known).

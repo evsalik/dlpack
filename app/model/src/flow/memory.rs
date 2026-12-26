@@ -26,7 +26,7 @@ const FOV: (f64, f64) = (1.6, 3.0);
 /// What a typed side of the picture may be.
 const SIDE: (f64, f64) = (480.0, 16384.0);
 
-/// What "Put everything back" has set aside: the picks as they were, and the setup right after it.
+/// What "Use everything recommended" has set aside: the picks as they were, and the setup right after it.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Aside {
     pub mine: Picks,
@@ -80,7 +80,7 @@ impl Model {
             && self.pack.mod_named(name).is_some_and(|m| !m.at.is_empty())
     }
 
-    /// "Put everything back" has set picks aside that can come back.
+    /// "Use everything recommended" has set picks aside that can come back.
     pub fn was_picked(&self) -> bool {
         self.mine_again()
             .is_some_and(|mine| changed(self, &mine) != changed(self, &self.s))
@@ -310,7 +310,7 @@ pub(crate) fn forget(model: &mut Model, fx: &mut Vec<Effect>) {
     fx.push(Effect::Focus(Focus::Go));
 }
 
-/// "Put everything back" keeps what was picked, own mods too, so it can come back.
+/// "Use everything recommended" keeps what was picked, own mods too, so it can come back.
 pub(crate) fn use_recommended(model: &mut Model, fx: &mut Vec<Effect>) {
     let mine = match &model.flow.memory.aside {
         Some(aside) => merge(model, &model.s, &aside.after, &aside.mine),
@@ -363,7 +363,7 @@ fn links(blocks: &[Block]) -> impl Iterator<Item = Link> {
 }
 
 /// "Full list" with "Only my changes" on: its two columns with only what is other than recommended, and the old
-/// picks after "Put everything back".
+/// picks after "Use everything recommended".
 pub(crate) fn plan(model: &Model) -> Vec<Block> {
     let mut out: Vec<Block> = switch(model, true).into_iter().collect();
     let now = changed(model, &model.s);
@@ -378,7 +378,7 @@ pub(crate) fn plan(model: &Model) -> Vec<Block> {
         }
     }
     if !now.is_empty() {
-        out.push(link(Link::Reset, "Put everything back"));
+        out.push(link(Link::Reset, "Use everything recommended"));
     }
     if let Some(aside) = model.flow.memory.aside.as_ref().filter(|_| model.was_picked()) {
         out.push(Block::Lead {
