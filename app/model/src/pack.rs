@@ -140,6 +140,9 @@ pub struct Setting {
     /// What a first install starts with.
     pub start: Val,
     pub rec: Rec,
+    /// The choice that is Deadlock's own value, where that is known and its label does not say so already.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stock: Option<Val>,
     pub opts: Vec<Opt>,
     /// Only shown while the row named first is set to the second ("light", "sol").
     pub only: Option<(String, String)>,

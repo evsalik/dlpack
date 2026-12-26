@@ -280,10 +280,10 @@ pub fn hint(hint: &Hint) -> Option<SharedString> {
 /// by itself.
 pub fn notes(notes: &[Said]) -> impl Iterator<Item = dlpack_kit::Note> {
     notes.iter().filter(|n| n.kind != NoteKind::Limits).map(|said| {
-        let note = if said.kind == NoteKind::New {
-            dlpack_kit::Note::strong(said.text.clone())
-        } else {
-            dlpack_kit::Note::plain(said.text.clone())
+        let note = match said.kind {
+            NoteKind::New => dlpack_kit::Note::strong(said.text.clone()),
+            NoteKind::Stock => dlpack_kit::Note::dim(said.text.clone()),
+            _ => dlpack_kit::Note::plain(said.text.clone()),
         };
         match &said.hint {
             Some(hint) => note.hint(hint.clone()),

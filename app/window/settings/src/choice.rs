@@ -146,7 +146,7 @@ pub fn plates_id(key: &RowKey) -> dlpack_kit::gpui::ElementId {
 }
 
 pub fn choice(option: &OptionView) -> Choice {
-    let mut choice = Choice::new(option.label.clone());
+    let mut choice = Choice::new(option.label.clone()).stock(option.stock);
     // a number of one's own changes under the hand: its plate is to keep its width
     if option.value.as_str().is_some_and(|value| value.starts_with('=')) {
         choice = choice.even();

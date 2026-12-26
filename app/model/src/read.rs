@@ -413,6 +413,7 @@ fn blank(id: String, topic: Topic) -> Setting {
         more: None,
         start: Val::text(""),
         rec: Rec::None,
+        stock: None,
         opts: Vec::new(),
         only: None,
         needs: None,
@@ -469,6 +470,7 @@ fn switch(x: &Switch) -> Setting {
         toggle: x.choices.is_empty(),
         // the page asked "is there one" of the id: an empty one made no switch of the row
         see: some(&x.id),
+        stock: crate::rows::stock(&x.id),
         cost: figure.unwrap_or(0.0),
         fps: figure.map(|n| percent(n).unwrap_or_else(|| "0".to_string())),
         ..blank(format!("see-{}", plain(&x.id)), Topic::Graphics)
@@ -490,6 +492,7 @@ fn steps(x: &Steps) -> Option<Setting> {
             .collect(),
         explained: true,
         see: Some(x.id.clone()),
+        stock: crate::rows::stock(&x.id),
         ..blank(format!("see-{}", x.id), topic)
     })
 }
