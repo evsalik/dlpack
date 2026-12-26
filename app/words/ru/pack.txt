@@ -1,1 +1,267 @@
 # English<TAB>Russian; see ../src/lib.rs
+# The words of pack/manifest.json that the window shows; tests/pack.rs walks them.
+
+# categories
+QoL	Удобство
+Must-have fixes	Нужные исправления
+FPS	FPS
+
+# 4:3 menu fixes
+4:3 menu fixes	Фиксы меню для 4:3
+Builds editor, draft, profile, Watch page, scoreboard.	Редактор сборок, выбор предметов, профиль, «Смотреть», таблица счёта.
+Refits the builds editor, item draft, profile, Watch page and post-game scoreboard to narrow screens. It only touches the game's 4:3 layout, so at 16:9 it changes nothing.	Подгоняет под узкие экраны редактор сборок, выбор предметов, профиль, «Смотреть» и таблицу счёта после матча. Затронута только раскладка игры для 4:3, поэтому на 16:9 ничего не меняется.
+Menu layouts only.	Только раскладка меню.
+
+# No air move indicator
+No air move indicator	Без значков рывка
+Hides the air jump and dash pips by the stamina bar.	Прячет значки прыжка и рывка в воздухе у полоски выносливости.
+Hides the small air jump and dash pips next to the stamina bar, which came with build 6871. The stamina bar stays, and your moves work as before.	Прячет маленькие значки прыжка и рывка в воздухе у полоски выносливости, добавленные в сборке 6871. Полоска выносливости остаётся, движения работают как раньше.
+Hides two small icons.	Скрыты только два маленьких значка.
+
+# HUD++
+HUD++	HUD++
+CompLock's faster HUD, with 4:3 fixes.	Быстрый HUD от CompLock с фиксами для 4:3.
+CompLock's cleaner HUD: cooldowns in seconds, team souls, boss timers, a clean minimap and one running damage total per target. The top bar, lower HUD and minimap redraw 30 times a second, which saves FPS. It has its own settings panel.	Более чистый HUD от CompLock: перезарядка в секундах, души команд, таймеры боссов, чистая миникарта и один общий счётчик урона на каждую цель. Верхняя панель, нижний HUD и миникарта обновляются 30 раз в секунду, что экономит FPS. Есть своя панель настроек.
+CompLock benchmark (build 6861, Ryzen 7 9800X3D, 1440p low, CPU-bound): +7.9% average, +8.1% 1% lows.	Замер CompLock (сборка 6861, Ryzen 7 9800X3D, 1440p, низкие настройки, упор в процессор): +7,9% в среднем, +8,1% по 1% low.
+DeadlockPack test, build 6959: +8.2% average (margin 1.2), +9.2% 1% lows (margin 4.4).	Замер DeadlockPack, сборка 6959: +8,2% в среднем (погрешность 1,2), +9,2% по 1% low (погрешность 4,4).
+
+# No camera shake
+No camera shake	Без тряски камеры
+No screen shake from abilities, bosses and objectives.	Экран не трясётся от способностей, боссов и целей.
+Takes out 29 screen shakes: hero abilities such as Dynamo's Singularity and Lash's Ground Strike, and the deaths of the big bosses. The abilities themselves look the same, only the shaking is gone.	Убраны 29 трясок экрана: от способностей героев, например «Сингулярности» Динамо и «Удара по земле» Хлыста, и от гибели крупных боссов. Сами способности выглядят так же, убрана только тряска.
+Camera movement only.	Затронуто только движение камеры.
+
+# No UI blur
+No UI blur	Без размытия меню
+No blur behind menus and HUD, which can cut stutter.	Нет размытия за меню и HUD, из-за которого бывают статтеры.
+Turns off the blur the game draws behind menus and HUD panels (Sqooky's Blur Disabler). What is behind them stays sharp, and opening them can stutter less. In a fight nothing changes.	Отключает размытие, которое игра рисует за меню и панелями HUD (Blur Disabler от Sqooky). Всё за ними остаётся чётким, а при их открытии может быть меньше статтеров. В бою ничего не меняется.
+No blur behind the shop and menus: smoother there, no change in fights (estimate).	Нет размытия за магазином и меню: там плавнее, в боях без изменений (оценка).
+
+# Headshot-only hit flash
+Headshot-only hit flash	Хедшот-вспышка
+Body hits never flash, headshots do.	Попадания в тело не подсвечиваются, хедшоты подсвечиваются.
+Body hits no longer light up the enemy, so a flash always means a headshot. Classic is the game's orange burst at the hit spot, at half size. Whole body turns the enemy yellow for 0.3 s, as in Pidjan's QoL Lock.	Попадания в тело больше не подсвечивают врага, так что вспышка всегда означает хедшот. «Классика»: игровая оранжевая вспышка в точке попадания, в половину размера. «Всё тело»: враг на 0,3 с становится жёлтым, как в QoL Lock от Pidjan.
+Fewer hit flashes drawn; too small to measure (estimate).	Рисуется меньше вспышек; разница слишком мала для замера (оценка).
+Off	Выкл.
+The game's own hit flashes.	Обычная вспышка от попаданий, как в игре.
+Whole body	Всё тело
+A headshot turns the whole enemy yellow for 0.3 s.	Хедшот красит всего врага в жёлтый на 0,3 с.
+Classic	Классика
+A headshot gives the game's orange burst at the hit spot, at half size.	Хедшот даёт игровую оранжевую вспышку в точке попадания, в половину размера.
+
+# Flat HP bars
+Flat HP bars	Плоские полоски HP
+Flat bars, yellow for enemies, with a large HP number.	Плоские полоски, у врагов жёлтые, с крупным числом HP.
+jcStani's flat health bars for heroes, yellow for enemies, with a large HP number. Names, stamina pips, the kill streak flame and the Assassinate text are left out, so there is less over each head. Troopers and bosses keep the game's own bars.	Плоские полоски здоровья героев от jcStani, у врагов жёлтые, с крупным числом HP. Имена, деления выносливости, пламя серии убийств и надпись «Контрольный выстрел» убраны, так что над головами меньше лишнего. У солдат и боссов остаются обычные полоски игры.
+DeadlockPack test, build 6959: no difference that can be measured (margin 1.1%).	Замер DeadlockPack, сборка 6959: заметной разницы нет (погрешность 1,1%).
+
+# Alive counter
+Alive counter (R6 style)	Счётчик живых
+Shows "4 v 3" for 4 s when a hero dies or respawns.	Показывает «4 v 3» на 4 с, когда герой умирает или возрождается.
+The moment a hero dies or respawns, shows how many are alive on each side under the clock, such as "4 v 3" with your team first. It stays for 4 s, also in the middle of a fight. Players who left the match don't count.	Как только герой умирает или возрождается, под таймером показывается, сколько живых на каждой стороне, например «4 v 3», ваша команда первой. Надпись держится 4 с, в том числе посреди боя. Покинувшие матч не считаются.
+Runs only when a hero dies or respawns (estimate).	Срабатывает только когда герой умирает или возрождается (оценка).
+
+# Souls missing for Quickbuy
+Souls missing for Quickbuy	Не хватает душ
+Souls you still need for the next quickbuy item.	Сколько душ не хватает на следующий предмет быстрой покупки.
+Shows how many souls you still need for your next quickbuy item, right above it. The number goes away when you can buy it. Parts you own and items marked for sale are counted in. Based on Improved Quickbuy by luxus.	Показывает прямо над следующим предметом быстрой покупки, сколько душ на него ещё не хватает. Число пропадает, когда предмет можно купить. Учтены уже купленные компоненты и предметы, отмеченные на продажу. Основано на Improved Quickbuy от luxus.
+Two small checks a second; not measured (estimate).	Две лёгкие проверки в секунду; не замерено (оценка).
+
+# Parry seconds
+Parry seconds	Секунды отражения
+Seconds left on your parry, under its icon.	Сколько секунд до перезарядки отражения, под его значком.
+Shows the seconds left on your own parry, under the game's parry icon. It follows the game's own ring, so Rebuttal and early resets count too. Only your own parry, never an enemy's.	Показывает под значком отражения удара, сколько секунд до перезарядки вашего отражения удара. Отсчёт идёт по игровому кольцу, поэтому Rebuttal и досрочные сбросы тоже учтены. Только ваше отражение, вражеское не показывается.
+Four to five small checks a second; not measured (estimate).	Четыре-пять лёгких проверок в секунду; не замерено (оценка).
+
+# No music, quieter guns
+No music, quieter guns	Без музыки, тише
+No music, quieter deaths, your own gun 5 dB quieter.	Без музыки, тише смерти, ваше оружие тише на 5 дБ.
+No music in the menu, the Hideout or a match. Death sounds are quieter and your own gun is 5 dB quieter, so other sounds stand out more. Pausing, the end of a match and opening the shop are silent too. The short sounds for objectives stay.	Нет музыки в меню, убежище и матче. Звуки смерти тише, а ваше оружие тише на 5 дБ, поэтому остальные звуки лучше слышны. Пауза, конец матча и открытие магазина тоже без звука. Короткие сигналы целей остаются.
+Fewer sounds playing; too small to measure (estimate).	Играет меньше звуков; разница слишком мала для замера (оценка).
+
+# Kill sounds
+Kill sounds	Звуки убийств
+Quake kill sounds.	Звуки убийств из Quake.
+The Quake announcer, in a female voice, calls first blood and kill streaks instead of the game's own sounds. Nothing on the screen changes.	Вместо игровых звуков первую кровь и серии убийств объявляет диктор из Quake женским голосом. На экране ничего не меняется.
+Sound only.	Затронут только звук.
+
+# Thicker outlines
+Thicker outlines	Толстая обводка
+Thicker outlines. DX11 only.	Толстая обводка. Только DX11.
+Makes the outlines the game already draws thicker, so heroes stand out more. 1x is CompLock's original, wider ones have softer edges. DX11 only: with Vulkan nothing changes. Colour: in the game, Accessibility > Custom UI colors.	Делает толще обводку, которую игра уже рисует, чтобы герои были заметнее. 1x: оригинал CompLock, у более толстых края мягче. Только DX11: с Vulkan ничего не меняется. Цвет меняется в игре: Специальные возможности > Свои цвета интерфейса.
+Outline width only.	Меняется только толщина обводки.
+Outline width	Толщина обводки
+Colour: in the game, Accessibility > Custom UI colors.	Цвет меняется в игре: Специальные возможности > Свои цвета интерфейса.
+The game's own outlines.	Обычная обводка из игры.
+About twice the game's own width. DX11 only.	Примерно вдвое толще игровой. Только DX11.
+Almost three times the game's own width. DX11 only.	Почти втрое толще игровой. Только DX11.
+About four times the game's own width, softer edges. DX11 only.	Примерно вчетверо толще игровой, края мягче. Только DX11.
+
+# Bigger damage numbers
+Bigger damage numbers	Крупные цифры урона
+A third bigger, and clear of the crosshair and HP bars.	На треть крупнее и не лезут на прицел и полоски здоровья.
+The running damage totals are a third bigger (24 px instead of 18) and sit about 32 px higher, clear of the crosshair and the enemy's HP bar. Nothing else about the numbers changes.	Суммы урона крупнее на треть (24 px вместо 18) и расположены примерно на 32 px выше, не перекрывая прицел и полоску HP врага. Больше в цифрах ничего не меняется.
+Only restyles the damage numbers.	Меняется только вид цифр урона.
+
+# Smooth soul orb glow
+Smooth soul orb glow	Плавные сферы душ
+The glow stays visible at high FPS.	Свечение видно и при высоком FPS.
+Above 60 FPS the game fades out the glow around soul orbs. This keeps it visible at any frame rate and updates it every frame, so orbs stay easy to spot. It is laund_'s Highfps Souls Outline fix, made to work with Particle Pruning.	Выше 60 FPS игра гасит свечение вокруг сфер душ. С модом оно видно при любой частоте кадров и обновляется каждый кадр, так что сферы легко заметить. Это фикс Highfps Souls Outline от laund_, доработанный для Particle Pruning.
+Updates the orb glow every frame instead of 60 times a second: a tiny extra cost, too small to measure (estimate).	Свечение сфер обновляется каждый кадр, а не 60 раз в секунду: крошечная лишняя нагрузка, слишком малая для замера (оценка).
+
+# Vindicta scope
+Vindicta scope	Прицел Виндикты
+A plain round scope with thin crosshair lines.	Простой круглый прицел с тонкими линиями.
+Gives Vindicta a plain round scope with thin crosshair lines. The charge ring of Assassinate moves down and to the left, off the crosshair. Other abilities keep their rings where they are.	Даёт Виндикте простой круглый прицел с тонкими линиями. Кольцо заряда «Контрольного выстрела» сдвинуто вниз и влево, в сторону от перекрестия. Кольца других способностей остаются на месте.
+Scope look only.	Меняется только вид прицела.
+
+# Clean teleporter wall
+Clean teleporter wall	Простой телепорт
+A simpler teleporter model.	Более простая модель телепорта.
+A simpler model for the teleporters, by Mixboat. Their decorations are see-through from behind, so they don't block your view.	Более простая модель телепортов от Mixboat. Их украшения сзади прозрачны и не загораживают обзор.
+Simpler model in one spot; too small to measure (estimate).	Более простая модель в одном месте; разница слишком мала для замера (оценка).
+
+# Sinner's Sacrifice lights fix
+Sinner's Sacrifice lights fix	Свет Жертвы грешника
+Fixes the lights on Sinner's Sacrifice machines.	Чинит свет на автоматах «Жертва грешника».
+With low detail settings like this pack's, the lights on the Sinner's Sacrifice machines can shrink to small triangles. This puts them right, with HoppCX's version of the model. No FPS change.	При низкой детализации, как в этом паке, огни на автоматах «Жертва грешника» могут сжиматься в маленькие треугольники. Это исправлено моделью в версии HoppCX. На FPS не влияет.
+Lights only; no FPS change (checked by the pack author).	Затронут только свет; на FPS не влияет (проверено автором пака).
+
+# Particle Pruning
+Particle Pruning	Урезанные частицы
+Warnings stay; glow, smoke and sparks go.	Предупреждения остаются; свечение, дым и искры убраны.
+CompLock's lighter effects: abilities, items and explosions keep their shapes and warnings, but lose glow, smoke, sparks and flashes. The map loses fog, steam and street light glow. Tracers and hits are the game's own, without blood and debris on heroes.	Облегчённые эффекты от CompLock: у способностей, предметов и взрывов остаются формы и предупреждения, но убраны свечение, дым, искры и вспышки. На карте убраны туман, пар и свечение фонарей. Трассеры и попадания как в игре, без крови и обломков на героях.
+CompLock benchmark (build 6861, Ryzen 7 9800X3D, 1440p low, CPU-bound): +7.7% average, +5.1% 1% lows (stock tracers version, as in this pack).	Замер CompLock (сборка 6861, Ryzen 7 9800X3D, 1440p, низкие настройки, упор в процессор): +7,7% в среднем, +5,1% по 1% low (версия с обычными трассерами, как в этом паке).
+DeadlockPack test, build 6959: +11.4% average (margin 1.1), +11.2% 1% lows (margin 4.5).	Замер DeadlockPack, сборка 6959: +11,4% в среднем (погрешность 1,1), +11,2% по 1% low (погрешность 4,5).
+
+# Sound update cap
+Sound update cap	Реже обновлять звук
+Updates positional sound less often. Not audible.	Позиционный звук обновляется реже. На слух не заметно.
+The game works out where every playing sound comes from on every frame, around 80 at once in a team fight. This does it about 60 times a second for each sound, which saves processor time. New sounds still start at once.	Каждый кадр игра вычисляет, откуда идёт каждый играющий звук, а в командном бою их около 80 сразу. С модом это делается для каждого звука около 60 раз в секунду, что экономит время процессора. Новые звуки по-прежнему начинаются сразу.
+CompLock benchmark (build 6861, Ryzen 7 9800X3D, 1440p low, CPU-bound): +9.7% average, +11.1% 1% lows.	Замер CompLock (сборка 6861, Ryzen 7 9800X3D, 1440p, низкие настройки, упор в процессор): +9,7% в среднем, +11,1% по 1% low.
+DeadlockPack test, build 6959: +12.2% average (margin 1.1), +7.9% 1% lows (margin 4.3).	Замер DeadlockPack, сборка 6959: +12,2% в среднем (погрешность 1,1), +7,9% по 1% low (погрешность 4,3).
+
+# Low detail map
+Low detail map	Упрощённая карта
+Swaps 414 map textures and 676 materials for simpler ones (CompLock), which also needs less video memory. Roads lose their painted markings, billboards go dark and surfaces look flat. The shapes stay the same. Works with Project Sol.	Заменяет 414 текстур и 676 материалов карты на более простые (CompLock), при этом нужно меньше видеопамяти. На дорогах пропадает разметка, рекламные щиты становятся тёмными, поверхности выглядят плоскими. Формы не меняются. Работает вместе с Project Sol.
+CompLock benchmark (build 6861, Ryzen 7 9800X3D, 1440p low, CPU-bound): +1.4% average, +1.3% 1% lows. CompLock expects 5-10% more since its 11 Dec snow removal, not benchmarked yet.	Замер CompLock (сборка 6861, Ryzen 7 9800X3D, 1440p, низкие настройки, упор в процессор): +1,4% в среднем, +1,3% по 1% low. После удаления снега 11 декабря CompLock ожидает ещё 5–10%, это пока не замерено.
+DeadlockPack test, build 6959: +1.7% average (margin 0.7), +0.6% 1% lows (margin 3.0).	Замер DeadlockPack, сборка 6959: +1,7% в среднем (погрешность 0,7), +0,6% по 1% low (погрешность 3,0).
+
+# Brighter lighting
+Brighter lighting	Яркое освещение
+CompLock's brighter, flatter light for the map, made by BreadRollius. The dark corners of the picture and the glow of lamps and storms are gone. It can't be combined with Project Sol, because both change the same files.	Более яркий и ровный свет на карте от CompLock, автор BreadRollius. Убраны затемнение по углам картинки и свечение ламп и бурь. Несовместимо с Project Sol: оба меняют одни и те же файлы.
+CompLock benchmark (build 6861, Ryzen 7 9800X3D, 1440p low, CPU-bound): +2.1% average, +1.2% 1% lows.	Замер CompLock (сборка 6861, Ryzen 7 9800X3D, 1440p, низкие настройки, упор в процессор): +2,1% в среднем, +1,2% по 1% low.
+
+# Voice lines
+Voice lines	Реплики героев
+Turns down hero voice lines, pain and effort sounds and the lines at hero pick: 75% is about 2.5 dB quieter, 50% about 6 dB and 25% about 12 dB. Pings and the announcer stay as loud as they are.	Делает тише реплики героев, звуки боли и усилий и фразы при выборе героя: 75% примерно на 2,5 дБ тише, 50% на 6 дБ, 25% на 12 дБ. Сигналы и диктор звучат так же громко.
+Volume only; no FPS change.	Меняется только громкость; на FPS не влияет.
+Hero voices	Голоса героев
+Voice lines and pain sounds. Pings stay as they are.	Реплики и крики боли. Сигналы остаются как были.
+Voice lines and pain sounds only. Pings stay as they are.	Только реплики и крики боли. Сигналы остаются как были.
+Valve's own volume.	Обычная громкость Valve.
+
+# Bhop timing and strafe guide
+Bhop timing and strafe guide	Тайминг банни-хопа
+Hop timing sounds and an air strafe needle.	Звуки тайминга прыжков и стрелка для стрейфа в воздухе.
+Grades your bunny hops, short hops and air dashes with a sound and text, and shows a needle for how to steer an air strafe, in matches too. Needs the game's speedometer switched on; the needle also needs a minimap. Options: BHOP TIMING in the Esc menu. No hop sound for scroll wheel jumps. By wouwei (CC BY-NC-ND 4.0).	Оценивает звуком и текстом банни-хопы, короткие прыжки и рывки в воздухе и показывает стрелкой, куда вести стрейф в воздухе, в матчах тоже. Нужен включённый спидометр игры, для стрелки ещё и миникарта. Настройки: BHOP TIMING в меню по Esc. Для прыжков колесом мыши звука нет. Автор: wouwei (CC BY-NC-ND 4.0).
+
+# Project Sol
+Project Sol	Project Sol
+Sol's current release: a flat blue-white overcast sky on Midtown.	Текущий выпуск Sol: ровное бело-голубое пасмурное небо в центре города.
+The release before: a cloudy, dramatic Midtown sky and warmer light.	Прошлый выпуск: эффектное облачное небо в центре города и тёплый свет.
+How strong the map's colours are. The textures stay the same.	Насколько насыщенные цвета на карте. Текстуры те же.
+Sol's own	Как у Sol
+The colours as Sol's author made them. Only the dark screen edges are gone.	Цвета, какими их сделал автор Sol. Убраны только тёмные края экрана.
+Richer	Сочнее
+Halfway between Sol's own and Vibrant.	Середина между «Как у Sol» и «Яркие».
+Vibrant	Яркие
+The most colour, with slightly darker greys.	Самые насыщенные цвета, серые чуть темнее.
+
+# graphics presets
+Competitive	Соревновательный
+The pack as it has been: most FPS, least video memory.	Пак как был: максимум FPS, минимум видеопамяти.
+Balanced	Баланс
+Sharper skins and distant floors. Little or no FPS cost.	Скины и дальние полы чётче. FPS почти или совсем не теряется.
+Quality	Качество
+Sharpest picture and richer lighting. Costs some FPS and video memory.	Самая чёткая картинка и богаче свет. Стоит немного FPS и видеопамяти.
+
+# textures
+Textures	Текстуры
+Texture detail (mip bias). Sharper needs more video memory, not more processor.	Детализация текстур (mip bias). Чёткость требует видеопамяти, а не процессора.
+Minimum	Минимум
+Today's pack. Soft heroes, props and signs. Least video memory.	Как в паке сейчас. Мягкие герои, предметы и вывески. Минимум видеопамяти.
+Very low	Очень низкое
+A bit sharper than Minimum. Below the game's own Low.	Чуть чётче, чем «Минимум», но ниже игрового «Низкого».
+Low	Низкое
+The game's Low. Skins and signs clearly sharper. More video memory.	Игровое «Низкое». Скины и вывески заметно чётче. Больше видеопамяти.
+Medium	Среднее
+The game's Med. Sharp skins and props. Much more video memory.	Игровое «Среднее». Чёткие скины и предметы. Видеопамяти нужно намного больше.
+High	Высокое
+The game's High, the sharpest. On 8 GB cards players report FPS drops after about 20 minutes.	Игровое «Высокое», самое чёткое. На картах с 8 ГБ, по отзывам игроков, FPS падает минут через 20.
+
+# filtering
+Filtering	Фильтрация
+Texture filtering: how sharp floors and walls stay at a distance.	Фильтрация текстур: насколько чёткими остаются полы и стены вдали.
+Bilinear	Билинейная
+Today's pack. Floors and walls blur far away or at an angle.	Как в паке сейчас. Полы и стены размыты вдали и под углом.
+Distant floors and walls stay sharper.	Дальние полы и стены чётче.
+Sharpest at an angle.	Самые чёткие под углом.
+
+# shader detail
+Shader detail	Шейдеры
+Lighting and reflections on surfaces.	Свет и отражения на поверхностях.
+Today's pack. The simplest lighting on surfaces.	Как в паке сейчас. Самый простой свет на поверхностях.
+Med	Среднее
+Better lighting and reflections.	Свет и отражения лучше.
+Adds area lights and reflections on rough surfaces. Sol's warm reflections show more.	Добавляет площадные источники света и отражения на шероховатых поверхностях. Тёплые отражения Sol заметнее.
+
+# switches
+On	Вкл.
+Small things far away	Мелочи вдали
+Crates, golden statues, troopers and their health bars stay visible about twice as far away.	Ящики, золотые статуи, солдаты и их полоски здоровья видны примерно вдвое дальше.
+what looks small on the screen is not drawn. More FPS.	мелкое на экране не рисуется. Больше FPS.
+drawn as far away as in the game itself.	рисуется так же далеко, как в самой игре.
+Full hero models	Полные модели героев
+Heroes keep their real shape, without holes, and show in the shop and on the end screen.	Герои сохраняют настоящую форму, без дыр, и видны в магазине и на экране итогов.
+the simplest hero models. Victor, Paige and Paradox can have holes.	самые простые модели героев. У Виктора, Пейдж и Парадокс бывают дыры.
+the game's own hero models. A slower graphics card may lose some FPS.	модели героев из игры. На слабой видеокарте FPS может немного упасть.
+Complete effects	Полные эффекты
+Effects run at the game's own speed and keep their full version in big fights.	Эффекты идут с обычной скоростью игры и остаются полными в больших боях.
+effects end a little early, and simpler ones take their place when much is going on.	эффекты заканчиваются чуть раньше, а в гуще событий заменяются на простые.
+the game's own speed and versions. Their detail stays low.	скорость и версии эффектов из игры. Детализация остаётся низкой.
+Trooper and boss glow	Свечение солдат и боссов
+Troopers, Guardians, Walkers and the Patron have their glowing edge again.	У солдат, стражей, шагоходов и покровителя снова есть светящийся край.
+no glow on troopers and bosses. Troopers keep their thin outline.	солдаты и боссы не светятся. У солдат остаётся тонкая обводка.
+the game's own glow.	свечение из игры.
+Contact shadows	Контактные тени
+Soft dark edges where things touch, so heroes look less pasted on.	Мягкие тёмные края там, где предметы соприкасаются, и герои меньше кажутся наклеенными.
+no soft shadows where things touch. More FPS.	нет мягких теней в местах касания. Больше FPS.
+the game's own contact shadows.	контактные тени из игры.
+
+# network
+Enemy movement	Движение врагов
+How evenly other players move on your screen. If they hop, go to the right.	Насколько ровно другие игроки движутся на вашем экране. Если они скачут, сдвигайте вправо.
+Exact	Точно
+No update in reserve. You see enemies about 18 ms sooner than on Normal, but every late or lost update can show as a small hop.	Без обновлений в запасе. Враги видны примерно на 18 мс раньше, чем на «Обычно», но каждое опоздавшее или потерянное обновление может быть заметно как маленький скачок.
+Normal	Обычно
+One update in reserve, the game's own value. It hides most single losses, so on a good connection enemies already move evenly.	Одно обновление в запасе, как в самой игре. Большинство одиночных потерь не заметно, так что при хорошем соединении враги уже движутся ровно.
+Smooth	Плавно
+Two updates in reserve. It may help if enemies still hop on Normal, on a connection that loses updates. You see them about 16 ms later.	Два обновления в запасе. Может помочь, если на «Обычно» враги всё ещё скачут из-за потерь в соединении. Они видны примерно на 16 мс позже.
+Your inputs	Ваши нажатия
+How early your keys and aim are sent to the server. If you get pulled back, go to the right.	Насколько заранее нажатия и прицеливание уходят на сервер. Если вас отбрасывает назад, сдвигайте вправо.
+Fastest	Быстро
+No input in reserve. What you do counts about 19 ms sooner than on Normal, but an input that comes late can get lost and pull you back.	Без нажатий в запасе. Ваши действия засчитываются примерно на 19 мс раньше, чем на «Обычно», но опоздавшее нажатие может пропасть, и вас отбросит назад.
+One input in reserve, the game's own value. Small delays on the way to the server go unnoticed, and the wait stays very short.	Одно нажатие в запасе, как в самой игре. Небольшие задержки по пути на сервер не заметны, а ожидание остаётся очень коротким.
+Safest	Надёжно
+Two inputs in reserve. It may help if you get pulled back on an uneven connection. What you do counts about 16 ms later than on Normal.	Два нажатия в запасе. Может помочь, если при неровном соединении вас отбрасывает назад. Ваши действия засчитываются примерно на 16 мс позже, чем на «Обычно».
+
+# Hideout fix
+Normal lights, shadows, sky and fog in the first Hideout after launch. No FPS difference seen on one PC; turn it off if you lose FPS.	Обычные свет, тени, небо и туман в первом убежище после запуска. На одном ПК разницы в FPS не замечено; выключите, если теряете FPS.
+Fixes the Hideout being lit wrongly on the first load. It switches off 33 gameinfo.gi lines and 2 autoexec.cfg lines that the game only obeys until you first join a game, and turns shadows and live lights on in video.txt. Off puts every line back as 6.4.0 has it.	Чинит неправильный свет в убежище при первой загрузке. Отключает 33 строки gameinfo.gi и 2 строки autoexec.cfg, которые игра слушает только до первого входа в матч, и включает тени и динамический свет в video.txt. «Выкл.» возвращает все строки, как в 6.4.0.
+
+# the key bind, the figures
+Mouse wheel down: instant air dash + bhop	Колесо вниз: рывок в воздухе + банни-хоп
+No particle limit	Без лимита частиц
+Measured on one PC, the mods by CompLock. Yours can differ.	Замерено на одном ПК, моды: по тестам CompLock. У вас может отличаться.
+Measured on one PC. Yours can differ.	Замерено на одном ПК. У вас может отличаться.
