@@ -249,10 +249,18 @@ impl Pack {
         self.mods.iter().filter(is).collect()
     }
 
-    /// Switched on though recommended off.
+    /// A mod the pack marks neither way and leaves out of a first install. Its row says nothing about it, yet the
+    /// recommended setup does not have it.
+    fn optional(m: &Mod) -> bool {
+        m.rec.is_none() && !m.start
+    }
+
+    /// Switched on though the recommended setup leaves it out.
     pub fn added(&self, s: &Picks) -> Vec<&Mod> {
         let is = |m: &&Mod| {
-            self.advice(s, m) == Some(false) && s.has(&m.name) && self.as_choice(&m.name).is_none()
+            (self.advice(s, m) == Some(false) || Pack::optional(m))
+                && s.has(&m.name)
+                && self.as_choice(&m.name).is_none()
         };
         self.mods.iter().filter(is).collect()
     }
@@ -337,16 +345,18 @@ impl Pack {
         }
     }
 
-    /// "Put everything back": every row and mod the pack recommends something for goes to that.
+    /// "Put everything back": every row and mod the pack recommends something for goes to that, and the optional
+    /// mods go out.
     pub fn reset(&self, s: &mut Picks) {
         // the preset goes back with its three rows
         for d in self.settings.iter().filter(|d| d.id != "preset") {
             self.reset_row(s, d);
         }
         for m in &self.mods {
-            if self.as_choice(&m.name).is_none()
-                && let Some(on) = self.advice(s, m)
-            {
+            if self.as_choice(&m.name).is_some() {
+                continue;
+            }
+            if let Some(on) = self.advice(s, m).or(Pack::optional(m).then_some(false)) {
                 s.mods.insert(m.name.clone(), on);
             }
         }

@@ -1,6 +1,6 @@
 # Fonts of the window
 
-Archivo, cut from the app's variable font (`app/shell/ui/fonts/archivo.woff2`) into one file for each weight and
+Archivo, cut from the variable font (`archivo-variable.woff2` here) into one file for each weight and
 width the window uses, by `mkfonts.py` here. Each file is a family of its own: `Archivo 400`, `Archivo 500`,
 `Archivo 600`, `Archivo 650`, `Archivo 650 Figures` (width 78 %, the big figure).
 

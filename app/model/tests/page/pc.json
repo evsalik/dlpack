@@ -234,7 +234,7 @@
     "fps": "",
     "tab": "mods",
     "about": "No music in the menu, the Hideout or a match. Death sounds are quieter and your own gun is 5 dB quieter, so other sounds stand out more. Pausing, the end of a match and opening the shop are silent too. The short sounds for objectives stay.",
-    "start": false,
+    "start": true,
     "recommended": null,
     "at": []
    },
@@ -245,7 +245,7 @@
     "fps": "",
     "tab": "mods",
     "about": "The Quake announcer, in a female voice, calls first blood and kill streaks instead of the game's own sounds. Nothing on the screen changes.",
-    "start": false,
+    "start": true,
     "recommended": null,
     "at": []
    },

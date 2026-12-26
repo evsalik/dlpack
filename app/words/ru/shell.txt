@@ -87,8 +87,8 @@ Project Sol's maps don't come back. 	Карты Project Sol не вернутс�
 A map of another mod stays in the game folder.	В папке игры остаётся карта другого мода.
 The copy of {name} in the backup did not come out right. Check that the drive has room, then try again.	Копия {name} в резервной папке сделана с ошибкой. Проверьте, что на диске есть место, и повторите.
 The app could not make a new folder for its backup. Wait a moment, then try again.	Новая папка для резервной копии не создана. Подождите и повторите.
-An undo or a removal was cut off, and the game folder is out of reach now. Connect its drive, then try again.	Отмена или удаление прерваны, а папка игры сейчас недоступна. Подключите её диск и повторите.
-The app can't read its note about an undo or a removal that was cut off. Restart the PC, then try again. If it comes back, copy the details for a friend who can help.	Запись о прерванной отмене или удалении не читается. Перезагрузите ПК и повторите. Если вернётся, скопируйте отчёт для друга, который сможет помочь.
+An install, an undo or a removal was cut off, and the game folder is out of reach now. Connect its drive, then try again.	Установка, отмена или удаление прерваны, а папка игры сейчас недоступна. Подключите её диск и повторите.
+The app can't read its note about a change that was cut off. Restart the PC, then try again. If it comes back, copy the details for a friend who can help.	Запись о прерванном изменении не читается. Перезагрузите ПК и повторите. Если вернётся, скопируйте отчёт для друга, который сможет помочь.
 One of the old backups has a link to another folder in it. The app leaves such a backup alone.	В одной из старых копий есть ссылка на другую папку. Приложение такую копию не трогает.
 What the app has saved of Project Sol's maps is damaged. A new install with another lighting still works.	Сохранённые приложением карты Project Sol повреждены. Новая установка с другим освещением всё равно работает.
 The copy of {name} in the backup is damaged, so this can't be undone. A new install still works.	Копия {name} в резервной папке повреждена, поэтому отменить нельзя. Новая установка всё равно работает.

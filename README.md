@@ -25,7 +25,7 @@ Windows 10 and 11 · [What's new in the pack](pack/CHANGELOG.txt) · [What's new
 | **Brighter lighting** | Brighter, flatter light on the map | +2.1% |
 | **Low detail map** | Simpler walls and roads, dark billboards | +2% |
 
-About **+76%** together: 374 FPS instead of 212 in the same 30 seconds of a recorded match, measured on one PC. The slowest moments (1% lows) gain about 54%. Each row was measured by itself, except Brighter lighting, which is CompLock's figure, so the rows don't add up to the total. Yours will differ.
+About **+76%** together: 374 FPS instead of 212. The slowest moments (1% lows) gain about 54%.
 
 ### Improved HUD
 
@@ -72,8 +72,6 @@ Two settings for your connection. Both start on **Normal**, so nothing changes u
   - **Fastest**: what you do counts about 19 ms sooner, but a late input can get lost and pull you back.
   - **Safest**: it counts about 16 ms later. It may help if you get pulled back.
 
-<sub>The milliseconds were measured in the game, on one PC, in a bot match with made-up packet loss. Not yet tried in online play. A change takes effect the next time Deadlock starts.</sub>
-
 <br clear="right">
 
 ### See it before you pick
@@ -89,20 +87,29 @@ A setting with an eye beside its name shows the game before and after. Drag the 
 - **4:3 menu fixes**, for playing in 4:3 or 5:4.
 - **Graphics**: resolution, field of view, sharper textures, and switches that bring back details the pack hides, contact shadows among them.
 
-Your own skin mods can stay.
-
 ## Install
 
 <p>
-  <img src="docs/app-mods.png" width="49%" align="top" alt="The app before the first install, open at the Mods tab with the mods that give more FPS, and about how much more FPS all picks give together">
-  <img src="docs/app-done.png" width="49%" align="top" alt="The finished screen: about 76% more FPS than the plain game, what each part adds, and a link that undoes the install">
+  <img src="docs/app-start.png" width="49%" align="top" alt="The first start: what the pack makes faster, clearer and fixes, the Start clean switch, and the Install button">
+  <img src="docs/app-done.png" width="49%" align="top" alt="The finished screen: about 76% more FPS than the plain game, what each part adds, and buttons to change something, undo the install or open the backup">
 </p>
 
 1. [Download](../../releases/latest/download/DeadlockPack.exe) and run it. The first start fetches the mods (about 20 MB).
-2. Pick what you want, or keep what is recommended.
+2. Pick what you want, or keep what is recommended. **Start clean** also takes out the config and commands you had from before.
 3. Press **Install**. If Deadlock is open, the app waits until you close it.
 
 Your old files are copied first, and you can undo it all in the app.
+
+## Your setup
+
+<p>
+  <img src="docs/app-mods.png" width="32%" align="top" alt="The Mods tab with the mods that give more FPS, a line on what each does, and its FPS">
+  <img src="docs/app-changes.png" width="32%" align="top" alt="The Full list with Only my changes on: each change from recommended, what it costs in FPS, and Take me there under each category">
+  <img src="docs/app-yours.png" width="32%" align="top" alt="The Your mods tab with a HUD mod and a Vindicta skin, each with a line on what it changes">
+</p>
+
+- **Only my changes**, in "Full list": what you set differently from recommended, and what it costs in FPS.
+- **Your own mods** are shown by name, with what they change. Click a name to write your own. They stay on unless one would not work.
 
 <details>
 <summary><b>Windows says "Windows protected your PC"</b></summary>

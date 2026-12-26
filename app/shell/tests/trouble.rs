@@ -370,11 +370,8 @@ fn project_sol_that_does_not_come_says_why() {
         &raw,
         "GitHub did not hand out Project Sol (error 404). Try again later, or pick another lighting.",
     );
-    let gone = std::net::TcpListener::bind("127.0.0.1:0")
-        .unwrap()
-        .local_addr()
-        .unwrap();
-    let raw = sol_reason(&session, &At(&format!("http://{gone}/sol.zip")));
+    // port 1: a port that was free a moment ago may be another test's server by now
+    let raw = sol_reason(&session, &At("http://127.0.0.1:1/sol.zip"));
     says(
         &raw,
         "GitHub could not be reached for the Project Sol download. Check your connection and try again, or pick another lighting.",
@@ -915,6 +912,9 @@ fn an_update_that_fails_says_that_nothing_changed() {
 
 #[test]
 fn a_program_that_cannot_be_replaced() {
+    // It starts programs. On Linux a program being started holds the other tests' open files for a moment, the
+    // install lock among them, and the next install there is told that another copy is installing.
+    let _turn = turn();
     let at = Places::default();
     let dir = temp("swap");
     let (current, new) = (dir.join("DeadlockPack.exe"), dir.join("new.exe"));
@@ -1267,11 +1267,11 @@ fn going_back_has_words_for_every_reason() {
         ),
         (
             r"A:\Games\Deadlock\game\citadel\gameinfo.gi can't be reached.",
-            "An undo or a removal was cut off, and the game folder is out of reach now. Connect its drive, then try again.",
+            "An install, an undo or a removal was cut off, and the game folder is out of reach now. Connect its drive, then try again.",
         ),
         (
             r"B:\Backups\DeadlockPack backup\unfinished PC.json can't be read.",
-            "The app can't read its note about an undo or a removal that was cut off. Restart the PC, then try again. If it comes back, copy the details for a friend who can help.",
+            "The app can't read its note about a change that was cut off. Restart the PC, then try again. If it comes back, copy the details for a friend who can help.",
         ),
         (
             r"B:\Backups\DeadlockPack backup\2026-12-24_10-00-00\game is a link.",

@@ -16,9 +16,9 @@ on:
   push:
     branches: [main]
   # GitHub drops a cache nobody has used for a week, and a new Rust on the runners makes the old ones useless:
-  # this fills them again
+  # this fills them again, at most a day later
   schedule:
-    - cron: '23 4 */3 * *'
+    - cron: '23 4 * * *'
 
 permissions:
   contents: read
@@ -35,9 +35,19 @@ env:
   CARGO_FOLDER: .cargo
 
 jobs:
-  secrets:
-    name: keys and passwords, in every commit
+  # The search for keys and passwords, every version of every file, dealt out to four machines (ci.py, SHARES)
+  keys:
+    name: key search ${{ matrix.part }} of 4
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3, 4]
+    outputs:
+      share1: ${{ steps.search.outputs.share1 }}
+      share2: ${{ steps.search.outputs.share2 }}
+      share3: ${{ steps.search.outputs.share3 }}
+      share4: ${{ steps.search.outputs.share4 }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -58,7 +68,23 @@ jobs:
             echo "::warning::try $try of 3 failed to fetch the checker"
           done
           exit 1
-      - run: python .github/secrets_check.py
+      - id: search
+        run: python .github/secrets_check.py --share ${{ matrix.part }}/4
+
+  # main asks for this one by its name. always(): left out, GitHub would take it for green
+  secrets:
+    name: keys and passwords, in every commit
+    needs: keys
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+      - run: python3 .github/ci.py searched
+        env:
+          NEEDS: ${{ toJSON(needs) }}
 
   plan:
     name: what this change needs
@@ -120,18 +146,6 @@ jobs:
         if: ${{ !cancelled() && needs.plan.outputs.style == 'true' }}
         working-directory: app/window
         run: cargo fmt --check
-      # fetched by itself first, so that only the download is tried again, never what eslint says
-      - name: fetch eslint
-        id: eslint
-        if: ${{ !cancelled() && needs.plan.outputs.style == 'true' }}
-        run: |
-          for try in 1 2 3; do
-            timeout -k 10 2m npx --yes eslint@9 --version && exit 0
-            echo "::warning::try $try of 3 failed: eslint"
-          done
-          exit 1
-      - if: ${{ !cancelled() && steps.eslint.outcome == 'success' }}
-        run: npx --yes eslint@9 shell/ui
       # a few crates bring C code, which their build scripts compile for Windows
       - name: what clippy needs to look at the code as for Windows
         id: windows
@@ -151,24 +165,28 @@ jobs:
           cd window
           again timeout -k 10 2m rustup target add x86_64-pc-windows-gnu
       - name: clippy
+        id: clippy
         if: ${{ !cancelled() && steps.windows.outcome == 'success' }}
         run: >-
           cargo clippy --workspace --all-targets --features dlpack-shell/test-server --target x86_64-pc-windows-gnu
           -- -D warnings
       - name: window, clippy
+        id: window-clippy
         if: ${{ !cancelled() && steps.windows.outcome == 'success' }}
         working-directory: app/window
         run: cargo clippy --workspace --all-targets --target x86_64-pc-windows-gnu -- -D warnings
+      # whenever it all compiled: a failed check must not leave the next run with nothing
       - name: leave only the dependencies
         id: trim
         if: >-
-          success() && github.ref == 'refs/heads/main' && needs.plan.outputs.style == 'true'
+          !cancelled() && github.ref == 'refs/heads/main'
+          && steps.clippy.outcome == 'success' && steps.window-clippy.outcome == 'success'
           && steps.deps.outputs.cache-hit != 'true'
         run: |
           python3 ../.github/ci.py tidy app
           python3 ../.github/ci.py tidy window
       - name: save the dependencies
-        if: success() && steps.trim.outcome == 'success'
+        if: ${{ !cancelled() && steps.trim.outcome == 'success' }}
         uses: actions/cache/save@v6
         with:
           path: |
@@ -179,9 +197,9 @@ jobs:
             ~/${{ env.CARGO_FOLDER }}/git/db
           key: ${{ steps.keys.outputs.deps }}
 
-  # The app's tests, dealt out to two machines. Both compile everything: that is quicker than waiting for one of them.
+  # The app's tests, dealt out to three machines. All compile everything: that is quicker than waiting for one of them.
   app:
-    name: app tests ${{ matrix.part }} of 2
+    name: app tests ${{ matrix.part }} of 3
     needs: plan
     if: needs.plan.outputs.app == 'true'
     # Windows: the app is built for it, and it needs no extra packages there
@@ -191,7 +209,7 @@ jobs:
       # one run shows everything that fails
       fail-fast: false
       matrix:
-        part: [1, 2]
+        part: [1, 2, 3]
     defaults:
       run:
         working-directory: app
@@ -232,10 +250,10 @@ jobs:
         run: python ../.github/ci.py build
       - name: tests
         if: needs.plan.outputs.mode == 'app'
-        run: python ../.github/ci.py run --part ${{ matrix.part }}/2
+        run: python ../.github/ci.py run --part ${{ matrix.part }}/3
       - name: tests with the pack
         if: needs.plan.outputs.mode == 'mods'
-        run: python ../.github/ci.py run --part ${{ matrix.part }}/2 --package shell
+        run: python ../.github/ci.py run --part ${{ matrix.part }}/3 --package shell
       # the rest once, and also after a failed step
       - name: examples in the comments
         if: ${{ !cancelled() && matrix.part == 2 && needs.plan.outputs.mode == 'app' && steps.build.outcome == 'success' }}
@@ -255,12 +273,90 @@ jobs:
         with:
           path: app/target/ci-programs
           key: ${{ steps.keys.outputs.programs }}
+      # whenever it compiled: a failed test must not leave the next run with nothing
       - name: leave only the dependencies
         id: trim
         if: >-
-          success() && matrix.part == 1 && github.ref == 'refs/heads/main' && steps.need.outputs.compile == 'true'
+          !cancelled() && matrix.part == 1 && github.ref == 'refs/heads/main' && steps.build.outcome == 'success'
           && steps.deps.outputs.cache-hit != 'true'
         run: python ../.github/ci.py tidy app
+      - name: save the dependencies
+        if: ${{ !cancelled() && steps.trim.outcome == 'success' }}
+        uses: actions/cache/save@v6
+        with:
+          path: |
+            app/target
+            ~/${{ env.CARGO_FOLDER }}/registry/index
+            ~/${{ env.CARGO_FOLDER }}/registry/cache
+          key: ${{ steps.keys.outputs.deps }}
+
+  # A change to the pack only, once more on Linux: it starts beside the plan and not after it, so it answers sooner than
+  # the Windows machines. main does not wait for it. In any other change it stops after its own look at the plan. On
+  # main it keeps the Linux test programs for the next pull request.
+  pack:
+    name: pack tests on Linux
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # all of it: dlp-ship --check looks for the commit mods.json names
+          fetch-depth: 0
+          persist-credentials: false
+      - id: plan
+        run: python3 ../.github/ci.py plan
+      - name: names of what is saved
+        id: keys
+        if: steps.plan.outputs.mode == 'mods' || github.ref == 'refs/heads/main'
+        run: python3 ../.github/ci.py keys app
+      - name: saved test programs
+        id: programs
+        if: steps.keys.outcome == 'success'
+        uses: actions/cache/restore@v6
+        with:
+          path: app/target/ci-programs
+          key: ${{ steps.keys.outputs.programs }}
+      - name: saved dependencies
+        id: deps
+        if: steps.keys.outcome == 'success' && steps.programs.outputs.cache-hit != 'true'
+        uses: actions/cache/restore@v6
+        with:
+          path: |
+            app/target
+            ~/${{ env.CARGO_FOLDER }}/registry/index
+            ~/${{ env.CARGO_FOLDER }}/registry/cache
+          key: ${{ steps.keys.outputs.deps }}
+          restore-keys: ${{ steps.keys.outputs.deps-prefix }}
+      - name: compile the test programs
+        id: build
+        if: steps.keys.outcome == 'success' && steps.programs.outputs.cache-hit != 'true'
+        run: python3 ../.github/ci.py build
+      # new programs are tried before they are kept, whatever the change
+      - name: tests with the pack
+        if: steps.keys.outcome == 'success' && (steps.plan.outputs.mode == 'mods' || steps.build.outcome == 'success')
+        run: python3 ../.github/ci.py run --package shell
+      - name: dlp-ship --check
+        if: >-
+          !cancelled() && steps.keys.outcome == 'success' && steps.build.outcome != 'failure'
+          && (steps.plan.outputs.mode == 'mods' || steps.build.outcome == 'success')
+        run: target/ci-programs/dlp-ship --check --repo ..
+
+      # kept for later runs: only from main, and only when everything above passed
+      - name: save the test programs
+        if: success() && github.ref == 'refs/heads/main' && steps.build.outcome == 'success'
+        uses: actions/cache/save@v6
+        with:
+          path: app/target/ci-programs
+          key: ${{ steps.keys.outputs.programs }}
+      - name: leave only the dependencies
+        id: trim
+        if: >-
+          success() && github.ref == 'refs/heads/main' && steps.build.outcome == 'success'
+          && steps.deps.outputs.cache-hit != 'true'
+        run: python3 ../.github/ci.py tidy app
       - name: save the dependencies
         if: success() && steps.trim.outcome == 'success'
         uses: actions/cache/save@v6
@@ -303,22 +399,28 @@ jobs:
             ~/${{ env.CARGO_FOLDER }}/git/db
           key: ${{ steps.keys.outputs.deps }}
           restore-keys: ${{ steps.keys.outputs.deps-prefix }}
+      - name: compile the tests
+        id: build
+        # --tests: without it cargo also links every example, which holds no test. clippy still looks at them
+        run: cargo test --workspace --tests --no-run
+      # the examples in the comments by themselves, as --tests leaves them out. Both run, whatever the first says
       - name: tests
-        # the program by itself: the examples of the other crates ask for GPUI's manifest, and in one build with them
-        # it would get that one beside its own. Both run, whatever the first says
         shell: bash
         run: |
           failed=0
-          cargo test --workspace --exclude dlpack-window --no-fail-fast || failed=1
-          cargo test -p dlpack-window --no-fail-fast || failed=1
+          cargo test --workspace --tests --no-fail-fast || failed=1
+          cargo test --workspace --doc --no-fail-fast || failed=1
           exit $failed
-      # kept for later runs: only from main, and only when everything above passed
+      # kept for later runs: only from main, and whenever it compiled: a failed test must not leave the next run
+      # with nothing
       - name: leave only the dependencies
         id: trim
-        if: success() && github.ref == 'refs/heads/main' && steps.deps.outputs.cache-hit != 'true'
+        if: >-
+          !cancelled() && github.ref == 'refs/heads/main' && steps.build.outcome == 'success'
+          && steps.deps.outputs.cache-hit != 'true'
         run: python ../../.github/ci.py tidy window
       - name: save the dependencies
-        if: success() && steps.trim.outcome == 'success'
+        if: ${{ !cancelled() && steps.trim.outcome == 'success' }}
         uses: actions/cache/save@v6
         with:
           path: |
