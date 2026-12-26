@@ -1,1 +1,221 @@
 # English<TAB>Russian; see ../src/lib.rs
+# say.rs
+{n} backup	{n} {резервная копия|резервные копии|резервных копий}
+{n} backups	{n} {резервная копия|резервные копии|резервных копий}
+{n} change	{n} {изменение|изменения|изменений}
+{n} changes	{n} {изменение|изменения|изменений}
+{n} mod	{n} {мод|мода|модов}
+{n} mods	{n} {мод|мода|модов}
+{size} MB	{size} МБ
+{size} GB	{size} ГБ
+{kind} ({n} file)	{kind} ({n} {файл|файла|файлов})
+{kind} ({n} files)	{kind} ({n} {файл|файла|файлов})
+{kind}, {n} file	{kind}, {n} {файл|файла|файлов}
+{kind}, {n} files	{kind}, {n} {файл|файла|файлов}
+Skin	Скин
+Effects	Эффекты
+Sounds	Звуки
+Map	Карта
+Game data	Игровые данные
+Text	Текст
+Other files	Другие файлы
+Copy setup	Копировать настройки
+Copy details	Копировать отчёт
+Copied	Скопировано
+Not copied	Не скопировано
+Could not copy	Не скопировано
+# shown through a variable: rows, tabs, groups and choices
+Mods	Моды
+Your mods	Ваши моды
+Graphics	Графика
+Network	Сеть
+Sound and keys	Звук и клавиши
+More FPS	Больше FPS
+Must-have fixes	Нужные исправления
+Quality of life	Удобство
+On	Вкл.
+Off	Выкл.
+on	вкл.
+off	выкл.
+updated	обновлено
+Your own mix	Свой набор
+# full.rs
+Your FPS limit	Ваш лимит FPS
+about 	около 
+same FPS as now	FPS как сейчас
+about the same FPS	FPS примерно тот же
+Against the plain game	По сравнению с чистой игрой
+. In all about {points} against the plain game	. Всего около {points} по сравнению с чистой игрой
+Against your game as it is now{all}	По сравнению с вашей игрой сейчас{all}
+{name} from {a} to 	{name}: было {a}, станет 
+Settings	Настройки
+New	Новое
+Updated	Обновлено
+To the backup	В резервную копию
+Pack {pack}	Пак {pack}
+{value}, kept	{value}, оставляем
+{hz} Hz	{hz} Гц
+Refresh rate	Частота обновления
+Your game already has all of this	Всё это у вас уже есть
+This install changes	Эта установка изменит
+The rest stays as it is	Остальное не меняется
+Goes to the backup	Уйдёт в резервную копию
+Your own commands and values stay	Ваши команды и значения останутся
+Old config	Старый конфиг
+Backup	Резервная копия
+Paste setup	Вставить настройки
+Put mine back	Вернуть мои
+Share	Поделиться
+About 	Около 
+same-now::About 	Примерно 
+same-now::the same	столько же
+same-now:: as in your game now	, сколько сейчас в игре
+ against your game as it is now	 по сравнению с вашей игрой сейчас
+ against the plain game	 по сравнению с чистой игрой
+About the same as the plain game	Примерно столько же, сколько в чистой игре
+About {points} against the plain game	Около {points} по сравнению с чистой игрой
+About {points} FPS by themselves, part of the total above	Из них сами по себе около {points} FPS, они входят в общую цифру
+Config files	Файлы конфигов
+{n} mods in place	Установлено модов: {n}
+Your {k} own mod kept	Ваши моды оставлены: {k}
+Your {k} own mods kept	Ваши моды оставлены: {k}
+Old config taken out	Старый конфиг убран
+Change something	Изменить что-нибудь
+Undo this install	Отменить эту установку
+Open backup	Открыть копию
+# full/gain.rs
+from {a} to {b}	было {a}, станет {b}
+new	новое
+in the backup	в резервной копии
+changed	изменено
+FPS is as before	FPS как раньше
+About this much more FPS than the plain game	Примерно настолько FPS больше, чем в чистой игре
+FPS from this install	FPS от этой установки
+FPS from this update	FPS от этого обновления
+1% low about {points}	1% low около {points}
+and {n} more	и ещё {n}
+About the same FPS as the plain game	FPS примерно как в чистой игре
+About {points} FPS against the plain game	Около {points} FPS по сравнению с чистой игрой
+, 1% low {points}	, 1% low {points}
+# back.rs
+This install can't be undone.	Эту установку нельзя отменить.
+{why} Follow HOW TO RESTORE.txt in the backup folder.	{why} Сделайте по инструкции HOW TO RESTORE.txt из папки резервной копии.
+This can't be undone.	Это нельзя отменить.
+A practice copy. Your game is not touched.	Тестовая копия. Ваша игра не меняется.
+Keep Deadlock closed.	Не запускайте Deadlock.
+Removing the pack	Пак удаляется
+Undoing	Идёт отмена
+{room} freed	Освобождено {room}
+Nothing freed	Ничего не освобождено
+Steam is checking now. You can close this app.	Файлы проверяются в Steam. Приложение можно закрыть.
+# back/words.rs
+Backups	Резервные копии
+Go back	Откатить
+Possible once the mods are here.	Будет доступно, когда скачаются моды.
+Open folder	Открыть папку
+That could not be read just now.	Пока не прочитано.
+None yet	Пока нет
+Clean up	Почистить
+Undo the removal	Отменить удаление
+Undo the last install	Отменить последнюю установку
+Remove everything	Удалить всё
+Nothing of the pack is in the game.	В игре нет ничего из пака.
+Undo the removal?	Отменить удаление?
+Undo the last install?	Отменить последнюю установку?
+From {when}	От {when}
+Undo	Отменить
+Remove everything?	Удалить всё?
+The whole pack leaves the game	Весь пак уйдёт из игры
+everything::Remove	Удалить
+Delete {n} old backup?	Удалить {n} {старую копию|старые копии|старых копий}?
+Delete {n} old backups?	Удалить {n} {старую копию|старые копии|старых копий}?
+Frees {room}	Освободит {room}
+Deleting	Идёт удаление
+Delete	Удалить
+Cancel	Отмена
+{n} backups from {first} to {last}	Резервных копий: {n}, с {first} по {last}
+Goes	Будут удалены
+Stays	Останутся
+The first backup and the newest ones, {stay} in all	Первая копия и самые новые, всего {stay}
+Folder	Папка
+Nothing else in there is touched	Больше там ничего не тронем
+Goes out	Будет убрано
+Your picks from that install	Ваш выбор из той установки
+What that install put in	То, что поставила та установка
+Comes back	Будет возвращено
+{to}, with your picks	{to}, с вашим выбором
+The pack	Пак
+Your picks from before, still with pack {pack}	Ваш прошлый выбор, пак остаётся {pack}
+The game without the pack	Игра без пака
+{to}, with your picks from then	{to}, с вашим тогдашним выбором
+What was in the game before	То, что было в игре раньше
+Changed since	Изменено после этого
+{files}. What they hold now goes to the backup.	{files}. То, что в них сейчас, уйдёт в резервную копию.
+{files}. What it holds now goes to the backup.	{files}. То, что в нём сейчас, уйдёт в резервную копию.
+Not undone	Не отменено
+{mods} and all settings of the pack	{mods} и все настройки пака
+All settings of the pack	Все настройки пака
+The saved download can bring them back.	Их можно вернуть из сохранённой загрузки.
+Getting them back means a new download.	Чтобы вернуть их, придётся скачать заново.
+Project Sol	Project Sol
+Its maps, {room}, are not copied. {back}	Его карты, {room}, не копируются. {back}
+Your keybinds	Ваши бинды
+Your autoexec.cfg from before the pack	Ваш autoexec.cfg, каким он был до пака
+Your keybinds and your own lines in autoexec.cfg	Ваши бинды и ваши строки в autoexec.cfg
+They stay and keep loading	Остаются и продолжают загружаться
+They go to the backup too	Тоже уйдут в резервную копию
+A copy of about {room} is made first, so you can undo this	Сначала будет сохранена копия, около {room}, чтобы это можно было отменить
+Keep your own mods	Оставить мои моды
+The pack is out	Пак удалён
+Only your own mods load now	Теперь грузятся только ваши моды
+One step left: let Steam check the files	Остался один шаг: дайте Steam проверить файлы
+The game is as Valve ships it	Игра снова как от Valve
+Undone	Отменено
+The pack is back in your game	Пак снова в игре
+The game is as it was before the pack	Игра как до установки пака
+Your game has pack {pack} again	В игре снова пак {pack}
+Your game is as it was before	Игра как была раньше
+Close	Закрыть
+Let Steam check the game files	Проверить файлы игры в Steam
+Let Steam check the game files too	Заодно проверить файлы игры в Steam
+gameinfo.gi may be from an older version of the game. Steam then puts the right one in	gameinfo.gi может быть от старой версии игры. Steam тогда поставит правильный
+Steam puts changed game files back	Изменённые файлы игры будут возвращены через Steam
+. It may take a few minutes.	. Это может занять несколько минут.
+ Your own mods stop loading then.	 Ваши моды после этого перестанут загружаться.
+Recommended	Рекомендуемое
+Optional	Необязательно
+# memory.rs
+Take me there	Перейти
+Put everything back	Вернуть всё
+Your old picks	Ваш прошлый выбор
+Everything an install puts into the game	Всё, что установка добавляет в игру
+Everything is as recommended	Всё как рекомендуем
+Everything else is as recommended	Остальное как рекомендуем
+Only my changes	Только мои изменения
+about {points} FPS	около {points} FPS
+# memory/paste.rs
+Try again	Повторить
+There is no setup in the clipboard. Copy the line your friend sent, then try again.	В буфере нет настроек. Скопируйте строку от друга и попробуйте ещё раз.
+This setup is incomplete. Copy the whole line again.	Настройки скопированы не полностью. Скопируйте всю строку ещё раз.
+This setup is from a newer app. Update the app first.	Эти настройки из более новой версии. Сначала обновите приложение.
+Press Ctrl+V to paste the setup.	Нажмите Ctrl+V, чтобы вставить настройки.
+Picked. Now press Install	Выбрано. Теперь нажмите «Установить»
+This setup changes	Эти настройки изменят
+Use this setup	Взять эти настройки
+Leave it	Не надо
+You already have the rest of this setup picked.	Остальное из этих настроек у вас уже выбрано.
+You already have this setup picked.	Эти настройки у вас уже выбраны.
+, a download of 1 GB	, скачать 1 ГБ
+{n} picks that are not in this setup	{n} {пункт|пункта|пунктов} не из этих настроек
+resolution	разрешение
+processor type	тип процессора
+IAD keybind	бинд IAD
+FPS limit	лимит FPS
+your own mods	ваши моды
+Stays as it is	Остаётся как есть
+{n} pick from the newer pack {version}. Yours is {yours}.	{n} {пункт|пункта|пунктов} из более нового пака {version}. У вас {yours}.
+{n} picks from the newer pack {version}. Yours is {yours}.	{n} {пункт|пункта|пунктов} из более нового пака {version}. У вас {yours}.
+{n} pick your pack doesn't have.	В вашем паке нет {n} {пункта|пунктов|пунктов} из этих настроек.
+{n} picks your pack doesn't have.	В вашем паке нет {n} {пункта|пунктов|пунктов} из этих настроек.
+Project Sol can't be picked on this PC right now.	Project Sol сейчас нельзя выбрать на этом ПК.
+Left out	Пропущено
