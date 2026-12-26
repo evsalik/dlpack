@@ -147,7 +147,7 @@ fn what_beta_3_noted_is_not_acted_on() {
     };
     update::check(&store, &server.net(), &have, &mut |u| seen.push(u));
     assert_eq!(seen.last().unwrap().state, "current", "{seen:?}");
-    assert_eq!(server.take_asked(), ["raw/release.json"]);
+    assert_eq!(server.take_asked(), ["api/release.json", "raw/release.json"]);
 
     // this app's own updater gets this app's version back, also while beta.3's note is still there
     assert_eq!(

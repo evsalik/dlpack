@@ -176,6 +176,8 @@ fn found(slot: &Slot, listed: Option<&str>) -> Shown {
     }
     let said = if !slot.readable || described.hero {
         described.does.clone()
+    } else if described.does.is_empty() {
+        "No name in the file".to_string()
     } else {
         format!("{}. No name in the file", described.does)
     };
