@@ -26,14 +26,9 @@ const BEST: u64 = 0x5103;
 const GAME: u64 = 0x5104;
 const LIT: u64 = 0x5105;
 
-/// The knob glides to a click in this time, with [`Bez::SOFT`].
+/// The knob glides to a click in this time, with [`Bez::SOFT`]. Held and pulled it is under the pointer, and
+/// let go it is on its place after [`PRESS_MS`].
 const GLIDE_MS: f64 = 200.0;
-/// Under the pointer it follows more closely, and closest where the steps are so small that
-/// the pull itself looks smooth.
-const PULL_MS: f64 = 100.0;
-const PULL_FINE_MS: f64 = 50.0;
-/// From this many places on the steps count as small.
-const FINE: usize = 12;
 /// The marks leave the way of a dragged knob faster than they come back.
 const LEAVE_MS: f64 = 100.0;
 /// A mark that is not there is a little smaller, too.
@@ -376,14 +371,9 @@ fn number_at(share: f32, (from, until): (f64, f64)) -> f64 {
     ((from + (until - from) * f64::from(share)) * 1000.0).round() / 1000.0
 }
 
-/// How long the knob takes to where it should be, and along which curve. `steps`: how many a
-/// drag has made so far.
-fn glide(steps: u32, places: usize) -> (f64, Bez) {
-    match (steps, places) {
-        (0 | 1, _) => (GLIDE_MS, Bez::SOFT),
-        (_, FINE..) => (PULL_FINE_MS, Bez::LINEAR),
-        _ => (PULL_MS, Bez::SOFT),
-    }
+/// Where the knob's middle is when the pointer is at `x`, having taken it `grab` beside its middle.
+fn pulled(x: f32, grab: f32, width: f32) -> f32 {
+    (x - grab).clamp(HALF_KNOB, width - HALF_KNOB)
 }
 
 impl RenderOnce for Slider {
@@ -399,8 +389,24 @@ impl RenderOnce for Slider {
         let at = track_.nearest(share);
         let steps = kit.drag(key).unwrap_or(0);
 
-        let (ms, bez) = glide(steps, places);
-        let x = middle(kit.tween(key.part(KNOB), share, ms, bez, kit.keys()), width);
+        // under the pointer while it is pulled, else it goes to where it stands
+        let x = match kit.held(key).and_then(|drag| drag.knob) {
+            Some(x) => {
+                let way = width - 2.0 * HALF_KNOB;
+                middle(
+                    kit.tween(key.part(KNOB), (x - HALF_KNOB) / way, 0.0, Bez::OUT, true),
+                    width,
+                )
+            }
+            None => {
+                let (ms, bez) = if kit.just_let_go(key) {
+                    (PRESS_MS, Bez::OUT)
+                } else {
+                    (GLIDE_MS, Bez::SOFT)
+                };
+                middle(kit.tween(key.part(KNOB), share, ms, bez, kit.keys()), width)
+            }
+        };
         let size = match (kit.pressed(key), kit.hovered(key)) {
             (true, _) => KNOB_HELD,
             (false, true) => KNOB_HOVER,
@@ -682,8 +688,12 @@ fn pointer(
                     window.refresh();
                     let x = x_of(ev.position.x);
                     // a press on the knob takes hold of it, one beside it brings it there
-                    if (x - middle(share, width)).abs() > HALF_KNOB {
+                    let off = x - middle(share, width);
+                    if off.abs() > HALF_KNOB {
+                        kit.grab(key, x, 0.0);
                         go(x, window, cx);
+                    } else {
+                        kit.grab(key, x, off);
                     }
                 }
             });
@@ -694,7 +704,15 @@ fn pointer(
                         return;
                     }
                     if ev.pressed_button == Some(MouseButton::Left) {
-                        go(x_of(ev.position.x), window, cx);
+                        let x = x_of(ev.position.x);
+                        let Some(drag) = kit.held(key) else { return };
+                        // a hold that has not moved pulls nothing
+                        if drag.knob.is_some() || x != drag.pressed_at {
+                            let x = pulled(x, drag.grab, width);
+                            kit.pull(key, x);
+                            go(x, window, cx);
+                            window.refresh();
+                        }
                     } else {
                         // let go outside the window
                         kit.end_drag(key);
@@ -911,12 +929,11 @@ mod tests {
     }
 
     #[test]
-    fn a_click_glides_and_a_drag_pulls() {
-        assert_eq!(glide(0, 4), (200.0, Bez::SOFT));
-        // the press itself is the first step
-        assert_eq!(glide(1, 29), (200.0, Bez::SOFT));
-        assert_eq!(glide(2, 29), (50.0, Bez::LINEAR));
-        assert_eq!(glide(9, 4), (100.0, Bez::SOFT));
+    fn a_pulled_knob_stays_on_the_track_and_where_it_was_taken() {
+        assert_eq!(pulled(100.0, 0.0, 190.0), 100.0);
+        assert_eq!(pulled(100.0, 5.0, 190.0), 95.0);
+        assert_eq!(pulled(-40.0, 0.0, 190.0), 8.0);
+        assert_eq!(pulled(400.0, -5.0, 190.0), 182.0);
     }
 
     #[test]
@@ -970,5 +987,99 @@ mod tests {
         assert_eq!(shown(&middle), [true, false, true]);
         let ends = [spot(0.0, 30.0, false), spot(31.0, 30.0, false)];
         assert_eq!(shown(&ends), [true, true]);
+    }
+
+    /// A slider of four places at the window's corner, and what it said.
+    struct One {
+        at: usize,
+        said: Vec<usize>,
+    }
+
+    impl gpui::Render for One {
+        fn render(&mut self, window: &mut Window, cx: &mut gpui::Context<Self>) -> impl IntoElement {
+            Kit::of(cx).frame(window);
+            let slider =
+                Slider::new("one", 4)
+                    .at(self.at)
+                    .on_slide(cx.listener(|this, place: &usize, _, cx| {
+                        this.at = *place;
+                        this.said.push(*place);
+                        cx.notify();
+                    }));
+            crate::root(window, cx).size_full().child(slider)
+        }
+    }
+
+    #[gpui::test]
+    fn held_the_knob_is_under_the_pointer_and_let_go_it_goes_to_its_place(cx: &mut gpui::TestAppContext) {
+        use gpui::{Modifiers, point, px};
+
+        let options = crate::KitOptions {
+            stopped_clock: true,
+            ..crate::KitOptions::default()
+        };
+        cx.update(|cx| Kit::install(cx, options).expect("the kit"));
+        let (one, cx) = cx.add_window_view(|_, _| One {
+            at: 0,
+            said: Vec::new(),
+        });
+        let cx = &mut cx.clone();
+        let draw = |cx: &mut gpui::VisualTestContext| {
+            for _ in 0..2 {
+                cx.update(|window, _| window.refresh());
+                cx.run_until_parked_with_frame();
+            }
+        };
+        let pass = |ms: f64, cx: &mut gpui::VisualTestContext| {
+            cx.update(|_, cx| Kit::of(cx).advance(ms));
+            draw(cx);
+        };
+        // the knob's middle, in px: its share of the way on the 190 px track
+        let knob = |cx: &mut gpui::VisualTestContext| {
+            let key = Key::new(&ElementId::from("one")).part(KNOB);
+            cx.update(|_, cx| middle(Kit::of(cx).peek(key).expect("drawn"), Slider::WIDTH))
+        };
+        let at = |x: f32| point(px(x), px(12.0));
+        draw(cx);
+        assert_eq!(knob(cx), 8.0);
+
+        // taken 3 px right of its middle: a hold that does not move sends nothing
+        cx.simulate_mouse_down(at(11.0), MouseButton::Left, Modifiers::none());
+        draw(cx);
+        pass(300.0, cx);
+        cx.simulate_mouse_move(at(11.0), Some(MouseButton::Left), Modifiers::none());
+        draw(cx);
+        assert_eq!(knob(cx), 8.0);
+        assert!(one.read_with(cx, |one, _| one.said.is_empty()));
+
+        // pulled: between two places the knob is where the pointer has it, the value is the nearest place
+        for x in [31.0, 80.0, 90.0] {
+            cx.simulate_mouse_move(at(x), Some(MouseButton::Left), Modifiers::none());
+            draw(cx);
+            assert!((knob(cx) - (x - 3.0)).abs() < 0.5, "{x}: {}", knob(cx));
+        }
+        one.read_with(cx, |one, _| assert_eq!((one.at, one.said.clone()), (1, vec![1])));
+
+        // let go: on its place after 120 ms, and not before 40
+        cx.simulate_mouse_up(at(90.0), MouseButton::Left, Modifiers::none());
+        draw(cx);
+        let place = middle(1.0 / 3.0, Slider::WIDTH);
+        assert!((knob(cx) - 87.0).abs() < 0.5, "{}", knob(cx));
+        pass(40.0, cx);
+        assert!((knob(cx) - place).abs() > 1.0 && knob(cx) < 87.0, "{}", knob(cx));
+        pass(85.0, cx);
+        assert!((knob(cx) - place).abs() < 0.01, "{}", knob(cx));
+
+        // a press beside the knob glides there in 200 ms, as before
+        cx.simulate_mouse_down(at(182.0), MouseButton::Left, Modifiers::none());
+        draw(cx);
+        pass(120.0, cx);
+        assert!(knob(cx) < 181.0, "{}", knob(cx));
+        pass(90.0, cx);
+        assert_eq!(knob(cx), 182.0);
+        cx.simulate_mouse_up(at(182.0), MouseButton::Left, Modifiers::none());
+        draw(cx);
+        assert_eq!(knob(cx), 182.0);
+        one.read_with(cx, |one, _| assert_eq!(one.said, [1, 3]));
     }
 }
