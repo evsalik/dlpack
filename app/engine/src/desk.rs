@@ -307,6 +307,8 @@ impl Desk {
                 if let (Some(store), Some(lang)) = (self.engine.mods.store.as_ref(), Lang::from_code(&code)) {
                     dlpack_shell::language::keep(&store.dir, lang);
                 }
+                // what the engine says of the player's own mods is said again
+                self.read_names();
             }
             Effect::Cue(cue) => self.asks.push(Ask::Cue(cue)),
             Effect::Focus(focus) => self.asks.push(Ask::Focus(focus)),

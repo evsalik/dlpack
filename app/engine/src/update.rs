@@ -6,6 +6,7 @@ use dlpack_shell::previews;
 use dlpack_shell::run;
 use dlpack_shell::trouble::{self, Places};
 use dlpack_shell::update::{self, SwapError};
+use dlpack_words::t;
 use std::path::PathBuf;
 use std::sync::atomic::Ordering;
 use std::time::Duration;
@@ -68,14 +69,21 @@ impl Engine {
     /// what is picked right now, for the new version; `at` is where the window stands, in the screen's pixels.
     pub fn restart(&self, picks: &Picks, at: Option<(i32, i32)>) -> Result<(), String> {
         let Some(store) = self.mods.store.as_ref().filter(|_| self.app_updates) else {
-            return Err("This build does not replace itself.".into());
+            return Err(t("This build does not replace itself.").into());
         };
         // no install may run, or start, while the program is replaced
         if self.changing.swap(true, Ordering::SeqCst) {
-            return Err("An install is running.".into());
+            return Err(t("An install is running.").into());
         }
+        // in the player's words already
+        let _lock = match run::lock() {
+            Ok(lock) => lock,
+            Err(refused) => {
+                self.changing.store(false, Ordering::SeqCst);
+                return Err(refused.why);
+            }
+        };
         let done = caught(|| {
-            let _lock = run::lock().map_err(|r| r.why)?;
             let exe = self.exe()?;
             let file = store.dir.join("picks.json");
             let _ = serde_json::to_vec(picks).map(|picks| std::fs::write(&file, picks));

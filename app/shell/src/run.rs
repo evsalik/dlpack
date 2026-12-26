@@ -11,6 +11,7 @@ use crate::wait;
 use dlpack_core::download::HttpDownloader;
 use dlpack_core::env::Env;
 use dlpack_core::install::{self, Event, Options, Outcome};
+use dlpack_words::t;
 use serde::Serialize;
 use std::any::Any;
 use std::cell::Cell;
@@ -93,7 +94,7 @@ pub(crate) fn trouble(title: &str, why: String) -> Reply {
 pub fn broke_off(raw: &str) -> Reply {
     Reply {
         mixed: true,
-        ..trouble("The install stopped early", trouble::broke_off(raw))
+        ..trouble(t("The install stopped early"), trouble::broke_off(raw))
     }
 }
 
@@ -125,7 +126,12 @@ pub fn note_no_window(options: &setup::Options, why: &[String]) -> bool {
 /// process.
 pub fn lock() -> Result<File, Reply> {
     let path = std::env::temp_dir().join("DeadlockPack-install.lock");
-    let busy = || refuse("Nothing was changed", "Another copy of this app is installing.");
+    let busy = || {
+        refuse(
+            t("Nothing was changed"),
+            t("Another copy of this app is installing."),
+        )
+    };
     let file = File::options()
         .create(true)
         .truncate(false)
@@ -137,7 +143,7 @@ pub fn lock() -> Result<File, Reply> {
                 ..Places::default()
             };
             trouble(
-                "Nothing was changed",
+                t("Nothing was changed"),
                 trouble::say(&install::explain(&path, e), &at),
             )
         })?;
@@ -198,7 +204,7 @@ pub fn install_with(
         Err(NotReady::Downloading) => {
             return Reply {
                 nolog: no_log(session),
-                ..refuse("Nothing was changed", "The mods are still downloading.")
+                ..refuse(t("Nothing was changed"), t("The mods are still downloading."))
             };
         }
         Err(NotReady::Damaged) => {
@@ -206,8 +212,9 @@ pub fn install_with(
                 refetch: true,
                 nolog: no_log(session),
                 ..trouble(
-                    "Nothing was changed",
-                    "The pack saved on this PC was damaged. Try again, and the app downloads what it needs first.".into(),
+                    t("Nothing was changed"),
+                    t("The pack saved on this PC was damaged. Try again, and the app downloads what it needs first.")
+                        .into(),
                 )
             };
         }
@@ -268,7 +275,7 @@ fn attempt(
 ) -> Reply {
     // the same view of the PC that the plan is made from: an install that starts clean reads nothing of the old files
     let Some(ctx) = session.context_for(choices) else {
-        return refuse("Nothing was changed", "Deadlock was not found.");
+        return refuse(t("Nothing was changed"), t("Deadlock was not found."));
     };
     let ctx = ctx.as_ref();
     let env = &session.env;
@@ -279,7 +286,7 @@ fn attempt(
         for e in errors {
             note(&log, &format!("Not installed: {e}"));
         }
-        trouble("Nothing was changed", trouble::refused(errors, &at))
+        trouble(t("Nothing was changed"), trouble::refused(errors, &at))
     };
     let (_, plan) = match session.plan(choices) {
         Ok(planned) => planned,
@@ -305,9 +312,9 @@ fn attempt(
         Outcome::Refused(errors) => not_begun(&errors),
         Outcome::Stopped(_) if runs.get() => Reply {
             running: true,
-            ..refuse("Deadlock is running", "Close the game, then try again.")
+            ..refuse(t("Deadlock is running"), t("Close the game, then try again."))
         },
-        Outcome::Stopped(s) => trouble("Nothing was changed", trouble::say(&s.body, &at)),
+        Outcome::Stopped(s) => trouble(t("Nothing was changed"), trouble::say(&s.body, &at)),
         Outcome::Finished(f) if f.failed => {
             // the error, the checks that failed and what could not be put back, a line each
             let bad: Vec<&str> = f
@@ -323,14 +330,14 @@ fn attempt(
                     mixed: true,
                     undo: f.undo,
                     backup: f.undo.then(|| f.backup_dir.clone()),
-                    ..trouble("Not all files were put back", trouble::mixed(&raw, folder))
+                    ..trouble(t("Not all files were put back"), trouble::mixed(&raw, folder))
                 };
             }
             let why = match (&f.error, f.checks.iter().find(|c| !c.ok)) {
                 (None, Some(check)) => trouble::not_as_written(&check.detail, &raw),
                 (error, _) => trouble::say(error.as_deref().unwrap_or(&raw), &at),
             };
-            trouble("Nothing was changed", why)
+            trouble(t("Nothing was changed"), why)
         }
         Outcome::Finished(f) => Reply {
             ok: true,

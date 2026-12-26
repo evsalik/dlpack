@@ -4,6 +4,7 @@ use super::{Ask, Desk, News, Post, pictures};
 use crate::Engine;
 use dlpack_model::flow::{Act, Cleaned, Folder};
 use dlpack_model::{Action, Effect};
+use dlpack_shell::trouble;
 use std::path::PathBuf;
 use std::sync::Arc;
 
@@ -65,7 +66,7 @@ impl Desk {
                 // folder yet
                 Ok(Some(from)) if !engine.changing() => post.send(News::Ask(Ask::PickFolder(from))),
                 Ok(_) => post.act(Act::Folder(Folder::None)),
-                Err(why) => post.act(Act::Folder(Folder::Wrong(why))),
+                Err(why) => post.act(Act::Folder(Folder::Wrong(trouble::in_words(&why)))),
             }),
             Effect::Clean(names) => self.queue_change(move |engine, _| {
                 let cleaned = engine.clean_backups(&names);
@@ -102,7 +103,7 @@ impl Desk {
             post.act(Act::Folder(match setup {
                 Ok(Some(setup)) => Folder::Read(Box::new(setup)),
                 Ok(None) => Folder::None,
-                Err(why) => Folder::Wrong(why),
+                Err(why) => Folder::Wrong(trouble::in_words(&why)),
             }));
         });
     }
