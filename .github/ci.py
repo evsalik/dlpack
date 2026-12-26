@@ -78,6 +78,18 @@ def dependencies():
     return re.sub(rb'(name = "(?:dlpack-core|dlpack-shell|dlp-plan)"\nversion = )"[^"]*"', rb'\1""', lock)
 
 
+def built_as(folder):
+    """All that says how the dependencies are built, apart from Cargo.lock: the features and profiles in every
+    Cargo.toml of the workspace (without our own version numbers) and what a job sets for cargo. A name without them
+    would be found again after such a change, so nothing new would be saved and every run would build it again."""
+    place = 'app/window' if folder == WINDOW else 'app'
+    files = [f for f in git('ls-files', '-z', '--', place).split('\0')
+             if f.endswith('Cargo.toml') and (folder == WINDOW or not f.startswith('app/window/'))]
+    said = [re.sub(r'(?m)^version = "[^"]*"\r?$', '', (REPO / f).read_text(encoding='utf-8')) for f in files]
+    said += [f'{k}={v}' for k, v in sorted(os.environ.items()) if k.startswith(('CARGO_PROFILE_', 'CARGO_TARGET_'))]
+    return '\n'.join(said).encode()
+
+
 def short(data, length=12):
     return hashlib.sha256(data).hexdigest()[:length]
 
@@ -184,20 +196,24 @@ def keys(args):
         say({
             # the programs hold the folder they were built in, to find pack/ there
             'programs': f'programs-{system}-{rustc}-{ci}-{short(str(REPO).encode(), 8)}-{short(tree.encode(), 40)}',
-            'deps': f'{rust}{short(dependencies(), 16)}',
+            'deps': f'{rust}{short(dependencies() + built_as(APP), 16)}',
             'deps-prefix': rust,
         })
     elif args.what == 'window':
         rust = f'window2-{system}-{short(window_rust())}-'
-        say({'deps': f'{rust}{short(window_dependencies(), 16)}', 'deps-prefix': rust})
+        # the window is built from crates of app/ too
+        said = window_dependencies() + built_as(WINDOW) + built_as(APP)
+        say({'deps': f'{rust}{short(said, 16)}', 'deps-prefix': rust})
     else:
         rust = f'style-{system}-{rustc}-{short(window_rust())}-'
-        say({'deps': f'{rust}{short(dependencies() + window_dependencies(), 16)}', 'deps-prefix': rust})
+        both = dependencies() + window_dependencies() + built_as(APP) + built_as(WINDOW)
+        say({'deps': f'{rust}{short(both, 16)}', 'deps-prefix': rust})
 
 
 def build(_):
     shutil.rmtree(PROGRAMS, ignore_errors=True)
-    command = ['cargo', 'test', *TESTS, '--no-run', '--message-format=json-render-diagnostics']
+    # --tests: without it cargo also links every example, which holds no test. clippy still looks at them.
+    command = ['cargo', 'test', *TESTS, '--tests', '--no-run', '--message-format=json-render-diagnostics']
     done = subprocess.run(command, cwd=APP, stdout=subprocess.PIPE)
     if done.returncode:
         sys.exit(done.returncode)
