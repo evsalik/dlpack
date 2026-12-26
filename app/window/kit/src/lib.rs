@@ -15,6 +15,7 @@ mod number;
 mod paint;
 mod panel;
 mod picture;
+mod places;
 mod plates;
 mod reader;
 mod root;

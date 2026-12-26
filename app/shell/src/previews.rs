@@ -72,6 +72,47 @@ pub struct List {
     pub commit: String,
     /// None at all takes every picture off.
     pub files: Vec<Entry>,
+    /// The names of the places of a row that is shown in more than one: two or three. The first place's pictures
+    /// are in the row's own folder, the others' in "<row>--2" and "<row>--3".
+    #[serde(
+        default,
+        deserialize_with = "place_names",
+        skip_serializing_if = "BTreeMap::is_empty"
+    )]
+    pub places: Places,
+}
+
+/// The names of the places, by row.
+pub type Places = BTreeMap<String, Vec<String>>;
+
+/// No name is longer, in letters.
+const LONGEST_NAME: usize = 20;
+
+/// Names that can't be shown don't refuse the list: their row has one place. So does every row when the whole key
+/// is not what it should be.
+fn place_names<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Places, D::Error> {
+    let value = Value::deserialize(d)?;
+    let rows = value.as_object().into_iter().flatten();
+    Ok(rows
+        .filter_map(|(row, names)| Some((row.clone(), good_names(names)?)))
+        .collect())
+}
+
+fn good_names(names: &Value) -> Option<Vec<String>> {
+    let names = names.as_array().filter(|n| (2..=3).contains(&n.len()))?;
+    let mut out: Vec<String> = Vec::new();
+    for name in names {
+        let name = name.as_str()?;
+        let good = !name.trim().is_empty()
+            && name.chars().count() <= LONGEST_NAME
+            && !name.chars().any(char::is_control)
+            && !out.iter().any(|n| n == name);
+        if !good {
+            return None;
+        }
+        out.push(name.to_string());
+    }
+    Some(out)
 }
 
 impl List {
@@ -111,6 +152,13 @@ impl List {
             return Err(damaged());
         }
         Ok(list)
+    }
+
+    /// Whether this list takes the place of `old`: its number is higher. The same number does when `old` has no
+    /// names of places and this one has: an app up to 2.2 saves a list without them.
+    fn replaces(&self, old: &List) -> bool {
+        self.serial > old.serial
+            || self.serial == old.serial && old.places.is_empty() && !self.places.is_empty()
     }
 
     fn row(&self, row: &str) -> Vec<&Entry> {
@@ -161,11 +209,22 @@ pub fn may_follow(last: &Update) -> bool {
 }
 
 /// Which file each choice of a row that can be shown has. Two of these differ also when only the pictures changed.
-type Shown = BTreeMap<String, Vec<Entry>>;
+/// With them the names of their places.
+#[derive(Default, Clone, PartialEq)]
+struct Shown {
+    files: BTreeMap<String, Vec<Entry>>,
+    places: Places,
+}
 
 fn pictures(shown: &Shown) -> Pictures {
     let choices = |files: &Vec<Entry>| files.iter().map(|f| f.choice().to_string()).collect();
-    Pictures(shown.iter().map(|(row, f)| (row.clone(), choices(f))).collect())
+    Pictures(
+        shown
+            .files
+            .iter()
+            .map(|(row, f)| (row.clone(), choices(f)))
+            .collect(),
+    )
 }
 
 /// What is known of the disk.
@@ -190,25 +249,45 @@ impl Held {
     /// The pictures of a row, all from one list: from the newest, or from the saved one until the newest one's are
     /// all here. A row the newest list does not name has none.
     fn row(&self, row: &str) -> Option<Vec<&Entry>> {
+        Some(self.source(row)?.1)
+    }
+
+    /// The same, with the list they are from.
+    fn source(&self, row: &str) -> Option<(&List, Vec<&Entry>)> {
         if self.newest()?.row(row).is_empty() {
             return None;
         }
         [&self.coming, &self.saved]
             .into_iter()
             .flatten()
-            .map(|list| list.row(row))
-            .find(|files| !files.is_empty() && files.iter().all(|f| self.here(f)))
+            .map(|list| (list, list.row(row)))
+            .find(|(_, files)| !files.is_empty() && files.iter().all(|f| self.here(f)))
     }
 
+    /// A further place of a row counts only from the list its first one is from, as the names are that list's.
     fn shown(&self) -> Shown {
         let rows: BTreeSet<&str> = self
             .newest()
             .into_iter()
             .flat_map(|l| l.files.iter().map(Entry::row))
             .collect();
-        rows.into_iter()
-            .filter_map(|r| Some((r.to_string(), self.row(r)?.into_iter().cloned().collect())))
-            .collect()
+        let mut shown = Shown::default();
+        for row in rows {
+            let Some((list, files)) = self.source(row) else {
+                continue;
+            };
+            let first = row.split_once("--").map(|(first, _)| self.source(first));
+            if first.is_some_and(|first| !first.is_some_and(|(of, _)| std::ptr::eq(of, list))) {
+                continue;
+            }
+            if let Some(names) = list.places.get(row) {
+                shown.places.insert(row.to_string(), names.clone());
+            }
+            shown
+                .files
+                .insert(row.to_string(), files.into_iter().cloned().collect());
+        }
+        shown
     }
 
     /// Looks again which files are here. By name and size: a picture is hashed when it is opened, not at every start.
@@ -317,6 +396,12 @@ impl Previews {
         pictures(&self.held(|h| h.shown()))
     }
 
+    /// The names of the places of the rows that can show their pictures. Which of a row's places are here is in
+    /// [`Previews::pictures`], under their folders.
+    pub fn places(&self) -> Places {
+        self.held(|h| h.shown().places)
+    }
+
     /// The WebP of a choice, checked against its SHA256. None: there is none, or it was damaged. A damaged one is
     /// deleted, its rows are out of `pictures` from now on, and the next pass fetches it again.
     pub fn read(&self, row: &str, choice: &str) -> Option<Vec<u8>> {
@@ -364,8 +449,8 @@ impl Previews {
             let told = before.shown();
             // the disk is what counts, but a newer list stays known
             let mut held = self.load();
-            let saved = held.saved.as_ref().map_or(0, |l| l.serial);
-            held.coming = before.coming.filter(|l| l.serial > saved);
+            let saved = held.saved.as_ref();
+            held.coming = before.coming.filter(|l| saved.is_none_or(|s| l.replaces(s)));
             held.look(&self.dir);
             state.held = Some(held);
             (state.removals, told)
@@ -431,7 +516,7 @@ impl Pass<'_> {
             Ok(list) => {
                 self.held(|h| {
                     // the CDN may still give an old one
-                    if h.newest().is_none_or(|n| list.serial > n.serial) {
+                    if h.newest().is_none_or(|n| list.replaces(n)) {
                         h.coming = Some(list);
                         h.look(dir);
                     }
@@ -515,9 +600,11 @@ impl Pass<'_> {
         let now = self.held(|h| h.shown())?;
         if now != self.told {
             let other = |(row, files): (&String, &Vec<Entry>)| {
-                (self.told.get(row) != Some(files)).then(|| row.clone())
+                let same = self.told.files.get(row) == Some(files)
+                    && self.told.places.get(row) == now.places.get(row);
+                (!same).then(|| row.clone())
             };
-            let rows: Vec<String> = now.iter().filter_map(other).collect();
+            let rows: Vec<String> = now.files.iter().filter_map(other).collect();
             self.told = now;
             (self.on)(&pictures(&self.told), &rows);
         }

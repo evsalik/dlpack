@@ -322,6 +322,8 @@ pub(crate) fn apply(model: &mut Model, action: Action) -> Vec<Effect> {
         Action::Exact { id, place } => model.exact(&id, place),
         Action::ExactTyped { id, text } => model.typed(&id, &text),
         Action::Pictures(pictures) => model.ui.pictures = pictures,
+        Action::PlaceNames(names) => model.ui.place_names = names,
+        Action::Place(key, place) => model.place(&key, place),
         Action::Flow(_) => {}
     }
     fx

@@ -859,3 +859,81 @@ fn a_change_to_what_pictures_show_is_asked_about() {
     assert!(!repo.dir.join("previews").exists());
     repo.ok(&["--check"]);
 }
+
+#[test]
+fn pictures_of_places_go_out_with_their_names() {
+    let repo = Repo::new("places");
+    let names = |folder: &str, text: &str| {
+        std::fs::write(repo.root.join(folder).join("places.json"), text).unwrap();
+    };
+    let three = [
+        "thick/off",
+        "thick/2",
+        "thick--2/off",
+        "thick--2/2",
+        "thick--3/off",
+        "thick--3/2",
+    ];
+    let shots = repo.shots("shots", SIZE, &three);
+    let refused = |why: &str| repo.refused(&["previews", &shots, "--build", "6956"], why);
+    refused("its places have no names");
+    names("shots", r#"{"thick": ["Street", "Roof"]}"#);
+    refused("2 names, and 3 folders");
+    names("shots", r#"{"thick": ["Street", "Roof", "Roof"]}"#);
+    refused("two places have one name");
+    names("shots", r#"{"thick": "Street"}"#);
+    refused("places.json does not read");
+    names(
+        "shots",
+        r#"{"thick": ["Street", "Roof", "Cellar"], "snow": ["A", "B"]}"#,
+    );
+    refused("2 names, and 0 folders");
+
+    let gap = repo.shots(
+        "gap",
+        SIZE,
+        &["thick/off", "thick/2", "thick--3/off", "thick--3/2"],
+    );
+    names("gap", r#"{"thick": ["Street", "Roof"]}"#);
+    repo.refused(&["previews", &gap, "--build", "6956"], "there is no thick--2/");
+    let less = repo.shots(
+        "less",
+        SIZE,
+        &["thick/off", "thick/2", "thick/1.5", "thick--2/off", "thick--2/2"],
+    );
+    names("less", r#"{"thick": ["Street", "Roof"]}"#);
+    repo.refused(
+        &["previews", &less, "--build", "6956"],
+        "it has no 1.5, which thick/ has",
+    );
+
+    names("shots", "{\"thick\": [\"Street\", \"Roof\", \"Cellar\"]}");
+    let said = repo.ok(&["previews", &shots, "--build", "6956"]);
+    assert!(said.contains("places: Street, Roof, Cellar"), "{said}");
+    assert!(said.contains("--2/off"), "{said}");
+    let list = repo.previews();
+    assert_eq!(list["places"], json!({"thick": ["Street", "Roof", "Cellar"]}));
+    assert_eq!(list["files"].as_array().unwrap().len(), 6);
+    assert_eq!(list["files"][2]["path"], "thick--2/off.webp");
+    assert_eq!(list["files"][2]["with"], list["files"][0]["with"]);
+    repo.ok(&["--check"]);
+
+    // other names alone are a change
+    names("shots", r#"{"thick": ["Street", "Roof", "Stairs"]}"#);
+    repo.ok(&["previews", &shots, "--build", "6956"]);
+    assert_eq!(repo.previews()["places"]["thick"][2], "Stairs");
+
+    repo.refused(&["previews", "--drop", "thick--2"], "take the setting off");
+    // new pictures of one place take the place of all the setting had
+    let one = repo.shots("one", SIZE, &["thick/off", "thick/2"]);
+    repo.ok(&["previews", &one, "--build", "6956"]);
+    let list = repo.previews();
+    assert_eq!(list.get("places"), None);
+    assert_eq!(list["files"].as_array().unwrap().len(), 2);
+    assert!(!repo.dir.join("previews/thick--2").exists());
+    repo.ok(&["previews", &shots, "--build", "6956"]);
+    repo.ok(&["previews", "--drop", "thick"]);
+    assert_eq!(repo.previews()["files"], json!([]));
+    assert_eq!(repo.previews().get("places"), None);
+    repo.ok(&["--check"]);
+}

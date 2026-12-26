@@ -616,6 +616,7 @@ impl Model {
             hint: self.row_hint(d, switch, group.is_some()),
             eye: self.eye(&RowKey::Setting(d.id.clone())),
             sides: self.sides(&RowKey::Setting(d.id.clone())),
+            places: self.places(&RowKey::Setting(d.id.clone())),
             rename: None,
         }
     }
@@ -682,6 +683,7 @@ impl Model {
             hint,
             eye: self.eye(&RowKey::Mod(m.name.clone())),
             sides: self.sides(&RowKey::Mod(m.name.clone())),
+            places: self.places(&RowKey::Mod(m.name.clone())),
             rename: None,
         }
     }
@@ -1074,6 +1076,7 @@ fn plain_row(key: RowKey, name: &str, control: Control) -> RowView {
         hint: Hint::default(),
         eye: None,
         sides: None,
+        places: None,
         rename: None,
     }
 }
