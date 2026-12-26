@@ -8,11 +8,15 @@ Most of the mods are made by other people: see [Credits](#credits).
 
 Windows 10 and 11 · [What's new in the pack](pack/CHANGELOG.txt) · [What's new in the app](app/CHANGELOG.txt)
 
+Your files are copied first. One press takes everything out again.
+
 ![The same moment of a fight twice: with the game's own effects, large flames cover the street. With Particle Pruning the flames are gone and the ring of the ability stays](docs/pack-fight.jpg)
 
 <sub>Our own screenshots, taken in a replay with textures and shaders turned up.</sub>
 
 ## What's in the pack
+
+The game looks plainer with it: softer textures and less glow. Want it sharper? Pick **Balanced** under Graphics.
 
 ### More FPS
 
@@ -94,11 +98,15 @@ A setting with an eye beside its name shows the game before and after. Drag the 
   <img src="docs/app-done.png" width="49%" align="top" alt="The finished screen: about 76% more FPS than the plain game, what each part adds, and buttons to change something, undo the install or open the backup">
 </p>
 
-1. [Download](../../releases/latest/download/DeadlockPack.exe) and run it. The first start fetches the mods (about 20 MB).
+1. [Download](../../releases/latest/download/DeadlockPack.exe) and run it. Windows may say it doesn't know the app: press **More info**, then **Run anyway**. The first start fetches the mods (about 20 MB).
 2. Pick what you want, or keep what is recommended. **Start clean** also takes out the config and commands you had from before.
 3. Press **Install**. If Deadlock is open, the app waits until you close it.
 
-Your old files are copied first, and you can undo it all in the app.
+<details>
+<summary><b>Is this allowed? Can I get banned?</b></summary>
+
+Valve has made no official statement about Deadlock mods. We know of no ban for mods like these. The pack changes looks, sounds and settings. It doesn't aim for you or show enemies through walls.
+</details>
 
 ## Your setup
 
