@@ -3095,3 +3095,26 @@ fn what_is_back_already_is_not_put_back_again() {
         "the player's new settings are gone from the game"
     );
 }
+
+/// Undo note fails and the old map is held: the app said "installed"; what does the next start do?
+#[test]
+fn a_good_install_without_its_note_is_not_taken_back() {
+    let pc = Pc::new("cut3-note");
+    pc.install(sol("today"));
+    hooks::set(|what, path| {
+        let p = path.to_string_lossy();
+        match (what == "remove" && p.ends_with(".dlp_old")) || (what != "remove" && p.contains("undo.json")) {
+            true => Err("held".into()),
+            false => Ok(()),
+        }
+    });
+    pc.install(sol("red"));
+    hooks::clear();
+    let now = pc.files();
+    pc.start_again();
+    let d: Vec<_> = files_differ(&pc.files(), &now)
+        .into_iter()
+        .filter(|c| !c.contains(".dlp_"))
+        .collect();
+    assert!(d.is_empty(), "{d:?}");
+}

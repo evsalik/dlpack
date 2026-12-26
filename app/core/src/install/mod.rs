@@ -703,8 +703,10 @@ impl Run<'_> {
                 self.log_error("Remembering the picks for the next install", &e);
             }
             self.settle(&record);
+            // the install is good without its note too: the next start must not take it for one that was cut off
             if let Err(e) = self.note_undo(&record, maps, false) {
                 self.log_error("Noting how to undo this install", &e);
+                self.end_cut_list();
             }
             // (only now: until the note is written, a cut off install goes back, and needs the old maps. With the note
             // there, a list that stays has the next start delete the ones that can't be deleted now)
