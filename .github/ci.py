@@ -58,10 +58,10 @@ TESTS = ['--release', '--workspace', '--features', 'dlpack-shell/test-server',
 # Test programs whose tests take turns (installs share one lock file in the temp folder), run in this many parts,
 # each with a temp folder of its own.
 PARTS = {'session': 8, 'dlp-ship': 3}
-# About how many seconds a test program takes on GitHub's Windows machine, all its parts together. The longest start
-# first, and two machines share them out by it. One that is not here counts as 5.
-SECONDS = {'session': 400, 'dlp-ship': 180, 'dlpack_core': 140, 'engine': 90, 'ship': 50, 'step': 35, 'trouble': 50,
-           'progress': 25, 'fetch': 12, 'swap': 11}
+# About how many seconds a test program takes on GitHub's Windows machine, all its parts together (medians of the runs
+# of 25 Dec 2026). The longest start first, and three machines share them out by it. One that is not here counts as 5.
+SECONDS = {'dlp-ship': 250, 'session': 205, 'ship': 110, 'engine': 40, 'dlpack_core': 28, 'progress': 22, 'step': 18,
+           'trouble': 11, 'swap': 10, 'fetch': 7, 'wait': 6}
 # On how many machines the passwords check searches the history: the matrix of the job "keys" in checks.yml.
 SHARES = 4
 # Run by itself, before all others: it starts a stand-in for the game, and every program on the PC can see that.
