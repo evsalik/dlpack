@@ -6,7 +6,7 @@ use crate::pack::{Group, Topic};
 use crate::val::Val;
 use serde::{Deserialize, Serialize};
 
-/// The fifteen panels below the heading.
+/// The panels below the heading.
 #[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 #[serde(rename_all = "lowercase")]
 pub enum Panel {
@@ -25,6 +25,8 @@ pub enum Panel {
     Done,
     Ask,
     Went,
+    /// The introduction of the first start: there while no other panel is, and never the open one of the model.
+    Intro,
 }
 
 impl Panel {
@@ -71,6 +73,9 @@ pub struct View {
     pub tabs: Vec<TabView>,
     /// The open panel with rows of settings. None while no tab is open or a panel of text is.
     pub rows: Option<RowsPanel>,
+    /// The introduction of the first start, while no panel is open.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub intro: Option<crate::flow::intro::IntroView>,
 }
 
 /// One tab.
@@ -95,6 +100,8 @@ pub struct RowsPanel {
     pub panel: Panel,
     /// The kinds of mod, only on the Mods tab.
     pub groups: Option<GroupsBar>,
+    /// The parts of the tab, only on Graphics.
+    pub parts: Option<PartsBar>,
     /// Every row of the tab in its order, also those that are not shown right now: a row that appears slides in.
     pub rows: Vec<RowView>,
     pub foot: Foot,
@@ -121,6 +128,38 @@ pub struct GroupTab {
     pub tip: Vec<String>,
 }
 
+/// The parts of the Graphics tab. One of them is on the screen at a time.
+#[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[serde(rename_all = "lowercase")]
+pub enum GraphicsPart {
+    /// The picture size, the field of view and the preset.
+    #[default]
+    Main,
+    /// What the preset sets and what stands with it.
+    Detail,
+    /// Switches for what the pack hides.
+    More,
+}
+
+/// The line above the rows of Graphics.
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
+pub struct PartsBar {
+    pub tabs: Vec<PartTab>,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
+pub struct PartTab {
+    pub part: GraphicsPart,
+    pub label: String,
+    pub open: bool,
+    /// White dot: something in here differs from what is recommended.
+    pub mine: bool,
+    /// Mustard dot: something new in here has not been on the screen yet.
+    pub fresh: bool,
+    /// The tooltip, a line each: "New: ..." first, then the changes.
+    pub tip: Vec<String>,
+}
+
 /// A link, and what the foot line says when it is pointed at.
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
 pub struct LinkView {
@@ -140,12 +179,6 @@ pub enum RowKey {
     Skin(String),
     /// A setting of the player's own ("fps").
     Own(String),
-    /// The link "Fine-tune".
-    Fine,
-    /// The link "Less" in its place, while what is behind it shows.
-    Less,
-    /// The small heading "Show more" or "Show more (costs FPS)".
-    SeeHead,
     /// The note that Project Sol is not updated for this Deadlock build.
     SolNote,
 }
@@ -153,7 +186,7 @@ pub enum RowKey {
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
 pub struct RowView {
     pub key: RowKey,
-    /// False: the row is not there right now (another kind of mod, behind "Fine-tune", Sol not picked).
+    /// False: the row is not there right now (another kind of mod, another part of Graphics, Sol not picked).
     pub shown: bool,
     /// On the Mods tab: the kind it is listed with.
     pub group: Option<Group>,
@@ -177,6 +210,9 @@ pub struct RowView {
     /// What the picture shows, on every row with an eye: the window reads it when the pointer comes to the eye,
     /// and still draws it while it shuts.
     pub sides: Option<Sides>,
+    /// The name of an own mod can be typed over. True while it is a box.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rename: Option<bool>,
 }
 
 /// The two halves of a row's picture: left what is in the game now, right the choice.
@@ -235,10 +271,6 @@ pub enum Control {
     Slider(SliderView),
     /// The field of view: a slider and a box to type in.
     Fov(FovView),
-    /// A row that is only a link.
-    Link(String),
-    /// A small heading between rows.
-    Part(String),
     /// A note between rows.
     Aside(String),
 }

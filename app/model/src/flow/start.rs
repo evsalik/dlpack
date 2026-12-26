@@ -7,10 +7,10 @@ mod words;
 
 pub(crate) use first::{fetch_mods, fetched};
 pub(crate) use install::{full_due, game_closed, game_runs, hold, installed, step, still, title_due};
-pub(crate) use words::words;
+pub(crate) use words::{changes, words};
 
 use super::engine::Reply;
-use super::{ButtonView, Piece, State, back, memory, update};
+use super::{ButtonView, Piece, State, back, clean, memory, update};
 use crate::action::Effect;
 use crate::model::Model;
 use crate::pack::Pack;
@@ -153,7 +153,19 @@ pub(crate) fn empty(model: &mut Model, fx: &mut Vec<Effect>) {
 /// The picks a start begins with: those from before a restart, else those of the last start.
 fn begin_with(model: &mut Model, kept: Option<Picks>) {
     if let Some(kept) = &kept {
+        if clean::stand_on(model, kept.word(clean::KEY)) {
+            let found = model
+                .flow
+                .world
+                .found
+                .clone()
+                .unwrap_or_else(|| model.pack.empty());
+            model.take(found);
+        }
         model.s = model.full(&memory::seeing(model, kept));
+        let mut s = std::mem::take(&mut model.s);
+        clean::settle(model, &mut s);
+        model.s = s;
     } else if model.flow.world.found.is_some() {
         memory::recall(model);
     }

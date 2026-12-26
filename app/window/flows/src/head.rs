@@ -13,10 +13,11 @@ use dlpack_kit::{
 };
 use dlpack_model::Action;
 use dlpack_model::action::{Cue, Focus};
-use dlpack_model::flow::{Act, Link, LinkPiece, MainView, Piece, State};
+use dlpack_model::flow::{Act, Link, LinkPiece, Look, MainView, Piece, State};
+use dlpack_text::kit_look;
 
 use crate::button::{BUTTON_HEIGHT, GO, Go, OnAction};
-use crate::lines::{Run, Word, balance, set};
+use crate::lines::{Run, Word, balance, opened, set};
 use crate::para::over;
 
 /// The window's width and its side padding.
@@ -30,12 +31,18 @@ const TOP: f32 = 14.0;
 const BUTTON_TOP: f32 = TOP + 6.0;
 /// Between the heading and the line under it.
 const UNDER: f32 = 2.0;
-/// Between two links, or a sentence and the link that answers it.
+/// Between words with an arrow, or a sentence and the words with an arrow that answer it.
 const APART: f32 = 18.0;
+/// Between two plates, between words and a plate, and between words with an arrow and a plate.
+const BESIDE_PLATE: f32 = 8.0;
+const AFTER_WORDS: f32 = 14.0;
+const BESIDE_ARROW: f32 = 16.0;
+/// How much further apart two lines stand when a plate is in one of them.
+const PLATE_LINES: f32 = 4.0;
 /// Before the FPS at the right end of the line.
 const BEFORE_TOTAL: f32 = 14.0;
 /// The room of "Could not copy", so that nothing moves while "Copy details" says how it went.
-const COPY_ROOM: f32 = 6.9 * 15.0;
+const COPY_ROOM: f32 = 6.9 * 13.0;
 /// How far below its place a new heading sets out, and the one that tells of a new pack.
 const RISE: f32 = 4.0;
 const ARRIVED_RISE: f32 = 8.0;
@@ -66,7 +73,7 @@ impl Cues {
 
 /// The element id of a link in the line under the heading.
 fn link_id(link: Link) -> ElementId {
-    ("head-link", link as usize).into()
+    ElementId::Name(format!("head-link {link:?}").into())
 }
 
 /// What `Effect::Focus` means in the head: the key whose `Kit::focus_handle` gets the focus. None: not here.
@@ -89,7 +96,30 @@ enum Part {
 fn words_of(pieces: &[Piece], apart: bool) -> (Vec<Part>, Vec<Word>) {
     let (mut parts, mut words) = (Vec::new(), Vec::new());
     put_words(pieces, apart, false, &mut parts, &mut words);
+    keep_apart(&parts, &mut words);
     (parts, words)
+}
+
+/// A plate keeps its own distance from what stands before it, whether or not a space is written there.
+fn keep_apart(parts: &[Part], words: &mut [Word]) {
+    let look = |part: usize| match &parts[part] {
+        Part::Link(link) => Some(link.look()),
+        _ => None,
+    };
+    for i in 1..words.len() {
+        let (before, part) = (words[i - 1].part, words[i].part);
+        if before == part {
+            continue;
+        }
+        let room = match (look(before), look(part)) {
+            (Some(Look::Does(_)), Some(Look::Does(_))) => BESIDE_PLATE,
+            (Some(Look::Does(_)), Some(_)) | (Some(_), Some(Look::Does(_))) => BESIDE_ARROW,
+            (Some(Look::Does(_)), None) | (None, Some(Look::Does(_))) => AFTER_WORDS,
+            _ => continue,
+        };
+        words[i].lead = room;
+        words[i].space = false;
+    }
 }
 
 fn put_words(pieces: &[Piece], apart: bool, together: bool, parts: &mut Vec<Part>, words: &mut Vec<Word>) {
@@ -126,6 +156,7 @@ fn put_words(pieces: &[Piece], apart: bool, together: bool, parts: &mut Vec<Part
                     lead: if first || (space && !apart) { 0.0 } else { APART },
                     glued,
                     room: if link.act == Link::Details { COPY_ROOM } else { 0.0 },
+                    extra: kit_look(link.look()).extra(),
                     ..Word::new(part, link.label.clone())
                 });
                 parts.push(Part::Link(link.clone()));
@@ -151,6 +182,30 @@ fn put_words(pieces: &[Piece], apart: bool, together: bool, parts: &mut Vec<Part
     }
 }
 
+/// The lines under the heading. Plates that would be torn apart, one beside the sentence and the next below it,
+/// all go below it.
+fn together(
+    words: &[Word],
+    room: f32,
+    plate: impl Fn(usize) -> bool,
+    measure: impl Fn(usize, &str) -> f32 + Copy,
+) -> Vec<Vec<Run>> {
+    let lines = set(words, room, measure);
+    let torn = lines
+        .iter()
+        .filter(|line| line.iter().any(|run| plate(run.part)))
+        .count()
+        > 1;
+    match words.iter().position(|w| plate(w.part)) {
+        Some(first) if torn && first > 0 => {
+            let mut lines = set(&words[..first], room, measure);
+            lines.extend(set(&words[first..], room, measure));
+            lines
+        }
+        _ => lines,
+    }
+}
+
 /// Where everything in the head stands, in px of the design.
 struct Layout {
     /// The room left of the button.
@@ -159,6 +214,8 @@ struct Layout {
     heading: Vec<String>,
     parts: Vec<Part>,
     sub: Vec<Vec<Run>>,
+    /// How far each of those lines stands below where lines of one height would put it.
+    down: Vec<f32>,
     height: f32,
 }
 
@@ -214,14 +271,27 @@ impl Layout {
         } else {
             room
         };
-        let sub = set(&words, room, |_, t| kit.width(window, t, ty));
-        let text = heading.len() as f32 * Type::HEADING.line + UNDER + sub.len() as f32 * ty.line;
+        let measure = |part: usize, t: &str| {
+            let ty = match &parts[part] {
+                Part::Link(link) => KitLink::words_type(kit_look(link.look()), ty),
+                _ => ty,
+            };
+            kit.width(window, t, ty)
+        };
+        let plate = |part: usize| matches!(&parts[part], Part::Link(l) if matches!(l.look(), Look::Does(_)));
+        let sub = together(&words, room, plate, measure);
+        let down = opened(&sub, plate, PLATE_LINES, PLATE_LINES);
+        let text = heading.len() as f32 * Type::HEADING.line
+            + UNDER
+            + sub.len() as f32 * ty.line
+            + down.last().copied().unwrap_or(0.0);
         Layout {
             left,
             button,
             heading,
             parts,
             sub,
+            down,
             height: TOP + text.max(BUTTON_TOP - TOP + BUTTON_HEIGHT),
         }
     }
@@ -411,17 +481,23 @@ impl RenderOnce for Head {
                     head = head.child(over(place, size, whole));
                 }
                 let words: SharedString = run.text.clone().into();
-                let (x, y) = (PAD + run.x, under_now + i as f32 * ty.line);
+                let (x, y) = (PAD + run.x, under_now + i as f32 * ty.line + at.down[i]);
                 let Part::Link(link) = &at.parts[run.part] else {
                     head = head.child(spot(x, y, text(words, ty, plain)));
                     continue;
                 };
                 let act = link.act;
+                let look = kit_look(link.look());
                 let mut link = KitLink::new(link_id(act), words.clone())
+                    .look(look)
+                    .on_base()
                     .ty(ty)
                     .lit(link.expanded == Some(true))
                     .opens(link.expanded)
                     .fade(fade);
+                if act == Link::Details {
+                    link = link.min_width(COPY_ROOM);
+                }
                 if act == Link::Plan {
                     let letters = words.chars().take_while(char::is_ascii_digit).count();
                     link = link.coming(letters, changes.0, changes.1);
@@ -488,14 +564,14 @@ mod tests {
     }
 
     #[test]
-    fn links_stand_18_px_apart() {
+    fn words_with_an_arrow_stand_18_px_apart() {
         let two = [
             Piece::link(Link::Changes, "What's new"),
             Piece::link(Link::Plan, "3 changes"),
         ];
         assert_eq!(
             at(&two, false, 400.0),
-            [[("What's new".into(), 0.0), ("3 changes".into(), 78.0)]]
+            [[("What's new".into(), 0.0), ("3 changes".into(), 90.0)]]
         );
         // a sentence without a space at its end is one of them
         let two = [
@@ -511,9 +587,10 @@ mod tests {
             Piece::text("The install then starts by itself. "),
             Piece::link(Link::Hold, "Install later"),
         ];
+        // the plate stands 14 px off, space or none
         let end = 34.0 * 6.0;
-        assert_eq!(at(&line, false, 900.0)[0][1].1, end + 6.0);
-        assert_eq!(at(&line, true, 900.0)[0][1].1, end + 6.0 + APART);
+        assert_eq!(at(&line, false, 900.0)[0][1].1, end + AFTER_WORDS);
+        assert_eq!(at(&line, true, 900.0)[0][1].1, end + AFTER_WORDS);
     }
 
     #[test]
@@ -526,18 +603,36 @@ mod tests {
             ]),
         ];
         // on one line they go on with the sentence
-        assert_eq!(at(&line, false, 900.0)[0][1].1, 32.0 * 6.0);
+        assert_eq!(at(&line, false, 900.0)[0][1].1, 31.0 * 6.0 + AFTER_WORDS);
         let lines = at(&line, false, 300.0);
         assert_eq!(lines.len(), 2);
         assert_eq!(
             lines[1],
-            [("Open log".into(), 0.0), ("Copy details".into(), 66.0)]
+            [("Open log".into(), 0.0), ("Copy details".into(), 76.0)]
         );
         // nothing to click: no line of its own for it
         assert_eq!(
             at(&[line[0].clone(), Piece::One(Vec::new())], false, 300.0).len(),
             1
         );
+    }
+
+    #[test]
+    fn plates_that_do_not_all_fit_beside_the_sentence_go_below_it() {
+        let line = [
+            Piece::text("A mod file was in use. "),
+            Piece::link(Link::Undo, "Undo this install"),
+            Piece::link(Link::Copy, "Copy details"),
+        ];
+        let (parts, words) = words_of(&line, false);
+        let plate = |part: usize| matches!(&parts[part], Part::Link(_));
+        let measure = |_: usize, t: &str| t.chars().count() as f32 * 6.0;
+        let text = |line: &Vec<Run>| line.iter().map(|r| r.text.clone()).collect::<Vec<_>>();
+        let narrow = together(&words, 300.0, plate, measure);
+        assert_eq!(narrow.len(), 2);
+        assert_eq!(text(&narrow[1]), ["Undo this install", "Copy details"]);
+        // room for all of it: one line
+        assert_eq!(together(&words, 900.0, plate, measure).len(), 1);
     }
 
     #[test]

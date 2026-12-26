@@ -2,6 +2,8 @@
 //! install belong to other parts of the crate: here they are done by hand, in the few lines a run needs, so that the full list, the FPS total and the finished screen are held against the
 //! page word for word whatever those parts do. `tests/runs.rs` replays the same runs through the whole model.
 
+use crate::flow::as_page::{about, as_page};
+
 use super::*;
 use crate::action::Action;
 use crate::flow::{Act, News, Reply};
@@ -62,7 +64,9 @@ fn installed(model: &mut Model, reply: Reply, setup: Option<Setup>) {
 /// What this area shows, as JSON.
 fn seen(model: &Model) -> Value {
     let main = serde_json::to_value(crate::flow::view(model)).expect("a view");
-    json!({ "state": main["state"], "total": main["total"], "tabs": main["tabs"], "panel": main["panel"] })
+    let mut seen = json!({ "state": main["state"], "total": main["total"], "tabs": main["tabs"], "panel": main["panel"] });
+    as_page(&mut seen, &|name| about(model, name));
+    seen
 }
 
 /// Lengths of bars are compared as the page can be read: to a billionth.

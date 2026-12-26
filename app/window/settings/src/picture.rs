@@ -236,11 +236,11 @@ mod tests {
     fn a_mod_has_its_pictures_under_its_name() {
         assert_eq!(folder(&RowKey::Mod("HUD++".into())).as_deref(), Some("mod-hud"));
         assert_eq!(folder(&RowKey::Setting("light".into())).as_deref(), Some("light"));
-        assert_eq!(folder(&RowKey::Fine), None);
+        assert_eq!(folder(&RowKey::SolNote), None);
         assert_ne!(
             eye_id(&RowKey::Mod("light".into())),
             eye_id(&RowKey::Setting("light".into()))
         );
-        assert_ne!(id(&RowKey::Fine), eye_id(&RowKey::Fine));
+        assert_ne!(id(&RowKey::SolNote), eye_id(&RowKey::SolNote));
     }
 }

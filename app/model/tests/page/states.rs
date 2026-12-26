@@ -702,7 +702,7 @@ fn downloaded_is_not_installed() {
         p.install(after, worked());
         assert_eq!(p.sub(), format!("Your game now has pack {pack}"));
         let links = p.panel_links();
-        for link in ["Your old files are in the backup", "Change something"] {
+        for link in ["Change something", "Open backup"] {
             assert!(links.iter().any(|l| l == link), "{link} in {links:?}");
         }
         p.press("Change something");

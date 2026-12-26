@@ -551,6 +551,10 @@ impl Run<'_> {
         if !plan.outline_width.is_empty() && !ps::eq_ci(&plan.outline_width, "1.5x") {
             record["outlineWidth"] = Value::from(plan.outline_width.clone());
         }
+        // once a first install has started clean, every later one says so: removing the pack brings the old file back
+        if self.ctx.clean_start || ps::truthy(crate::quality::record(Some(self.ctx), "cleanStart")) {
+            record["cleanStart"] = Value::from(true);
+        }
         let path = pj(&self.ctx.citadel, "deadlockpack_install.json");
         let text = to_json(&record) + "\r\n";
         fsops::write(&path, &self.ctx.encode(&path, &text))
