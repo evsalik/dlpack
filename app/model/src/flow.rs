@@ -397,7 +397,7 @@ pub enum Act {
 /// The big button.
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Default)]
 pub struct ButtonView {
-    /// "Install", "Try again", "42%", "Waiting", "Close".
+    /// "Install", "Install again", "Try again", "42%", "Waiting", "Close".
     pub label: String,
     /// While it is the progress bar: how far, 0 to 1.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -409,6 +409,9 @@ pub struct ButtonView {
     /// Greyed out: the last install has put all that is picked into the game. `inert` with it.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub spent: bool,
+    /// "Install again": grey, as there is nothing to do, and to be pressed all the same.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub again: bool,
     /// Not there at all: the setup could not be read.
     pub hidden: bool,
 }

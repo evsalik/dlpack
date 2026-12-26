@@ -226,14 +226,16 @@ pub(crate) fn tally(model: &Model) -> Vec<Piece> {
             Piece::Tick(points(x)),
             Piece::text(" FPS"),
         ],
-        Some(_) if model.pack.fps_now.is_some() => vec![Piece::text(t("same FPS as now"))],
+        // that the FPS stay as they are now is not worth a word
+        Some(_) if model.pack.fps_now.is_some() => Vec::new(),
         Some(_) => vec![Piece::text(t("about the same FPS"))],
     }
 }
 
 /// For whoever points at that number: what it counts from, and what the pack gives in all. "" without a number.
 pub(crate) fn tally_tip(model: &Model) -> String {
-    if !model.counts() {
+    // nothing to point at without a number
+    if tally(model).is_empty() {
         return String::new();
     }
     if model.pack.fps_now.is_none() {
@@ -690,7 +692,12 @@ impl Model {
     /// All that an install puts into the game, as it is picked now: each row as it reads, each mod, the player's
     /// own mods and settings.
     fn in_install(&self) -> Vec<String> {
-        let (p, s) = (&self.pack, &self.s);
+        self.in_install_of(&self.s)
+    }
+
+    /// The same of any picks.
+    fn in_install_of(&self, s: &Picks) -> Vec<String> {
+        let p = &self.pack;
         let rows = p.settings.iter().filter(|d| p.usable(s, &d.id));
         let mut out: Vec<String> = rows.map(|d| format!("{} {}", d.id, p.label(s, &d.id))).collect();
         out.extend(p.mods.iter().map(|m| format!("{} {}", m.name, s.has(&m.name))));
@@ -707,6 +714,23 @@ impl Model {
             && !self.newer()
             && self.dropped().is_none()
             && self.flow.start.installed.as_ref() == Some(&self.in_install())
+    }
+
+    /// The game has the pack with all that is picked, and nothing newer waits: there is nothing to do, though
+    /// Install may still be pressed, to put it all in again.
+    pub(crate) fn idle(&self) -> bool {
+        let same = |was: &Picks| self.in_install_of(was) == self.in_install();
+        // a row or mod the game has never had is not in it, whatever it was read as
+        let brings =
+            |t: Turns| !(t.from.is_empty() && t.on.is_empty() && t.off.is_empty() && t.fresh.is_empty());
+        self.flow.state == State::Ready
+            && self.first().is_none()
+            && !self.s.fresh
+            && !self.last
+            && !self.newer()
+            && self.dropped().is_none()
+            && self.was.as_ref().is_some_and(same)
+            && !self.turns().is_some_and(brings)
     }
 }
 

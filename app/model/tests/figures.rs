@@ -327,7 +327,7 @@ fn the_figure_counts_from_the_game() {
 
     // it has all of it: worked out by the engine, and off by what a sum in another order is off
     let mut m = model(|s| s["fpsNow"] = json!(0.761_787_3));
-    assert_eq!(beside(&m), ("same FPS as now".into(), tip.into()));
+    assert_eq!(beside(&m), (String::new(), String::new()));
     assert_eq!(listed(&mut m, "FPS")[0], "About the same as in your game now");
     pick(&mut m, "see-far", "on");
     let tip = "Against your game as it is now. In all about +66% compared with no pack";

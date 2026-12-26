@@ -119,6 +119,9 @@ pub(crate) fn words(model: &Model) -> Words {
             )
         }
     };
+    // right after an install the button rests; a game found with it all in it can have it put in again
+    let again = !model.spent() && model.idle();
+    let label = if again { "Install again" } else { label };
     Words {
         heading,
         sub,
@@ -126,6 +129,7 @@ pub(crate) fn words(model: &Model) -> Words {
             label: t(label).to_string(),
             inert: start.trying.is_some() || model.spent(),
             spent: model.spent(),
+            again,
             ..ButtonView::default()
         },
     }

@@ -37,6 +37,12 @@ pub fn about(model: &Model, name: &str) -> (usize, Option<String>) {
 }
 
 pub fn as_page(main: &mut Value, about: About) {
+    // the page offered Install all the same where there was nothing to do
+    if let Some(button) = main.get_mut("button").and_then(Value::as_object_mut)
+        && button.remove("again").is_some()
+    {
+        button["label"] = json!("Install");
+    }
     let plan = main["panel"]["panel"] == "plan";
     if let Some(tabs) = main.get_mut("tabs").and_then(Value::as_array_mut)
         && plan

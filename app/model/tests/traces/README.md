@@ -74,7 +74,9 @@ everything", the clean-up of old backups. `smoke`: the window as it comes up.
   11. After an install, Install is greyed out until something is picked that the game does not have. The page
      offered it again at once (the step after "Change something" in `back`, `full` and `start`;
      `tests/installed.rs`). `back-done` installs the same picks again twice to get on with what it is about: it
-     says "reinstall" before each, which forgets the install before.
+     says "reinstall" before each, which forgets the install before. Where the window finds a game that holds
+      all that is picked, the button is a grey "Install again" that works (`parity/as_page.rs`), and "same FPS as
+      now" is not said (`parity/trace.rs`).
   12. The line under the heading counts the player's own mods where it said "recommended settings": "17 mods,
       and 2 of your own stay" (runs in `full` and `memory`; `tests/changes.rs`).
   13. "Your old files are in the backup" is "Open backup", a plate with the folder's sign. On the finished screen

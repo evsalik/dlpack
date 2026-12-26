@@ -115,7 +115,8 @@ fn the_finished_screen_says_what_the_window_said_before() {
     // what was installed is what the next one counts from
     first.desk.act(Action::Flow(Act::Link(Link::Again)));
     let tip = format!("Against your game as it is now. In all about {all} compared with no pack");
-    assert_eq!(beside(&first), ("same FPS as now".to_string(), tip.clone()));
+    // with nothing to do "Install again" stands alone
+    assert_eq!(beside(&first), (String::new(), String::new()));
     first.rest();
 
     // the same picks, but the game has the line of an older pack
