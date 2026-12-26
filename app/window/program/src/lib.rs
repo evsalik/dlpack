@@ -81,6 +81,9 @@ pub fn run(args: Args, engine: Option<Arc<Engine>>, view: View) {
             stopped_clock: args.stopped_clock,
         };
         Kit::install(cx, options).expect("the kit's fonts");
+        if args.test {
+            dlpack_kit::watch_text();
+        }
         marks::mark("fonts in");
         // the frame lives from here on; it opens its window once there is something to show
         let frame = cx.new(|cx| Frame::new(args, engine, view, cx));

@@ -11,6 +11,7 @@
 //! | `"painted"` | nothing is done: the line that comes back says what is on the screen |
 //! | `"close"` | the window's X |
 //! | `"view"` | as `"painted"`, and the line that comes back holds the whole `View` under `view` |
+//! | `"boxes"` | as `"painted"`, and the line holds under `boxes` every line of text drawn and where (`kit::TextBox`) |
 //! | `{"clock": "stopped"}`, `{"clock": "running"}` | the clock stands where it is, or runs on from there |
 //! | `{"adv": <ms>}` | moves a stopped clock on |
 //! | `{"wait": <ms>}` | lets real time pass before the line comes back |
@@ -52,6 +53,7 @@ pub enum In {
     Painted,
     Close,
     View,
+    Boxes,
     Clock(Pace),
     Adv(f64),
     Wait(u64),
@@ -83,6 +85,8 @@ pub struct Waiting {
     pub re: usize,
     /// The whole view goes into the answer.
     pub whole: bool,
+    /// The boxes of the text drawn go into it too.
+    pub boxes: bool,
     /// Not before nothing moves any more.
     pub rest: bool,
     /// Not before this moment.
@@ -97,6 +101,7 @@ impl Waiting {
         Waiting {
             re,
             whole: false,
+            boxes: false,
             rest: false,
             until: None,
             since: Instant::now(),
@@ -148,6 +153,8 @@ pub struct Said<'a> {
     pub drawn: bool,
     /// The whole view, if it was asked for.
     pub view: Option<Value>,
+    /// The text drawn and where, if it was asked for.
+    pub boxes: Option<Value>,
 }
 
 impl Said<'_> {
@@ -169,6 +176,9 @@ impl Said<'_> {
         line["drawn"] = json!(self.drawn);
         if let Some(view) = self.view {
             line["view"] = view;
+        }
+        if let Some(boxes) = self.boxes {
+            line["boxes"] = boxes;
         }
         line.to_string()
     }
@@ -331,6 +341,7 @@ mod tests {
     #[test]
     fn the_windows_own_words() {
         assert_eq!(In::read(r#""view""#), Ok(In::View));
+        assert_eq!(In::read(r#""boxes""#), Ok(In::Boxes));
         assert_eq!(In::read(r#"{"clock":"stopped"}"#), Ok(In::Clock(Pace::Stopped)));
         assert_eq!(In::read(r#"{"clock":"running"}"#), Ok(In::Clock(Pace::Running)));
         assert_eq!(In::read(r#"{"adv":120}"#), Ok(In::Adv(120.0)));
@@ -363,6 +374,7 @@ mod tests {
             moving: true,
             drawn: true,
             view: None,
+            boxes: None,
         };
         assert_eq!(
             said.line(),
@@ -386,6 +398,7 @@ mod tests {
             moving: false,
             drawn: false,
             view: Some(json!({"tabs": []})),
+            boxes: None,
         };
         assert_eq!(
             said.line(),
