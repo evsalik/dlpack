@@ -17,6 +17,8 @@ use crate::view::{
 /// The rows of the part "Detail" of Graphics.
 const DETAIL: [&str; 5] = ["textures", "filter", "shader", "cpu", "farz"];
 const OLD: &str = "partly outdated";
+/// What the foot says of a value that is Deadlock's own.
+const STOCK: &str = "Deadlock's own value.";
 const BEHIND: &str = "Deadlock has updated a few of these files since. It still works.";
 const NEW: &str = " New in the pack.";
 const LATE: &str = " Still downloading.";
@@ -83,6 +85,16 @@ fn explained(mut notes: Vec<Note>) -> Vec<Note> {
         notes.iter_mut().for_each(|n| n.hint = Some(BEHIND.to_string()));
     }
     notes
+}
+
+/// Whether `v` is Deadlock's own value of the row.
+fn is_stock(d: &Setting, v: &Val) -> bool {
+    d.stock.as_ref().is_some_and(|s| s.same(v))
+}
+
+fn says_own(tip: &str) -> bool {
+    let tip = tip.to_lowercase();
+    tip.contains("game's own") || tip.contains("valve's own")
 }
 
 /// What the foot may say of one thing: the row's own line for the list of rooms, then its choices.
@@ -342,6 +354,12 @@ impl Model {
         } else {
             o.tip.clone()
         };
+        // a tip that says it itself is not said twice
+        let own = if is_stock(d, &o.id) && !says_own(&o.tip) {
+            format!(" {STOCK}")
+        } else {
+            String::new()
+        };
         let now = if recommended {
             " Recommended."
         } else if !keep && here == Some(o.id.to_string().as_str()) {
@@ -352,11 +370,11 @@ impl Model {
         let may = if recommended {
             Vec::new()
         } else {
-            vec![" In your game now.".to_string()]
+            vec![format!("{own} In your game now.")]
         };
         Hint {
             text,
-            now: now.to_string(),
+            now: format!("{own}{now}"),
             may,
         }
     }
@@ -393,11 +411,16 @@ impl Model {
                 let stands_for = |x: &str| x == value || keep && is_now(x);
                 let picked = stands_for(v);
                 let in_game = here.is_some_and(stands_for);
-                let described: Vec<&str> = [(recommended, "recommended"), (in_game, "in your game now")]
-                    .iter()
-                    .filter(|x| x.0)
-                    .map(|x| x.1)
-                    .collect();
+                let stock = is_stock(d, &o.id);
+                let described: Vec<&str> = [
+                    (recommended, "recommended"),
+                    (in_game, "in your game now"),
+                    (stock, "Deadlock's own value"),
+                ]
+                .iter()
+                .filter(|x| x.0)
+                .map(|x| x.1)
+                .collect();
                 OptionView {
                     value: o.id.clone(),
                     label: if d.id == "res" && o.id.is("keep") {
@@ -409,6 +432,7 @@ impl Model {
                     gain: gain(o.fps.as_deref(), None),
                     picked,
                     recommended,
+                    stock,
                     in_game: in_game && !picked,
                     described: described.join(", "),
                     hint: self.option_hint(d, o, recommended, here),
@@ -476,6 +500,13 @@ impl Model {
             }
         }
 
+        // a row of choices marks the choice itself, a switch or a slider has only its row to say it on
+        if matches!(kind, Kind::Switch | Kind::Slider) && value.as_ref().is_some_and(|v| is_stock(d, v)) {
+            notes.push(Note {
+                hint: Some(STOCK.to_string()),
+                ..note(NoteKind::Stock, "stock")
+            });
+        }
         let what = match kind {
             Kind::Choice if d.explained => Some(What {
                 text: self.explains(d, value.as_ref()),

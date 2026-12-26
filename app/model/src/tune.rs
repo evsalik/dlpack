@@ -267,6 +267,7 @@ impl Model {
                     picked,
                     recommended: false,
                     in_game: in_game && !picked,
+                    stock: false,
                     described: if in_game { "in your game now" } else { "" }.to_string(),
                     hint: Hint {
                         text: exact.sentence(n, &d.rec).unwrap_or_default(),
