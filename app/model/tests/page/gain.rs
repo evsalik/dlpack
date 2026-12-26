@@ -141,24 +141,20 @@ fn five_changes(setup: Value) -> Page {
     p
 }
 
-/// gain.js 2: the total comes first, and is the same number as under the heading. What the config files give
-/// is said to be a part of it, and nothing else speaks of the plain game.
+/// gain.js 2: the total comes first, and is the same number as under the heading. Nothing else speaks of the
+/// plain game.
 #[test]
 fn full_list_starts_with_the_total() {
     let new = newer(setup(Who::Mine), "6.5.0-beta.9", 0..1);
-    for (mut p, all, part) in [
-        (Page::open(Who::First), "+52%", "+15%"),
-        (five_changes(setup(Who::Mine)), "+32%", "+12%"),
-        (five_changes(new), "+32%", "+12%"),
-        (Page::open(Who::Same), "+52%", "+15%"),
+    for (mut p, all) in [
+        (Page::open(Who::First), "+52%"),
+        (five_changes(setup(Who::Mine)), "+32%"),
+        (five_changes(new), "+32%"),
+        (Page::open(Who::Same), "+52%"),
     ] {
         let line = first_line(&mut p);
         assert_eq!(line, format!("FPS: {}", against(all)));
         assert_eq!(total(&p), format!("about {all} FPS"));
-        assert_eq!(
-            p.says("Config files"),
-            Some(format!("About {part} FPS by themselves, part of the total above"))
-        );
         let about = p.lines().iter().filter(|l| against_the_pack(l)).count();
         assert_eq!(about, 1, "{:?}", p.lines());
     }
@@ -319,26 +315,17 @@ fn a_pack_without_figures_shows_none() {
     let line = first_line(&mut p);
     assert!(line.starts_with("More FPS: "), "{line}");
     assert_eq!(p.says("FPS"), None);
-    assert_eq!(p.says("Config files"), None);
     assert!(!p.lines().iter().any(|l| against_the_pack(l)), "{:?}", p.lines());
 }
 
-/// gain.js 7: one figure is enough, and "Config files" is only there when they have a part in it.
+/// gain.js 7: one figure is enough for a total.
 #[test]
 fn one_figure_is_enough() {
-    let mut p = figures(json!([]), 0.0, 2.0);
+    let p = figures(json!([]), 0.0, 2.0);
     assert_eq!(total(&p), "about +2% FPS");
-    p.tab(Panel::Full);
-    let part = p.says("Config files");
-    assert_eq!(
-        part.as_deref(),
-        Some("About +2% FPS by themselves, part of the total above")
-    );
 
     let mut p = figures(json!([["HUD++", 7.9]]), 0.0, 0.0);
     assert_eq!(total(&p), "about +7.9% FPS");
-    p.tab(Panel::Full);
-    assert_eq!(p.says("Config files"), None);
     p.mods(Group::Fps).switch("HUD++");
     assert_eq!(p.total(), None, "nothing that is picked has a figure");
 }

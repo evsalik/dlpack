@@ -196,8 +196,7 @@ fn a_pack_without_figures() {
     p.press("Change something");
     assert_eq!(p.total(), None);
     p.tab(Panel::Full);
-    let none =
-        |l: &String| !l.contains("no pack") && !l.contains("without the pack") && !l.contains("Config files");
+    let none = |l: &String| !l.contains("no pack") && !l.contains("without the pack");
     assert!(p.lines().iter().all(none), "{:?}", p.lines());
 }
 

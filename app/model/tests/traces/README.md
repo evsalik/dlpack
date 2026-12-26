@@ -85,6 +85,9 @@ everything", the clean-up of old backups. `smoke`: the window as it comes up.
      on counts as a change from recommended, and "Put everything back" (the page's "Use everything recommended")
      takes it out. The page did neither
      (runs in `full` and `memory`; `tests/changes.rs`).
+  15. "Full list" has no lines "Config files" and "Backup" any more (taken out of the runs in `full`, `memory` and
+      `start`). With the pack in the game it keeps what stays behind "Show it"; the runs look at it shown
+      (`parity/as_page.rs`, `tests/fold.rs`).
 
 "Only my changes" is newer than the page: its panel of the changes from recommended is "Full list" with that
 switch on. `tests/parity/as_page.rs` says what the window shows the page's way before the two are compared (two

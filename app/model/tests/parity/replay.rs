@@ -18,7 +18,7 @@ mod trace;
 
 #[path = "as_page.rs"]
 mod as_page;
-use as_page::{about, as_page, stood_empty};
+use as_page::{about, as_page, shown, stood_empty};
 
 use dlpack_model::action::Place;
 use dlpack_model::flow::{Act, Link};
@@ -227,7 +227,7 @@ fn asked(fx: &Value) -> Vec<Value> {
 
 /// What of the view the page can show: how long the bar takes is not on the page.
 fn seen(model: &Model) -> Value {
-    let mut main = serde_json::to_value(model.view().main).expect("a view");
+    let mut main = serde_json::to_value(shown(model).view().main).expect("a view");
     main["button"].as_object_mut().expect("a button").remove("ms");
     as_page(&mut main, &|name| about(model, name));
     main

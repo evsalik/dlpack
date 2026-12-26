@@ -178,7 +178,7 @@ fn the_plan_has_only_the_changes() {
     p.press("5 changes from recommended");
     assert_eq!(p.open_panel(), Some(Panel::Plan));
     assert_eq!(p.says("Your picks").as_deref(), Some(MINE));
-    for label in ["More FPS", "Backup", "Config files", "This install changes"] {
+    for label in ["More FPS", "Share", "This install changes"] {
         assert_eq!(p.says(label), None, "{label}");
     }
     assert_eq!(p.panel_links(), ["Use everything recommended"]);
@@ -293,10 +293,6 @@ fn a_first_install_has_one_list_without_headings() {
     assert!(
         graphics.starts_with("Resolution 1920×1080, kept | Refresh rate 144 Hz, kept"),
         "{graphics}"
-    );
-    assert_eq!(
-        p.says("Config files").as_deref(),
-        Some("About +15% FPS by themselves, part of the total above")
     );
 }
 

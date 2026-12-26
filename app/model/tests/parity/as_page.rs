@@ -13,6 +13,13 @@ pub fn stood_empty(main: &Value) -> bool {
     main["panel"]["panel"] == "plan" && main["panel"]["blocks"].as_array().is_some_and(Vec::is_empty)
 }
 
+/// The window keeps what stays of "Full list" behind "Show it". The page did not: the runs look at it shown.
+pub fn shown(model: &Model) -> Model {
+    let mut model = model.clone();
+    model.flow.full.shown = true;
+    model
+}
+
 /// `about`: where a name stands in the pack, and what is recommended for one that is a row of settings.
 /// Everything else is a mod, switched on or off.
 pub type About<'a> = &'a dyn Fn(&str) -> (usize, Option<String>);
@@ -43,6 +50,12 @@ pub fn as_page(main: &mut Value, about: About) {
         return;
     };
     blocks.retain(|b| b.get("mine").is_none() && !newer_line(b));
+    // the page had what stays out in the open: the runs look with it shown
+    for lead in blocks.iter_mut().filter_map(|b| b.get_mut("lead")) {
+        if lead.pointer("/link/act").is_some_and(|act| act == "rest") {
+            lead.as_object_mut().expect("a heading").remove("link");
+        }
+    }
     if plan {
         *blocks = lists(blocks, about);
     }

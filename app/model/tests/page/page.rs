@@ -8,7 +8,7 @@
 
 #[path = "../parity/as_page.rs"]
 mod as_page;
-use as_page::{about, as_page};
+use as_page::{about, as_page, shown};
 
 use crate::pc::{self, Who};
 use dlpack_model::action::Place;
@@ -648,7 +648,7 @@ impl Page {
     /// What stands in the open panel of text. Nothing without one.
     /// The blocks of the open panel as the page had them (`parity/as_page.rs`): these are the page's checks.
     fn blocks(&self) -> Vec<Block> {
-        let mut main = json!({ "panel": self.view().main.panel });
+        let mut main = json!({ "panel": shown(&self.model).view().main.panel });
         as_page(&mut main, &|name| about(&self.model, name));
         match main.pointer("/panel/blocks") {
             Some(blocks) => serde_json::from_value(blocks.clone()).expect("blocks"),

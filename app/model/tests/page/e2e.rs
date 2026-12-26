@@ -147,13 +147,11 @@ fn full_list_before_a_first_install() {
              Preset Competitive | Processor type Auto | Draw distance 6000",
         ),
         ("Sound and keys", "Hero voices 100%"),
-        (
-            "Config files",
-            "About +15% FPS by themselves, part of the total above",
-        ),
-        ("Backup", "A:\\People\\Ann\\Documents\\DeadlockPack backup"),
     ] {
         assert_eq!(row(&p, label), text, "{label}");
+    }
+    for gone in ["Config files", "Backup"] {
+        assert_eq!(p.says(gone), None, "{gone}");
     }
 }
 

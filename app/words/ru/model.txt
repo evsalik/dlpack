@@ -305,3 +305,5 @@ Thicker outlines around heroes. No effect with Vulkan.	Толще обводка
 No music, quieter deaths, and your own gun a bit quieter.	Без музыки, тише смерти и чуть тише ваше оружие.
 The Quake announcer calls your kill streaks.	Диктор из Quake объявляет ваши серии убийств.
 For 4:3 screens: makes the menus fit.	Для экранов 4:3: меню помещаются.
+# the four simpler screens
+Show it	Показать

@@ -6,7 +6,7 @@ mod gain;
 
 use super::memory;
 use super::say::{flat, js_round, low, points};
-use super::{Block, Copied, Link, Piece, Say, SayKind, State, clean, turn_to};
+use super::{Block, Copied, Link, LinkPiece, Piece, Say, SayKind, State, clean, turn_to};
 use crate::action::{Cue, Effect};
 use crate::model::Model;
 use crate::pack::{Group, Topic};
@@ -43,6 +43,8 @@ pub struct Full {
     pub done: Vec<Block>,
     /// The last install started clean.
     pub cleaned: bool,
+    /// "Show it" was pressed: what stays is listed under its heading, until the list is left.
+    pub shown: bool,
 }
 
 impl Model {
@@ -254,6 +256,26 @@ fn lead(text: &str) -> Block {
     }
 }
 
+/// The heading over what stays as it is, with "Show it" at its right end.
+fn folded(text: &str, shown: bool) -> Block {
+    Block::Lead {
+        text: text.to_string(),
+        link: Some(LinkPiece {
+            label: t("Show it").to_string(),
+            act: Link::Rest,
+            // its arrow turns while the rest shows
+            expanded: shown.then_some(true),
+        }),
+    }
+}
+
+/// "Show it": what stays is listed.
+pub(crate) fn show(model: &mut Model) {
+    if model.ui.open == Some(Panel::Full) {
+        model.flow.full.shown = true;
+    }
+}
+
 /// A label with names behind it, nothing for none.
 fn names(out: &mut Vec<Block>, name: &str, l: &[String]) {
     if !l.is_empty() {
@@ -333,7 +355,7 @@ fn small(label: &str) -> String {
 }
 
 /// Everything an install puts into the game: first what it changes in there, then what stays, sorted like the
-/// tabs. Nothing stands in both.
+/// tabs. Nothing stands in both. With the pack in the game, what stays waits behind "Show it".
 pub(crate) fn full(model: &Model) -> Vec<Block> {
     let (p, s, was) = (&model.pack, &model.s, model.was.as_ref());
     let mut turns = model.turns();
@@ -431,13 +453,18 @@ pub(crate) fn full(model: &Model) -> Vec<Block> {
     let mut out = Vec::new();
     out.extend(memory::switch(model, false));
     out.extend(total_line(model));
+    let shown = model.flow.full.shown;
     if was.is_some() {
         if changes.is_empty() {
-            out.push(lead(t("Your game already has all of this")));
+            out.push(folded(t("Your game already has all of this"), shown));
         } else {
             out.push(lead(t("This install changes")));
             out.extend(changes);
-            out.push(lead(t("The rest stays as it is")));
+            out.push(folded(t("The rest stays as it is"), shown));
+        }
+        if !shown {
+            out.push(share(model));
+            return out;
         }
     }
     for g in Group::ALL {
@@ -467,9 +494,12 @@ pub(crate) fn full(model: &Model) -> Vec<Block> {
         };
         line(&mut out, t("Old config"), said.to_string());
     }
-    out.extend(own_share(model));
-    let folder = (!p.backup.is_empty()).then(|| Piece::text(&p.backup));
-    out.push(Block::Say(Say::new(t("Backup"), folder.into_iter().collect())));
+    out.push(share(model));
+    out
+}
+
+/// The last line of the list: the setup as a code, to give away or take.
+fn share(model: &Model) -> Block {
     let mut share = vec![
         Piece::link(Link::Copy, model.flow.copy_label(Copied::Setup)),
         Piece::link(Link::Paste, t("Paste setup")),
@@ -477,8 +507,7 @@ pub(crate) fn full(model: &Model) -> Vec<Block> {
     if model.flow.memory.swap.is_some() {
         share.push(Piece::link(Link::Mine, t("Put mine back")));
     }
-    out.push(Block::Say(Say::new(t("Share"), share).kind(SayKind::Pair)));
-    out
+    Block::Say(Say::new(t("Share"), share).kind(SayKind::Pair))
 }
 
 /// The first lines of "Full list": what Install changes for the FPS, then the total, quieter, then whose figures they
@@ -536,26 +565,6 @@ fn total_line(model: &Model) -> Option<Block> {
         rows.push(Piece::row(vec![Piece::text(t(&model.pack.source))]));
     }
     Some(Block::Say(Say::new("FPS", rows)))
-}
-
-/// Further down, the part of that number no switch shows: what the config files give by themselves.
-fn own_share(model: &Model) -> Option<Block> {
-    let sum = model.pack.config_fps(&model.s, &["snow", "light"]) / 100.0;
-    let x = match model.pack.config_scale {
-        Some(scale) => (1.0 + sum) * scale - 1.0,
-        None => sum,
-    };
-    if x == 0.0 || x.is_nan() {
-        return None;
-    }
-    let text = tf!(
-        "About {points} FPS by themselves, part of the total above",
-        points = points(x)
-    );
-    Some(Block::Say(Say::new(
-        t("Config files"),
-        vec![Piece::row(vec![Piece::text(text)])],
-    )))
 }
 
 /// The finished screen: what this install changed for the FPS, big, and what the pack gives in all, small. `undone` stands in

@@ -189,6 +189,7 @@ pub(crate) fn pasted(model: &mut Model, text: Option<String>, fx: &mut Vec<Effec
     };
     model.flow.memory.given = Some(Given { what, used: None });
     model.flow.update.older = false;
+    model.flow.full.shown = false;
     model.flow.state = State::Ready;
     build(model, Some(Panel::Paste), fx);
     if let Some(first) = links(&offered(model)).next() {

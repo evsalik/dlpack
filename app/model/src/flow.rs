@@ -155,6 +155,8 @@ pub enum Link {
     Shut,
     /// "Earlier versions".
     Older,
+    /// "Show it" of "Full list": what stays as it is.
+    Rest,
     /// "Try again" in the versions panel: checks for updates.
     Check,
     /// "Restart to update the app", "Restart now".
@@ -231,7 +233,7 @@ impl Link {
         use Look::{Does, Goes, Unfolds};
         match self {
             Link::Plan | Link::Changes | Link::About | Link::Go(_) => Goes,
-            Link::Older => Unfolds,
+            Link::Older | Link::Rest => Unfolds,
             Link::Copy | Link::Details | Link::UpdateDetails => Does(Some(Sign::Copy)),
             Link::Paste => Does(Some(Sign::Paste)),
             Link::Backup => Does(Some(Sign::Folder)),
@@ -563,6 +565,7 @@ fn link(model: &mut Model, link: Link, fx: &mut Vec<Effect>) {
             }
         }
         Link::Older => update::older(model, fx),
+        Link::Rest => full::show(model),
         Link::Check => fx.push(Effect::Check { asked: true }),
         Link::Restart => update::restart(model, fx),
         Link::Reset => memory::use_recommended(model, fx),
@@ -648,6 +651,7 @@ pub(crate) fn toggle(model: &mut Model, t: Panel, fx: &mut Vec<Effect>) {
 /// a result gives way to the settings.
 fn before_build(model: &mut Model) {
     model.flow.update.older = false;
+    model.flow.full.shown = false;
     if !matches!(model.flow.state, State::Lost | State::Getting | State::Nonet) {
         model.flow.state = State::Ready;
     }
@@ -656,6 +660,7 @@ fn before_build(model: &mut Model) {
 /// Another state (the page's `become`). `to`: the panel that is open in it.
 pub(crate) fn turn_to(model: &mut Model, state: State, to: Option<Panel>, fx: &mut Vec<Effect>) {
     model.flow.state = state;
+    model.flow.full.shown = false;
     if state == State::Installing {
         // a look that is still under way saw the files from before
         model.flow.back.known = back::Known::Unasked;
