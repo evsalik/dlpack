@@ -5,15 +5,16 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use gpui::{
-    AnyElement, App, Bounds, ContentMask, CursorStyle, DispatchPhase, ElementId, FocusHandle, IntoElement,
-    MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels, RenderImage, RenderOnce, Rgba, Role,
-    SharedString, Window, canvas, div, point, prelude::*, px, size,
+    AnyElement, App, Bounds, ContentMask, CursorStyle, DispatchPhase, Div, ElementId, FocusHandle,
+    IntoElement, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels, RenderImage, RenderOnce,
+    Rgba, Role, SharedString, Stateful, Window, canvas, div, point, prelude::*, px, size,
 };
 
 use crate::motion::Bez;
 use crate::paint::{Brush, painted, stroke};
+use crate::places::{self, Places};
 use crate::reader::{Move, Reader};
-use crate::root::{ring, stop};
+use crate::root::{Stop, ring, stop};
 use crate::scale::{z, zoom};
 use crate::state::{Key, Kit};
 use crate::text::{ARCHIVO_500, Type, text};
@@ -76,6 +77,7 @@ pub struct GamePicture {
     beside: Option<SharedString>,
     closer: f32,
     alpha: f32,
+    places: Option<Places>,
 }
 
 impl GamePicture {
@@ -91,7 +93,28 @@ impl GamePicture {
             beside: None,
             closer: 1.0,
             alpha: 1.0,
+            places: None,
         }
+    }
+    /// The places the same setting can be seen at, as words in the upper left corner: `open` is the one
+    /// shown, `on_pick` is told the number of another one. Give every place the same `id`: the line stays
+    /// where it is.
+    pub fn places(
+        mut self,
+        names: impl IntoIterator<Item = impl Into<SharedString>>,
+        open: usize,
+        on_pick: impl Fn(usize, &mut Window, &mut App) + 'static,
+    ) -> Self {
+        self.places = Some(Places {
+            names: names.into_iter().map(Into::into).collect(),
+            open,
+            on_pick: Rc::new(on_pick),
+        });
+        self
+    }
+    /// Which place's name of the picture `id` the pointer is on.
+    pub fn pointed_place(kit: &Kit, id: &ElementId, count: usize) -> Option<usize> {
+        (0..count).find(|n| kit.hovered(places::name_key(id, *n)))
     }
     /// What it is compared with: right of the line.
     pub fn against(mut self, right: Side) -> Self {
@@ -126,6 +149,8 @@ struct Memory {
     /// Where the line is, 0 at the left edge and 1 at the right one.
     line: Cell<f32>,
     halves: RefCell<[Half; 2]>,
+    /// Where a press is the plate of places' and not the line's.
+    plate: Rc<Cell<Option<Bounds<Pixels>>>>,
 }
 
 /// One side's pictures, the newest on top, with how much each is there.
@@ -303,6 +328,7 @@ impl RenderOnce for GamePicture {
             Rc::new(Memory {
                 line: Cell::new(0.5),
                 halves: RefCell::default(),
+                plate: Rc::default(),
             })
         });
         let memory = memory.read(cx).clone();
@@ -333,9 +359,21 @@ impl RenderOnce for GamePicture {
         // while the other side comes or goes, this one lies under all of it
         let under = if pair < 1.0 { Part::All } else { Part::Left(share) };
         let closer = self.closer;
+        // before the line's own stop: Tab comes to the places first
+        let plate = match self.places {
+            Some(places) => {
+                let covered = memory.plate.clone();
+                let id = &self.id;
+                Some(places::plate(key, id, places, alpha, covered, window, cx))
+            }
+            None => {
+                memory.plate.set(None);
+                None
+            }
+        };
         let mut frame =
             div()
-                .id(self.id)
+                .id(self.id.clone())
                 .relative()
                 .flex_none()
                 .w(z(Self::WIDTH))
@@ -364,6 +402,7 @@ impl RenderOnce for GamePicture {
                 frame = frame.child(label(words, most, alpha).right(z(EDGE)));
             }
             return frame
+                .children(plate)
                 .role(Role::Image)
                 .aria_label(SharedString::from(format!("{} {left}", self.name)));
         };
@@ -371,40 +410,61 @@ impl RenderOnce for GamePicture {
         frame = frame.child(label(right.clone(), most, alpha).right(z(EDGE)));
 
         let focus = stop(key, window, cx);
-        if focus.ring {
-            frame = frame.child(ring(RADIUS, -2.0));
-        }
-        let by_reader = memory.clone();
+        // with places, a layer over them is the slider: Tab comes to what is before it in the window first
+        let Some(plate) = plate else {
+            return slider(frame, self.name, (left, right), key, memory, focus)
+                .cursor(CursorStyle::ResizeLeftRight);
+        };
+        let over = div().id("line").absolute().left(z(0.0)).top(z(0.0)).size_full();
         frame
-            .role(Role::Slider)
-            .reached(&focus.handle)
-            .moved_by_reader(move |to, _, _| {
-                let share = match to {
-                    Move::By(steps) => by_reader.line.get() + steps as f32 * STEP,
-                    Move::To(value) => value as f32 / 100.0,
-                };
-                by_reader.line.set(tidy(share));
-            })
-            .aria_label(self.name)
-            .aria_min_numeric_value(0.0)
-            .aria_max_numeric_value(100.0)
-            .aria_numeric_value_step(f64::from(STEP * 100.0))
-            .aria_numeric_value(f64::from((share * 100.0).round()))
-            .aria_value(SharedString::from(format!("{left} left, {right} right")))
-            .track_focus(&focus.handle)
             .cursor(CursorStyle::ResizeLeftRight)
-            .child(pointer(key, memory.clone(), focus.handle))
-            .on_key_down(move |ev, window, cx| {
-                if ev.keystroke.modifiers.modified() {
-                    return;
-                }
-                if let Some(to) = share_after(&ev.keystroke.key, memory.line.get()) {
-                    cx.stop_propagation();
-                    memory.line.set(to);
-                    window.refresh();
-                }
-            })
+            .child(plate)
+            .child(slider(over, self.name, (left, right), key, memory, focus))
     }
+}
+
+/// Makes `on` the line's slider: its stop for Tab, its keys, what a screen reader is told of it, and the
+/// listener to the pointer.
+fn slider(
+    mut on: Stateful<Div>,
+    name: SharedString,
+    (left, right): (SharedString, SharedString),
+    key: Key,
+    memory: Rc<Memory>,
+    focus: Stop,
+) -> Stateful<Div> {
+    if focus.ring {
+        on = on.child(ring(RADIUS, -2.0));
+    }
+    let share = memory.line.get();
+    let by_reader = memory.clone();
+    on.role(Role::Slider)
+        .reached(&focus.handle)
+        .moved_by_reader(move |to, _, _| {
+            let share = match to {
+                Move::By(steps) => by_reader.line.get() + steps as f32 * STEP,
+                Move::To(value) => value as f32 / 100.0,
+            };
+            by_reader.line.set(tidy(share));
+        })
+        .aria_label(name)
+        .aria_min_numeric_value(0.0)
+        .aria_max_numeric_value(100.0)
+        .aria_numeric_value_step(f64::from(STEP * 100.0))
+        .aria_numeric_value(f64::from((share * 100.0).round()))
+        .aria_value(SharedString::from(format!("{left} left, {right} right")))
+        .track_focus(&focus.handle)
+        .child(pointer(key, memory.clone(), focus.handle))
+        .on_key_down(move |ev, window, cx| {
+            if ev.keystroke.modifiers.modified() {
+                return;
+            }
+            if let Some(to) = share_after(&ev.keystroke.key, memory.line.get()) {
+                cx.stop_propagation();
+                memory.line.set(to);
+                window.refresh();
+            }
+        })
 }
 
 /// Listens to the pointer: a press brings the line there, and it follows until the button is let
@@ -416,22 +476,26 @@ fn pointer(key: Key, memory: Rc<Memory>, focus: FocusHandle) -> impl IntoElement
             let kit = Kit::of(cx);
             // while its panel opens only the uncovered part can be pressed
             let there = bounds.intersect(&window.content_mask().bounds);
+            let line = memory.clone();
             let go = move |x: Pixels, window: &mut Window| {
                 let to = share_at(
                     f32::from(x),
                     f32::from(bounds.left()),
                     f32::from(bounds.size.width),
                 );
-                if to != memory.line.replace(to) {
+                if to != line.line.replace(to) {
                     window.refresh();
                 }
             };
             window.on_mouse_event({
                 let (kit, go) = (kit.clone(), go.clone());
+                let memory = memory.clone();
                 move |ev: &MouseDownEvent, phase, window, cx| {
+                    let on_plate = memory.plate.get().is_some_and(|p| p.contains(&ev.position));
                     if phase == DispatchPhase::Bubble
                         && ev.button == MouseButton::Left
                         && there.contains(&ev.position)
+                        && !on_plate
                     {
                         window.focus(&focus, cx);
                         kit.start_drag(key);
