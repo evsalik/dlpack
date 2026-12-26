@@ -317,7 +317,7 @@ pub fn row_light(strength: f32, top: f32, height: f32, row_width: f32) -> Placed
 
 /// How strong the light on a row is now. None while something opens or shuts.
 pub fn row_light_strength(kit: &Kit, key: Key, hovered: bool, pressed: bool) -> f32 {
-    let hover = kit.fade(key.part(LIGHT), if hovered { 1.0 } else { 0.0 });
+    let hover = kit.light(key.part(LIGHT), hovered);
     let press = kit.fade(key.part(PRESSED), if pressed { 1.0 } else { 0.0 });
     if kit.rolling() {
         0.0
@@ -404,7 +404,7 @@ impl RenderOnce for SwitchRow {
             kit.set_hint_now(key, hint, window);
         }
         let on_share = kit.fade(key.part(ON), if self.on && !waiting { 1.0 } else { 0.0 });
-        let hover_share = kit.fade(key, if hovered { 1.0 } else { 0.0 });
+        let hover_share = kit.light(key, hovered);
         let light = row_light_strength(&kit, key, hovered, pressed);
         let name_colour = fade.ink(mix(mix(col(MID), col(INK), on_share), col(WHITE), hover_share));
         let name_width = kit.width(window, &self.name, Type::NAME);

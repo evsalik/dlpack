@@ -10,7 +10,7 @@ use gpui::{
     SharedString, Window, canvas, div, point, prelude::*, px, size,
 };
 
-use crate::motion::Bez;
+use crate::motion::{Bez, FADE_MS};
 use crate::paint::{Brush, painted, stroke};
 use crate::reader::{Move, Reader};
 use crate::root::{ring, stop};
@@ -29,8 +29,6 @@ const LINE: u32 = 0xe8e8e8;
 const LINE_WIDE: f32 = 2.0;
 /// Half the handle, without its ring.
 const HANDLE: f32 = 18.0;
-/// Another picture comes over the one before in this time.
-const COMES_MS: f64 = 160.0;
 /// What an arrow key moves the line by.
 const STEP: f32 = 0.05;
 /// A label: how far from the edges, and how strong the black behind it is.
@@ -318,7 +316,7 @@ impl RenderOnce for GamePicture {
             let top = picture.or(half.0.last().map(|(top, _)| top));
             let what = top.map_or(0, |top| top.id.0 as u64 + 1);
             let ms = kit.since_change(key.part(part), what);
-            let there = ms.map_or(1.0, |ms| Bez::EASE.at((ms / COMES_MS).min(1.0)) as f32);
+            let there = ms.map_or(1.0, |ms| Bez::EASE.at((ms / FADE_MS).min(1.0)) as f32);
             half.layers(picture, there)
         };
         let left = layers(0, LEFT, self.left.picture.as_ref());
