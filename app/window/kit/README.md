@@ -1,12 +1,13 @@
 # The kit
 
-The parts every screen of the window is drawn with, so that a switch, a link or a tab looks and moves the
+The parts every screen of the window is drawn with, so that a switch, a button or a tab looks and moves the
 same on all of them. The looks and the movements are those of the 1.3.x page, measured there and rebuilt
 here; the numbers behind the movements are in `app/motion` (`dlpack-motion`), which this crate hands on as
 `dlpack_kit::motion`.
 
 `cargo run --example gallery` opens a window with all of it: the Mods page drawn with sample data, and with
-`--extras` the parts that page did not have. The gallery is also the example to copy from
+`--extras` the parts that page did not have, `--buttons` every button in every state, `--exact` every state
+of a picked choice that opens a slider under its row. The gallery is also the example to copy from
 (`examples/gallery/main.rs`).
 
 **The names below are fixed.** Screens are written against them at the same time by several people. A new
@@ -112,20 +113,19 @@ all of them.
 | `SwitchRow` with `.half()` | Two beside one another, `HALF_GAP` apart; notes go under the name | 236 x 48 |
 | `Switch::new(key)` | The switch alone | 34 x 20 |
 | `Note::plain(..)`, `Note::strong(..)` | "partly outdated", "New"; `.hint()` for a foot line of its own |  |
-| `Plates::new(id)` | Choices on a plate that glides: `.choice()`, `.picked()`, `.recommended()`, `.in_game()`, `.on_pick()`. `.picked(None)` has no plate. One Tab stop, arrows move | 32 high; with small words in a choice as high as the page's line of two sizes made it (33 at 100 %): `.tall()` |
-| `Choice::new(label).small("+4%")` | One choice; `.hint()` for a foot line of its own while it is pointed at |  |
-| `ChoiceRow::new(id, name, plates)` | A name with choices at the right | 504 x 42, higher with its choices: `.tall()` |
-| `Slider::new(id, places)` | A knob on a track: `.share(0.0..1.0)` or `.at(place)`, `.best(Some(Best::At(share)))` for a mustard dot or `Best::Range(from, to)` for a line under it, `.in_game(share)` for the ring, `.on_slide()` with the place, `.hint()`. One Tab stop; arrows, Page up and down, Home and End move it | 190 x 24 |
+| `Plates::new(id)` | Choices on a plate that glides: `.choice()`, `.picked()`, `.recommended()`, `.in_game()`, `.on_pick()`. `.on_tune()` for a picked choice that opens something: an arrow behind its words (`Plates::ARROW_ROOM` wider), a lighter plate under the pointer, a press or Enter or Space on it; `.tuning(open)` turns the arrow. `.picked(None)` has no plate. One Tab stop, arrows move | 32 high; with small words in a choice as high as the page's line of two sizes made it (33 at 100 %): `.tall()` |
+| `Choice::new(label).small("+4%")` | One choice; `.even()` for figures of one width, for a number that changes; `.hint()` for a foot line of its own while it is pointed at |  |
+| `ChoiceRow::new(id, name, plates)` | A name with choices at the right | 504 x 42, higher with its choices: `.tall()`. `.unlit(true)` where the screen lights it together with what stands under it |
+| `Slider::new(id, places)` | A knob on a track: `.share(0.0..1.0)` or `.at(place)`, `.best(Some(Best::At(share)))` for a mustard dot or `Best::Range(from, to)` for a line under it, `.in_game(share)` for the ring, `.on_slide()` with the place, `.hint()`. One Tab stop; arrows, Page up and down, Home and End move it. `.width()`; `.apart(0.72)` for a last place that is a stop of its own at the right end (`.share_of(place)` for the marks); `.labels([Label::new(place, words)])` under the track with a tick at their places, `.unnamed()` for the first to go where they come too close, `.labels_hidden()`; `.page(10)`; `.on_digit()` | 190 x 24, `LABELED_HEIGHT` 45 with labels |
 | `SliderRow::new(id, name, slider)` | A name with a slider at the right: `.value("75%")` or `.end(element, width)` behind it, `.note()`, `.after_name()`, `.hint()` | 504 x 42 |
-| `NumberBox::new(id, text)` | A box one types into. It shows `text` until it is typed in, then what is typed: `.on_type()` with all of it at every change, `.on_done()` when it is left or Enter is pressed and it is another text. `.hint()`. To put the cursor into it: `kit.focus_handle(Key::new(&id), cx).focus(window, cx)`, which selects everything | 56 x 32 |
+| `NumberBox::new(id, text)` | A box one types into. `.width()`, `.escape_reverts()`, `NumberBox::type_into(&id, text, window, cx)`. It shows `text` until it is typed in, then what is typed: `.on_type()` with all of it at every change, `.on_done()` when it is left or Enter is pressed and it is another text. `.hint()`. To put the cursor into it: `kit.focus_handle(Key::new(&id), cx).focus(window, cx)`, which selects everything | 56 x 32 |
 | `NumberPair::new(first, second)` | Two boxes as one field, "1920 × 1080" | `NumberPair::width(window, cx)` x 32 |
 | `Eye::new(id, label)` | The eye behind a row's name, for `.after_name(eye, Eye::WIDTH)`: `.open()`, `.waiting()`, `.on_press()`. It keeps its press to itself, the row does not flip. `label` is for screen readers | 32 x 28, pressed on 44 x 42 |
 | `Tabs::thick(id)` | The main tabs, 2 px line: `.tab()`, `.open()`, `.spread()`, `.on_pick()` | 48 high |
 | `Tabs::thin(id)` | The groups under them, 1 px line, `.rule(left, width)` for the grey line. One Tab stop, arrows go round | 38 high |
 | `Tabs::key(id, nth)` | The key of one tab, for `kit.focus_handle(..)`: the keyboard comes back to a tab |  |
 | `Tab::new(name).dot(Dot::Gold).tip("..")`, `Dot::{None, Ink, Gold}` | A tab, its dot, its tooltip |  |
-| `Link::new(id, words)` | A link on one line: `.ty()`, `.lit()`, `.quiet_line()`, `.light()`, `.min_width()`, `.coming()` for a number in it that counts on, `.hint()`, `.on_click()` | its line |
-| `LinkedText::new(id, width)` | Text that wraps with links inside: `.plain()`, `.link()`, `.lines(..)` | as many lines as it needs |
+| `Link::new(id, words)` | **A button** on one line: `.ty()`, `.lit()`, `.coming()` for a number in it that counts on, `.hint()`, `.on_click()`, and `.look(Look)`: `Look::Does(sign)` is a plate that does something, `Look::Goes` words with `>` that lead somewhere, `Look::Unfolds` words with `v` that unfold something (`^` while `.opens(Some(true))`). `Sign::{Copy, Paste, Folder, Undo, Bin}` only on those five things. `.on_base()` under the heading and in the title bar, `.off(true)` greyed, `.min_width()` the room of the words, `.middle()` words in the middle of a wider plate. It takes its words and `Look::extra()` in the layout and one line of height; the plate reaches over the lines above and below. Places that break lines add `extra()` and measure with `Link::words_type` | words + 20 / 38 / 12 / 16 x its line |
 | `FootLine::new(room)` | The line under the rows: the hint of what is pointed at, else the key of the marks (`.key(Mark::Bar, "Recommended")`, or `.keys(marks, ..)` for several with one meaning) | `FootLine::room(..)` |
 | `Mark::{Bar, Dot, Box, Ball}`, `mark(mark, fade)` | The small signs the foot line explains |  |
 | `GentlePanel::new(id, height)` | **Something that opens and shuts gently**: `.open()`, `.behind()`, `.content(\|reveal\| ..)`; `GentlePanel::room(..)`, `::growth(..)` | its height when open |
@@ -174,6 +174,24 @@ screen has to add:
 | `row_light(..)`, `row_light_strength(..)`, `explanation(..)` | The light on a row under the pointer and the uncovered explanation, for a row that is neither of the two above |
 | `motion::*` | Curves, times, elastic edges, springs: `Bez`, `Tween`, `Elastic`, `Spring`, `Gentle`, `Unroll`, `reveal`, `arrived`, `FADE_MS`, `PRESS_MS` and the rest |
 
+## Movement
+
+For a new screen. The numbers are the names of `dlpack_kit::motion`.
+
+1. Say what is true, never "animate": the kit moves it.
+2. Use a name from `motion`; a new number needs a reason in a comment. `LIGHT_MS` under the pointer
+   (`Kit::light`), `FADE_MS` for colours and dots, `PRESS_MS` for a press, `ARRIVE_MS` and `WORD_MS` for what
+   comes in.
+3. Anything that changes height rolls by the springs, and nothing sets the window's size by itself. A height
+   that jumps glides by itself: the window does that for every screen (`Kit::settle`).
+4. It leaves the way it came, faster.
+5. No bounce except switch, choice and tab line.
+6. After a key: at once.
+7. What is held stays under the pointer.
+8. Texts never lie over each other on the way.
+9. Never wait for a movement before the next click counts.
+10. Loops only while work goes on, and linear.
+
 ## How the things on the list are done
 
 - **Explanations ("What they do")**: `let unroll = kit.unroll(key, told, rows)`; give each row
@@ -206,10 +224,10 @@ screen has to add:
 
 ## Pictures and tests
 
-`cargo test` runs the kit's own tests; the movements are tested in `app/motion`. `tests/keys.rs` presses
-keys in windows nobody sees (GPUI's own test platform): copy from there to test a screen's keys.
+`cargo test` runs the kit's own tests; the movements are tested in `app/motion`. `tests/keys.rs` and
+`tests/tune.rs` press keys in windows nobody sees (GPUI's own test platform): copy from there to test a screen's keys.
 
 The gallery takes `--zoom 1.5`, `--at 0,0`, `--group 1..3`, `--told`, `--extras`, `--fields` (sliders and
-number boxes, in a window of their own), and for a picture of one
+number boxes, in a window of their own), `--exact`, and for a picture of one
 moment `--virtual --play "what,adv:120"` (steps: `what`, `flip:N`, `pick:ROW:N`, `group:N`, `all`, `picture`,
 `dim`, `adv:MS`, `wait:MS`, `quit`). On Linux the display's scaling is set with `GPUI_X11_SCALE_FACTOR`.

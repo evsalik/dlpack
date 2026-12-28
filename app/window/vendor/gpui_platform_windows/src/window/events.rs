@@ -32,9 +32,17 @@ use crate::window::{
     CaptionButton, CaptionButtonPress, WindowsWindowInner, WindowsWindowState,
     is_window_presentable, start_file_drag,
 };
+use crate::window_drag::bring_along;
 use gpui::*;
 
 const SIZE_MOVE_LOOP_TIMER_ID: usize = 1;
+
+/// Where the pointer was for the message this thread is at, in screen pixels.
+fn message_point() -> (i32, i32) {
+    // SAFETY: GetMessagePos only reads this thread's last message.
+    let at = LPARAM(unsafe { GetMessagePos() } as isize);
+    (at.signed_loword().into(), at.signed_hiword().into())
+}
 
 pub(super) fn wheel_scroll_delta(
     shift: bool,
@@ -520,6 +528,9 @@ impl WindowsWindowInner {
         self.state.pending_caption_cancel.set(None);
         // SAFETY: The receiving HWND belongs to this UI thread.
         unsafe { SetCapture(handle) };
+        if button == MouseButton::Left {
+            self.state.left_press.set(Some(message_point()));
+        }
 
         let Some(mut func) = self.state.callbacks.input.take() else {
             return Some(1);
@@ -1276,6 +1287,9 @@ impl WindowsWindowInner {
         lparam: LPARAM,
     ) -> Option<isize> {
         self.state.pending_caption_cancel.set(None);
+        if button == MouseButton::Left {
+            self.state.left_press.set(Some(message_point()));
+        }
         // Only app-drawn caption buttons are ours to end. With the OS title bar
         // `DefWindowProc` owns the press, its capture and the action.
         let captured = if button == MouseButton::Left
@@ -1524,6 +1538,11 @@ impl WindowsWindowInner {
         unsafe {
             if GetKeyState(VK_LBUTTON.0.into()) >= 0 {
                 return;
+            }
+            // The pointer may have gone some way since the press: the app waited for that, or was busy.
+            let press = self.state.left_press.take();
+            if let Some(press) = press.filter(|_| hit == HTCAPTION && !self.state.is_maximized()) {
+                bring_along(handle.0 as isize, press, message_point()).log_err();
             }
             let position = LPARAM(GetMessagePos() as isize);
             if GetCapture() == handle {

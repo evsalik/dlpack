@@ -1,9 +1,12 @@
 //! Where every piece of text of a panel stands, in px of the design. The numbers are those of the 1.3.x page.
 
 use dlpack_kit::{ARCHIVO_500, ARCHIVO_600, Type};
-use dlpack_model::flow::{Block, Chip, Link, LinkPiece, NewsView, Piece, Say, SayKind};
+use dlpack_model::flow::{
+    Block, Chip, Link, LinkPiece, Look as Looks, MineBar, NewsView, Piece, Say, SayKind,
+};
 
-use crate::flow::Flow;
+use crate::flow::{Flow, open_lines};
+use crate::look::kit_look;
 use crate::run::{Ink, Measure, Run, Style};
 
 /// The width of a panel's content.
@@ -33,21 +36,48 @@ const NEW: Type = Type {
     ..LIST
 };
 
-/// Between two values that stand side by side, and between two links.
+/// Between two values that stand side by side.
 const APART: f32 = 18.0;
+/// Between two plates, between words and a plate, and between words with an arrow and a plate.
+const BESIDE_PLATE: f32 = 8.0;
+const AFTER_WORDS: f32 = 14.0;
+const BESIDE_ARROW: f32 = 16.0;
 /// "Copy details" keeps the room of "Could not copy".
 const DETAILS_WIDTH: f32 = 6.9 * 13.0;
+/// "Change" stands behind the path when both fit, this far off.
+const BEHIND_PATH: f32 = 14.0;
 /// The versions keep at least this height.
 const LOG_LEAST: f32 = 140.0;
 /// How far the list of all versions reaches past the first earlier one when it opens.
 const LOG_PAST: f32 = 26.0;
 /// The row "Go back" has its two lines' room before the engine's answer is there.
-const WAYS_HEIGHT: f32 = 40.0;
+const WAYS_HEIGHT: f32 = 48.0;
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct LinkAt {
     pub act: Link,
     pub label: String,
+    pub look: Looks,
+    /// For what unfolds: whether it is open.
+    pub expanded: Option<bool>,
+}
+
+/// The line with the switch "Only my changes".
+const MINE_HEIGHT: f32 = 30.0;
+/// The switch's size, and the room between its words and it (the kit's `Switch`).
+const SWITCH_WIDTH: f32 = 34.0;
+const SWITCH_GAP: f32 = 10.0;
+
+/// Where the switch stands, and its words before it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct SwitchAt {
+    pub x: f32,
+    pub y: f32,
+    pub on: bool,
+    pub label: String,
+    pub label_x: f32,
+    pub label_width: f32,
+    pub block: usize,
 }
 
 /// A panel's text, laid out.
@@ -61,6 +91,7 @@ pub struct Laid {
     pub blocks: Vec<(f32, f32)>,
     /// The versions, once "Earlier versions" was pressed.
     pub log: Option<LogAt>,
+    pub switch: Option<SwitchAt>,
 }
 
 /// The list of all versions: it scrolls in the room that the newest two had.
@@ -102,6 +133,7 @@ pub fn lay_out(measure: &dyn Measure, blocks: &[Block]) -> Laid {
             Block::Log { scrolls, rows, more } if *scrolls => out.all_versions(n, top, rows, more.as_ref()),
             Block::Log { rows, more, .. } => out.newest_versions(top, rows, more.as_ref()),
             Block::News(news) => 5.0 + out.news(top + 5.0, news) + 11.0,
+            Block::Mine(bar) => out.mine(n, top, bar),
             _ => 0.0,
         };
         for run in &mut out.laid.runs[first..] {
@@ -125,7 +157,10 @@ fn any_link(pieces: &[Piece], is: &dyn Fn(Link) -> bool) -> bool {
 pub fn holds_link(blocks: &[Block], act: Link) -> bool {
     blocks.iter().any(|b| match b {
         Block::Lead { link: Some(l), .. } | Block::Log { more: Some(l), .. } => l.act == act,
-        Block::Say(say) => any_link(&say.body, &|a| a == act),
+        Block::Say(say) => {
+            say.go.as_ref().is_some_and(|l| l.act == act) || any_link(&say.body, &|a| a == act)
+        }
+        Block::Mine(_) => act == Link::Only,
         _ => false,
     })
 }
@@ -242,6 +277,26 @@ impl Setter<'_> {
         height
     }
 
+    /// What the list holds on the left, the switch and its words at the right end.
+    fn mine(&mut self, block: usize, top: f32, bar: &MineBar) -> f32 {
+        let label_width = self.measure.width(&bar.label, LIST);
+        let x = WIDTH - SWITCH_WIDTH;
+        let label_x = x - SWITCH_GAP - label_width;
+        let mut flow = Flow::new(self.measure, label_x - APART);
+        flow.words(&bar.text, plain(LIST, Ink::Mid));
+        let lines = flow.lay(0.0, top, LIST, &mut self.laid.runs);
+        self.laid.switch = Some(SwitchAt {
+            x,
+            y: top,
+            on: bar.on,
+            label: bar.label.clone(),
+            label_x,
+            label_width,
+            block,
+        });
+        MINE_HEIGHT.max(lines as f32 * LIST.line + 10.0)
+    }
+
     /// A label and its list. Returns the height without the room above and below.
     fn say(&mut self, top: f32, say: &Say, status: bool) -> f32 {
         let mut name = Flow::new(self.measure, LABEL_WIDTH);
@@ -253,6 +308,13 @@ impl Setter<'_> {
             let y = top + label as f32 * LIST.line;
             label += flow.lay(0.0, y, LIST, &mut self.laid.runs);
         }
+        if let Some(go) = &say.go {
+            let style = self.link_style(go, LIST, Ink::Mid);
+            let mut flow = Flow::new(self.measure, LABEL_WIDTH);
+            flow.piece(&go.label, style, 0.0);
+            let y = top + label as f32 * LIST.line;
+            label += flow.lay(0.0, y, LIST, &mut self.laid.runs);
+        }
         let mut flow = Flow::new(self.measure, BODY_WIDTH);
         let look = Look {
             kind: say.kind,
@@ -260,24 +322,34 @@ impl Setter<'_> {
             ink: Ink::Ink,
         };
         self.pieces(&mut flow, &say.body, look, true);
+        let first = self.laid.runs.len();
         let lines = flow.lay(BODY_LEFT, top, LIST, &mut self.laid.runs);
+        let opened = open_lines(&mut self.laid.runs[first..], top, LIST.line);
         let least = if say.kind == SayKind::Ways && say.name == "Go back" {
             WAYS_HEIGHT
         } else {
             LIST.line
         };
-        (lines.max(label) as f32 * LIST.line).max(least)
+        (lines as f32 * LIST.line + opened)
+            .max(label as f32 * LIST.line)
+            .max(least)
     }
 
     fn link_style(&mut self, l: &LinkPiece, ty: Type, ink: Ink) -> Style {
+        let look = l.look();
         self.laid.links.push(LinkAt {
             act: l.act,
             label: l.label.clone(),
+            look,
+            expanded: l.expanded,
         });
+        let drawn = kit_look(look);
         Style {
-            ty,
+            ty: dlpack_kit::Link::words_type(drawn, ty),
             ink,
             link: Some(self.laid.links.len() - 1),
+            extra: drawn.extra(),
+            plate: matches!(look, Looks::Does(_)),
             selectable: false,
         }
     }
@@ -325,13 +397,27 @@ impl Setter<'_> {
                 Piece::Break => flow.end_line(),
                 Piece::Chip(c) => self.chip(flow, c, look),
                 Piece::Link(l) => {
-                    let alone = outer && look.kind != SayKind::Pair && look.kind != SayKind::Ways;
+                    // "Change" stands behind the path, not under it
+                    let behind = l.act == Link::Folder;
+                    let alone = outer && !behind && look.kind != SayKind::Pair && look.kind != SayKind::Ways;
+                    let before = match n.checked_sub(1).map(|m| &pieces[m]) {
+                        Some(Piece::Link(prev)) => Some(Some(prev.look())),
+                        Some(_) => Some(None),
+                        None => None,
+                    };
+                    let room = match (before, l.look()) {
+                        (Some(Some(Looks::Does(_))), Looks::Does(_)) => BESIDE_PLATE,
+                        (Some(Some(_)), _) => BESIDE_ARROW,
+                        _ => AFTER_WORDS,
+                    };
                     if alone && !look.status {
                         flow.end_line();
                     } else if link_before {
-                        flow.gap(APART);
+                        flow.gap(room);
+                    } else if behind && n > 0 {
+                        flow.gap(BEHIND_PATH);
                     } else if look.kind == SayKind::Ways && outer && n > 0 {
-                        flow.margin(14.0);
+                        flow.margin(AFTER_WORDS);
                     }
                     let ink = if look.status { Ink::Ink } else { Ink::Mid };
                     let style = self.link_style(l, LIST, ink);
@@ -391,6 +477,8 @@ fn plain(ty: Type, ink: Ink) -> Style {
         ty,
         ink,
         link: None,
+        extra: 0.0,
+        plate: false,
         selectable: false,
     }
 }

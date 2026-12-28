@@ -3,7 +3,7 @@
 use dlpack_kit::gpui::{AnyElement, div, prelude::*};
 use dlpack_kit::{Best, Key, NumberBox, Slider, SliderRow, coming};
 use dlpack_model::Action;
-use dlpack_model::view::{FovView, Marks, NoteKind, RowKey, RowView, SliderView};
+use dlpack_model::view::{EntryView, FovView, Marks, NoteKind, RowKey, RowView, SliderView};
 
 use crate::row::{Draw, hint, id, notes, part};
 
@@ -17,8 +17,52 @@ impl Draw<'_> {
                 send(Action::Slide { id, step }, window, cx);
             });
         }
-        let row = self.slider_row(row, slider, None).value(view.text.clone());
-        (SliderRow::HEIGHT, row.into_any_element())
+        let drawn = match (&row.key, &view.entry) {
+            (RowKey::Setting(id), Some(entry)) => {
+                let slider = slider.value(view.text.clone());
+                self.entered(row, id, view, entry, slider)
+            }
+            _ => self.slider_row(row, slider, None).value(view.text.clone()),
+        };
+        (SliderRow::HEIGHT, drawn.into_any_element())
+    }
+
+    /// A slider with its value in a box to type in, where the pack has finer steps.
+    fn entered(
+        &mut self,
+        row: &RowView,
+        id: &str,
+        view: &SliderView,
+        entry: &EntryView,
+        slider: Slider,
+    ) -> SliderRow {
+        let (typing, typed, id) = (self.send.clone(), self.send.clone(), id.to_string());
+        let mut number = NumberBox::new(part(&row.key, "box"), view.text.clone())
+            .escape_reverts()
+            .called(row.name.clone())
+            .fade(self.fade)
+            .on_type(move |_, window, cx| typing(Action::FovTyping, window, cx))
+            .on_done(move |text, window, cx| {
+                let (id, text) = (id.clone(), text.to_string());
+                typed(Action::ExactTyped { id, text }, window, cx);
+            });
+        if let Some(hint) = hint(&row.hint) {
+            number = number.hint(hint);
+        }
+        if let Some(refused) = &entry.refused {
+            number = number.described(refused.clone());
+        }
+        let words = self.behind_refusal(row, entry.refused.as_deref());
+        self.slider_row(row, slider, words).end(number, NumberBox::WIDTH)
+    }
+
+    /// Why a typed number was not taken, as it stands behind the name of a slider's row.
+    fn behind_refusal(&mut self, row: &RowView, words: Option<&str>) -> Option<(AnyElement, f32)> {
+        let words = self.refusal(Key::new(&part(&row.key, "refused")), words);
+        words.map(|(words, width)| {
+            let words = div().pt(dlpack_kit::z(5.0)).pl(dlpack_kit::z(8.0)).child(words);
+            (words.into_any_element(), width + 8.0)
+        })
     }
 
     pub fn fov(&mut self, row: &RowView, view: &FovView) -> (f32, AnyElement) {
@@ -57,12 +101,7 @@ impl Draw<'_> {
             number = number.described(refused.text.clone());
         }
         // the words behind the name, or none: they need no room of their own
-        let words = refused.map(|n| n.text.as_str());
-        let words = self.refusal(Key::new(&part(&row.key, "refused")), words);
-        let words = words.map(|(words, width)| {
-            let words = div().pt(dlpack_kit::z(5.0)).pl(dlpack_kit::z(8.0)).child(words);
-            (words.into_any_element(), width + 8.0)
-        });
+        let words = self.behind_refusal(row, refused.map(|n| n.text.as_str()));
         let slider = self.slider_row(row, slider, words).end(number, NumberBox::WIDTH);
         (SliderRow::HEIGHT, slider.into_any_element())
     }

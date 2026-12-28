@@ -12,8 +12,8 @@
 
 use crate::page::{Ask, Hear, Page, hint, on, switch, words};
 use crate::pc::with;
-use dlpack_model::view::{Control, RowKey};
-use dlpack_model::{Action, Group, Panel, Rec, Topic, Val, YOURS_MIP};
+use dlpack_model::view::RowKey;
+use dlpack_model::{Group, Panel, Rec, Topic, Val, YOURS_MIP};
 use serde_json::{Value, json};
 
 const MENUS: &str = "4:3 menu fixes";
@@ -91,7 +91,33 @@ fn read(p: &Page, id: &str) -> Vec<String> {
 }
 
 /// The settings and mods of the open tab that can be seen, by id or name, from the top down.
-fn listed(p: &Page) -> Vec<String> {
+/// The same of every part of Graphics.
+fn every_listed(p: &mut Page) -> Vec<String> {
+    let rows = p.every_shown().into_iter();
+    rows.filter_map(|r| match r.key {
+        RowKey::Setting(id) => Some(id),
+        _ => None,
+    })
+    .collect()
+}
+
+/// The names of the parts of Graphics.
+fn part_names(p: &Page) -> Vec<String> {
+    let parts = p.panel().parts.expect("the line of parts");
+    parts.tabs.into_iter().map(|t| t.label).collect()
+}
+
+/// The ids of the rows of the open part that can be seen.
+fn seen_keys(p: &Page) -> Vec<String> {
+    let rows = p.panel().rows.into_iter().filter(|r| r.shown);
+    rows.filter_map(|r| match r.key {
+        RowKey::Setting(id) => Some(id),
+        _ => None,
+    })
+    .collect()
+}
+
+fn listed(p: &mut Page) -> Vec<String> {
     let rows = p.panel().rows.into_iter().filter(|r| r.shown);
     rows.filter_map(|r| match r.key {
         RowKey::Setting(id) => Some(id),
@@ -101,9 +127,9 @@ fn listed(p: &Page) -> Vec<String> {
     .collect()
 }
 
-/// The Graphics tab with everything behind "Fine-tune".
-fn fine(p: &mut Page) -> &mut Page {
-    p.tab(Panel::Graphics).act(Action::Fine)
+/// The Graphics tab. A click reaches its row whichever part is open.
+fn graphics(p: &mut Page) -> &mut Page {
+    p.tab(Panel::Graphics)
 }
 
 fn tip(p: &Page, id: &str, value: &str) -> String {
@@ -321,17 +347,23 @@ fn the_voices_are_recommended_by_650_only() {
 }
 
 /// e2e-packs.js 3: with the defaults of 6.5.0 in the game, 6.6.0 recommends two things differently and
-/// nothing else. The three mods it no longer recommends stay on and are no change.
+/// nothing else in its rows. The mods it no longer recommends stay on. The two that are optional now count as
+/// changes (the page did not count them); the 4:3 menu fixes, recommended at 4:3, do not.
 #[test]
 fn the_update_brings_two_changes() {
     let mut p = Page::with(update());
     assert_eq!(p.pack().changes(p.s()), ["flash", "thick"]);
-    assert_eq!(p.changes(), 2);
+    assert_eq!(p.changes(), 4);
     assert_eq!(off(&p), Vec::<&str>::new());
     assert_eq!(p.mine_tabs(), ["Mods"]);
     assert_eq!(
         p.tab_view(Panel::Mods).tip,
-        ["Headshot-only hit flash: Whole body", "Outline width: 1.5x"]
+        [
+            "Headshot-only hit flash: Whole body",
+            "Outline width: 1.5x",
+            "No music, quieter guns on",
+            "Kill sounds on"
+        ]
     );
     p.mods(Group::Qol);
     assert_eq!(read(&p, "flash"), ["Off", "Whole body <", "Classic *"]);
@@ -346,7 +378,7 @@ fn the_update_brings_two_changes() {
     }
 }
 
-/// e2e-packs.js 3: "everything recommended" changes only those two.
+/// e2e-packs.js 3: "everything recommended" changes only those two, and takes the optional mods out.
 #[test]
 fn everything_recommended_after_the_update() {
     let p = Page::with(update());
@@ -355,29 +387,32 @@ fn everything_recommended_after_the_update() {
     let mut wanted = p.s().clone();
     wanted.set("flash", "classic");
     wanted.set("thick", "1");
+    for name in ["No music, quieter guns", "Kill sounds"] {
+        wanted.mods.insert(name.to_string(), false);
+    }
     assert_eq!(s, wanted);
 }
 
-const PLAN: &str =
-    "Headshot-only hit flash Whole body, recommended Classic | Outline width 1.5x, recommended 1x";
+const PLAN: &str = "Headshot-only hit flash Whole body, recommended Classic | \
+    Outline width 1.5x, recommended 1x | On No music, quieter guns, Kill sounds";
 
 /// e2e-packs.js 3: 6.6.0 comes in while the window is open. The picks stay, and the list has those two lines
-/// and nothing else.
+/// and the two optional mods, nothing else.
 #[test]
 fn the_update_arrives_in_the_open_window() {
     let mut p = Page::with(in_game("6.5.0"));
     assert_eq!(p.sub(), "20 mods, recommended settings");
     p.arrives(update(), "12:41");
     assert_eq!(p.heading(), "Pack 6.6.0 is ready");
-    assert_eq!(p.sub_links(), ["What's new", "2 changes"]);
+    assert_eq!(p.sub_links(), ["What's new", "4 changes"]);
     assert_eq!((p.val("flash"), p.val("thick")), ("full".into(), "1.5".into()));
-    p.press("2 changes");
+    p.press("4 changes");
     assert_eq!(p.lines(), [format!("Your picks: {PLAN}")]);
     assert_eq!(p.panel_links(), ["Use everything recommended"]);
 }
 
 /// e2e-packs.js 3: an install of the update keeps the picks. "Use everything recommended" then changes the
-/// two, and after another install nothing differs any more.
+/// two rows and takes the two optional mods out, and after another install nothing differs any more.
 #[test]
 fn the_update_is_installed_and_then_everything_recommended() {
     let worked = || json!({"ok": true, "title": "", "why": "", "notes": []});
@@ -388,14 +423,16 @@ fn the_update_is_installed_and_then_everything_recommended() {
     let mut p = Page::with(update());
     p.install(kept.clone(), worked()).press("Change something");
     assert_eq!((p.val("flash"), p.val("thick")), ("full".into(), "1.5".into()));
-    p.press("2 changes from recommended")
+    p.press("4 changes from recommended")
         .press("Use everything recommended");
     assert_eq!(p.says("Your old picks").as_deref(), Some(PLAN));
     assert_eq!((p.val("flash"), p.val("thick")), ("classic".into(), "1".into()));
-    assert_eq!(off(&p), Vec::<&str>::new());
-    p.install(picked(kept, json!({"flash": "classic", "thick": "1"})), worked());
+    let optional = ["No music, quieter guns", "Kill sounds"];
+    assert_eq!(off(&p), optional);
+    let done = json!({"flash": "classic", "thick": "1", "mods": {optional[0]: false, optional[1]: false}});
+    p.install(picked(kept, done), worked());
     p.press("Change something");
-    assert_eq!(p.sub(), "20 mods, recommended settings");
+    assert_eq!(p.sub(), "18 mods, recommended settings");
 }
 
 // ---- 4. Project Sol with one of its colours through the update
@@ -445,47 +482,38 @@ const SWITCHES: [&str; 4] = ["see-far", "see-heroes", "see-effects", "see-glow"]
 fn no_switches_in_650() {
     let mut p = Page::with(first("6.5.0"));
     p.tab(Panel::Graphics);
+    assert_eq!(part_names(&p), ["Main", "Detail"]);
     assert_eq!(
-        hint(&p.row_at(RowKey::Fine)),
-        "Five more settings, for when the preset is not enough."
-    );
-    p.act(Action::Fine);
-    assert!(p.try_row(&RowKey::SeeHead).is_none());
-    assert_eq!(
-        listed(&p),
+        every_listed(&mut p),
         [
             "res", "fov", "preset", "textures", "filter", "shader", "cpu", "farz"
         ]
     );
 }
 
-/// e2e-packs.js 5: after the update there are four, all off, under a heading of their own behind the draw
+/// e2e-packs.js 5: after the update there are four, all off, in a part of their own behind the draw
 /// distance. None is marked as new. There is no row for the map extents: the draw distance stands for both
 /// lines.
 #[test]
 fn four_switches_after_the_update() {
     let mut p = Page::with(update());
     p.tab(Panel::Graphics);
-    assert_eq!(
-        hint(&p.row_at(RowKey::Fine)),
-        "More settings, and switches for what the pack hides."
-    );
-    assert!(!p.row_at(RowKey::SeeHead).shown);
-    assert_eq!(listed(&p), ["res", "fov", "preset"]);
-    p.act(Action::Fine);
-    let head = p.row_at(RowKey::SeeHead);
-    assert!(head.shown);
-    assert_eq!(head.control, Control::Part("Show more (costs FPS)".into()));
+    assert_eq!(part_names(&p), ["Main", "Detail", "Show more (costs FPS)"]);
+    assert_eq!(seen_keys(&p), ["res", "fov", "preset"]);
     let mut all = vec![
         "res", "fov", "preset", "textures", "filter", "shader", "cpu", "farz",
     ];
     all.extend(SWITCHES);
-    assert_eq!(listed(&p), all);
+    assert_eq!(every_listed(&mut p), all);
     for id in SWITCHES {
         assert!(!on(&p.row(id)), "{id}");
         assert_eq!(words(&p.row(id)), "", "{id}");
     }
-    assert_eq!(p.changes(), 2, "none of them is a change");
+    assert_eq!(
+        p.changes(),
+        4,
+        "none of them is a change: flash, thick and the two optional mods are"
+    );
 }
 
 /// e2e-packs.js 5: a switch the player's pack did not have yet is off, and no news: no dot, no "New".
@@ -497,7 +525,7 @@ fn a_switch_the_game_says_nothing_about_is_off() {
     for id in SWITCHES {
         assert_eq!(p.val(id), "off", "{id}");
     }
-    fine(&mut p);
+    graphics(&mut p);
     assert_eq!(words(&p.row("see-glow")), "");
     assert_eq!(p.fresh_tabs(), Vec::<String>::new());
 }
@@ -506,7 +534,7 @@ fn a_switch_the_game_says_nothing_about_is_off() {
 #[test]
 fn a_switch_is_switched_on() {
     let mut p = Page::with(first("6.6.0"));
-    fine(&mut p);
+    graphics(&mut p);
     let far = p.row("see-far");
     assert_eq!(switch(&far).gain.as_deref(), Some("−6% FPS"));
     assert_eq!(
@@ -531,8 +559,8 @@ fn a_switch_is_switched_on() {
     );
 }
 
-/// e2e-packs.js 5: read back from the game after they were installed. "Fine-tune" is then open from the
-/// start, so that nothing that differs is out of sight.
+/// e2e-packs.js 5: read back from the game after they were installed. The part they are in has a dot from
+/// the start, so that what differs does not go unnoticed.
 #[test]
 fn switches_in_the_game_are_read_back() {
     let mut p = Page::with(picked(
@@ -542,8 +570,8 @@ fn switches_in_the_game_are_read_back() {
     p.tab(Panel::Graphics);
     let state = SWITCHES.map(|id| on(&p.row(id)));
     assert_eq!(state, [true, false, false, true]);
-    assert!(p.row("see-far").shown);
-    assert!(p.row_at(RowKey::SeeHead).shown);
+    let parts = p.panel().parts.expect("the line of parts");
+    assert!(parts.tabs[2].mine);
 }
 
 /// e2e-packs.js 5: the heading after the update, and what the finished screen says about two switches.
@@ -552,7 +580,7 @@ fn the_finished_screen_names_the_switches() {
     let p = Page::with(update());
     assert_eq!(p.heading(), "Pack 6.6.0 is ready");
     let mut p = Page::with(in_game("6.6.0"));
-    fine(&mut p);
+    graphics(&mut p);
     p.flip("see-far").flip("see-glow");
     let mut reply = json!({"ok": true, "title": "", "why": "", "notes": []});
     reply["gain"] = json!({"first": false, "change": -0.0522, "total": 0.44, "changeLow": null,
@@ -584,7 +612,7 @@ fn a_switch_among_the_last_picks() {
     assert_eq!(p.heading(), "Your last picks are back");
     assert_eq!(state(&p), ["on", "on", "off", "on"]);
     p.press("Drop them");
-    assert_eq!(p.heading(), "Your setup is ready");
+    assert_eq!(p.heading(), "The pack is in your game");
     assert_eq!(state(&p), ["on", "off", "off", "on"]);
 }
 
@@ -604,7 +632,7 @@ fn switches_stay_when_the_game_drops_the_pack() {
 #[test]
 fn draw_distance_of_the_game() {
     let mut p = Page::with(in_game("6.6.0"));
-    fine(&mut p).pick("farz", "default");
+    graphics(&mut p).pick("farz", "default");
     assert_eq!(read(&p, "farz"), ["6000 *", "Game's own <"]);
     assert!(p.option("farz", "6000").in_game);
     assert_eq!(p.pack().changes(p.s()), ["farz"]);
@@ -637,14 +665,14 @@ fn a_pack_without_rows_of_choices() {
     assert_eq!(setup["choiceMods"], json!([]));
     let mut p = Page::with(setup);
     p.mods(Group::Fps);
-    assert_eq!(listed(&p), ["Particle Pruning", "Sound update cap"]);
+    assert_eq!(listed(&mut p), ["Particle Pruning", "Sound update cap"]);
     assert_eq!(
         hint(&p.mod_row("Particle Pruning")),
         "Keeps shapes and warnings, removes glow, smoke and sparks."
     );
     p.mods(Group::Qol);
     assert_eq!(
-        listed(&p),
+        listed(&mut p),
         [
             "flash",
             "thick",
@@ -680,12 +708,12 @@ fn a_pack_that_names_no_tabs() {
     let mut p = Page::with(picked(setup, json!({"mods": {"Brand new": true}})));
     p.mods(Group::Fps);
     assert_eq!(
-        listed(&p),
+        listed(&mut p),
         ["HUD++", "Flat HP bars", "Particle Pruning", "Sound update cap"]
     );
     assert_eq!(
         hint(&p.mod_row("HUD++")),
-        "CompLock's faster HUD, with 4:3 fixes."
+        "A cleaner HUD with cooldowns and timers. Costs less FPS."
     );
     p.mods(Group::Qol);
     assert_eq!(hint(&p.mod_row("Brand new")), "Its own text.");
@@ -809,7 +837,7 @@ fn a_figure_the_pack_does_not_give_counts_nothing() {
     ] {
         let mut p = Page::with(with(first("6.6.0"), json!({"estimate": estimate})));
         assert!((p.pack().config_fps(p.s(), &[]) - all).abs() < 1e-9, "{estimate}");
-        fine(&mut p).pick("farz", "default");
+        graphics(&mut p).pick("farz", "default");
         assert!(
             (p.pack().config_fps(p.s(), &[]) - without_distance).abs() < 1e-9,
             "{estimate}"
@@ -827,8 +855,8 @@ fn a_switch_counts_with_the_settings() {
         {"id": "grass", "name": "Grass", "tip": "The grass.", "off": "none.", "on": "all.", "fps": null}]);
     setup["choices"]["see"] = json!({"fog": "off", "grass": "on"});
     let mut p = Page::with(setup);
-    fine(&mut p);
-    assert_eq!(listed(&p)[8..], ["see-fog", "see-grass"]);
+    graphics(&mut p);
+    assert_eq!(every_listed(&mut p)[8..], ["see-fog", "see-grass"]);
     assert_eq!(p.pack().config_fps(p.s(), &[]).round(), 15.0);
     assert_eq!(switch(&p.row("see-fog")).gain.as_deref(), Some("+2.5% FPS"));
     assert_eq!(hint(&p.row("see-grass")), "The grass. On: all.");
@@ -923,11 +951,11 @@ fn mods_on_other_tabs() {
     }
     let mut p = Page::with(picked(setup, json!({"mods": {"No UI blur": false}})));
     p.tab(Panel::Map);
-    assert_eq!(listed(&p).last().unwrap(), "Clean teleporter wall");
+    assert_eq!(listed(&mut p).last().unwrap(), "Clean teleporter wall");
     p.tab(Panel::Sound);
-    assert_eq!(listed(&p), ["voice", "bind", "Kill sounds"]);
+    assert_eq!(listed(&mut p), ["voice", "bind", "Kill sounds"]);
     p.tab(Panel::Graphics);
-    assert_eq!(listed(&p).last().unwrap(), "No UI blur");
+    assert_eq!(listed(&mut p).last().unwrap(), "No UI blur");
     assert_eq!(words(&p.mod_row("No UI blur")), "recommended on");
     assert_eq!(p.mine_tabs(), ["Graphics"]);
     assert_eq!(p.tab_view(Panel::Graphics).tip, ["No UI blur off"]);
@@ -965,7 +993,7 @@ const SHAPE: &str = "opt:Crosshair";
 fn a_row_of_choices_the_app_does_not_know() {
     let mut p = Page::with(crosshair(|_| {}));
     p.tab(Panel::Graphics);
-    assert_eq!(listed(&p), ["res", "fov", "preset", SHAPE]);
+    assert_eq!(listed(&mut p), ["res", "fov", "preset", SHAPE]);
     let row = p.row(SHAPE);
     assert_eq!(row.name, "Crosshair shape");
     assert_eq!(hint(&row), "A crosshair of its own.");
@@ -1007,7 +1035,7 @@ fn a_row_the_app_does_not_know_on_the_mods_tab() {
         row["recommended"] = json!(false);
     }));
     p.mods(Group::Fix);
-    assert_eq!(listed(&p)[0], SHAPE);
+    assert_eq!(listed(&mut p)[0], SHAPE);
     let row = p.row(SHAPE);
     assert_eq!(row.group, Some(Group::Fix));
     assert_eq!(row.what.as_ref().expect("a line").text, "Short text.");
@@ -1016,7 +1044,7 @@ fn a_row_the_app_does_not_know_on_the_mods_tab() {
     p.pick(SHAPE, "cross");
     assert_eq!(p.changes(), 0);
     p.mods(Group::Qol);
-    assert!(!listed(&p).contains(&SHAPE.to_string()));
+    assert!(!listed(&mut p).contains(&SHAPE.to_string()));
 }
 
 /// host.js `rows()`: a player whose pack did not have that mod yet: it starts as on a first install and is
@@ -1183,7 +1211,10 @@ fn a_value_of_ones_own_is_a_choice() {
         let row = read(&p, id);
         assert_eq!(row.len(), count, "{id}: {row:?}");
         assert_eq!(row.last().unwrap(), own, "{id}");
-        assert!(p.row(id).shown, "{id}: Fine-tune is open");
+        assert!(
+            p.panel().parts.expect("parts").tabs[1].mine,
+            "{id}: a dot on Detail"
+        );
     }
     assert_eq!(
         tip(&p, "filter", "yours"),

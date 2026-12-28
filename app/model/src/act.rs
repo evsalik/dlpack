@@ -11,7 +11,7 @@ use crate::val::Val;
 use crate::view::Panel;
 
 /// The number a text begins with, as the page's `parseFloat` read it: "2.5 or so" is 2.5, "wide" is no number.
-fn leading_number(text: &str) -> f64 {
+pub(crate) fn leading_number(text: &str) -> f64 {
     let text = text.trim_start();
     let bytes = text.as_bytes();
     let digits = |from: usize| bytes[from..].iter().take_while(|b| b.is_ascii_digit()).count();
@@ -97,6 +97,7 @@ impl Model {
     /// the picks have none.
     pub fn seeing(&self, x: &Picks) -> Picks {
         let mut x = x.clone();
+        x.rename(&self.pack.renamed);
         x.values.remove("ext");
         if x.dropped.is_none() {
             x.dropped = self.read.dropped.clone();
@@ -104,6 +105,7 @@ impl Model {
         let mut see = self.read.see.clone();
         see.extend(std::mem::take(&mut x.see));
         x.see = see;
+        self.pack.settle_own(&mut x, Some(&self.read));
         x
     }
 
@@ -128,22 +130,18 @@ impl Model {
     }
 
     /// Opens a panel or none, as far as the rows go (the page's `build`): what was new on the screen is noted,
-    /// a refusal goes, "Fine-tune" is open on Graphics exactly when something behind it differs from what is
-    /// recommended, and Mods opens the first time where something new is.
+    /// a refusal goes, and Mods opens the first time where something new is.
     pub fn open(&mut self, to: Option<Panel>) {
         self.meet();
+        if self.ui.open != to {
+            self.ui.tuned = None;
+        }
         self.ui.open = to;
         self.ui.refused = None;
         self.ui.typing = None;
         self.ui.peek = None;
+        self.ui.naming = None;
         match to {
-            Some(Panel::Graphics) => {
-                let (p, s) = (&self.pack, &self.s);
-                self.ui.fine = p
-                    .settings
-                    .iter()
-                    .any(|d| self.is_fine(&d.id) && p.changed(s, &d.id));
-            }
             Some(Panel::Mods) if !self.ui.led => {
                 self.ui.led = true;
                 if let Some(new) = self.pack.mods.iter().find(|m| self.is_new(&m.name)) {
@@ -154,6 +152,30 @@ impl Model {
         }
     }
 }
+
+/// The open name box is left with `text` in it. Nothing for a box that is not open any more.
+pub(crate) fn rename(model: &mut Model, key: &str, text: &str, fx: &mut Vec<Effect>) {
+    if model.ui.naming.as_deref() != Some(key) {
+        return;
+    }
+    model.ui.naming = None;
+    let joined = text.split_whitespace().collect::<Vec<_>>().join(" ");
+    let text: String = joined.chars().take(NAME).collect();
+    if let Some(k) = model.pack.skins.iter_mut().find(|k| k.name == key)
+        && text != k.shown()
+    {
+        if !text.is_empty() {
+            (k.title, k.source) = (text.clone(), "typed".into());
+        }
+        fx.push(Effect::KeepName {
+            file: k.file.clone(),
+            text,
+        });
+    }
+}
+
+/// The longest name a player can give an own mod.
+const NAME: usize = 60;
 
 pub(crate) fn apply(model: &mut Model, action: Action) -> Vec<Effect> {
     let mut fx = Vec::new();
@@ -173,22 +195,20 @@ pub(crate) fn apply(model: &mut Model, action: Action) -> Vec<Effect> {
         }
         Action::Pending(names) => model.ui.pending = names,
         Action::Toggle(panel) => {
-            let to = if model.ui.open == Some(panel) {
-                None
-            } else {
-                Some(panel)
-            };
+            // "Full list" is lit for the changes alone, too: a click on it shuts them
+            let lit =
+                model.ui.open == Some(panel) || panel == Panel::Full && model.ui.open == Some(Panel::Plan);
+            let to = if lit { None } else { Some(panel) };
             model.open(to);
         }
         Action::Group(group) => {
             model.meet();
             model.ui.group = group;
         }
-        Action::Fine => {
-            model.ui.fine = true;
-            fx.push(Effect::FocusRow("textures".to_string()));
+        Action::Part(part) => {
+            model.meet();
+            model.ui.part = part;
         }
-        Action::Less => model.ui.fine = false,
         Action::What => model.ui.telling = !model.ui.telling,
         Action::GroupAll => {
             let to = !model.group_on();
@@ -203,7 +223,9 @@ pub(crate) fn apply(model: &mut Model, action: Action) -> Vec<Effect> {
             let Some(d) = model.pack.by(&id).filter(|_| model.pack.usable(&model.s, &id)) else {
                 return fx;
             };
-            if model.ui.refused.as_deref() == Some(id.as_str()) {
+            // the reason under a number box goes with any pick
+            let boxed = |r: &str| r == id || model.pack.by(r).is_some_and(|d| d.exact.is_some());
+            if model.ui.refused.as_deref().is_some_and(boxed) {
                 model.ui.refused = None;
             }
             // the choices of a row with numbers are numbers, all others words
@@ -230,8 +252,26 @@ pub(crate) fn apply(model: &mut Model, action: Action) -> Vec<Effect> {
         }
         Action::Skin(name) => {
             let on = model.s.skins.get(&name).copied().unwrap_or(false);
+            model.ui.flipped.insert(name.clone());
             model.s.skins.insert(name, !on);
         }
+        Action::OwnNames(names) => {
+            for n in names {
+                if let Some(k) = model.pack.skins.iter_mut().find(|k| k.name == n.key) {
+                    (k.title, k.about, k.source) = (n.title, n.about, n.source);
+                }
+            }
+        }
+        Action::Rename(key) => {
+            if model.pack.skins.iter().any(|k| k.name == key) {
+                model.ui.naming = Some(key);
+                model.ui.name_typed = None;
+            }
+        }
+        Action::Typing(text) => model.ui.name_typed = Some(text),
+        Action::Renamed { key, text } => rename(model, &key, &text, &mut fx),
+        Action::RenameLeft => model.ui.naming = None,
+        Action::KeepTyped => {}
         Action::Own(key) => {
             let on = model.s.own.get(&key).copied().unwrap_or(false);
             model.s.own.insert(key, !on);
@@ -278,7 +318,12 @@ pub(crate) fn apply(model: &mut Model, action: Action) -> Vec<Effect> {
             }
         }
         Action::Peek(key) => model.peek(key),
+        Action::Tune(id) => model.tune(id),
+        Action::Exact { id, place } => model.exact(&id, place),
+        Action::ExactTyped { id, text } => model.typed(&id, &text),
         Action::Pictures(pictures) => model.ui.pictures = pictures,
+        Action::PlaceNames(names) => model.ui.place_names = names,
+        Action::Place(key, place) => model.place(&key, place),
         Action::Flow(_) => {}
     }
     fx

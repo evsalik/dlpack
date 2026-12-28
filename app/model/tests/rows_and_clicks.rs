@@ -1,7 +1,7 @@
 //! The rows of a tab and the clicks on them, on the engine's own answers for two made-up PCs.
 
 use dlpack_model::view::{Control, Mark, NoteKind, RowKey, RowView, RowsPanel};
-use dlpack_model::{Action, Effect, Group, Model, Pack, Panel, Picks, Setup, Side, Val};
+use dlpack_model::{Action, Effect, GraphicsPart, Group, Model, Pack, Panel, Picks, Setup, Side, Val};
 use serde_json::{Value, json};
 
 fn setup(installed: bool, change: impl Fn(&mut Value)) -> Setup {
@@ -229,7 +229,8 @@ fn a_row_that_needs_another_waits_and_takes_no_click() {
     m.apply(Action::Flip("low".into()));
     let low = row(&m, "low");
     assert!(matches!(&low.control, Control::Switch(s) if !s.on));
-    assert!(notes(&low).is_empty(), "pack 6.6.1 recommends nothing for it");
+    // pack 6.6.1 recommends nothing for it: only that off is the game's own
+    assert_eq!(notes(&low), ["stock"]);
     let snow = row(&m, "snow");
     assert!(snow.waits && snow.shown);
     assert_eq!(notes(&snow), ["needs Low detail map"]);
@@ -245,15 +246,10 @@ fn a_row_that_needs_another_waits_and_takes_no_click() {
 }
 
 #[test]
-fn fine_tune_opens_by_itself_when_something_behind_it_is_changed() {
+fn a_row_of_the_preset_picked_on_its_own_makes_it_a_mix_of_ones_own() {
     let mut m = model(true, |_| {});
     m.apply(Action::Toggle(Panel::Graphics));
-    assert!(!m.ui.fine && !row(&m, "textures").shown && !row(&m, "see-far").shown);
-    assert!(
-        m.apply(Action::Fine)
-            .contains(&Effect::FocusRow("textures".into()))
-    );
-    assert!(row(&m, "textures").shown && row(&m, "see-far").shown);
+    m.apply(Action::Part(GraphicsPart::Detail));
     m.apply(pick("textures", 2));
     assert_eq!(m.s.get("textures"), Some(&Val::Num(2.0)));
     assert_eq!(m.pack.label(&m.s, "preset"), "Your own mix");
@@ -261,13 +257,6 @@ fn fine_tune_opens_by_itself_when_something_behind_it_is_changed() {
         m.mine(dlpack_model::Topic::Graphics),
         ["Texture resolution (mip bias): 2"]
     );
-    m.apply(Action::Toggle(Panel::Map));
-    m.apply(Action::Toggle(Panel::Graphics));
-    assert!(m.ui.fine, "something behind it differs");
-    m.apply(pick("preset", "comp"));
-    m.apply(Action::Toggle(Panel::Graphics));
-    m.apply(Action::Toggle(Panel::Graphics));
-    assert!(!m.ui.fine);
 }
 
 #[test]
@@ -542,8 +531,9 @@ fn own_mods_and_the_own_frame_limit() {
     m.apply(Action::Toggle(Panel::Yours));
     let panel = rows(&m);
     assert_eq!(panel.rows.len(), 2);
-    assert_eq!(notes(&panel.rows[0]), ["3 shared files"]);
-    assert_eq!(panel.rows[0].hint.line(), "3 shared files with HUD++");
+    // what a pack mod shares with it is said nowhere
+    assert!(notes(&panel.rows[0]).is_empty());
+    assert_eq!(panel.rows[0].hint.line(), "Stays as it is.");
     assert_eq!(panel.rows[1].hint.line(), "Moves to the backup.");
     m.apply(Action::Skin("HUD, 3 files".into()));
     assert_eq!(rows(&m).rows[1].hint.line(), "Stays as it is.");
@@ -577,7 +567,8 @@ fn use_everything_recommended() {
             "Lighting: Game default",
             "Field of view: 2.9",
             "Preset: Quality",
-            "HUD++ off"
+            "HUD++ off",
+            "Kill sounds on"
         ]
     );
     let mut s: Picks = m.s.clone();
@@ -587,21 +578,8 @@ fn use_everything_recommended() {
     assert_eq!((m.pack.off(&s), s.fov()), (vec![], 2.4));
     // the Brighter lighting goes back in, though its row carries no mark
     assert!(s.is("light", "brighter"));
-    // what the pack recommends nothing for stays: the resolution, a mod without advice
-    assert!(s.is("res", "1440x1080") && s.has("Kill sounds"));
-}
-
-#[test]
-fn less_closes_fine_tune_again() {
-    let mut m = model(true, |_| {});
-    m.apply(Action::Toggle(Panel::Graphics));
-    let shown = |m: &Model, key: RowKey| rows(m).rows.iter().any(|r| r.key == key && r.shown);
-    let textures = || RowKey::Setting("textures".to_string());
-    assert!(shown(&m, RowKey::Fine) && !shown(&m, RowKey::Less) && !shown(&m, textures()));
-    m.apply(Action::Fine);
-    assert!(!shown(&m, RowKey::Fine) && shown(&m, RowKey::Less) && shown(&m, textures()));
-    m.apply(pick("textures", 2.0));
-    m.apply(Action::Less);
-    assert!(shown(&m, RowKey::Fine) && !shown(&m, RowKey::Less) && !shown(&m, textures()));
-    assert_eq!(m.s.get("textures"), Some(&2.into()), "what was picked stays");
+    // an optional mod goes out: it is no part of the recommended setup
+    assert!(!s.has("Kill sounds"));
+    // what the pack recommends nothing for stays: the resolution
+    assert!(s.is("res", "1440x1080"));
 }

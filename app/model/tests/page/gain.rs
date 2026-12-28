@@ -88,7 +88,7 @@ fn without_a_figure_it_counts_nothing() {
         p.pick("snow", snow);
         assert_eq!(total(&p), "about +52% FPS", "snow {snow}");
     }
-    p.tab(Panel::Graphics).act(Action::Fine);
+    p.tab(Panel::Graphics);
     for see in ["see-heroes", "see-effects", "see-glow"] {
         p.flip(see);
         assert_eq!(total(&p), "about +52% FPS", "{see}");
@@ -119,7 +119,7 @@ fn the_map_rows_move_it() {
 #[test]
 fn settings_and_the_way_back_move_it() {
     let mut p = Page::open(Who::First);
-    p.tab(Panel::Graphics).act(Action::Fine).pick("farz", "default");
+    p.tab(Panel::Graphics).pick("farz", "default");
     assert_eq!(total(&p), "about +48% FPS");
     p.flip("see-far");
     assert_eq!(total(&p), "about +39% FPS");
@@ -135,10 +135,7 @@ fn settings_and_the_way_back_move_it() {
 /// A player with five changes from what is recommended (sample-host.js calls it "mine").
 fn five_changes(setup: Value) -> Page {
     let mut p = Page::with(setup);
-    p.tab(Panel::Graphics)
-        .type_fov("1.75")
-        .act(Action::Fine)
-        .pick("farz", "default");
+    p.tab(Panel::Graphics).type_fov("1.75").pick("farz", "default");
     p.tab(Panel::Map).pick("solv", "1.1");
     p.mods(Group::Fps).switch("Sound update cap");
     p
@@ -162,7 +159,7 @@ fn full_list_starts_with_the_total() {
             p.says("Config files"),
             Some(format!("About {part} FPS by themselves, part of the total above"))
         );
-        let about = p.lines().iter().filter(|l| l.contains("the plain game")).count();
+        let about = p.lines().iter().filter(|l| against_the_pack(l)).count();
         assert_eq!(about, 1, "{:?}", p.lines());
     }
 }
@@ -323,11 +320,7 @@ fn a_pack_without_figures_shows_none() {
     assert!(line.starts_with("More FPS: "), "{line}");
     assert_eq!(p.says("FPS"), None);
     assert_eq!(p.says("Config files"), None);
-    assert!(
-        !p.lines().iter().any(|l| l.contains("plain game")),
-        "{:?}",
-        p.lines()
-    );
+    assert!(!p.lines().iter().any(|l| against_the_pack(l)), "{:?}", p.lines());
 }
 
 /// gain.js 7: one figure is enough, and "Config files" is only there when they have a part in it.
@@ -350,17 +343,22 @@ fn one_figure_is_enough() {
     assert_eq!(p.total(), None, "nothing that is picked has a figure");
 }
 
+/// A line that sets a figure against the game without the pack.
+fn against_the_pack(line: &str) -> bool {
+    line.contains("compared with no pack") || line.contains("without the pack")
+}
+
 /// gain.js 7: a loss and a zero are said as they are.
 #[test]
 fn a_loss_and_a_zero_are_said() {
     for (hud, base, under, list) in [
-        (-7.9, 0.0, "about −7.9% FPS", "−7.9% against"),
-        (0.01, 0.0, "about the same FPS", "the same as"),
-        (-20.0, 25.0, "about the same FPS", "the same as"),
+        (-7.9, 0.0, "about −7.9% FPS", "−7.9% compared with no pack"),
+        (0.01, 0.0, "about the same FPS", "the same as without the pack"),
+        (-20.0, 25.0, "about the same FPS", "the same as without the pack"),
     ] {
         let mut p = figures(json!([["HUD++", hud]]), base, 0.0);
         assert_eq!(total(&p), under, "{hud} and {base}");
-        let line = format!("FPS: About {list} the plain game | {SOURCE}");
+        let line = format!("FPS: About {list} | {SOURCE}");
         assert_eq!(first_line(&mut p), line, "{hud} and {base}");
     }
 }

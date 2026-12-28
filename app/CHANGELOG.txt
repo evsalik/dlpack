@@ -1,3 +1,39 @@
+2.3.0 (29 Dec)
+- Draw distance can be set to an exact value and Hero voices in steps of 5 %
+- The window opens and closes smoothly, and a slider's knob stays under your pointer
+- Clearer words for new players, and after an install the app says how to see that it worked
+- "Put everything back" is now "Use everything recommended", and Undo is at the top of the versions panel
+- Deadlock's own values are marked "stock"
+- A first install keeps your render scale if it is below 100%, with a switch to turn that off
+
+2.2.1 (26 Dec)
+- A skin mod put in by hand no longer counts as your own draw distance
+- Clicking Install again and again no longer closes the app when it finishes
+- A very long name of your own mod is shown whole at the foot, inside the window
+- A new pack or app version is found as soon as you start the app, not up to 5 minutes after it is out
+- A mod you switch on beyond the recommended ones now counts as your change
+- Clicking Undo or Remove again and again no longer closes the app when it finishes
+- A mod file that can't be read no longer has a full stop in front of its description
+- A window pulled by the name or a link in its title bar stays exactly under the pointer, also after a quick flick
+- An install that was cut off (power, Task Manager) is put back at the next start
+
+2.2.0 (26 Dec)
+- A new player gets a short introduction on the first start
+- "Start clean" takes out the config and commands you had from before
+- "Only my changes" in the Full list shows what you changed, and what each costs in FPS
+- Graphics is in three parts: Main, Detail, Show more
+- Your own mods are shown by their names, and you can write your own
+- Your own mods start switched on, except where one would not work
+- Buttons look like buttons now, with arrows where they lead somewhere and icons for the common ones
+- The app starts sooner
+- A player who put HUD++ or another of its mods in by hand gets the first start too
+- The window can always be moved by its title bar, also by the words in it
+- A long mod name is no longer cut off
+- The line under the settings no longer describes a row that has left the screen
+
+2.1.1 (25 Dec)
+- A mod that a new pack renames stays switched on while the app is open
+
 2.1.0 (25 Dec)
 - New Network tab, with two settings for your connection
 - Both start on Normal: nothing changes until you move one

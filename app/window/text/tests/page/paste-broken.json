@@ -1,10 +1,10 @@
 {
  "heading": "Your setup is ready",
  "panel": {"panel": "paste", "blocks": [{"say": {"name": "Paste setup", "body": [{"text": "This setup is incomplete. Copy the whole line again."}, {"link": {"label": "Try again", "act": "paste"}}], "kind": "plain"}}]},
- "height": 50,
+ "height": 56,
  "runs": [
   ["Paste setup", 0, 68.23, 15, "mid", "13px 400", false],
   ["This setup is incomplete. Copy the whole line again.", 120, 414.72, 15, "ink", "13px 400", true],
-  ["Try again", 120, 172.2, 35, "mid", "13px 400", true]
+  ["Try again", 120, 172.2, 41, "mid", "13px 400", true]
  ]
 }

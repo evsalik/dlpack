@@ -7,7 +7,7 @@
 use crate::page::{Ask, Hear, Page, hint, note, on, switch, words};
 use crate::pc::{Who, setup, with};
 use dlpack_model::view::{Best, Control, Mark, NoteKind, RowKey, RowView};
-use dlpack_model::{Action, Effect, Group, Panel, Rec, Side, State, Topic, Val};
+use dlpack_model::{Action, Effect, GraphicsPart, Group, Panel, Rec, Side, State, Topic, Val};
 use serde_json::{Value, json};
 
 const SHAPE: &str = "4:3 menu fixes";
@@ -41,8 +41,8 @@ const SETTINGS: [&str; 22] = [
 
 // ---- helpers of this set
 
-/// Opens the tab of a setting so that its row can be seen: Sol is picked for its two rows, "Fine-tune" is
-/// pressed.
+/// Opens the tab of a setting so that its row can be seen: Sol is picked for its two rows, its part of
+/// Graphics is opened.
 fn go_to(p: &mut Page, id: &str) {
     let d = p
         .pack()
@@ -57,7 +57,11 @@ fn go_to(p: &mut Page, id: &str) {
         p.act(Action::Group(group));
     }
     if d.topic == Topic::Graphics {
-        p.act(Action::Fine);
+        for part in [GraphicsPart::Main, GraphicsPart::Detail, GraphicsPart::More] {
+            if !p.row(id).shown {
+                p.act(Action::Part(part));
+            }
+        }
     }
     assert!(p.row(id).shown, "{id} can be seen");
 }
@@ -117,7 +121,12 @@ fn assert_marks(p: &Page, id: &str, when: &str) {
                 assert_eq!(o.picked, name == v, "{at}: the plate");
                 assert_eq!(o.recommended, best, "{at}: the line");
                 assert_eq!(o.in_game, is_here && name != v, "{at}: the outline");
-                let spoken = [(best, "recommended"), (is_here, "in your game now")];
+                let stock = d.stock.as_ref().is_some_and(|s| s.to_string() == name);
+                let spoken = [
+                    (best, "recommended"),
+                    (is_here, "in your game now"),
+                    (stock, "Deadlock's own value"),
+                ];
                 let spoken: Vec<&str> = spoken.iter().filter(|s| s.0).map(|s| s.1).collect();
                 assert_eq!(o.described, spoken.join(", "), "{at}: for a screen reader");
             }
@@ -170,7 +179,8 @@ fn assert_marks(p: &Page, id: &str, when: &str) {
     let said: Vec<String> = row
         .notes
         .iter()
-        .filter(|n| n.kind != NoteKind::Limits)
+        // "stock" is not the old page's: tests/stock.rs holds it
+        .filter(|n| !matches!(n.kind, NoteKind::Limits | NoteKind::Stock))
         .map(|n| n.text.clone())
         .collect();
     assert_eq!(said, want, "{at}: the small words");
@@ -279,7 +289,7 @@ fn every_setting_is_on_its_tab() {
         "Hideout fix",
     ];
     assert_eq!(settings_seen(&p), map);
-    p.tab(Panel::Graphics).act(Action::Fine);
+    p.tab(Panel::Graphics);
     let graphics = [
         "Resolution",
         "Field of view",
@@ -294,7 +304,9 @@ fn every_setting_is_on_its_tab() {
         "Complete effects",
         "Trooper and boss glow",
     ];
-    assert_eq!(settings_seen(&p), graphics);
+    let seen = p.every_shown();
+    let seen: Vec<String> = seen.into_iter().map(|r| r.name).collect();
+    assert_eq!(seen, graphics);
     p.tab(Panel::Sound);
     let sound = ["Hero voices", "IAD (instant air dash) keybind"];
     assert_eq!(settings_seen(&p), sound);
@@ -324,12 +336,12 @@ fn every_row_explains_itself() {
         ),
         (
             "preset",
-            "Texture resolution, filtering and shader detail in one.",
+            "How sharp the game looks. Too soft for you? Try Balanced.",
         ),
         ("textures", "Lower is sharper. 4 uses the least video memory."),
         ("filter", "How sharp floors and walls stay at a distance."),
         ("shader", "How detailed light and reflections are."),
-        ("cpu", "Not a thread count. Effect unproven: keep Auto."),
+        ("cpu", "Leave it on Auto. No effect has been proven."),
         ("farz", "How far away the game still draws."),
         (
             "see-glow",
@@ -433,7 +445,7 @@ fn choices_in_their_own_words() {
     ] {
         assert_eq!(p.option(id, v).hint.line(), line);
     }
-    p.tab(Panel::Graphics).act(Action::Fine);
+    p.tab(Panel::Graphics);
     for (id, v, line) in [
         ("preset", "comp", "Most FPS, least video memory. Recommended."),
         (
@@ -716,23 +728,12 @@ fn a_whole_kind_of_mod_off_and_on() {
 fn own_mods_can_be_switched_off() {
     let mut p = Page::open(Who::Yours);
     p.tab(Panel::Yours);
-    for (name, small, on_line) in [
-        ("Abrams skin", "", "Stays as it is."),
-        (
-            "Ivy skin",
-            "12 shared files",
-            "Particle Pruning shows on 12 shared files.",
-        ),
-        (
-            "Lash skin",
-            "40 shared files",
-            "Particle Pruning and Thicker outlines show on 40 shared files.",
-        ),
-    ] {
+    for name in ["Abrams skin", "Ivy skin", "Lash skin"] {
         let row = |p: &Page| -> RowView { p.row_at(RowKey::Skin(name.into())) };
         assert!(on(&row(&p)));
-        assert_eq!(words(&row(&p)), small);
-        assert_eq!(hint(&row(&p)), on_line);
+        // how many files a pack mod shares with it is said nowhere
+        assert_eq!(words(&row(&p)), "");
+        assert_eq!(hint(&row(&p)), "Stays as it is.");
         p.skin(name);
         assert_eq!(p.s().skins.get(name), Some(&false));
         assert!(!on(&row(&p)));
@@ -789,7 +790,9 @@ fn the_legend_explains_the_marks_on_the_screen() {
     let mut p = as_recommended();
     p.tab(Panel::Map);
     assert_eq!(p.legend(), "Recommended");
-    p.tab(Panel::Graphics).act(Action::Fine);
+    p.tab(Panel::Graphics);
+    assert_eq!(p.legend(), "Recommended");
+    p.act(Action::Part(GraphicsPart::Detail));
     assert_eq!(p.legend(), "Recommended");
     p.tab(Panel::Sound);
     assert_eq!(p.legend(), "", "no mark for the voices");
@@ -827,7 +830,7 @@ fn a_first_install_is_quiet() {
     assert_eq!(hint(&p.row("snow")), "How much snow there is on the map.");
     p.tab(Panel::Graphics);
     assert_marks(&p, "fov", "first install");
-    p.pick("preset", "bal").act(Action::Fine);
+    p.pick("preset", "bal");
     for id in ["preset", "textures", "filter"] {
         assert_marks(&p, id, "first install, Balanced");
         assert!(p.choices(id).options.iter().all(|o| !o.in_game), "{id}");
@@ -958,7 +961,10 @@ fn a_value_of_the_players_own_is_a_choice() {
         ("shader", "Yours: ultra"),
         ("farz", "Yours: 9000"),
     ] {
-        assert!(p.row(id).shown, "{id}: a change behind Fine-tune opens it");
+        assert!(
+            p.panel().parts.expect("parts").tabs[1].mine,
+            "{id}: a dot on Detail"
+        );
         let last = p.choices(id).options.last().cloned().expect("choices");
         assert_eq!(last.label, label);
         assert!(last.picked, "{id}");
@@ -1034,7 +1040,7 @@ fn everything_recommended_leaves_a_way_back() {
 fn as_recommended_by_own_picks() {
     let mut p = Page::open(Who::Yours);
     p.pick("snow", "ground").type_fov("2.4");
-    assert_eq!(p.sub(), "20 mods, recommended settings");
+    assert_eq!(p.sub(), "20 mods, and 3 of your own stay");
     assert_eq!(p.sub_links(), Vec::<String>::new());
 }
 
@@ -1138,7 +1144,7 @@ fn the_finished_screen() {
     assert_eq!(p.state(), State::Done);
     let figure = p.figure().expect("the gain");
     assert_eq!(figure.number, "FPS is as before");
-    assert_eq!(p.in_all(), "About +49% FPS against the plain game");
+    assert_eq!(p.in_all(), "About +49% FPS compared with no pack");
     let bars: Vec<(&str, &str)> = figure
         .bars
         .iter()
@@ -1148,8 +1154,10 @@ fn the_finished_screen() {
     assert!(!p.tabs_shown());
     assert_eq!(p.button(), "Close");
     p.asked();
-    p.press("Your old files are in the backup");
+    p.press("Open backup");
     assert_eq!(p.asked(), [Ask::Open("backup")]);
+    // "Close" lets the clicks on "Install" run out first (see `CLOSE_QUIET`)
+    p.wait(1000);
     p.go();
     assert_eq!(p.asked(), [Ask::Close]);
 }

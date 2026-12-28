@@ -5,7 +5,7 @@
  "height": 120,
  "runs": [
   ["The app is now 1.0.0-beta.5", 0, 189.52, 16, "ink", "15px 600", false],
-  ["Close", 465.28, 504, 16, "mid", "15px 400", false],
+  ["Close", 450.45, 484, 17, "mid", "13px 400", false],
   ["The mods download on their own, so the app is much smaller.", 0, 403.17, 45, "ink", "15px 400", false],
   ["Every mod has its own version and changelog.", 0, 305.5, 75, "ink", "15px 400", false],
   ["Fixed: the buttons in the title bar changed shape.", 0, 319.05, 105, "ink", "15px 400", false]

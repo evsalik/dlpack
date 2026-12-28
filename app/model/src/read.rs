@@ -18,6 +18,7 @@ impl Pack {
         let mut pack = design.clone();
         pack.describe(setup, &design);
         pack.skins = setup.skins.clone();
+        pack.renamed = setup.renamed.clone();
         pack.version = if setup.practice {
             format!("{version} · Practice")
         } else {
@@ -32,6 +33,12 @@ impl Pack {
         pack.path = setup.path.clone();
         pack.backup = setup.backup.clone();
         pack.fps_limit = setup.fps_limit.clone();
+        pack.vsync = setup.vsync;
+        let scale = setup
+            .render_scale
+            .as_deref()
+            .and_then(|v| v.trim().parse::<f64>().ok());
+        pack.render_scale = scale.map(|v| (v * 100.0).round() as u32);
         pack.sol_colors = setup.sol_colors.clone();
 
         pack.offered(&design, "solv", &setup.sol_versions, |v| {
@@ -64,6 +71,8 @@ impl Pack {
         {
             pack.settings[at].opts.retain(|o| !o.id.is("sol"));
         }
+
+        pack.read_exact(&setup.exact);
 
         // the page failed on a found game without picks: here it reads as no game
         let Some(mut picks) = setup.choices.clone().filter(|_| setup.found) else {
@@ -121,7 +130,8 @@ impl Pack {
             return;
         };
         let d = &mut self.settings[at];
-        if d.opts.iter().any(|o| o.id.same(value)) {
+        let own = d.exact.as_ref().is_some_and(|e| e.accept(value).is_some());
+        if own || d.opts.iter().any(|o| o.id.same(value)) {
             return;
         }
         let mut label = match raw {
@@ -409,6 +419,7 @@ fn blank(id: String, topic: Topic) -> Setting {
         more: None,
         start: Val::text(""),
         rec: Rec::None,
+        stock: None,
         opts: Vec::new(),
         only: None,
         needs: None,
@@ -420,6 +431,7 @@ fn blank(id: String, topic: Topic) -> Setting {
         see: None,
         cost: 0.0,
         fps: None,
+        exact: None,
     }
 }
 
@@ -464,6 +476,7 @@ fn switch(x: &Switch) -> Setting {
         toggle: x.choices.is_empty(),
         // the page asked "is there one" of the id: an empty one made no switch of the row
         see: some(&x.id),
+        stock: crate::rows::stock(&x.id),
         cost: figure.unwrap_or(0.0),
         fps: figure.map(|n| percent(n).unwrap_or_else(|| "0".to_string())),
         ..blank(format!("see-{}", plain(&x.id)), Topic::Graphics)
@@ -485,6 +498,7 @@ fn steps(x: &Steps) -> Option<Setting> {
             .collect(),
         explained: true,
         see: Some(x.id.clone()),
+        stock: crate::rows::stock(&x.id),
         ..blank(format!("see-{}", x.id), topic)
     })
 }
@@ -513,7 +527,7 @@ fn usable(v: Option<&Value>) -> Option<f64> {
 }
 
 /// A figure as a row shows it, "-6%". None for one that is nothing.
-fn percent(n: f64) -> Option<String> {
+pub(crate) fn percent(n: f64) -> Option<String> {
     let x = js_round(n * 10.0) / 10.0;
     let sign = if x > 0.0 { "+" } else { "" };
     (x != 0.0 && !x.is_nan()).then(|| format!("{sign}{}%", digits(x)))

@@ -126,7 +126,7 @@ fn going_back_is_stopped() {
             assert_eq!(p.heading(), question);
             p.press("Cancel");
             assert_eq!(p.state(), State::Ready);
-            assert_eq!(p.heading(), "Your setup is ready");
+            assert_eq!(p.heading(), "The pack is in your game");
             about(&mut p, two_installs()).press("Undo the last install");
             agree(&mut p, in_game("6.6.0"), worked());
             assert_eq!(p.state(), State::Went);
@@ -291,7 +291,7 @@ fn a_pasted_setup_is_installed_and_undone() {
     p.press("Change something");
     assert_eq!(p.s(), &mine);
     assert_eq!(p.open_panel(), None);
-    assert_eq!(p.heading(), "Your setup is ready");
+    assert_eq!(p.heading(), "The pack is in your game");
     assert_eq!(p.sub(), "17 mods, recommended settings");
 }
 

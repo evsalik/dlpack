@@ -16,8 +16,12 @@
 #[path = "trace.rs"]
 mod trace;
 
+#[path = "as_page.rs"]
+mod as_page;
+use as_page::{about, as_page, stood_empty};
+
 use dlpack_model::action::Place;
-use dlpack_model::flow::Act;
+use dlpack_model::flow::{Act, Link};
 use dlpack_model::{Action, Effect, Model, Panel, Picks, Setup, Val, YOURS_MIP};
 use serde_json::{Value, json};
 
@@ -110,6 +114,11 @@ impl Replay {
         if let Some(o) = v.as_object().filter(|o| o.len() == 1) {
             let (k, x) = o.iter().next().expect("one key");
             match k.as_str() {
+                // from the changes to "Full list": the tab is lit for them already, so the page's click on it is
+                // the switch here
+                "toggle" if panel(x) == Panel::Full && self.model.ui.open == Some(Panel::Plan) => {
+                    return Action::Flow(Act::Link(Link::Only));
+                }
                 "toggle" => return Action::Toggle(panel(x)),
                 "pick" => {
                     let value: Val = serde_json::from_value(x["value"].clone()).expect("a value");
@@ -220,6 +229,7 @@ fn asked(fx: &Value) -> Vec<Value> {
 fn seen(model: &Model) -> Value {
     let mut main = serde_json::to_value(model.view().main).expect("a view");
     main["button"].as_object_mut().expect("a button").remove("ms");
+    as_page(&mut main, &|name| about(model, name));
     main
 }
 
@@ -291,6 +301,14 @@ pub fn replay(name: &str) -> Replay {
             }
             let action = r.action(act.clone());
             fx.extend(r.apply(action));
+        }
+        if stood_empty(&step["main"]) {
+            assert_eq!(
+                r.model.ui.open,
+                Some(Panel::Full),
+                "{name}, step {n} ({note}): the whole list"
+            );
+            r.model.ui.open = Some(Panel::Plan);
         }
         let (page, model) = (&step["main"], seen(&r.model));
         if let Some(d) = differ("main", page, &model) {

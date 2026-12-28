@@ -232,13 +232,16 @@ impl Names {
                 && text.get(i..end)?.iter().all(char::is_ascii_digit))
             .then_some((i, end))
         });
-        // the PC's name in the name of the list of an undo that was cut off, however short it is
-        pieces = replace(pieces, "<computer>", |text, i| {
-            let (start, end) = name_after(text, i, "unfinished ")?;
-            let json: Vec<char> = ".json".chars().collect();
-            let end = (start..end).find(|&e| at(text, e, &json).is_some())?;
-            Some((start, end))
-        });
+        // the PC's name in the name of the list of an install, an undo or a removal that was cut off, however short
+        // it is
+        for list in ["unfinished ", "installing "] {
+            pieces = replace(pieces, "<computer>", |text, i| {
+                let (start, end) = name_after(text, i, list)?;
+                let json: Vec<char> = ".json".chars().collect();
+                let end = (start..end).find(|&e| at(text, e, &json).is_some())?;
+                Some((start, end))
+            });
+        }
         // a company's name is a part of its OneDrive folder's
         pieces = replace(pieces, "<name>", |text, i| name_after(text, i, r"\OneDrive - "));
         // the longest first: a computer is often named after its user

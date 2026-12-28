@@ -1,5 +1,6 @@
 //! The way out: the app closes once the picks are kept, and never while something is written to the game.
 use super::{Ask, Desk, News};
+use dlpack_model::Action;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
@@ -34,6 +35,8 @@ impl Desk {
         if self.leaving.is_some() || !self.may_close() {
             return;
         }
+        // a name that is still in its box
+        self.act(Action::KeepTyped);
         self.flush();
         self.leaving = Some(self.now() + PATIENCE);
         self.queue(|_, post| post.send(News::Kept));

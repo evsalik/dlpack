@@ -34,6 +34,7 @@ fn row(id: &str, topic: Topic, name: &str, about: &str, opts: Vec<Opt>) -> Setti
         more: None,
         start: Val::text(""),
         rec: Rec::None,
+        stock: None,
         opts,
         only: None,
         needs: None,
@@ -45,6 +46,7 @@ fn row(id: &str, topic: Topic, name: &str, about: &str, opts: Vec<Opt>) -> Setti
         see: None,
         cost: 0.0,
         fps: None,
+        exact: None,
     }
 }
 
@@ -59,6 +61,11 @@ impl Setting {
         let v = v.into();
         self.start = v.clone();
         self.rec = Rec::Is(v);
+        self
+    }
+
+    fn stock(mut self, v: impl Into<Val>) -> Setting {
+        self.stock = Some(v.into());
         self
     }
 
@@ -109,7 +116,8 @@ fn settings() -> Vec<Setting> {
             ],
         )
         .of_mod("Headshot-only hit flash")
-        .rec("classic"),
+        .rec("classic")
+        .stock("off"),
         row(
             "thick",
             Mods,
@@ -131,7 +139,8 @@ fn settings() -> Vec<Setting> {
             ],
         )
         .of_mod("Thicker outlines")
-        .rec("1"),
+        .rec("1")
+        .stock("off"),
         row(
             "light",
             Map,
@@ -203,6 +212,7 @@ fn settings() -> Vec<Setting> {
                 ],
             )
             .start("on")
+            .stock("off")
             .toggle()
         },
         Setting {
@@ -270,7 +280,7 @@ fn settings() -> Vec<Setting> {
             "preset",
             Graphics,
             "Preset",
-            "Texture resolution, filtering and shader detail in one.",
+            "How sharp the game looks. Too soft for you? Try Balanced.",
             vec![
                 opt("comp", "Competitive", "Most FPS, least video memory."),
                 opt(
@@ -344,7 +354,7 @@ fn settings() -> Vec<Setting> {
             "cpu",
             Graphics,
             "Processor type",
-            "Not a thread count. Effect unproven: keep Auto.",
+            "Leave it on Auto. No effect has been proven.",
             vec![
                 opt(
                     "auto",
@@ -372,12 +382,7 @@ fn settings() -> Vec<Setting> {
             "Draw distance",
             "How far away the game still draws.",
             vec![
-                gain(
-                    "6000",
-                    "6000",
-                    "Far Z 6000: the far skyline is not drawn.",
-                    "~+3%",
-                ),
+                gain("6000", "6000", "The far skyline is not drawn.", "~+3%"),
                 opt("default", "Game's own", "Everything is drawn, however far."),
             ],
         )
@@ -395,7 +400,8 @@ fn settings() -> Vec<Setting> {
                 opt(100, "100%", "Valve's own volume."),
             ],
         )
-        .start(100),
+        .start(100)
+        .stock(100),
         row(
             "bind",
             Sound,
@@ -438,14 +444,14 @@ fn mods() -> Vec<Mod> {
         m(
             "Sound update cap",
             Fps,
-            "Updates positional sound less often. Not audible.",
+            "Less work for the processor. You can't hear it.",
             "+9.7%",
             false,
         ),
         m(
             "HUD++",
             Fps,
-            "CompLock's faster HUD, with 4:3 fixes.",
+            "A cleaner HUD with cooldowns and timers. Costs less FPS.",
             "+7.9%",
             true,
         ),
@@ -505,7 +511,13 @@ fn mods() -> Vec<Mod> {
             "",
             false,
         ),
-        m("Thicker outlines", Qol, "Thicker outlines. DX11 only.", "", false),
+        m(
+            "Thicker outlines",
+            Qol,
+            "Thicker outlines around heroes. No effect with Vulkan.",
+            "",
+            false,
+        ),
         m(
             "Alive counter (R6 style)",
             Qol,
@@ -536,15 +548,15 @@ fn mods() -> Vec<Mod> {
         ),
         extra(
             "No music, quieter guns",
-            "No music, quieter deaths, your own gun 5 dB quieter.",
+            "No music, quieter deaths, and your own gun a bit quieter.",
         ),
-        extra("Kill sounds", "Quake kill sounds."),
+        extra("Kill sounds", "The Quake announcer calls your kill streaks."),
         Mod {
             at: vec!["4:3".to_string(), "5:4".to_string()],
             ..m(
                 "4:3 menu fixes",
                 Qol,
-                "Builds editor, draft, profile, Watch page, scoreboard.",
+                "For 4:3 screens: makes the menus fit.",
                 "",
                 false,
             )
@@ -562,6 +574,17 @@ pub(crate) fn row_mods() -> BTreeMap<String, String> {
     .into_iter()
     .map(|(k, v)| (k.to_string(), v.to_string()))
     .collect()
+}
+
+/// Deadlock's own value among the choices of a row that only the pack knows, by the pack's id of the row.
+/// The pack's manifest has the values themselves; `tests/stock.rs` holds them against Deadlock's.
+pub(crate) fn stock(see: &str) -> Option<Val> {
+    let value = match see {
+        "enemies" | "inputs" => "normal",
+        "far" | "heroes" | "effects" | "glow" | "shadows" => "on",
+        _ => return None,
+    };
+    Some(Val::text(value))
 }
 
 /// Where the figures come from, for a pack that doesn't say.
@@ -585,9 +608,12 @@ impl Pack {
             measured: false,
             skins: Vec::new(),
             row_mod: row_mods(),
+            renamed: Vec::new(),
             sol_colors: Vec::new(),
             sol_stale: false,
             fps_limit: None,
+            vsync: false,
+            render_scale: None,
             version: String::new(),
             pack: String::new(),
             pack_in_game: String::new(),

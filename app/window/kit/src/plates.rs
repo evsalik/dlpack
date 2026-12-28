@@ -7,21 +7,25 @@ use gpui::{
     prelude::*,
 };
 
-use crate::motion::{Bez, PRESS_MS, PRESSED_SCALE};
+use crate::link::{Posed, press_share};
 use crate::paint::painted;
 use crate::reader::{Reader, said, words};
 use crate::root::{Touch, ring, stop};
 use crate::scale::{Place, screen, z, zoom};
+use crate::signs;
 use crate::state::{Key, Kit};
 use crate::switch::{Note, explanation, note_words, pointed_note, row_light, row_light_strength};
 use crate::text::{Type, text};
-use crate::theme::{FILL, Fade, GOLD, INK, LINE, MID, WHITE, col, mix, thinned};
+use crate::theme::{FILL, Fade, GOLD, GREY, INK, LINE, MID, PLATE_DOWN, WHITE, col, mix, thinned};
 
 const PLATE: u64 = 0x9101;
 const PICKED: u64 = 0x9102;
 const GAME: u64 = 0x9103;
-const PRESS: u64 = 0x9104;
 const WAITS: u64 = 0x9105;
+const TURN: u64 = 0x9106;
+/// Between a picked choice's words and its arrow, and the arrow's box.
+const ARROW_GAP: f32 = 7.0;
+const ARROW: (f32, f32) = (10.0, 6.0);
 /// The first of the choices' own keys.
 const CHOICES: u64 = 16;
 
@@ -31,11 +35,15 @@ pub struct Choice {
     pub label: SharedString,
     /// Smaller, right behind the label: "lowest", "+2.1% FPS".
     pub small: Option<SharedString>,
+    /// Deadlock's own value: the mark behind the label.
+    pub stock: bool,
     /// What the foot line says while the pointer or the focus is on this one, in the place of
     /// what it says about the row.
     pub hint: Option<SharedString>,
     /// What a screen reader says about it after its name: "recommended, in your game now".
     pub described: Option<SharedString>,
+    /// Its figures all have one width, so that a number that changes leaves the plate as wide.
+    pub even: bool,
 }
 
 impl Choice {
@@ -43,8 +51,23 @@ impl Choice {
         Self {
             label: label.into(),
             small: None,
+            stock: false,
             hint: None,
             described: None,
+            even: false,
+        }
+    }
+    /// For a number that changes under the hand: see [`Choice::even`].
+    pub fn even(mut self) -> Self {
+        self.even = true;
+        self
+    }
+    /// The label's and the small words' styles.
+    fn types(&self) -> (Type, Type) {
+        if self.even {
+            (Type::BODY.even(), Type::SMALL.even())
+        } else {
+            (Type::BODY, Type::SMALL)
         }
     }
     pub fn small(mut self, small: impl Into<SharedString>) -> Self {
@@ -53,6 +76,10 @@ impl Choice {
     }
     pub fn hint(mut self, hint: impl Into<SharedString>) -> Self {
         self.hint = Some(hint.into());
+        self
+    }
+    pub fn stock(mut self, stock: bool) -> Self {
+        self.stock = stock;
         self
     }
     pub fn described(mut self, words: impl Into<SharedString>) -> Self {
@@ -85,10 +112,15 @@ pub struct Plates {
     fade: Fade,
     waiting: bool,
     on_pick: Option<Pick>,
+    on_tune: Option<Pick>,
+    tuning: bool,
+    posed: Option<Posed>,
 }
 
 impl Plates {
     pub const HEIGHT: f32 = 32.0;
+    /// How much wider the picked choice is with [`Plates::on_tune`]: its arrow and the gap before it.
+    pub const ARROW_ROOM: f32 = ARROW_GAP + ARROW.0;
 
     pub fn new(id: impl Into<ElementId>) -> Self {
         Self {
@@ -102,6 +134,9 @@ impl Plates {
             fade: Fade::none(),
             waiting: false,
             on_pick: None,
+            on_tune: None,
+            tuning: false,
+            posed: None,
         }
     }
     pub fn choice(mut self, choice: impl Into<Choice>) -> Self {
@@ -153,6 +188,26 @@ impl Plates {
         self
     }
 
+    /// The picked choice opens something that fine-tunes it: it has an arrow behind its words, lights
+    /// up under the pointer, and a press on it (or Enter or Space) calls this with its number. A screen
+    /// reader hears it as a button that is expanded or not ([`Plates::tuning`]). The other choices are
+    /// as ever.
+    pub fn on_tune(mut self, f: impl Fn(&usize, &mut Window, &mut App) + 'static) -> Self {
+        self.on_tune = Some(Rc::new(f));
+        self
+    }
+    /// What [`Plates::on_tune`] opens is open: the arrow points up.
+    pub fn tuning(mut self, open: bool) -> Self {
+        self.tuning = open;
+        self
+    }
+    /// The picked choice held in one state, for the gallery's picture.
+    #[doc(hidden)]
+    pub fn posed(mut self, posed: Option<Posed>) -> Self {
+        self.posed = posed;
+        self
+    }
+
     /// The hint of the choice the pointer is on.
     fn pointed_hint(&self, kit: &Kit) -> Option<SharedString> {
         let key = Key::new(&self.id);
@@ -168,7 +223,8 @@ impl Plates {
     pub fn tall(&self) -> f32 {
         choices_height(&self.choices)
     }
-    /// The width the group will have, in px of the design.
+    /// The width the group will have, in px of the design. With [`Plates::on_tune`] it is
+    /// [`Plates::ARROW_ROOM`] more.
     pub fn width(kit: &Kit, window: &Window, choices: &[Choice]) -> f32 {
         Self::width_by(choices, &|words, ty| kit.width(window, words, ty))
     }
@@ -209,8 +265,40 @@ fn label_top(choice: &Choice, tall: f32) -> f32 {
 }
 
 fn choice_width(c: &Choice, width: &dyn Fn(&str, Type) -> f32) -> f32 {
-    let small = c.small.as_ref().map_or(0.0, |s| 5.0 + width(s, Type::SMALL));
-    width(&c.label, Type::BODY) + small + 24.0
+    let (label, small_ty) = c.types();
+    let small = c.small.as_ref().map_or(0.0, |s| 5.0 + width(s, small_ty));
+    let mark = if c.stock {
+        5.0 + width(STOCK, Type::SMALL)
+    } else {
+        0.0
+    };
+    width(&c.label, label) + small + mark + 24.0
+}
+
+/// The mark behind the label of Deadlock's own value.
+const STOCK: &str = "stock";
+
+/// Words of a choice that is pressed down.
+struct Pressed {
+    ty: Type,
+    /// From where the choice's words begin, in px of the design.
+    left: f32,
+    /// How much lower their line begins, so that they stay on their baseline.
+    down: f32,
+}
+
+impl Pressed {
+    /// Words in `ty` that begin at `left` of all the choice's words, which are `wide` together, `share` of
+    /// the way pressed down, at `scale`.
+    fn new(ty: Type, left: f32, wide: f32, share: f32, scale: f32) -> Self {
+        let small = ty.pressed(share);
+        let middle = wide / 2.0;
+        Self {
+            ty: small,
+            left: middle + (left - middle) * small.size / ty.size,
+            down: ty.beside(small, scale),
+        }
+    }
 }
 
 impl RenderOnce for Plates {
@@ -222,10 +310,17 @@ impl RenderOnce for Plates {
             share: self.fade.share * dim,
             ..self.fade
         };
+        let picked = self.picked.filter(|p| *p < self.choices.len());
+        // the picked one has an arrow, if it opens something
+        let arrowed = picked.filter(|_| self.on_tune.is_some());
         let widths: Vec<f32> = self
             .choices
             .iter()
-            .map(|c| choice_width(c, &|words, ty| kit.width(window, words, ty)))
+            .enumerate()
+            .map(|(i, c)| {
+                let arrow = if Some(i) == arrowed { Self::ARROW_ROOM } else { 0.0 };
+                choice_width(c, &|words, ty| kit.width(window, words, ty)) + arrow
+            })
             .collect();
         let mut lefts = Vec::with_capacity(widths.len());
         let mut x = 0.0;
@@ -235,7 +330,6 @@ impl RenderOnce for Plates {
         }
         let total = (x - 2.0).max(0.0);
         let tall = choices_height(&self.choices);
-        let picked = self.picked.filter(|p| *p < widths.len());
         // the one the keyboard is on
         let stands = picked.unwrap_or(0);
 
@@ -244,7 +338,16 @@ impl RenderOnce for Plates {
             let l = lefts[p].round();
             kit.strip(key.part(PLATE), l, l + widths[p].round())
         });
-        let plate = fade.solid(col(FILL));
+        let posed = self.posed;
+        let pointed = |i: usize| {
+            !self.waiting
+                && (kit.hovered(key.part(i as u64 + CHOICES))
+                    || (Some(i) == arrowed && posed == Some(Posed::Pointer)))
+        };
+        // the plate of one that opens something lights up under the pointer
+        let plate_lit = arrowed.map_or(0.0, |p| kit.light(key.part(p as u64 + CHOICES), pointed(p)));
+        let plate = fade.solid(mix(col(FILL), col(PLATE_DOWN), plate_lit));
+        let rise = kit.fade_keys(key.part(TURN), if self.tuning { -1.0 } else { 1.0 });
         let game = self.in_game.filter(|g| *g < widths.len());
         let game_share = kit.fade_keys(
             key.part(GAME),
@@ -301,25 +404,25 @@ impl RenderOnce for Plates {
             .child(under);
         for (i, choice) in self.choices.iter().enumerate() {
             let k = key.part(i as u64 + CHOICES);
-            let lit = kit.fade(k, if kit.hovered(k) && !self.waiting { 1.0 } else { 0.0 });
+            let lit = kit.light(k, pointed(i));
+            let tunes = Some(i) == arrowed;
             let chosen = kit.fade_keys(k.part(PICKED), if Some(i) == picked { 1.0 } else { 0.0 });
-            let colour = fade.ink(mix(col(MID), col(INK), lit.max(chosen)));
-            // pressed: the word comes 3 % closer to its middle. GPUI cannot scale text, so only its place moves.
-            let down = kit.tween(
-                k.part(PRESS),
-                if kit.pressed(k) && !self.waiting { 1.0 } else { 0.0 },
-                PRESS_MS,
-                Bez::OUT,
-                kit.keys(),
-            );
-            let label_w = widths[i] - 24.0;
-            let squeeze = (1.0 - PRESSED_SCALE as f32) * down * label_w / 2.0;
+            let mut colour = mix(col(MID), col(INK), lit.max(chosen));
+            if tunes {
+                colour = mix(colour, col(WHITE), lit);
+            }
+            let colour = fade.ink(colour);
+            // pressed: the words shrink to 97 % around their middle, as on the page, so that the press is
+            // seen before the button is let go
+            let down = press_share(&kit, k);
+            let scale = zoom() * screen();
+            let (label_ty, small_ty) = choice.types();
+            let label = Pressed::new(label_ty, 0.0, widths[i] - 24.0, down, scale);
             let small = choice.small.as_deref().unwrap_or_default();
             let mut one = div()
                 .id(("choice", i))
-                .role(Role::RadioButton)
+                .role(if tunes { Role::Button } else { Role::RadioButton })
                 .aria_label(said([&*choice.label, small]))
-                .aria_toggled(Toggled::from(Some(i) == picked))
                 .aria_position_in_set(i + 1)
                 .aria_disabled(self.waiting)
                 .absolute()
@@ -328,18 +431,51 @@ impl RenderOnce for Plates {
                 .w(z(widths[i]))
                 .h(z(tall))
                 .child(
-                    text(choice.label.clone(), Type::BODY, colour)
+                    text(choice.label.clone(), label.ty, colour)
                         .absolute()
-                        .left(z(12.0 + squeeze))
-                        .at(label_top(choice, tall)),
+                        .left(z(12.0 + label.left))
+                        .at(label_top(choice, tall) + label.down),
                 );
             if let Some(small) = &choice.small {
-                let lw = kit.width(window, &choice.label, Type::BODY);
+                let lw = kit.width(window, &choice.label, label_ty);
+                let words = Pressed::new(small_ty, lw + 5.0, widths[i] - 24.0, down, scale);
                 one = one.child(
-                    text(small.clone(), Type::SMALL, colour)
+                    text(small.clone(), words.ty, colour)
                         .absolute()
-                        .left(z(12.0 + lw + 5.0 - squeeze))
-                        .at(small_top(zoom() * screen())),
+                        .left(z(12.0 + words.left))
+                        .at(small_top(scale) + words.down),
+                );
+            }
+            if !tunes {
+                one = one.aria_toggled(Toggled::from(Some(i) == picked));
+            }
+            if tunes {
+                let ink = fade.ink(mix(col(MID), col(INK), lit));
+                let (wide, shrink) = (widths[i], 1.0 - 0.03 * down);
+                let at = (wide - 12.0 - ARROW.0, (tall - ARROW.1) / 2.0);
+                let arrow = painted(move |b| {
+                    let place = |x: f32, y: f32| {
+                        let (mx, my) = (wide / 2.0, tall / 2.0);
+                        (mx + (x - mx) * shrink, my + (y - my) * shrink)
+                    };
+                    signs::draw(b, &signs::unfolds(rise), at, place, ink);
+                });
+                one = one.child(arrow);
+            }
+            // behind the label and its small words, on their baseline and darker than they are
+            if choice.stock {
+                let small = choice
+                    .small
+                    .as_ref()
+                    .map_or(0.0, |s| 5.0 + kit.width(window, s, choice.types().1));
+                let lw = kit.width(window, &choice.label, choice.types().0) + small;
+                let words = Pressed::new(Type::SMALL, lw + 5.0, widths[i] - 24.0, down, scale);
+                let top = label_top(choice, tall) + Type::BODY.beside(Type::SMALL, scale);
+                one = one.child(
+                    text(STOCK, words.ty, fade.ink(col(GREY)))
+                        .absolute()
+                        .left(z(12.0 + words.left))
+                        .at(top + words.down),
                 );
             }
             if let Some(described) = &choice.described {
@@ -350,19 +486,20 @@ impl RenderOnce for Plates {
                     // the group has the keyboard, and this one is what is read
                     one = one.aria_active_descendant();
                 }
-                let by_reader = self.on_pick.clone();
-                one = one.pressed_by_reader(move |window, cx| {
-                    if Some(i) != picked
-                        && let Some(f) = &by_reader
-                    {
+                // a press picks another one, or opens what the picked one opens
+                let press = if Some(i) != picked {
+                    self.on_pick.clone()
+                } else {
+                    self.on_tune.clone()
+                };
+                let by_reader = press.clone();
+                one = one.opened_by_reader(tunes.then_some(self.tuning), move |window, cx| {
+                    if let Some(f) = &by_reader {
                         f(&i, window, cx);
                     }
                 });
-                let on_pick = self.on_pick.clone();
                 one = one.cursor_pointer().touch(k, cx).on_click(move |_, window, cx| {
-                    if Some(i) != picked
-                        && let Some(f) = &on_pick
-                    {
+                    if let Some(f) = &press {
                         f(&i, window, cx);
                     }
                 });
@@ -385,12 +522,21 @@ impl RenderOnce for Plates {
                     .child(ring(8.0, 3.0)),
             );
         }
-        let on_pick = self.on_pick;
+        let (on_pick, on_tune) = (self.on_pick, self.on_tune);
         let n = widths.len();
         group
             .track_focus(&focus.handle)
             .reached(&focus.handle)
             .on_key_down(move |ev, window, cx| {
+                if matches!(ev.keystroke.key.as_str(), "enter" | "space")
+                    && let (Some(p), Some(f)) = (picked, &on_tune)
+                {
+                    cx.stop_propagation();
+                    if !ev.is_held {
+                        f(&p, window, cx);
+                    }
+                    return;
+                }
                 // past the last one comes the first, as with the page's choices
                 let to = match ev.keystroke.key.as_str() {
                     // none is picked: the one the ring is on
@@ -450,7 +596,7 @@ pub(crate) fn row_head(
         } else {
             Type::NOTE
         };
-        let colour = fade.ink(col(if note.strong { GOLD } else { MID }));
+        let colour = fade.ink(col(note.colour()));
         head.push(
             note_words(row, n, note, ty, colour, cx)
                 .absolute()
@@ -481,6 +627,7 @@ pub struct ChoiceRow {
     hint: Option<SharedString>,
     fade: Fade,
     waiting: bool,
+    unlit: bool,
 }
 
 impl ChoiceRow {
@@ -501,7 +648,14 @@ impl ChoiceRow {
             hint: None,
             fade: Fade::none(),
             waiting: false,
+            unlit: false,
         }
+    }
+    /// The row has no light of its own under the pointer: the screen lights it together with what
+    /// stands under it ([`crate::row_light`]).
+    pub fn unlit(mut self, unlit: bool) -> Self {
+        self.unlit = unlit;
+        self
     }
     /// The whole name for a screen reader, where the one on the screen was cut.
     pub fn called(mut self, name: impl Into<SharedString>) -> Self {
@@ -583,8 +737,8 @@ impl RenderOnce for ChoiceRow {
             .or_else(|| pointed_note(&kit, key, &self.notes))
             .or(self.hint);
         let hovered = kit.hovered(key);
-        let light = row_light_strength(&kit, key, hovered, false);
-        let hover_share = kit.fade(key, if hovered { 1.0 } else { 0.0 });
+        let light = row_light_strength(&kit, key, hovered && !self.unlit, false);
+        let hover_share = kit.light(key, hovered);
         let name_colour = if self.waiting {
             fade.ink(col(MID))
         } else {
@@ -633,11 +787,22 @@ impl RenderOnce for ChoiceRow {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::motion::{Bez, PRESS_MS};
     use crate::scale::half_up;
 
     // Chrome with the page's own style sheet, one row with "Brighter +2.1% FPS", at five scalings: how
     // high the choice is, and by how many rows the gain's letters and the row's name stand lower than
     // they would in a row of plain choices.
+    #[test]
+    fn the_stock_mark_widens_a_choice_and_leaves_its_height() {
+        let words = |text: &str, _: Type| 8.0 * text.len() as f32;
+        let plain = [Choice::new("Normal")];
+        let marked = [Choice::new("Normal").stock(true)];
+        let wider = Plates::width_by(&marked, &words) - Plates::width_by(&plain, &words);
+        assert_eq!(wider, 5.0 + 8.0 * 5.0);
+        assert_eq!(choices_height(&marked), Plates::HEIGHT);
+    }
+
     #[test]
     fn choices_with_a_gain_are_as_high_as_the_page_had_them() {
         let page = [(1.0, 33.0), (1.25, 40.0), (1.5, 49.0), (1.75, 57.0), (2.0, 65.0)];
@@ -653,6 +818,34 @@ mod tests {
             let under_label = (small_top(scale) - 5.0) * scale;
             assert_eq!(under_label.round(), lower, "at {scale}");
         }
+    }
+
+    #[test]
+    fn pressed_words_shrink_around_their_middle_and_stay_on_their_baseline() {
+        // "Brighter +2.1% FPS": 55 px, a gap of 5, 60 px
+        for scale in [1.0, 1.25, 1.5, 1.75, 2.0] {
+            let label = |share| Pressed::new(Type::BODY, 0.0, 120.0, share, scale);
+            let gain = |share| Pressed::new(Type::SMALL, 60.0, 120.0, share, scale);
+            assert_eq!(
+                (label(0.0).ty, label(0.0).left, label(0.0).down),
+                (Type::BODY, 0.0, 0.0)
+            );
+            assert!((label(1.0).ty.size - 15.0 * 0.97).abs() < 1e-4);
+            assert!((label(1.0).left - 1.8).abs() < 1e-3);
+            // it begins in the middle, and stays there
+            assert_eq!((gain(0.0).left, gain(1.0).left), (60.0, 60.0));
+            for (words, ty) in [(label(1.0), Type::BODY), (gain(1.0), Type::SMALL)] {
+                let row = words.down * scale + words.ty.baseline_on_screen(scale);
+                assert!((row - ty.baseline_on_screen(scale)).abs() < 1e-3, "at {scale}");
+            }
+        }
+    }
+
+    // the letters have another size in the first picture after a press, 5 to 8 ms later on the laptop
+    #[test]
+    fn a_press_is_seen_in_its_first_picture() {
+        let share = |ms: f64| Bez::OUT.at(ms / PRESS_MS) as f32;
+        assert!(Type::BODY.pressed(share(5.0)).size < Type::BODY.size);
     }
 
     // "Bilinear" beside "16x about -2% FPS", in a row that begins on a whole pixel

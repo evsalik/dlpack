@@ -3,6 +3,7 @@ use crate::addons::{self, AddonPlan};
 use crate::autoexec;
 use crate::context::{Carry, Context};
 use crate::env::Env;
+use crate::exact;
 use crate::gameinfo;
 use crate::maps::{self, MapAction, MapClass, MapPlan};
 use crate::model::ModEntry;
@@ -10,7 +11,7 @@ use crate::ps::{self, CiMap, eq_ci, list, long_of, prop, str_of, truthy};
 use crate::quality;
 use crate::variants;
 use crate::video::{self, Values};
-use regex::Regex;
+use regex_lite::Regex;
 use serde_json::Value;
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
@@ -22,6 +23,8 @@ pub struct State {
     pub mods: Vec<ModEntry>,
     /// "pakNN_dir.vpk" -> keep.
     pub keep_foreign: CiMap<bool>,
+    /// "pakNN_dir.vpk" -> the name the log gives a mod of the player's own, instead of its description.
+    pub foreign_titles: CiMap<String>,
     /// "keep", "preset" or "custom".
     pub res_mode: String,
     pub res_w: String,
@@ -34,6 +37,7 @@ pub struct State {
     pub bind_on: bool,
     pub tp_mode: String,
     pub farz_mode: String,
+    pub farz_own: Option<String>,
     pub mapext_mode: String,
     pub lighting: String,
     pub sol_version: Option<String>,
@@ -70,6 +74,8 @@ pub struct Plan {
     pub hideout_fix: bool,
     /// "1x", "1.5x" or "2x", for the install record.
     pub outline_width: String,
+    /// What the log of the install says before it begins.
+    pub log: Vec<String>,
 }
 
 /// .NET Framework's "N1"/"N2": 15 significant digits first, then round half away from zero.
@@ -120,6 +126,7 @@ pub fn build(ctx: &Context, manifest: &Value, state: &State, env: &Env) -> Plan 
     let mut errors: Vec<String> = Vec::new();
     let mut notes: Vec<String> = Vec::new();
     let mut review: Vec<String> = Vec::new();
+    let mut log: Vec<String> = Vec::new();
     for f in ["gameinfo.gi", "video.txt", "autoexec.cfg"] {
         if !leaf_exists(&pack_dir.join(f)) {
             errors.push(format!("pack\\{f} is missing from the bundle."));
@@ -269,7 +276,8 @@ pub fn build(ctx: &Context, manifest: &Value, state: &State, env: &Env) -> Plan 
             } else {
                 "kept".to_string()
             };
-            review.push(format!("    {:<15} {}: {}", f.name, f.label, what));
+            let title = state.foreign_titles.get(&f.name).unwrap_or(&f.label);
+            review.push(format!("    {:<15} {title}: {}", f.name, what));
             if f.keep {
                 for c in &f.conflicts {
                     let who = if c.yours_wins {
@@ -403,7 +411,7 @@ pub fn build(ctx: &Context, manifest: &Value, state: &State, env: &Env) -> Plan 
         }
     }
 
-    // Far Z and map extents: recommended, the player's own, or the game's default.
+    // Far Z and map extents: recommended, the player's own, the game's default, or for Far Z an exact number.
     let mut dist_lines: Vec<String> = Vec::new();
     for (name, mode) in [("r_farz", &state.farz_mode), ("r_mapextents", &state.mapext_mode)] {
         let Some(pack_v) = ctx.pack_gi.get(name) else {
@@ -411,7 +419,22 @@ pub fn build(ctx: &Context, manifest: &Value, state: &State, env: &Env) -> Plan 
         };
         let user_v = ctx.user_gi.get(name);
         let was = user_v.map_or("not set", String::as_str);
-        if eq_ci(mode, "keep") {
+        // checked against the pack's stretch once more: a pick can be from before the pack changed
+        let own =
+            (name == "r_farz" && eq_ci(mode, "own")).then(|| state.farz_own.as_deref().unwrap_or_default());
+        let number = own.and_then(|n| exact::of(manifest, "farz")?.picked(&format!("={n}")));
+        if let (Some(n), None) = (own, number) {
+            log.push(format!(
+                "farz: {n} is not on the pack's stretch, so the recommended {pack_v} is written."
+            ));
+        }
+        if let Some(n) = number {
+            let n = exact::text(n);
+            dist_lines.push(format!(
+                "  {name:<14} {n}  (your exact value; recommended: {pack_v}; was: {was})"
+            ));
+            gi_set.insert(name, n);
+        } else if eq_ci(mode, "keep") {
             if let Some(v) = user_v {
                 gi_set.insert(name, v.clone());
                 dist_lines.push(format!("  {name:<14} {v}  (yours kept; recommended: {pack_v})"));
@@ -440,6 +463,11 @@ pub fn build(ctx: &Context, manifest: &Value, state: &State, env: &Env) -> Plan 
         gi_set.insert(name, v.clone());
     }
     comment.extend(gfx.off.iter().cloned());
+    log.append(&mut gfx.log);
+    // a line the pack's file doesn't have goes in only with a value that needs it, so the next install leaves it out
+    for (after, name, value) in &gfx.new_lines {
+        pack_gameinfo = gameinfo::with_line(&pack_gameinfo, after, name, value);
+    }
 
     // Hideout fix: some lines switched off here and in autoexec.cfg, some video.txt values set.
     let hideout = if state.hideout_fix {
@@ -984,6 +1012,7 @@ pub fn build(ctx: &Context, manifest: &Value, state: &State, env: &Env) -> Plan 
         graphics: gfx.picks,
         hideout_fix: hideout.is_some(),
         outline_width: width,
+        log,
     }
 }
 
