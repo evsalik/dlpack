@@ -265,3 +265,23 @@ Mouse wheel down: instant air dash + bhop	Колесо вниз: дэш в во�
 No particle limit	Без лимита частиц
 Measured on one PC, the mods by CompLock. Yours can differ.	Замерено на одном ПК, моды: по тестам CompLock. У вас может отличаться.
 Measured on one PC. Yours can differ.	Замерено на одном ПК. У вас может отличаться.
+# the five HUD mods (pack 6.12.0)
+Charge seconds	Секунды заряда
+Seconds until your next ability charge.	Секунды до следующего заряда способности.
+Shows the seconds until your next ability charge, right above the game's charge bar. When no charge is left, the icon itself shows them, as in the game. Can't be used together with Complock Addons.	Показывает секунды до следующего заряда способности прямо над игровой полоской заряда. Когда зарядов нет, их показывает сама иконка, как в игре. Не работает вместе с Complock Addons.
+Turret and doorway seconds	Секунды турелей и дверей
+Seconds left on turrets, the Doorway and Rem's helpers.	Сколько секунд осталось у турелей, дверей и помощников Рем.
+Shows the seconds left in the small round icons above an ability, where the game only draws a ring: McGinnis's turrets, The Doorman's Doorway and Rem's helpers.	Показывает оставшиеся секунды в маленьких круглых значках над способностью, где игра рисует только кольцо: турели МакГиннис, двери Швейцара и помощники Рем.
+Plain stack numbers	Простые числа стаков
+Ability stacks in plain white, without the gray circle.	Стаки способностей простым белым, без серого круга.
+An ability's stack count in clear white at the foot of its icon. The gray circle behind it and the jump at every new stack are gone. Can't be used together with Complock Addons.	Число стаков способности чистым белым внизу иконки. Серый круг за ним и прыжок при каждом новом стаке убраны. Не работает вместе с Complock Addons.
+Healing cut	Срезанное лечение
+How much your healing is cut, above your health.	Насколько срезано ваше лечение, над здоровьем.
+Shows how much your healing is cut, such as "-40%", above your health number. It is there only while something cuts it, and it is the same number as in the game's own stats.	Показывает над числом здоровья, насколько срезано лечение, например «-40%». Видно только пока что-то его срезает, и это то же число, что в статистике игры.
+Souls per minute	Души в минуту
+Your souls per minute, beside your soul count.	Ваши души в минуту рядом со счётом душ.
+Shows your souls per minute so far, such as "620/min", after your soul count. It starts at 1:00 and stays off in Street Brawl. Selling an item doesn't lower it.	Показывает после счёта душ, сколько вы получаете в минуту, например «620/min». Появляется с 1:00 и не показывается в Street Brawl. Продажа предмета число не снижает.
+A few small checks a second in a fight; not measured (estimate).	Несколько мелких проверок в секунду в бою; не замерялось (оценка).
+A few small checks a second; not measured (estimate).	Несколько мелких проверок в секунду; не замерялось (оценка).
+One small check every 2 seconds; not measured (estimate).	Одна мелкая проверка раз в 2 секунды; не замерялось (оценка).
+Only changes the look of one number.	Меняет только вид одного числа.
