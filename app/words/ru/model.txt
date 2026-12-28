@@ -309,3 +309,5 @@ For 4:3 screens: makes the menus fit.	Для экранов 4:3: меню пом
 Show it	Показать
 Install again	Установить снова
 Extras	Дополнения
+# Project Sol keeps the snow
+With Project Sol the snow stays on the ground.	С Project Sol снег остаётся лежать.

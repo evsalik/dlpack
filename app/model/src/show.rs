@@ -334,7 +334,7 @@ impl Model {
                 about = t(&d.about)
             )
         } else if d.id == "snow" && p.snow_stays(s) && p.usable(s, &d.id) {
-            "With Project Sol the snow stays on the ground.".to_string()
+            t("With Project Sol the snow stays on the ground.").to_string()
         } else if let Some(more) = d.more.as_ref().filter(|m| !m.is_empty()) {
             t(more).to_string()
         } else if d.explained || (told_above && self.tell_of(d) == d.about) {
