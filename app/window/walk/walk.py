@@ -402,6 +402,14 @@ class Walk:
     def go(self):
         return self.act({'flow': 'go'})
 
+    def mod_keys(self):
+        """The keys of the mods on the open Mods tab."""
+        rows = self.app.send('view')['view']['rows']['rows']
+        keys = [key for row in rows for kind, key in row['key'].items() if kind.lower() == 'mod']
+        if len(keys) < 2:
+            raise Broken('fewer than two mods on the screen')
+        return keys
+
     def own_mods(self):
         """The keys of the player's own mods on the open "Your mods" tab."""
         rows = self.app.send('view')['view']['rows']['rows']
@@ -500,7 +508,10 @@ def changes(w):
     w.start('own', 'changes')
     w.link('clean').shot('start-clean-switched')
     w.link('clean')
-    w.toggle('mods').act('groupAll').toggle('mods')
+    w.toggle('mods')
+    for key in w.mod_keys()[:2]:
+        w.act({'mod': key})
+    w.toggle('mods')
     w.toggle('yours')
     w.act({'skin': w.own_mods()[0]})
     w.toggle('yours').shot('start-changed')
