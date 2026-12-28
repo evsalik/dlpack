@@ -333,6 +333,8 @@ impl Model {
                 degrees = Pack::degrees(s.fov()),
                 about = t(&d.about)
             )
+        } else if d.id == "snow" && p.snow_stays(s) && p.usable(s, &d.id) {
+            "With Project Sol the snow stays on the ground.".to_string()
         } else if let Some(more) = d.more.as_ref().filter(|m| !m.is_empty()) {
             t(more).to_string()
         } else if d.explained || (told_above && self.tell_of(d) == d.about) {
@@ -422,6 +424,8 @@ impl Model {
             .iter()
             // no size twice
             .filter(|o| !is_now(&o.id.to_string()))
+            // Project Sol is never offered without snow on the ground
+            .filter(|o| !(d.id == "snow" && self.pack.snow_stays(s) && o.id.is("off")))
             .map(|o| {
                 let value = o.id.to_string();
                 let recommended = d.rec != Rec::None && Pack::good(d, Some(&o.id));
@@ -811,7 +815,10 @@ impl Model {
                     ("solc", Kind::Choice),
                     ("low", Kind::Switch),
                 ] {
-                    add(id, kind, &mut rows, &mut told);
+                    // a pack with one release of Sol leaves nothing to choose
+                    if id != "solv" || p.by(id).is_some_and(|d| d.opts.len() > 1) {
+                        add(id, kind, &mut rows, &mut told);
+                    }
                 }
                 add("snow", Kind::Choice, &mut rows, &mut told);
             }

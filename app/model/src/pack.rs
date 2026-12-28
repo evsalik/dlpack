@@ -245,6 +245,7 @@ pub struct Pack {
     pub sol_colors: Vec<SolColor>,
     /// A Sol map in the game is for an older version of the game's map.
     pub sol_stale: bool,
+    pub sol_snow_stays: bool,
     /// The player's own FPS limit, when it differs from the pack's.
     pub fps_limit: Option<String>,
     /// VSync is on in the game.

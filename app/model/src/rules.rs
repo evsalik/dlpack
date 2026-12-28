@@ -197,6 +197,11 @@ impl Pack {
             && (self.by(id).is_none_or(|d| d.needs.as_deref() != Some("low")) || s.is("low", "on"))
     }
 
+    /// Project Sol is picked, and the pack keeps snow under it.
+    pub fn snow_stays(&self, s: &Picks) -> bool {
+        self.sol_snow_stays && s.is("light", "sol")
+    }
+
     /// What the row stands at. None where the setup says nothing.
     pub fn value(&self, s: &Picks, id: &str) -> Option<Val> {
         let d = self.by(id)?;
@@ -223,6 +228,10 @@ impl Pack {
         }
         if id == "preset" {
             return Some(Val::text(self.preset_of(s)));
+        }
+        // Project Sol's snow always lies on the ground, whatever was picked for the other lightings
+        if id == "snow" && self.snow_stays(s) && s.is("snow", "off") {
+            return Some(Val::text("ground"));
         }
         match name {
             None => s.get(id).cloned(),

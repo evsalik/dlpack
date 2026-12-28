@@ -31,6 +31,7 @@ impl Pack {
         pack.fps_now = setup.fps_now;
         pack.newer = setup.newer;
         pack.sol_stale = setup.sol_stale;
+        pack.sol_snow_stays = setup.sol_snow_stays;
         pack.path = setup.path.clone();
         pack.backup = setup.backup.clone();
         pack.fps_limit = setup.fps_limit.clone();

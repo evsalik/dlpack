@@ -657,6 +657,7 @@ impl Session {
                 })
                 .collect(),
             sol_colors_about: str_of(maps::sol(&self.pack.manifest).and_then(|s| prop(s, "colorsAbout"))),
+            sol_snow_stays: maps::sol_snow_stays(&self.pack.manifest),
             resolutions: Vec::new(),
             choices: Value::Null,
             yours: BTreeMap::new(),
@@ -1151,6 +1152,8 @@ pub struct Setup {
     pub sol_versions: Vec<String>,
     pub sol_colors: Vec<SolColor>,
     pub sol_colors_about: String,
+    /// The pack never puts Project Sol in without snow on the ground.
+    pub sol_snow_stays: bool,
     /// The pack's resolution presets, "WIDTHxHEIGHT".
     pub resolutions: Vec<String>,
     /// The page's setup as found, or null without a game folder.

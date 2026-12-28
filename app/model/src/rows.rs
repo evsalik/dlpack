@@ -616,6 +616,7 @@ impl Pack {
             renamed: Vec::new(),
             sol_colors: Vec::new(),
             sol_stale: false,
+            sol_snow_stays: false,
             fps_limit: None,
             vsync: false,
             render_scale: None,

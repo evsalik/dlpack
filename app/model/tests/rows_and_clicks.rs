@@ -245,6 +245,33 @@ fn a_row_that_needs_another_waits_and_takes_no_click() {
 }
 
 #[test]
+fn with_project_sol_there_is_no_choice_without_snow() {
+    let mut m = model(true, |s| s["solSnowStays"] = json!(true));
+    m.apply(Action::Toggle(Panel::Map));
+    m.apply(pick("snow", "off"));
+    let offered = |m: &Model| match row(m, "snow").control {
+        Control::Choice(c) => c
+            .options
+            .iter()
+            .map(|o| (o.value.to_string(), o.picked))
+            .collect::<Vec<_>>(),
+        _ => panic!("snow is a choice"),
+    };
+    m.apply(pick("light", "sol"));
+    assert_eq!(
+        offered(&m),
+        [("ground".to_string(), true), ("falling".to_string(), false)]
+    );
+    assert_eq!(
+        row(&m, "snow").hint.text,
+        "With Project Sol the snow stays on the ground."
+    );
+    // the pick for the other lightings is still there
+    m.apply(pick("light", "brighter"));
+    assert_eq!(offered(&m)[0], ("off".to_string(), true));
+}
+
+#[test]
 fn a_row_of_the_preset_picked_on_its_own_makes_it_a_mix_of_ones_own() {
     let mut m = model(true, |_| {});
     m.apply(Action::Toggle(Panel::Graphics));

@@ -35,6 +35,8 @@ pub struct Setup {
     pub sol_versions: Vec<String>,
     pub sol_colors: Vec<SolColor>,
     pub sol_colors_about: String,
+    /// The pack never puts Project Sol in without snow on the ground.
+    pub sol_snow_stays: bool,
     /// The pack's resolution presets, "WIDTHxHEIGHT".
     pub resolutions: Vec<String>,
     /// The setup as found in the game, None without a game folder.
