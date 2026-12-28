@@ -107,7 +107,6 @@ A run on `main` saves what it built, and a run every three days fills that again
 | Lighting | `light` | `game`, `brighter`, `sol` |
 | Low detail map | `low` | `off`, `on` |
 | Field of view | `fov` | `3`. The app cuts all smaller numbers out of it |
-| Sol version | `solv` | `1.2`, `1.1` |
 | Sol colours | `solc` | `today`, `richer`, `vibrant` |
 | Snow | `snow` | `off`, `ground`, `falling` |
 | Outline width | `thick` | `off`, `1`, `1.5`, `2` |

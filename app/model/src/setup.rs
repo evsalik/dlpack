@@ -32,7 +32,6 @@ pub struct Setup {
     pub sol: bool,
     /// A Sol map in the game is for an older version of the game's map.
     pub sol_stale: bool,
-    pub sol_versions: Vec<String>,
     pub sol_colors: Vec<SolColor>,
     pub sol_colors_about: String,
     /// The pack never puts Project Sol in without snow on the ground.

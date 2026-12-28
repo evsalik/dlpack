@@ -527,7 +527,6 @@ impl Session {
             _ => "game",
         }
         .into();
-        p.solv = w.sol_version.clone().unwrap_or_default();
         p.solc = w.sol_color.clone().unwrap_or_else(|| "today".into());
         p.low = on_off(map_there("pak04_dir.vpk"));
         p.snow = match w.snow_mode.as_str() {
@@ -647,7 +646,6 @@ impl Session {
             render_scale: None,
             sol: false,
             sol_stale: false,
-            sol_versions: Vec::new(),
             sol_colors: maps::sol_colors(&self.pack.manifest)
                 .iter()
                 .map(|c| SolColor {
@@ -739,7 +737,6 @@ impl Session {
             .map_or_else(|| "1920×1080".into(), |(x, y)| format!("{x}×{y}"));
         setup.sol = w.sol == SolOffer::Enabled;
         setup.sol_stale = maps::installed_sol_stale(&ctx.maps);
-        setup.sol_versions = w.sol_versions.clone();
         setup.resolutions = w.res_presets.iter().map(|(x, y)| format!("{x}x{y}")).collect();
         setup.fps_limit = w
             .rows
@@ -935,7 +932,6 @@ pub struct Choices {
     pub flash: String,
     pub thick: String,
     pub light: String,
-    pub solv: String,
     pub solc: String,
     pub low: String,
     pub snow: String,
@@ -1149,7 +1145,6 @@ pub struct Setup {
     pub sol_stale: bool,
     /// The Project Sol releases the pack offers, its colour choices, and what the colours are ("" when the pack
     /// doesn't say).
-    pub sol_versions: Vec<String>,
     pub sol_colors: Vec<SolColor>,
     pub sol_colors_about: String,
     /// The pack never puts Project Sol in without snow on the ground.
@@ -1792,9 +1787,6 @@ pub fn apply(ctx: &Context, pack: &Pack, env: &Env, c: &Choices) -> Window {
     }
     if c.light != "sol" || w.sol == SolOffer::Enabled {
         set(&mut w.lighting, &c.light, &["game", "brighter", "sol"]);
-    }
-    if w.sol_versions.contains(&c.solv) {
-        w.sol_version = Some(c.solv.clone());
     }
     if maps::sol_colors(manifest)
         .iter()

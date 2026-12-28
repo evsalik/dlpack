@@ -810,15 +810,8 @@ impl Model {
                         ..row
                     });
                 }
-                for (id, kind) in [
-                    ("solv", Kind::Choice),
-                    ("solc", Kind::Choice),
-                    ("low", Kind::Switch),
-                ] {
-                    // a pack with one release of Sol leaves nothing to choose
-                    if id != "solv" || p.by(id).is_some_and(|d| d.opts.len() > 1) {
-                        add(id, kind, &mut rows, &mut told);
-                    }
+                for (id, kind) in [("solc", Kind::Choice), ("low", Kind::Switch)] {
+                    add(id, kind, &mut rows, &mut told);
                 }
                 add("snow", Kind::Choice, &mut rows, &mut told);
             }

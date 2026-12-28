@@ -111,10 +111,6 @@ Brighter	Ярче
 CompLock's brighter, clearer map lighting.	Более яркое и чистое освещение карты от CompLock.
 Project Sol	Project Sol
 Daytime maps by Mesh82023. 1 GB, once. FPS not measured.	Дневные карты от Mesh82023. 1 ГБ, один раз. FPS не замерен.
-Sol version	Версия Sol
-Which release of Project Sol goes in.	Какой выпуск Project Sol ставить.
-The current release: a flat, overcast sky.	Текущий выпуск: ровное пасмурное небо.
-The release before: a cloudy sky and warmer light.	Прошлый выпуск: облачное небо и тёплый свет.
 Sol colours	Цвета Sol
 How strong the map's colours are. The textures stay the same.	Насколько насыщенные цвета на карте. Текстуры те же.
 Sol's own	Как у Sol

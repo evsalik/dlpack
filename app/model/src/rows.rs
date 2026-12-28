@@ -167,18 +167,6 @@ fn settings() -> Vec<Setting> {
             ],
         )
         .start("brighter"),
-        row(
-            "solv",
-            Map,
-            "Sol version",
-            "Which release of Project Sol goes in.",
-            vec![
-                opt("1.2", "1.2", "The current release: a flat, overcast sky."),
-                opt("1.1", "1.1", "The release before: a cloudy sky and warmer light."),
-            ],
-        )
-        .rec("1.2")
-        .only_sol(),
         Setting {
             explained: true,
             ..row(

@@ -18,7 +18,7 @@ fn setup(installed: bool, change: impl Fn(&mut Value)) -> Setup {
 
 fn pictures() -> Pictures {
     serde_json::from_value(json!({
-        "light": ["game", "brighter", "sol"], "solv": ["1.2", "1.1"], "solc": ["today", "richer", "vibrant"],
+        "light": ["game", "brighter", "sol"], "solc": ["today", "richer", "vibrant"],
         "low": ["off", "on"], "snow": ["off", "ground", "falling"], "thick": ["off", "1", "1.5", "2"],
         "see-far": ["off", "on"], "farz": ["6000", "default"], "preset": ["comp", "bal", "qual"],
         "textures": ["4", "2", "0"], "fov": ["3"], "mod-hud": ["off", "on"], "mod-flat-hp-bars": ["off", "on"],
@@ -148,7 +148,6 @@ fn project_sol_in_the_game() {
         s["choices"]["light"] = json!("sol");
     });
     assert_eq!(words(&m, &row("light")), pair("Now: Project Sol", "Brighter"));
-    assert_eq!(words(&m, &row("solv")), pair("Now: 1.2", "1.1"));
     // the recommended colours are the left side already, so the last choice comes
     assert_eq!(words(&m, &row("solc")), pair("Now: Sol's own", "Vibrant"));
 }
@@ -168,7 +167,6 @@ fn a_new_player_sees_the_plain_game_on_the_left() {
         id: "light".into(),
         value: "sol".into(),
     });
-    assert_eq!(words(&m, &row("solv")), pair("1.1", "1.2"));
     assert_eq!(words(&m, &row("solc")), pair("Sol's own", "Vibrant"));
 }
 

@@ -178,7 +178,6 @@ fn the_map_tab_of_an_installed_pack() {
         keys,
         [
             "Setting(\"light\")",
-            "Setting(\"solv\") hidden",
             "Setting(\"solc\") hidden",
             "Setting(\"low\")",
             "Setting(\"snow\")",

@@ -9,23 +9,22 @@ use crate::pc::{Who, changed, setup, with};
 use dlpack_model::{Action, Group, Panel};
 use serde_json::{Value, json};
 
-const MINE: &str = "Sol version 1.1, recommended 1.2 | Snow None, recommended On the ground | \
+const MINE: &str = "Snow None, recommended On the ground | \
     Field of view 1.75, recommended 1.9 to 2.5 | Draw distance Game's own, recommended 6000 | \
     Off Sound update cap";
 
-/// Five things are other than recommended: no snow, which is in the game, and four that were just picked. No
+/// Four things are other than recommended: no snow, which is in the game, and three that were just picked. No
 /// tab was opened yet, so every dot is still there.
-fn five_changes(setup: Value) -> Page {
+fn four_changes(setup: Value) -> Page {
     let mut p = Page::with(setup);
     p.type_fov("1.75")
-        .pick("solv", "1.1")
         .pick("farz", "default")
         .switch("Sound update cap");
     p
 }
 
 fn mine() -> Page {
-    five_changes(setup(Who::Mine))
+    four_changes(setup(Who::Mine))
 }
 
 /// The kinds of mod with a mustard dot.
@@ -145,7 +144,7 @@ fn full_list_is_the_last_tab() {
 #[test]
 fn the_plan_has_only_the_changes() {
     let mut p = mine();
-    p.press("5 changes from recommended");
+    p.press("4 changes from recommended");
     assert_eq!(p.open_panel(), Some(Panel::Plan));
     assert_eq!(p.says("Your picks").as_deref(), Some(MINE));
     for label in ["More FPS", "Share", "This install changes"] {
@@ -160,7 +159,7 @@ fn the_plan_has_only_the_changes() {
     assert_eq!(p.panel_links(), ["Put mine back"]);
 
     p.press("Put mine back");
-    assert_eq!(p.sub(), "5 changes from recommended");
+    assert_eq!(p.sub(), "4 changes from recommended");
     assert_eq!(p.says("Your picks").as_deref(), Some(MINE));
 }
 
@@ -278,12 +277,12 @@ fn a_dot_on_every_tab_with_a_change() {
         json!({"pack": "6.5.0", "packInGame": "6.4.0", "newer": true, "whatsNew": one}),
     );
     for setup in [setup(Who::Mine), newpack] {
-        let mut p = five_changes(setup);
+        let mut p = four_changes(setup);
         p.skin("Ivy skin");
         assert_eq!(p.mine_tabs(), ["Map", "Graphics", "Mods", "Your mods"]);
         assert_eq!(p.fresh_tabs(), ["Mods"]);
         for (panel, tip) in [
-            (Panel::Map, &["Sol version: 1.1", "Snow: None"][..]),
+            (Panel::Map, &["Snow: None"][..]),
             (
                 Panel::Graphics,
                 &["Field of view: 1.75", "Draw distance: Game's own"],

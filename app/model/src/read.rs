@@ -43,9 +43,6 @@ impl Pack {
         pack.render_scale = scale.map(|v| (v * 100.0).round() as u32);
         pack.sol_colors = setup.sol_colors.clone();
 
-        pack.offered(&design, "solv", &setup.sol_versions, |v| {
-            made(v, v, &format!("Project Sol {v}."))
-        });
         let colours = &setup.sol_colors;
         if !setup.sol_colors_about.is_empty() {
             // a pack that explains the row has words for players in it, before that the window's are better

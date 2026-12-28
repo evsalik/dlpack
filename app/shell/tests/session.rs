@@ -286,9 +286,8 @@ fn first_install_setup() {
         (100, "off", "auto", "6000")
     );
     assert!(
-        s.skins.is_empty() && !s.sol_versions.is_empty() && !s.resolutions.is_empty(),
-        "{:?} {:?}",
-        s.sol_versions,
+        s.skins.is_empty() && !s.sol_colors.is_empty() && !s.resolutions.is_empty(),
+        "{:?}",
         s.resolutions
     );
 }

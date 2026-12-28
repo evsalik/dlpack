@@ -257,9 +257,8 @@ fn choice_in_the_game() {
     assert_eq!(of("textures").as_deref(), Some("4"));
     assert_eq!(of("fov").as_deref(), Some("2.4"));
     assert_eq!(of("preset").as_deref(), Some("comp"));
-    assert_eq!(of("solv"), None);
     assert_eq!((of("hide"), m.is_new("hide")), (None, true));
-    assert!(m.is_new("HUD++") && !m.is_new("Particle Pruning") && !m.is_new("solv") && !m.is_new("preset"));
+    assert!(m.is_new("HUD++") && !m.is_new("Particle Pruning") && !m.is_new("preset"));
 }
 
 /// The finished screen's figure and bars after an install that changed so much.

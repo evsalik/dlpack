@@ -1101,22 +1101,15 @@ fn a_row_without_a_tab_stays_where_the_window_has_it() {
     }
 }
 
-/// host.js `offered()`: the window's own words for the releases and sizes it knows, plain ones for the
+/// host.js `offered()`: the window's own words for the sizes it knows, plain ones for the
 /// others. The size the game runs at now is not listed a second time.
 #[test]
-fn releases_and_sizes_the_app_does_not_know() {
+fn sizes_the_app_does_not_know() {
     let mut p = Page::with(with(
         first("6.6.0"),
-        json!({"sol": true, "solVersions": ["1.3", "1.2"],
+        json!({"sol": true,
             "resolutions": ["1280x960", "3840x2160", "2560x1080"]}),
     ));
-    p.tab(Panel::Map).pick("light", "sol");
-    assert_eq!(read(&p, "solv"), ["1.3", "1.2 * <"]);
-    assert_eq!(tip(&p, "solv", "1.3"), "Project Sol 1.3.");
-    assert_eq!(
-        tip(&p, "solv", "1.2"),
-        "The current release: a flat, overcast sky. Recommended."
-    );
     p.tab(Panel::Graphics);
     assert_eq!(
         read(&p, "res"),
@@ -1155,15 +1148,10 @@ fn sol_colours_the_app_does_not_know() {
     );
 }
 
-/// host.js `offered()`: a pack without releases or sizes leaves the window's own.
+/// host.js `offered()`: a pack without sizes leaves the window's own.
 #[test]
-fn no_releases_and_no_sizes_from_the_pack() {
-    let mut p = Page::with(with(
-        first("6.6.0"),
-        json!({"sol": true, "solVersions": [], "resolutions": []}),
-    ));
-    p.tab(Panel::Map).pick("light", "sol");
-    assert_eq!(read(&p, "solv"), ["1.2 * <", "1.1"]);
+fn no_sizes_from_the_pack() {
+    let mut p = Page::with(with(first("6.6.0"), json!({"sol": true, "resolutions": []})));
     p.tab(Panel::Graphics);
     assert_eq!(
         read(&p, "res"),

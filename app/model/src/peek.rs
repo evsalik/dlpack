@@ -10,10 +10,8 @@ use dlpack_words::{t, tf};
 
 /// What the plain game has in a row, where that is one of the row's choices. A fact about the game, not about any
 /// pack. A row that is not named here and is no switch starts from its last choice.
-const PLAIN: [(&str, &str); 10] = [
+const PLAIN: [(&str, &str); 9] = [
     ("light", "game"),
-    // no plain game here: the older release
-    ("solv", "1.1"),
     ("solc", "today"),
     ("snow", "falling"),
     ("thick", "off"),

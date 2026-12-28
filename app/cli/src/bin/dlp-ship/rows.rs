@@ -15,11 +15,10 @@ const FOV: std::ops::RangeInclusive<f64> = 1.6..=3.0;
 
 /// The rows in the order the app fetches them: id, the plain game's own choice, all choices. The mods that are
 /// switches come after them, and what the pack hides and a switch shows again comes before BEHIND_SWITCHES.
-const ROWS: [(&str, &str, &[&str]); 12] = [
+const ROWS: [(&str, &str, &[&str]); 11] = [
     ("light", "game", &["game", "brighter", "sol"]),
     ("low", "off", &["off", "on"]),
     ("fov", WIDEST, &[]),
-    ("solv", "1.1", &["1.2", "1.1"]),
     ("solc", "today", &["today", "richer", "vibrant"]),
     ("snow", "falling", &["off", "ground", "falling"]),
     ("thick", "off", &["off", "1", "1.5", "2"]),
@@ -293,11 +292,6 @@ impl<'a> Rows<'a> {
             ("light", "sol") => vec![colour("today")?, path(sol?, "lowDetail")?],
             ("solc", id) => vec![colour(id)?],
             // Sol's own download, so there is no file of the pack
-            ("solv", id) => {
-                let others = pack::list(sol?, "otherVersions");
-                let known = text(sol?, "version") == id || others.iter().any(|v| text(v, "version") == id);
-                known.then(Vec::new)?
-            }
             ("low", "on") => vec![addon(map()?)?, path(map()?, "groundSnow")?],
             ("snow", "off") => vec![addon(map()?)?],
             ("snow", _) => vec![path(map()?, "groundSnow")?],
@@ -339,7 +333,6 @@ mod tests {
             ("light", "game", &[][..]),
             ("light", "brighter", &["addons/pak05_dir.vpk"]),
             ("light", "sol", &["maps/sol_own.vpk", "maps/sol_lowdetail.vpk"]),
-            ("solv", "1.2", &[]),
             ("solc", "today", &["maps/sol_own.vpk"]),
             ("solc", "richer", &["maps/sol_richer.vpk"]),
             ("solc", "vibrant", &["maps/sol_vibrant.vpk"]),
@@ -372,7 +365,7 @@ mod tests {
         let switches = pack::list(&manifest["quality"], "controls");
         let switches = switches.iter().filter(|c| c["switch"] == true).count();
         assert!(switches >= 4);
-        assert_eq!(rows.ids().count(), 12 + switches + mods);
+        assert_eq!(rows.ids().count(), 11 + switches + mods);
         for row in rows.ids().filter(|r| *r != "fov") {
             for choice in rows.row(row).unwrap().1 {
                 assert!(rows.own_files(row, choice).is_some(), "{row}/{choice}");
@@ -386,7 +379,7 @@ mod tests {
         let rows = Rows::new(&manifest);
         let said = rows.known("lite", None).unwrap_err();
         assert!(
-            said.contains("light, low, fov, solv") && said.contains("mod-hud"),
+            said.contains("light, low, fov, solc") && said.contains("mod-hud"),
             "{said}"
         );
         let said = rows.known("light", Some("bright")).unwrap_err();

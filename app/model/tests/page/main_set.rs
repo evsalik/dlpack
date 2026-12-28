@@ -14,11 +14,10 @@ const SHAPE: &str = "4:3 menu fixes";
 const NEW_MOD: &str = "No air move indicator";
 
 /// Every setting of the made-up pack, in the order of the rows.
-const SETTINGS: [&str; 22] = [
+const SETTINGS: [&str; 21] = [
     "flash",
     "thick",
     "light",
-    "solv",
     "solc",
     "low",
     "snow",
@@ -280,7 +279,7 @@ fn every_setting_is_on_its_tab() {
     let ids: Vec<&str> = p.pack().settings.iter().map(|d| d.id.as_str()).collect();
     assert_eq!(ids, SETTINGS);
     p.tab(Panel::Map).pick("light", "sol");
-    let map = ["Lighting", "Sol version", "Sol colours", "Low detail map", "Snow"];
+    let map = ["Lighting", "Sol colours", "Low detail map", "Snow"];
     assert_eq!(settings_seen(&p), map);
     p.tab(Panel::Graphics);
     let graphics = [
@@ -312,7 +311,6 @@ fn every_setting_is_on_its_tab() {
 fn every_row_explains_itself() {
     for (id, line) in [
         ("light", "How the streets are lit."),
-        ("solv", "Which release of Project Sol goes in."),
         ("solc", ""),
         (
             "snow",

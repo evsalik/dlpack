@@ -26,9 +26,6 @@ fn shown(manifest: &Value) -> BTreeSet<&str> {
     }
     let sol = &manifest["sol"];
     take(&mut out, sol, &["name", "tip", "colorsAbout"]);
-    for v in list(&sol["otherVersions"]) {
-        take(&mut out, v, &["tip"]);
-    }
     for c in list(&sol["colors"]) {
         take(&mut out, c, &["name", "tip"]);
     }

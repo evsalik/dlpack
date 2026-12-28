@@ -94,6 +94,8 @@ everything", the clean-up of old backups. `smoke`: the window as it comes up.
      `tests/parity/as_page.rs` puts it back for the runs).
   16. "All on" and "All off" are gone. The runs' `"groupall"` is a click on every mod of the open kind that stands
      otherwise (`tests/parity/replay.rs`).
+  17. There is no row for Project Sol's version: the pack offers the newest release only. Its chips and its pick were
+     taken out of the runs in `memory` by hand, with one change less to count where the run had picked the old one.
 
 "Only my changes" is newer than the page: its panel of the changes from recommended is "Full list" with that
 switch on. `tests/parity/as_page.rs` says what the window shows the page's way before the two are compared (two

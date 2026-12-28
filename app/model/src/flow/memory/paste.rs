@@ -131,10 +131,12 @@ struct Offer {
 fn offer(model: &Model, code: &Code) -> Offer {
     let code = renamed(&model.pack, code);
     let used = code::apply(&model.pack.for_code(), &Sheet::new(model), &code, FOV);
+    // the app once had a row for Sol's version: a code that names it says nothing that is missing here
+    let gone = code.rows.iter().any(|(hash, _)| *hash == code::name_of("solv"));
     Offer {
         next: used.next.s,
         kept: used.kept,
-        unknown: used.unknown,
+        unknown: used.unknown.saturating_sub(usize::from(gone)),
         newer: used.newer,
         version: used.version,
         no_sol: used.no_sol,

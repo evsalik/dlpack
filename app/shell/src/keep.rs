@@ -223,9 +223,6 @@ impl Session {
             "game" | "brighter" if p.light != "sol" => p.light = last.light,
             "sol" if w.sol == SolOffer::Enabled => {
                 p.light = last.light;
-                if w.sol_versions.contains(&last.solv) {
-                    p.solv = last.solv;
-                }
                 p.solc = last.solc;
             }
             _ => {}

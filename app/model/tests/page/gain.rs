@@ -125,7 +125,6 @@ fn settings_and_the_way_back_move_it() {
 fn five_changes(setup: Value) -> Page {
     let mut p = Page::with(setup);
     p.tab(Panel::Graphics).type_fov("1.75").pick("farz", "default");
-    p.tab(Panel::Map).pick("solv", "1.1");
     p.mods(Group::Fps).switch("Sound update cap");
     p
 }
