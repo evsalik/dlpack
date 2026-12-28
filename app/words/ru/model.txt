@@ -1,0 +1,260 @@
+# English<TAB>Russian; see ../src/lib.rs
+# tabs
+Map	Карта
+Graphics	Графика
+Network	Сеть
+Sound and keys	Звук и клавиши
+Sound	Звук
+Mods	Моды
+Your mods	Ваши моды
+Full list	Весь список
+# kinds of mod and parts of Graphics
+More FPS	Больше FPS
+Must-have fixes	Фиксы
+Quality of life	Удобство
+What they do	Описания
+Hides the explanations.	Скрыть описания.
+Explains every mod under its name.	Описание под названием каждого мода.
+All on	Всё вкл.
+All off	Всё выкл.
+Switches this whole group.	Переключает всю группу.
+Main	Основное
+Detail	Детали
+Show more	Ещё
+Show more (costs FPS)	Ещё (стоит FPS)
+Kind of mod	Тип мода
+Part of Graphics	Часть раздела «Графика»
+# notes, lines behind names, tooltips
+New	Новое
+New: {name}	Новое: {name}
+{name} off	выкл.: {name}
+{name} on	вкл.: {name}
+needs {name}	нужно: {name}
+recommended {label}	рекомендуем: {label}
+recommended on	советуем вкл.
+recommended off	советуем выкл.
+recommended	рекомендуем
+in your game now	сейчас в игре
+partly outdated	частично устарел
+Deadlock has updated a few of these files since. It still works.	С тех пор Deadlock обновил несколько из этих файлов. Всё ещё работает.
+{from} to {to} only	только с {from} по {to}
+range::{from} to {to}	от {from} до {to}
+about {fps} FPS	≈{fps} FPS
+no FPS cost	FPS не стоит
+no FPS gain	FPS не даёт
+# the foot line
+ New in the pack.	 Новое в паке.
+ Still downloading.	 Ещё скачивается.
+ Recommended {label}.	 Рекомендуем: {label}.
+ Recommended on.	 Советуем включить.
+ Recommended off.	 Советуем выключить.
+ Recommended.	 Рекомендуем.
+ In your game now.	 Сейчас так в игре.
+ It is part of {name}, which is off.	 Входит в «{name}», а это выключено.
+{fov} is about {degrees}° wide. {about}	{fov} — это ширина около {degrees}°. {about}
+As you play now.	Как вы играете сейчас.
+As you play now, at {hz} Hz.	Как вы играете сейчас, {hz} Гц.
+Recommended	Рекомендуемое
+In your game now	Сейчас в игре
+Click a name to write your own.	Нажмите на название, чтобы изменить его.
+Enter keeps it. Leave it empty for the name that was found.	Enter сохраняет. Оставьте пустым, чтобы вернуть найденное название.
+Moves to the backup.	Уйдёт в резервную копию.
+{why} Moves to the backup.	{why} Уйдёт в резервную копию.
+Stays as it is.	Остаётся как есть.
+If the game crashes after an update, try without it.	Если после обновления игра вылетает, попробуйте без него.
+Project Sol isn't updated for this Deadlock build yet. Online matches are untested.	Project Sol ещё не обновлён под эту версию Deadlock. Онлайн-матчи не проверены.
+Keep your FPS limit of {limit}	Оставить ваш лимит FPS: {limit}
+The pack itself sets no limit.	Сам пак лимит не ставит.
+Now: {label}	Сейчас: {label}
+No picture of {name}	Нет картинки: {name}
+# own mods: why one is off
+Off because it changes game data, which doesn't work on servers.	Выключен: меняет игровые данные, а на серверах это не работает.
+Off because it changes the map.	Выключен: меняет карту.
+# what a screen reader says, and boxes
+See {name} in the game	Как выглядит в игре: {name}
+{name}, before and after	{name}, до и после
+{left} left, {right} right	{left} слева, {right} справа
+Width	Ширина
+Height	Высота
+{name}, rename	{name}, переименовать
+Name of this mod	Название мода
+# the player's own values, the title bar
+Yours	Своё
+Yours: {label}	Своё: {label}
+as you have it now.	как у вас сейчас.
+As you have it now.	Как у вас сейчас.
+Your own mix	Своя смесь
+{version} · Practice	{version} · Тестовый режим
+# the window's own rows and mods (rows.rs)
+Voice lines and pain sounds only. Pings stay as they are.	Только войслайны и крики боли. Пинги остаются как были.
+Headshot-only hit flash	Хедшот-вспышка
+Body hits never flash, headshots do.	Попадания в тело не подсвечиваются, хедшоты подсвечиваются.
+off	выкл.
+Off	Выкл.
+The game's own hit flashes.	Обычная вспышка от попаданий, как в игре.
+Whole body	Всё тело
+A headshot turns the whole enemy yellow for 0.3 s.	Хедшот красит всего врага в жёлтый на 0,3 с.
+Classic	Классика
+A headshot gives the game's orange burst at the hit spot, at half size.	Хедшот даёт игровую оранжевую вспышку в точке попадания, в половину размера.
+Outline width	Толщина обводки
+Colour: in the game, Accessibility > Custom UI colors.	Цвет меняется в игре: Специальные возможности > Свои цвета интерфейса.
+The game's own outlines.	Обычная обводка из игры.
+About twice the game's own width. DX11 only.	Примерно вдвое толще игровой. Только DX11.
+Almost three times the game's own width. DX11 only.	Почти втрое толще игровой. Только DX11.
+About four times the game's own width, softer edges. DX11 only.	Примерно вчетверо толще игровой, края мягче. Только DX11.
+Thicker outlines	Толстая обводка
+Lighting	Освещение
+How the streets are lit.	Как освещены улицы.
+Game default	Как в игре
+Valve's own lighting.	Освещение от Valve.
+Brighter	Ярче
+CompLock's brighter, clearer map lighting.	Более яркое и чистое освещение карты от CompLock.
+Project Sol	Project Sol
+Daytime maps by Mesh82023. 1 GB, once. FPS not measured.	Дневные карты от Mesh82023. 1 ГБ, один раз. FPS не замерен.
+Sol version	Версия Sol
+Which release of Project Sol goes in.	Какой выпуск Project Sol ставить.
+The current release: a flat, overcast sky.	Текущий выпуск: ровное пасмурное небо.
+The release before: a cloudy sky and warmer light.	Прошлый выпуск: облачное небо и тёплый свет.
+Sol colours	Цвета Sol
+How strong the map's colours are. The textures stay the same.	Насколько насыщенные цвета на карте. Текстуры те же.
+Sol's own	Как у Sol
+The colours as Sol's author made them.	Цвета, какими их сделал автор Sol.
+Richer	Сочнее
+Halfway between Sol's own and Vibrant.	Середина между «Как у Sol» и «Яркие».
+Vibrant	Яркие
+The most colour, with slightly darker greys.	Самые насыщенные цвета, серые чуть темнее.
+Low detail map	Упрощённая карта
+Simpler textures on the map, with the same shapes.	Текстуры на карте проще, формы те же.
+on	вкл.
+On	Вкл.
+Simpler textures on the map. The shapes stay the same.	Текстуры на карте проще. Формы не меняются.
+The game's full map textures.	Полные игровые текстуры карты.
+Snow	Снег
+How much snow there is on the map.	Сколько снега на карте.
+None	Нет
+No snow at all.	Совсем без снега.
+On the ground	На земле
+Plain snow, without sparkle or footprints.	Простой снег, без блеска и следов.
+Snow + falling	Лежит и падает
+Ground snow plus the game's falling flakes.	Снег на земле и падающие хлопья из игры.
+Hideout fix	Фикс убежища
+Fixes the lights in the first Hideout after launch.	Чинит свет в первом убежище после запуска.
+Normal lights and sky in the first Hideout after launch.	Обычный свет и небо в первом убежище после запуска.
+Turn it off if you lose FPS.	Выключите, если теряете FPS.
+Resolution	Разрешение
+The picture size the game runs at.	Размер картинки, в котором идёт игра.
+Keep yours	Ваше
+The resolution and refresh rate you play at now.	Разрешение и частота, с которыми вы играете сейчас.
+4:3, stretched to the full screen.	4:3, растянутое на весь экран.
+Custom	Другое
+Type any size.	Любой размер.
+Field of view	Угол обзора
+Higher shows more.	Чем больше, тем шире обзор.
+Preset	Пресет
+Texture resolution, filtering and shader detail in one.	Разрешение текстур, фильтрация и шейдеры одной настройкой.
+Competitive	Соревновательный
+Most FPS, least video memory.	Максимум FPS, минимум видеопамяти.
+Balanced	Баланс
+Sharper skins and distant floors. More video memory.	Скины и дальние полы чётче. Больше видеопамяти.
+Quality	Качество
+Sharpest picture, richer light. The most video memory.	Самая чёткая картинка и богатый свет. Больше всего видеопамяти.
+Texture resolution (mip bias)	Текстуры (mip bias)
+Lower is sharper. 4 uses the least video memory.	Чем меньше, тем чётче. 4 берёт меньше всего видеопамяти.
+4 lowest	4, минимум
+Softest skins, props and signs. Least video memory.	Самые мягкие скины, предметы и вывески. Минимум видеопамяти.
+A bit sharper, still below the game's Low.	Чуть чётче, но всё ещё ниже игрового «Низкого».
+The game's Low. Skins and signs clearly sharper.	Игровое «Низкое». Скины и вывески заметно чётче.
+The game's Medium. Much more video memory.	Игровое «Среднее». Видеопамяти нужно намного больше.
+0 highest	0, максимум
+Sharpest. Some 8 GB cards lose FPS after about 20 minutes.	Самые чёткие. Некоторые карты на 8 ГБ теряют FPS минут через 20.
+Filtering	Фильтрация
+How sharp floors and walls stay at a distance.	Насколько чёткими остаются полы и стены вдали.
+Bilinear	Билинейная
+Floors and walls blur far away.	Полы и стены вдали размыты.
+Distant floors and walls stay sharper.	Дальние полы и стены чётче.
+Sharpest at an angle.	Самые чёткие под углом.
+Shader detail	Шейдеры
+How detailed light and reflections are.	Насколько подробные свет и отражения.
+Low	Низкое
+The simplest light on surfaces.	Самый простой свет на поверхностях.
+Medium	Среднее
+Better light and reflections.	Свет и отражения лучше.
+High	Высокое
+Adds area lights and reflections on rough surfaces.	Добавляет площадные источники света и отражения на шероховатых поверхностях.
+Processor type	Тип процессора
+Not a thread count. Effect unproven: keep Auto.	Это не число потоков. Эффект не доказан: оставьте «Авто».
+Auto	Авто
+Picks the right one for the processor in this PC.	Сам выбирает вариант для процессора этого ПК.
+Older Intel	Старый Intel
+thread_pool_option -1. For Intel before the 12th gen.	thread_pool_option -1. Для Intel до 12-го поколения.
+Newer Intel	Новый Intel
+thread_pool_option 0. For Intel 12th to 14th gen and Core Ultra.	thread_pool_option 0. Для Intel 12–14-го поколения и Core Ultra.
+thread_pool_option 4. For AMD processors.	thread_pool_option 4. Для процессоров AMD.
+Draw distance	Дальность прорисовки
+How far away the game still draws.	Как далеко игра ещё что-то рисует.
+Far Z 6000: the far skyline is not drawn.	Far Z 6000: дальний горизонт не рисуется.
+Game's own	Как в игре
+Everything is drawn, however far.	Рисуется всё, на любом расстоянии.
+Hero voices	Голоса героев
+Voice lines and pain sounds. Pings stay as they are.	Войслайны и крики боли. Пинги остаются как были.
+Valve's own volume.	Обычная громкость Valve.
+IAD (instant air dash) keybind	Бинд IAD (мгновенный дэш в воздухе)
+Mouse wheel down does an instant air dash and bhop.	Колесо мыши вниз: мгновенный дэш в воздухе и банни-хоп.
+One notch down on the mouse wheel does an instant air dash and bhop.	Один щелчок колеса вниз делает мгновенный дэш в воздухе и банни-хоп.
+Your mouse wheel stays as you have it.	Колесо мыши остаётся как у вас.
+Sound update cap	Реже обновлять звук
+Updates positional sound less often. Not audible.	Позиционный звук обновляется реже. На слух не заметно.
+CompLock's faster HUD, with 4:3 fixes.	Быстрый HUD от CompLock с фиксами для 4:3.
+Particle Pruning	Урезанные частицы
+Warnings stay; glow, smoke and sparks go.	Предупреждения остаются; свечение, дым и искры убраны.
+Flat HP bars	Плоские полоски HP
+Flat bars, yellow for enemies, with a large HP number.	Плоские полоски, у врагов жёлтые, с крупным числом HP.
+Bigger damage numbers	Крупные цифры урона
+A third bigger, and clear of the crosshair and HP bars.	На треть крупнее и не лезут на прицел и полоски здоровья.
+Smooth soul orb glow	Плавные сферы душ
+The glow stays visible at high FPS.	Свечение видно и при высоком FPS.
+Vindicta scope	Прицел Виндикты
+A plain round scope with thin crosshair lines.	Простой круглый прицел с тонкими линиями.
+Clean teleporter wall	Простой телепорт
+A simpler teleporter model.	Более простая модель телепорта.
+Sinner's Sacrifice lights fix	Свет Жертвы грешника
+Fixes the lights on Sinner's Sacrifice machines.	Чинит свет на автоматах «Жертва грешника».
+Thicker outlines. DX11 only.	Толстая обводка. Только DX11.
+Alive counter (R6 style)	Счётчик живых
+Shows "4 v 3" for 4 s when a hero dies or respawns.	Показывает «4 v 3» на 4 с, когда герой умирает или возрождается.
+No camera shake	Без тряски камеры
+No screen shake from abilities, bosses and objectives.	Экран не трясётся от способностей, боссов и целей.
+No UI blur	Без размытия меню
+No blur behind menus and HUD, which can cut stutter.	Нет размытия за меню и HUD, из-за которого бывают статтеры.
+No air move indicator	Без значков дэша
+Hides the air jump and dash pips by the stamina bar.	Прячет значки прыжка и дэша в воздухе у полоски стамины.
+No music, quieter guns	Без музыки, тише
+No music, quieter deaths, your own gun 5 dB quieter.	Без музыки, тише смерти, ваше оружие тише на 5 дБ.
+Kill sounds	Звуки убийств
+Quake kill sounds.	Звуки убийств из Quake.
+4:3 menu fixes	Фиксы меню для 4:3
+Builds editor, draft, profile, Watch page, scoreboard.	Редактор сборок, выбор предметов, профиль, «Смотреть», таблица счёта.
+lowest	минимум
+highest	максимум
+Brighter lighting	Яркое освещение
+Voice lines	Войслайны героев
+Daytime maps by Mesh82023. 1 GB, once.	Дневные карты от Mesh82023. 1 ГБ, один раз.
+From CompLock's tests and our estimate for the settings, not measured on this PC	Моды: по тестам CompLock, настройки: наша оценка. На этом ПК не замерен
+# the window's own short lines under a mod's name (shell/src/pack.rs): shown through the rows
+Fixes menus and the scoreboard on 4:3 screens.	Чинит меню и таблицу счёта на экранах 4:3.
+CompLock's faster HUD.	Быстрый HUD от CompLock.
+No screen shake from abilities and objectives.	Экран не трясётся от способностей и целей.
+No blur behind menus and HUD panels.	Нет размытия за меню и панелями HUD.
+Enemies flash on headshots only.	Враги вспыхивают только от хедшотов.
+Flat hero bars, enemies in yellow, big HP number.	Плоские полоски героев, враги жёлтые, крупное число HP.
+Shows 4 v 3 under the clock after a death or respawn.	Показывает 4 v 3 под таймером после смерти или возрождения.
+Music off, your own gun 5 dB quieter.	Без музыки, ваше оружие тише на 5 дБ.
+Thicker outlines (1.5x)	Толстая обводка (1,5x)
+Hero outlines 1.5x thicker. DX11 only.	Обводка героев в 1,5 раза толще. Только DX11.
+One-third bigger and clear of the crosshair.	На треть крупнее и не лезут на прицел.
+Orb glow updates every frame.	Свечение сфер обновляется каждый кадр.
+Plain round scope with thin lines.	Простой круглый прицел с тонкими линиями.
+Simpler teleporter model.	Упрощённая модель телепорта.
+Fixes the lights on the machines.	Чинит свет на автоматах.
+Keeps shapes and warnings, removes glow, smoke and sparks.	Формы и предупреждения остаются, свечение, дым и искры убраны.
+Positional sound updates less often. Sounds the same.	Позиционный звук обновляется реже. Звучит так же.

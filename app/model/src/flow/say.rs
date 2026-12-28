@@ -4,6 +4,7 @@
 use super::{Copied, Flow, Timer};
 use crate::action::Effect;
 use crate::model::Model;
+use dlpack_words::{Lang, t, tf};
 
 /// A number with a fixed count of decimals, as JavaScript's `toFixed` writes it: an exact half goes away from 0.
 pub fn to_fixed(n: f64, digits: usize) -> String {
@@ -27,7 +28,7 @@ pub fn length(text: &str) -> usize {
     text.encode_utf16().count()
 }
 
-/// "On" and "Off" inside a sentence.
+/// "On" and "Off" inside a sentence. It takes the English word: translate what comes out.
 pub fn low(t: &str) -> String {
     if t == "On" || t == "Off" {
         t.to_lowercase()
@@ -47,16 +48,32 @@ pub fn capital(t: &str) -> String {
 
 /// "1 backup", "3 backups".
 pub fn count(n: usize, what: &str) -> String {
-    format!("{n} {what}{}", if n == 1 { "" } else { "s" })
+    match (what, n == 1) {
+        ("backup", true) => tf!("{n} backup", n = n),
+        ("backup", false) => tf!("{n} backups", n = n),
+        ("change", true) => tf!("{n} change", n = n),
+        ("change", false) => tf!("{n} changes", n = n),
+        ("mod", true) => tf!("{n} mod", n = n),
+        ("mod", false) => tf!("{n} mods", n = n),
+        (_, one) => format!("{n} {what}{}", if one { "" } else { "s" }),
+    }
+}
+
+/// A number with decimals as the language writes it: Russian has a comma.
+pub fn decimals(n: String) -> String {
+    match dlpack_words::lang() {
+        Lang::En => n,
+        Lang::Ru => n.replace('.', ","),
+    }
 }
 
 /// Bytes as "12 MB" (never less than 1) or "1.4 GB".
 pub fn room(bytes: u64) -> String {
     let b = bytes as f64;
     if b < 9.995e8 {
-        format!("{} MB", js_round(b / 1e6).max(1.0))
+        tf!("{size} MB", size = js_round(b / 1e6).max(1.0))
     } else {
-        format!("{} GB", to_fixed(b / 1e9, 1))
+        tf!("{size} GB", size = decimals(to_fixed(b / 1e9, 1)))
     }
 }
 
@@ -73,11 +90,11 @@ pub fn percent(share: f64) -> String {
 }
 
 /// A fraction as sign and number: 0.042 is ("+", "4.2"), −0.12 is ("−", "12"). One decimal below 9.95, and no
-/// ".0".
+/// ".0". In Russian with a comma.
 pub fn pct(x: f64) -> (&'static str, String) {
     let n = x.abs() * 100.0;
     let text = to_fixed(n, if n < 9.95 { 1 } else { 0 }).replacen(".0", "", 1);
-    (if x < 0.0 { "\u{2212}" } else { "+" }, text)
+    (if x < 0.0 { "\u{2212}" } else { "+" }, decimals(text))
 }
 
 /// The same as one word, "+4.2%".
@@ -93,17 +110,33 @@ pub fn flat(x: f64) -> bool {
     x.abs() < FLAT
 }
 
-const MONTHS: &str = "JanFebMarAprMayJunJulAugSepOctNovDec";
+const MONTHS: [&str; 12] = [
+    "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
+];
+
+/// Short, as they stand behind the number of a day.
+const MONTHS_RU: [&str; 12] = [
+    "янв", "фев", "мар", "апр", "мая", "июн", "июл", "авг", "сен", "окт", "ноя", "дек",
+];
 
 /// "2026-12-24_03-12-05", the name of a backup's folder, as "24 Dec". With the year when it is not `this_year`.
 pub fn day_in(t: &str, this_year: i32) -> String {
+    day_of(t, this_year, dlpack_words::lang())
+}
+
+fn day_of(t: &str, this_year: i32, lang: Lang) -> String {
     let mut parts = t.split(|c: char| !c.is_ascii_digit());
     let y: i32 = parts.next().and_then(|x| x.parse().ok()).unwrap_or(0);
     let m: usize = parts.next().and_then(|x| x.parse().ok()).unwrap_or(0);
     let d: u32 = parts.next().and_then(|x| x.parse().ok()).unwrap_or(0);
+    let months = match lang {
+        Lang::En => &MONTHS,
+        Lang::Ru => &MONTHS_RU,
+    };
     let month = m
         .checked_sub(1)
-        .and_then(|i| MONTHS.get(i * 3..i * 3 + 3))
+        .and_then(|i| months.get(i))
+        .copied()
         .unwrap_or("");
     if y == this_year {
         format!("{d} {month}")
@@ -148,10 +181,35 @@ pub fn kinds<S: AsRef<str>>(names: &[S]) -> Vec<String> {
             Ok(name) => name,
             Err(i) => {
                 let (kind, n) = &sums[i];
-                format!("{kind} ({n} file{})", if *n > 1 { "s" } else { "" })
+                if *n > 1 {
+                    tf!("{kind} ({n} files)", kind = t(kind), n = n)
+                } else {
+                    tf!("{kind} ({n} file)", kind = t(kind), n = n)
+                }
             }
         })
         .collect()
+}
+
+/// A mod without a name of its own as it is shown by itself: "HUD, 3 files". Any other name stays.
+pub fn file_name(name: &str) -> String {
+    if dlpack_words::lang() == Lang::En {
+        return name.to_string();
+    }
+    let Some((kind, n)) = kind_of(name) else {
+        return name.to_string();
+    };
+    // " 2" tells two of a kind apart
+    let second = name
+        .rsplit_once(' ')
+        .filter(|(before, _)| before.ends_with(" file") || before.ends_with(" files"))
+        .map_or(String::new(), |(_, second)| format!(" {second}"));
+    let said = if n > 1 {
+        tf!("{kind}, {n} files", kind = t(&kind), n = n)
+    } else {
+        tf!("{kind}, {n} file", kind = t(&kind), n = n)
+    };
+    said + &second
 }
 
 /// The names behind each entry of [`kinds`], in its order.
@@ -219,10 +277,11 @@ impl Flow {
     /// The words of a "Copy" link right now.
     pub fn copy_label(&self, what: Copied) -> &str {
         let l = &self.memory.labels;
+        // the answers are kept in English and said in the language of the moment
         match what {
-            Copied::Setup => l.setup.as_deref().unwrap_or("Copy setup"),
-            Copied::Details => l.details.as_deref().unwrap_or("Copy details"),
-            Copied::UpdateDetails => l.update_details.as_deref().unwrap_or("Copy details"),
+            Copied::Setup => l.setup.as_deref().map_or_else(|| t("Copy setup"), t),
+            Copied::Details => l.details.as_deref().map_or_else(|| t("Copy details"), t),
+            Copied::UpdateDetails => l.update_details.as_deref().map_or_else(|| t("Copy details"), t),
         }
     }
 }
@@ -232,7 +291,11 @@ pub(crate) fn details(model: &mut Model, what: Copied, fx: &mut Vec<Effect>) {
     let said = match what {
         Copied::UpdateDetails => model.flow.update.up.why.clone().unwrap_or_default(),
         _ => {
+            // the report is in English whatever the window says
+            let lang = dlpack_words::lang();
+            dlpack_words::set(Lang::En);
             let words = super::start::words(model);
+            dlpack_words::set(lang);
             // the page took the first text of the line: what stands before its links
             let first = match words.sub.first() {
                 Some(super::Piece::Text(t)) => t.trim().to_string(),
@@ -325,6 +388,7 @@ mod tests {
         assert_eq!(day_in("2026-12-24_03-12-05", 2026), "24 Dec");
         assert_eq!(day_in("2025-01-04_03-12-05", 2026), "4 Jan 2025");
         assert_eq!(time_in("2026-12-24_03-12-05", 2026), "24 Dec, 03:12");
+        assert_eq!(day_of("2025-05-04_03-12-05", 2026, Lang::Ru), "4 мая 2025");
     }
 
     #[test]

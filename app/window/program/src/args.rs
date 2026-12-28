@@ -10,6 +10,7 @@
 //! | `--drawn <file>` | the version that started this one waits for this file |
 //! | `--at x,y` | where the window opens, in the screen's pixels |
 //! | `--scale <1 to 2>` | draws everything larger, as at a higher scaling of Windows |
+//! | `--lang <en, ru>` | the window's language for this start, whatever was chosen |
 //!
 //! For pictures and tests:
 //!
@@ -62,6 +63,8 @@ pub struct Args {
     pub at: Option<(i32, i32)>,
     /// None: as the screen is.
     pub scale: Option<f32>,
+    /// None: as chosen, else as Windows is.
+    pub lang: Option<String>,
     pub view: Option<PathBuf>,
     pub views: Option<PathBuf>,
     pub timing: Option<PathBuf>,
@@ -99,6 +102,7 @@ impl Args {
                 "--timing",
                 "--marks",
                 "--play",
+                "--lang",
             ];
             if !known.contains(&name) {
                 continue;
@@ -121,6 +125,7 @@ impl Args {
                 "--views" => a.views = path(),
                 "--timing" => a.timing = path(),
                 "--marks" => a.marks = path(),
+                "--lang" => a.lang = Some(words.into_owned()),
                 _ => a.play = words.split(';').filter_map(Step::parse).collect(),
             }
         }

@@ -25,6 +25,7 @@ practice-only = []
 # For trying updates against a server on this PC (DLP_UPDATE_SERVER). Never in a program that is handed out.
 test-server = []
 [dependencies]
+dlpack-words = { path = "../words" }
 dlpack-core = { path = "../core", features = ["http"] }
 sha2 = "0.11"
 semver = "1"

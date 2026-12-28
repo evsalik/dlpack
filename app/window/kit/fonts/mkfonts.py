@@ -27,8 +27,8 @@ CUTS = [
     (650, 78, "Archivo 650 Figures"),
 ]
 
-# Russian and its neighbours, and the number sign
-CYRILLIC = [*range(0x0400, 0x0460), 0x0490, 0x0491, 0x2116]
+# Russian and its neighbours, the number sign and "about equal"
+CYRILLIC = [*range(0x0400, 0x0460), 0x0490, 0x0491, 0x2116, 0x2248]
 # Golos Text's capitals are 700 high in 1000, Archivo's 686: its letters are drawn that much smaller.
 GOLOS_EM = 980
 

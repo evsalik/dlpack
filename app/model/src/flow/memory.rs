@@ -16,6 +16,7 @@ use crate::range::span;
 use crate::rules::Neighbour;
 use crate::val::Val;
 use crate::view::{GraphicsPart, Panel};
+use dlpack_words::{t, tf};
 pub use paste::{Given, Pasted, Swap};
 pub(crate) use paste::{copy_setup, leave, mine_back, offered, pasted, use_setup};
 use serde_json::{Map, Value, json};
@@ -377,26 +378,26 @@ pub(crate) fn plan(model: &Model) -> Vec<Block> {
             .map(|c| c.chip(cost(model, &c.target)))
             .collect();
         if !values.is_empty() {
-            let way = piece(Link::Go(n), "Take me there");
-            out.push(Block::Say(Say::new(place.title(), values).go(way)));
+            let way = piece(Link::Go(n), t("Take me there"));
+            out.push(Block::Say(Say::new(t(place.title()), values).go(way)));
         }
     }
     if !now.is_empty() {
-        out.push(link(Link::Reset, "Use everything recommended"));
+        out.push(link(Link::Reset, t("Use everything recommended")));
     }
     if let Some(aside) = model.flow.memory.aside.as_ref().filter(|_| model.was_picked()) {
         out.push(Block::Lead {
-            text: "Your old picks".to_string(),
+            text: t("Your old picks").to_string(),
             link: None,
         });
         let old = changed(model, &aside.mine);
         for place in PLACES {
             let values: Vec<Piece> = here(model, &old, place).map(|c| c.chip(String::new())).collect();
             if !values.is_empty() {
-                out.push(Block::Say(Say::new(place.title(), values).kind(SayKind::Past)));
+                out.push(Block::Say(Say::new(t(place.title()), values).kind(SayKind::Past)));
             }
         }
-        out.push(link(Link::Undo, "Put mine back"));
+        out.push(link(Link::Undo, t("Put mine back")));
     }
     out
 }
@@ -498,15 +499,15 @@ pub(crate) fn switch(model: &Model, on: bool) -> Option<Block> {
         return None;
     }
     let text = if !on {
-        "Everything an install puts into the game"
+        t("Everything an install puts into the game")
     } else if changed(model, &model.s).is_empty() {
-        "Everything is as recommended"
+        t("Everything is as recommended")
     } else {
-        "Everything else is as recommended"
+        t("Everything else is as recommended")
     };
     Some(Block::Mine(MineBar {
         text: text.to_string(),
-        label: "Only my changes".to_string(),
+        label: t("Only my changes").to_string(),
         on,
     }))
 }
@@ -545,7 +546,12 @@ struct Change {
 impl Change {
     /// A value of the list: the name, what is picked, and what that costs.
     fn chip(&self, fps: String) -> Piece {
-        let mut pieces = vec![Piece::text(format!("{} ", self.name)), Piece::strong(&self.now)];
+        let name = match self.target {
+            // an own mod may have no name but what is in it
+            Target::Skins(_) => say::file_name(&self.name),
+            _ => t(&self.name).to_string(),
+        };
+        let mut pieces = vec![Piece::text(format!("{name} ")), Piece::strong(t(&self.now))];
         if !fps.is_empty() {
             pieces.push(Piece::Soft(fps));
         }
@@ -667,8 +673,11 @@ fn cost(model: &Model, target: &Target) -> String {
         Target::Mod(name, _) => of_mod(name),
         Target::Skins(_) => false,
     };
-    let about = if about { "about " } else { "" };
-    format!("{about}{} FPS", say::points(x))
+    if about {
+        tf!("about {points} FPS", points = say::points(x))
+    } else {
+        format!("{} FPS", say::points(x))
+    }
 }
 
 /// The same of a number of one's own, from both its neighbours: "0 to −4% FPS". None for any other change.
@@ -702,5 +711,6 @@ fn own_figure(model: &Model, target: &Target) -> String {
         return String::new();
     };
     let sign = if *recommended { "\u{2212}" } else { "+" };
-    format!("about {sign}{figure} FPS")
+    let points = format!("{sign}{}", say::decimals(figure.to_string()));
+    tf!("about {points} FPS", points = points)
 }

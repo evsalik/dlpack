@@ -11,6 +11,7 @@ use crate::pack::Pack;
 use crate::picks::Picks;
 use crate::view::Panel;
 use dlpack_setup_code::{self as code, Code, Problem};
+use dlpack_words::{t, tf};
 
 /// What a paste brought.
 #[derive(Debug, Clone, PartialEq)]
@@ -225,56 +226,56 @@ pub(crate) fn offered(model: &Model) -> Vec<Block> {
     let problem = |text: &str, again: bool| {
         let mut body = vec![Piece::text(text)];
         if again {
-            body.push(Piece::link(Link::Paste, "Try again"));
+            body.push(Piece::link(Link::Paste, t("Try again")));
         }
-        vec![Block::Say(Say::new("Paste setup", body))]
+        vec![Block::Say(Say::new(t("Paste setup"), body))]
     };
     let code = match &given.what {
         Pasted::Setup(code) => code,
         Pasted::Not(Problem::Missing) => {
             return problem(
-                "There is no setup in the clipboard. Copy the line your friend sent, then try again.",
+                t("There is no setup in the clipboard. Copy the line your friend sent, then try again."),
                 true,
             );
         }
         Pasted::Not(Problem::Broken) => {
-            return problem("This setup is incomplete. Copy the whole line again.", true);
+            return problem(t("This setup is incomplete. Copy the whole line again."), true);
         }
         Pasted::Not(Problem::Newer) => {
-            return problem("This setup is from a newer app. Update the app first.", false);
+            return problem(t("This setup is from a newer app. Update the app first."), false);
         }
-        Pasted::Shut => return problem("Press Ctrl+V to paste the setup.", false),
+        Pasted::Shut => return problem(t("Press Ctrl+V to paste the setup."), false),
     };
     if let Some(used) = &given.used {
-        let mut out = vec![lead("Picked. Now press Install")];
+        let mut out = vec![lead(t("Picked. Now press Install"))];
         out.extend(used.iter().cloned());
-        out.push(pair(vec![Piece::link(Link::Mine, "Put mine back")]));
+        out.push(pair(vec![Piece::link(Link::Mine, t("Put mine back"))]));
         return out;
     }
     let x = offer(model, code);
-    let t = between(&model.pack, &model.s, &x.next);
-    if !t.ids.is_empty() {
-        let mut out = vec![lead("This setup changes")];
-        out.extend(differs(model, &t, &x));
+    let diff = between(&model.pack, &model.s, &x.next);
+    if !diff.ids.is_empty() {
+        let mut out = vec![lead(t("This setup changes"))];
+        out.extend(differs(model, &diff, &x));
         out.push(pair(vec![
-            Piece::link(Link::Use, "Use this setup"),
-            Piece::link(Link::Leave, "Leave it"),
+            Piece::link(Link::Use, t("Use this setup")),
+            Piece::link(Link::Leave, t("Leave it")),
         ]));
         return out;
     }
-    let close = Piece::link(Link::Leave, "Close");
+    let close = Piece::link(Link::Leave, t("Close"));
     match left_out(model, &x) {
         Some(out) => vec![
             Block::Say(Say::text(
-                "Paste setup",
-                "You already have the rest of this setup picked.",
+                t("Paste setup"),
+                t("You already have the rest of this setup picked."),
             )),
             out,
             pair(vec![close]),
         ],
         None => vec![Block::Say(Say::new(
-            "Paste setup",
-            vec![Piece::text("You already have this setup picked."), close],
+            t("Paste setup"),
+            vec![Piece::text(t("You already have this setup picked.")), close],
         ))],
     }
 }
@@ -328,50 +329,51 @@ fn between(pack: &Pack, a: &Picks, b: &Picks) -> Between {
     t
 }
 
-fn differs(model: &Model, t: &Between, x: &Offer) -> Vec<Block> {
+fn differs(model: &Model, diff: &Between, x: &Offer) -> Vec<Block> {
     let mut out = Vec::new();
     let sol_here = model.was.as_ref().is_some_and(|w| w.is("light", "sol"));
-    if !t.from.is_empty() {
+    if !diff.from.is_empty() {
         let line = |(name, a, b, id): &(String, String, String, String)| {
             let mut l = vec![
-                Piece::text(format!("{name} from {a} to ")),
-                Piece::strong(b.as_str()),
+                Piece::text(tf!("{name} from {a} to ", name = t(name), a = t(a))),
+                Piece::strong(t(b)),
             ];
             if id == "light" && x.next.is("light", "sol") && !sol_here {
-                l.push(Piece::text(", a download of 1 GB"));
+                l.push(Piece::text(t(", a download of 1 GB")));
             }
             Piece::row(l)
         };
         out.push(Block::Say(Say::new(
-            "Settings",
-            t.from.iter().map(line).collect(),
+            t("Settings"),
+            diff.from.iter().map(line).collect(),
         )));
     }
-    for (word, l) in [("On", &t.on), ("Off", &t.off)] {
+    for (word, l) in [("On", &diff.on), ("Off", &diff.off)] {
         if !l.is_empty() {
-            out.push(Block::Say(Say::text(word, l.join(", "))));
+            let l: Vec<&str> = l.iter().map(|n| t(n)).collect();
+            out.push(Block::Say(Say::text(t(word), l.join(", "))));
         }
     }
     out.extend(left_out(model, x));
     let mut own = if x.kept.len() > 4 {
-        vec![format!("{} picks that are not in this setup", x.kept.len())]
+        vec![tf!("{n} picks that are not in this setup", n = x.kept.len())]
     } else {
-        x.kept.clone()
+        x.kept.iter().map(|k| t(k).to_string()).collect()
     };
-    own.extend(["resolution", "processor type", "IAD keybind"].map(String::from));
+    own.extend([t("resolution"), t("processor type"), t("IAD keybind")].map(String::from));
     let shaped = model.pack.mods.iter().filter(|m| !m.at.is_empty());
-    own.extend(shaped.map(|m| m.name.clone()));
+    own.extend(shaped.map(|m| t(&m.name).to_string()));
     if model.s.own.contains_key("fps") {
-        own.push("FPS limit".into());
+        own.push(t("FPS limit").into());
     }
     if model.s.own.contains_key("scale") {
         own.push("render scale".into());
     }
     if !model.pack.skins.is_empty() {
-        own.push("your own mods".into());
+        own.push(t("your own mods").into());
     }
     let stays = Piece::row(vec![Piece::text(capital(&own.join(", ")))]);
-    out.push(Block::Say(Say::new("Stays as it is", vec![stays])));
+    out.push(Block::Say(Say::new(t("Stays as it is"), vec![stays])));
     out
 }
 
@@ -379,20 +381,28 @@ fn differs(model: &Model, t: &Between, x: &Offer) -> Vec<Block> {
 fn left_out(model: &Model, x: &Offer) -> Option<Block> {
     let mut l = Vec::new();
     if x.unknown > 0 {
-        let picks = format!("{} pick{}", x.unknown, if x.unknown > 1 { "s" } else { "" });
-        l.push(if x.newer {
-            format!(
-                "{picks} from the newer pack {}. Yours is {}.",
-                x.version, model.pack.pack
-            )
-        } else {
-            format!("{picks} your pack doesn't have.")
+        let (n, version, yours) = (x.unknown, &x.version, &model.pack.pack);
+        l.push(match (x.newer, n > 1) {
+            (true, true) => tf!(
+                "{n} picks from the newer pack {version}. Yours is {yours}.",
+                n = n,
+                version = version,
+                yours = yours
+            ),
+            (true, false) => tf!(
+                "{n} pick from the newer pack {version}. Yours is {yours}.",
+                n = n,
+                version = version,
+                yours = yours
+            ),
+            (false, true) => tf!("{n} picks your pack doesn't have.", n = n),
+            (false, false) => tf!("{n} pick your pack doesn't have.", n = n),
         });
     }
     if x.no_sol {
-        l.push("Project Sol can't be picked on this PC right now.".into());
+        l.push(t("Project Sol can't be picked on this PC right now.").into());
     }
-    (!l.is_empty()).then(|| Block::Say(Say::text("Left out", l.join(" "))))
+    (!l.is_empty()).then(|| Block::Say(Say::text(t("Left out"), l.join(" "))))
 }
 
 /// Gives `x` the picks `ids` of `to`.

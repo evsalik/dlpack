@@ -8,6 +8,7 @@ use dlpack_core::context::{self, Context};
 use dlpack_core::exact;
 use dlpack_core::ps::{self, eq_ci, prop, str_of};
 use dlpack_core::state::{SolOffer, Window};
+use dlpack_words::tf;
 use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
 
@@ -40,9 +41,15 @@ pub fn why_not(picked: &Path) -> String {
         .map_or_else(|| ps::show(picked), |n| n.to_string_lossy().into_owned());
     if ps::pj(picked, "game/citadel").is_dir() {
         // what an uninstalled game leaves behind: the mods
-        format!("The game's files are missing in \"{name}\". Install Deadlock in Steam first.")
+        tf!(
+            "The game's files are missing in \"{name}\". Install Deadlock in Steam first.",
+            name = name
+        )
     } else {
-        format!("\"{name}\" is not Deadlock's folder: there is no game\\citadel in it.")
+        tf!(
+            "\"{name}\" is not Deadlock's folder: there is no game\\citadel in it.",
+            name = name
+        )
     }
 }
 

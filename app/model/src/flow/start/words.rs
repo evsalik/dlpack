@@ -5,6 +5,7 @@ use super::{Problem, Words};
 use crate::flow::{ButtonView, Copied, Link, Piece, State, back, engine, say};
 use crate::model::Model;
 use crate::view::Panel;
+use dlpack_words::{t, tf};
 
 /// The game loads none of the pack: the heading, and what an install does about it.
 fn dropped(what: &str) -> (&'static str, &'static str) {
@@ -21,8 +22,8 @@ pub(crate) fn words(model: &Model) -> Words {
     let start = &model.flow.start;
     if let Some(why) = &start.unreadable {
         return Words {
-            heading: engine::UNREADABLE.into(),
-            sub: said(why, vec![details(model)]),
+            heading: t(engine::UNREADABLE).into(),
+            sub: said(&engine::why_shown(why), vec![details(model)]),
             button: ButtonView {
                 hidden: true,
                 ..ButtonView::default()
@@ -40,7 +41,8 @@ pub(crate) fn words(model: &Model) -> Words {
         State::Installing => {
             let bar = &start.bar;
             return Words {
-                heading: bar.heading.clone(),
+                // a step is named by the engine, in English
+                heading: t(&bar.heading).to_string(),
                 sub: bar.sub.clone(),
                 button: ButtonView {
                     label: bar.label.clone(),
@@ -56,13 +58,13 @@ pub(crate) fn words(model: &Model) -> Words {
             let (share, size) = first.map_or((0.0, 0), |f| (f.share, f.size));
             let about = if size > 0 {
                 let mb = say::js_round(size as f64 / 1e6).max(1.0);
-                format!(", about {mb} MB")
+                tf!(", about {mb} MB", mb = mb)
             } else {
                 String::new()
             };
             return Words {
-                heading: "Getting the mods".into(),
-                sub: vec![Piece::text(format!("Only the first time{about}."))],
+                heading: t("Getting the mods").into(),
+                sub: vec![Piece::text(tf!("Only the first time{about}.", about = about))],
                 button: ButtonView {
                     label: say::percent(share),
                     share: Some(share),
@@ -71,18 +73,18 @@ pub(crate) fn words(model: &Model) -> Words {
             };
         }
         State::Nonet => match bad {
-            Some(bad) => (bad.title.clone(), what(model, bad), again),
+            Some(bad) => (t(&bad.title).to_string(), what(model, bad), again),
             None => (String::new(), Vec::new(), again),
         },
         State::Ready => match bad {
-            Some(bad) => (bad.title.clone(), what(model, bad), again),
+            Some(bad) => (t(&bad.title).to_string(), what(model, bad), again),
             None => (ready(model), subs(model), "Install"),
         },
         State::Done => {
             let title = if model.pack.practice {
-                "Practice install done"
+                t("Practice install done")
             } else {
-                "Ready to play"
+                t("Ready to play")
             };
             let pack = if start.has.is_empty() {
                 &model.pack.pack
@@ -90,28 +92,28 @@ pub(crate) fn words(model: &Model) -> Words {
                 &start.has
             };
             let has = if start.brought.is_empty() {
-                format!("Your game now has pack {pack}")
+                tf!("Your game now has pack {pack}", pack = pack)
             } else {
-                format!("Your game now has {}", start.brought)
+                tf!("Your game now has {what}", what = start.brought)
             };
             (title.into(), said(&has, Vec::new()), "Close")
         }
         State::Failed | State::Nope => {
             let title = if start.broke.title.is_empty() {
-                "Nothing was changed"
+                t("Nothing was changed")
             } else {
-                &start.broke.title
+                t(&start.broke.title)
             };
             (title.into(), failure(model), "Try again")
         }
         State::Lost => {
             let why = if start.wrong.is_empty() {
-                "In Steam: right-click Deadlock, Manage, Browse local files. That is the folder."
+                t("In Steam: right-click Deadlock, Manage, Browse local files. That is the folder.")
             } else {
-                &start.wrong
+                t(&start.wrong)
             };
             (
-                "Deadlock not found".into(),
+                t("Deadlock not found").into(),
                 said(why, Vec::new()),
                 "Choose folder",
             )
@@ -121,7 +123,7 @@ pub(crate) fn words(model: &Model) -> Words {
         heading,
         sub,
         button: ButtonView {
-            label: label.into(),
+            label: t(label).to_string(),
             inert: start.trying.is_some() || model.spent(),
             spent: model.spent(),
             ..ButtonView::default()
@@ -155,7 +157,7 @@ fn what(model: &Model, bad: &Problem) -> Vec<Piece> {
     } else {
         Vec::new()
     };
-    said(&bad.text, behind)
+    said(&shown(&bad.text), behind)
 }
 
 /// What went wrong with an install, an undo or a removal, and what helps.
@@ -163,31 +165,41 @@ fn failure(model: &Model) -> Vec<Piece> {
     let broke = &model.flow.start.broke;
     let mut help = Vec::new();
     if broke.undo {
-        help.push(Piece::link(Link::Back, "Undo this install"));
+        help.push(Piece::link(Link::Back, t("Undo this install")));
     } else if broke.mixed {
-        help.push(Piece::link(Link::Backup, "Open backup"));
+        help.push(Piece::link(Link::Backup, t("Open backup")));
     } else if !broke.nolog {
-        help.push(Piece::link(Link::Log, "Open log"));
+        help.push(Piece::link(Link::Log, t("Open log")));
     }
     if broke.fault {
         help.push(details(model));
     }
-    said(&broke.why, vec![Piece::One(help)])
+    said(&shown(&broke.why), vec![Piece::One(help)])
+}
+
+/// What went wrong, as the window shows it. It is kept in English, and two of the sentences are made of parts.
+fn shown(why: &str) -> String {
+    if let Some(text) = why.strip_suffix(" Your game was not changed.") {
+        return tf!("{why} Your game was not changed.", why = shown(text));
+    }
+    if let Some(n) = why.strip_suffix(" mods are still missing.") {
+        return tf!("{n} mods are still missing.", n = n);
+    }
+    engine::why_shown(why)
 }
 
 /// The heading when Install is there.
 fn ready(model: &Model) -> String {
     if model.s.fresh {
-        "Ready to install".into()
+        t("Ready to install").into()
     } else if let Some(what) = off(model) {
-        dropped(what).0.into()
+        t(dropped(what).0).into()
     } else if model.first().is_none() && model.newer() {
-        let (what, is) = model.arrival();
-        format!("{what} {is} ready")
+        model.arrives().ready()
     } else if model.last {
-        "Your last picks are back".into()
+        t("Your last picks are back").into()
     } else {
-        "The pack is in your game".into()
+        t("The pack is in your game").into()
     }
 }
 
@@ -217,14 +229,18 @@ fn subs(model: &Model) -> Vec<Piece> {
     };
     let mut out = Vec::new();
     if newer {
-        out.push(opens(Panel::Changes, Link::Changes, "What's new".into()));
+        out.push(opens(Panel::Changes, Link::Changes, t("What's new").into()));
     }
     if let Some(what) = off(model) {
-        out.push(Piece::text(dropped(what).1));
+        out.push(Piece::text(t(dropped(what).1)));
     }
     if model.last {
         let short = model.s.fresh || off(model).is_some() || model.newer();
-        let label = if short { "Drop last picks" } else { "Drop them" };
+        let label = if short {
+            t("Drop last picks")
+        } else {
+            t("Drop them")
+        };
         out.push(Piece::link(Link::Forget, label));
     }
     let figure = model.counts();
@@ -234,19 +250,24 @@ fn subs(model: &Model) -> Vec<Piece> {
     let short = out.len() > 1 || figure && !out.is_empty();
     let n = changes(model);
     if n > 0 || model.was_picked() {
-        let more = if short { "" } else { " from recommended" };
-        let label = format!("{}{more}", say::count(n, "change"));
+        // one template for one and one for more: the English forms do not follow the Russian rule
+        let label = match (short, n == 1) {
+            (true, true) => tf!("{n} change", n = n),
+            (true, false) => tf!("{n} changes", n = n),
+            (false, true) => tf!("{n} change from recommended", n = n),
+            (false, false) => tf!("{n} changes from recommended", n = n),
+        };
         out.push(opens(Panel::Plan, Link::Plan, label));
     } else if !short && off(model).is_none() {
         // with nothing to show it is plain text, not a link
         let mods = model.plan_count(&model.s);
         let own = |on: bool| model.s.skins.values().filter(|kept| **kept == on).count();
         let words = match (own(true), own(false)) {
-            (0, 0) => format!("{mods} mods, recommended settings"),
-            (1, 0) => format!("{mods} mods, and 1 of your own stays"),
-            (k, 0) => format!("{mods} mods, and {k} of your own stay"),
-            (_, 1) => format!("{mods} mods, 1 of your own is left out"),
-            (_, g) => format!("{mods} mods, {g} of your own are left out"),
+            (0, 0) => tf!("{mods} mods, recommended settings", mods = mods),
+            (1, 0) => tf!("{mods} mods, and 1 of your own stays", mods = mods),
+            (k, 0) => tf!("{mods} mods, and {k} of your own stay", mods = mods, k = k),
+            (_, 1) => tf!("{mods} mods, 1 of your own is left out", mods = mods),
+            (_, g) => tf!("{mods} mods, {g} of your own are left out", mods = mods, g = g),
         };
         out.push(Piece::text(words));
     }

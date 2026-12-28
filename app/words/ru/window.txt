@@ -1,0 +1,18 @@
+# English<TAB>Russian; see ../src/lib.rs
+Language	Язык
+Pick the Deadlock folder (the one that contains the "game" folder)	Выберите папку Deadlock (в ней лежит папка «game»)
+Deadlock Pack could not open its window, because Windows could not start Direct3D 11 on this PC.\n\nUpdate the graphics driver, restart the PC and start the app again.	Deadlock Pack не смог открыть окно: Windows не запустила Direct3D 11 на этом ПК.\n\nОбновите драйвер видеокарты, перезагрузите ПК и запустите приложение снова.
+Deadlock Pack could not open its window.\n\nRestart the PC and start the app again.	Deadlock Pack не смог открыть окно.\n\nПерезагрузите ПК и запустите приложение снова.
+\n\nThe reason is in install-log.txt, in the folder "DeadlockPack backup" in Documents.	\n\nПричина записана в install-log.txt, в папке «DeadlockPack backup» в «Документах».
+{what}\n\nIf that does not help, the releases page has app 1.3, which draws its window in another way, and the pack as a zip for installing by hand.{log}\n\nOpen the releases page?	{what}\n\nЕсли не поможет: на странице релизов есть приложение 1.3, оно рисует окно иначе, и пак в zip для установки вручную.{log}\n\nОткрыть страницу релизов?
+Minimise	Свернуть
+Close window	Закрыть окно
+You have the latest pack,	У вас свежий пак,
+Latest pack,	Свежий пак,
+Settings	Настройки
+New	Новое
+Start menu	Меню «Пуск»
+Backups	Резервные копии
+Go back	Откатить
+Copy setup	Копировать настройки
+All versions	Все версии

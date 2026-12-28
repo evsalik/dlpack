@@ -4,6 +4,7 @@ use dlpack_kit::{ARCHIVO_500, ARCHIVO_600, Type};
 use dlpack_model::flow::{
     Block, Chip, Link, LinkPiece, Look as Looks, MineBar, NewsView, Piece, Say, SayKind,
 };
+use dlpack_words::t;
 
 use crate::flow::{Flow, open_lines};
 use crate::look::kit_look;
@@ -262,7 +263,7 @@ impl Setter<'_> {
         name.whole(|flow| flow.words(&news.version, plain(LIST, Ink::Mid)));
         if news.new {
             name.margin(12.0);
-            name.whole(|flow| flow.words("New", plain(NEW, Ink::Gold)));
+            name.whole(|flow| flow.words(t("New"), plain(NEW, Ink::Gold)));
         }
         let mut height = name.lay(0.0, top, Type::NAME, &mut self.laid.runs) as f32 * NAME_HEIGHT;
         let words = Style {
@@ -325,7 +326,7 @@ impl Setter<'_> {
         let first = self.laid.runs.len();
         let lines = flow.lay(BODY_LEFT, top, LIST, &mut self.laid.runs);
         let opened = open_lines(&mut self.laid.runs[first..], top, LIST.line);
-        let least = if say.kind == SayKind::Ways && say.name == "Go back" {
+        let least = if say.kind == SayKind::Ways && say.name == t("Go back") {
             WAYS_HEIGHT
         } else {
             LIST.line
@@ -423,7 +424,7 @@ impl Setter<'_> {
                     let style = self.link_style(l, LIST, ink);
                     let least = match l.act {
                         // its answer, "Copied", takes no less room
-                        Link::Copy => self.measure.width("Copy setup", LIST),
+                        Link::Copy => self.measure.width(t("Copy setup"), LIST),
                         Link::Details | Link::UpdateDetails => DETAILS_WIDTH,
                         _ => 0.0,
                     };
