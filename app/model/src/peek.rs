@@ -202,6 +202,7 @@ impl Model {
                     right: Some("on".into()),
                     left_words: now(here, "off", t("Off").to_string()),
                     right_words: now(here, "on", t("On").to_string()),
+                    folder: String::new(),
                 })
             }
             RowKey::Setting(id) if id == "fov" => {

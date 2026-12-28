@@ -100,8 +100,6 @@ Press Install to use the recommended values, or go through the tabs above and ch
 Press Install to use what is picked now, or go through the tabs above and change what you like first.	Нажмите «Установить», чтобы взять то, что выбрано, или сначала пройдите по вкладкам выше и поменяйте что хотите.
 Start clean (recommended)	Начать с чистого (рекомендуем)
 Start clean	Начать с чистого
-Takes out the config and commands you had from before. Your in-game keybinds and resolution stay.	Убирает ваш прежний конфиг и команды. Бинды из игры и разрешение остаются.
-Takes out the config and commands you had from before. Your mods, resolution and in-game keybinds stay.	Убирает ваш прежний конфиг и команды. Моды, разрешение и бинды из игры остаются.
 Your files are backed up before anything changes, and you can undo it later.	Перед изменениями будет сохранена копия ваших файлов, всё можно отменить.
 # installing
 A practice copy. Your game is not touched.	Тестовая копия. Ваша игра не меняется.

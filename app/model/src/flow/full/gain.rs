@@ -191,9 +191,13 @@ pub(super) fn against(g: &Gain) -> Option<String> {
     let said = if none {
         t("About the same FPS compared with no pack").to_string()
     } else {
-        tf!("About {points} FPS compared with no pack", points = points(g.total))
+        tf!(
+            "About {points} FPS compared with no pack",
+            points = points(g.total)
+        )
     };
-    let low = some(g.total_low)
-        .map_or_else(String::new, |low| tf!(", slowest moments {points}", points = points(low)));
+    let low = some(g.total_low).map_or_else(String::new, |low| {
+        tf!(", slowest moments {points}", points = points(low))
+    });
     Some(said + &low)
 }

@@ -410,7 +410,7 @@ pub(crate) fn full(model: &Model) -> Vec<Block> {
             && keeps_scale(s)
             && let Some(percent) = p.render_scale
         {
-            l.push(("Your render scale".to_string(), format!("{percent}%")));
+            l.push((t("Your render scale").to_string(), format!("{percent}%")));
         }
         let mut out: Vec<Piece> = l
             .into_iter()
@@ -513,16 +513,16 @@ fn total_line(model: &Model) -> Option<Block> {
     match model.total() {
         None => {}
         Some(x) if !now && !flat(x) => {
-            rows.push(about([
-                Piece::Strong(points(x)),
-                Piece::text(t(" compared with no pack")),
-            ]));
+            rows.push(about(
+                t("About "),
+                [Piece::Strong(points(x)), Piece::text(t(" compared with no pack"))],
+            ));
         }
         Some(x) => {
             let text = if flat(x) {
-                t("the same as without the pack").to_string()
+                t("About the same as without the pack").to_string()
             } else {
-                tf!("{points} compared with no pack", points = points(x))
+                tf!("About {points} compared with no pack", points = points(x))
             };
             rows.push(Piece::row(vec![Piece::text(text)]));
         }
@@ -606,7 +606,7 @@ fn done_now(model: &Model) -> Vec<Block> {
     });
     if s.has("Flat HP bars") {
         out.push(said_once(
-            "Start Deadlock as usual. A large HP number over every hero shows that it works.".to_string(),
+            t("Start Deadlock as usual. A large HP number over every hero shows that it works.").to_string(),
         ));
     }
     let more = world.gain.as_ref().is_some_and(gain::more);
@@ -645,8 +645,9 @@ fn held_back(model: &Model) -> Option<String> {
     let kept = model.s.own.get("fps") == Some(&true);
     let limit = p.fps_limit.as_deref().filter(|l| kept && !l.is_empty());
     match (p.vsync, limit) {
-        (true, Some(limit)) => Some(format!(
-            "VSync and your FPS limit of {limit} are on, so the gain may not show."
+        (true, Some(limit)) => Some(tf!(
+            "VSync and your FPS limit of {limit} are on, so the gain may not show.",
+            limit = limit
         )),
         (true, None) => Some(
             "VSync is on, so the gain may not show. For more FPS, switch it off in the game's Video settings."

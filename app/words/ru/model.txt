@@ -258,3 +258,51 @@ Simpler teleporter model.	Упрощённая модель телепорта.
 Fixes the lights on the machines.	Чинит свет на автоматах.
 Keeps shapes and warnings, removes glow, smoke and sparks.	Формы и предупреждения остаются, свечение, дым и искры убраны.
 Positional sound updates less often. Sounds the same.	Позиционный звук обновляется реже. Звучит так же.
+# the app of 26 December: exact numbers, the "stock" word, the kept render scale
+Compared with no pack	По сравнению с игрой без пака
+. In all about {points} compared with no pack	. Всего около {points} по сравнению с игрой без пака
+ compared with no pack	 по сравнению с игрой без пака
+About the same as without the pack	Примерно столько же, сколько без пака
+About {points} compared with no pack	Около {points} по сравнению с игрой без пака
+About this much more FPS than without the pack	Примерно на столько больше FPS, чем без пака
+Slowest moments {points}	В самые медленные моменты {points}
+About the same FPS compared with no pack	Примерно тот же FPS, что и без пака
+About {points} FPS compared with no pack	Около {points} FPS по сравнению с игрой без пака
+, slowest moments {points}	, в самые медленные моменты {points}
+More FPS and clearer fights in Deadlock	Больше FPS и чище замесы в Deadlock
+Takes out settings files and commands from guides or other packs. {kept}	Убирает файлы настроек и команды из гайдов и других паков. {kept}
+Your mods, resolution and in-game keybinds stay.	Моды, разрешение и бинды из игры остаются.
+Your in-game keybinds and resolution stay.	Бинды из игры и разрешение остаются.
+Your own mods stay.	Ваши моды остаются.
+Resolution and keybinds stay, your other graphics settings are replaced. All of it is backed up first: to go back, press Deadlock Pack at the top.	Разрешение и бинды остаются, остальные настройки графики меняются. Всё сначала копируется: чтобы вернуть, нажмите Deadlock Pack вверху.
+Use everything recommended	Взять всё рекомендуемое
+In Steam: right-click Deadlock, Manage, Browse local files. That is the folder.	В Steam: правой кнопкой по Deadlock, «Управление», «Посмотреть локальные файлы». Это та самая папка.
+The pack is in your game	Пак в вашей игре
+Usual after a game update. Install puts it back.	Обычное дело после обновления игры. «Установить» вернёт его.
+Deadlock's own value	Значение самой игры
+Deadlock's own value.	Значение самой игры.
+stock	из игры
+Plainer	Проще
+Softer textures, less smoke and glow, simpler map	Мягче текстуры, меньше дыма и свечения, проще карта
+Your render scale	Ваш масштаб рендера
+render scale	масштаб рендера
+Keep your render scale of {percent}%	Оставить ваш масштаб рендера: {percent}%
+Off draws every pixel: sharper, but slower on a weak graphics card.	Выкл.: рисуется каждый пиксель. Чётче, но на слабой видеокарте медленнее.
+Start Deadlock as usual. A large HP number over every hero shows that it works.	Запустите Deadlock как обычно. Крупное число HP над каждым героем значит, что всё работает.
+VSync and your FPS limit of {limit} are on, so the gain may not show.	Включены VSync и ваш лимит FPS {limit}, поэтому прирост может быть не виден.
+{from} to {to} only	только от {from} до {to}
+{from} to {to}{unit} only	только от {from} до {to}{unit}
+Own	Своё
+, recommended {label}	, рекомендуем: {label}
+{figure} FPS	{figure} FPS
+{from} to {to} FPS	от {from} до {to} FPS
+Where	Где
+How sharp the game looks. Too soft for you? Try Balanced.	Насколько чёткой выглядит игра. Слишком мыльно? Попробуйте «Баланс».
+Leave it on Auto. No effect has been proven.	Оставьте «Авто». Эффект не доказан.
+The far skyline is not drawn.	Дальний горизонт не рисуется.
+Less work for the processor. You can't hear it.	Меньше работы процессору. На слух незаметно.
+A cleaner HUD with cooldowns and timers. Costs less FPS.	Более чистый HUD с кулдаунами и таймерами. Стоит меньше FPS.
+Thicker outlines around heroes. No effect with Vulkan.	Толще обводка героев. С Vulkan не действует.
+No music, quieter deaths, and your own gun a bit quieter.	Без музыки, тише смерти и чуть тише ваше оружие.
+The Quake announcer calls your kill streaks.	Диктор из Quake объявляет ваши серии убийств.
+For 4:3 screens: makes the menus fit.	Для экранов 4:3: меню помещаются.

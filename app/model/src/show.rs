@@ -389,7 +389,7 @@ impl Model {
         };
         // a tip that says it itself is not said twice
         let own = if is_stock(d, &o.id) && !says_own(&o.tip) {
-            format!(" {STOCK}")
+            format!(" {}", t(STOCK))
         } else {
             String::new()
         };
@@ -538,8 +538,8 @@ impl Model {
         // a row of choices marks the choice itself, a switch or a slider has only its row to say it on
         if matches!(kind, Kind::Switch | Kind::Slider) && value.as_ref().is_some_and(|v| is_stock(d, v)) {
             notes.push(Note {
-                hint: Some(STOCK.to_string()),
-                ..note(NoteKind::Stock, "stock")
+                hint: Some(t(STOCK).to_string()),
+                ..note(NoteKind::Stock, t("stock"))
             });
         }
         let what = match kind {
@@ -850,10 +850,10 @@ impl Model {
                     });
                 }
                 if let (Some(on), Some(percent)) = (s.own.get("scale"), p.render_scale) {
-                    let name = format!("Keep your render scale of {percent}%");
+                    let name = tf!("Keep your render scale of {percent}%", percent = percent);
                     let control = Control::Switch(SwitchView { on: *on, gain: None });
                     let hint = Hint {
-                        text: "Off draws every pixel: sharper, but slower on a weak graphics card."
+                        text: t("Off draws every pixel: sharper, but slower on a weak graphics card.")
                             .to_string(),
                         ..Hint::default()
                     };

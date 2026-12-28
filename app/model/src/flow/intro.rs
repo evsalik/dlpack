@@ -66,17 +66,20 @@ pub(crate) fn view(model: &Model) -> Option<IntroView> {
         let (name, kept) = if own {
             (
                 t("Start clean"),
-                t("Takes out the config and commands you had from before. Your mods, resolution and in-game keybinds stay."),
+                t("Your mods, resolution and in-game keybinds stay."),
             )
         } else {
             (
                 t("Start clean (recommended)"),
-                t("Takes out the config and commands you had from before. Your in-game keybinds and resolution stay."),
+                t("Your in-game keybinds and resolution stay."),
             )
         };
         CleanView {
             name: name.to_string(),
-            text: tf!("Takes out settings files and commands from guides or other packs. {kept}", kept = kept),
+            text: tf!(
+                "Takes out settings files and commands from guides or other packs. {kept}",
+                kept = kept
+            ),
             on: model.s.is(super::clean::KEY, "on"),
         }
     });
@@ -96,7 +99,9 @@ pub(crate) fn view(model: &Model) -> Option<IntroView> {
 /// What an install replaces, what stays, and the way back. Own mods stay only if every one of them is switched on.
 fn safe(model: &Model) -> String {
     let kept = !model.pack.skins.is_empty() && model.s.skins.values().all(|on| *on);
-    let rest = t("Resolution and keybinds stay, your other graphics settings are replaced. All of it is backed up first: to go back, press Deadlock Pack at the top.");
+    let rest = t(
+        "Resolution and keybinds stay, your other graphics settings are replaced. All of it is backed up first: to go back, press Deadlock Pack at the top.",
+    );
     if kept {
         format!("{} {rest}", t("Your own mods stay."))
     } else {
