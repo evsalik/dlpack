@@ -290,7 +290,6 @@ Keep your render scale of {percent}%	Оставить ваш масштаб ре
 Off draws every pixel: sharper, but slower on a weak graphics card.	Выкл.: рисуется каждый пиксель. Чётче, но на слабой видеокарте медленнее.
 Start Deadlock as usual. A large HP number over every hero shows that it works.	Запустите Deadlock как обычно. Крупное число HP над каждым героем значит, что всё работает.
 VSync and your FPS limit of {limit} are on, so the gain may not show.	Включены VSync и ваш лимит FPS {limit}, поэтому прирост может быть не виден.
-{from} to {to} only	только от {from} до {to}
 {from} to {to}{unit} only	только от {from} до {to}{unit}
 Own	Своё
 , recommended {label}	, рекомендуем: {label}
