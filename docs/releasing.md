@@ -107,6 +107,7 @@ A run on `main` saves what it built, and a run every three days fills that again
 | Lighting | `light` | `game`, `brighter`, `sol` |
 | Low detail map | `low` | `off`, `on` |
 | Field of view | `fov` | `3`. The app cuts all smaller numbers out of it |
+| Sol version | `solv` | `1.2`, `1.1` |
 | Sol colours | `solc` | `today`, `richer`, `vibrant` |
 | Snow | `snow` | `off`, `ground`, `falling` |
 | Outline width | `thick` | `off`, `1`, `1.5`, `2` |
@@ -124,7 +125,6 @@ A run on `main` saves what it built, and a run every three days fills that again
 - Take them with the pack as it is on `main`: the list notes the files `main` has at that moment.
 - `dlp-ship previews --drop snow` takes a setting's pictures off, `--drop all` every one.
 - Only pictures from the game. A folder or file called "stand-in" is refused.
-- The line over a picture opens in the middle. Where the thing to see is near an edge, `line.json` beside the folders says where it starts instead, in percent from the left, a whole number from 10 to 90, by folder: `{"mod-hud--2": 72, "mod-souls-missing-for-quickbuy": 57}`. It goes with the pictures: new pictures of a setting without it start in the middle again. Apps up to 2.3 read past it. This needs a `dlp-ship.exe` built from the source that knows it, as an older one drops it from the list.
 
 The pictures go to `main` through a pull request like everything else, and the pack's number does not change.
 

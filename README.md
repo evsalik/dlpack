@@ -59,8 +59,6 @@ Use one or both, or neither. You also choose the snow:
 
 ![The same street three times: no snow, snow on the ground, and falling snow too](docs/pack-snow.jpg)
 
-With Project Sol the snow always stays on the ground: its light is made for snowy maps.
-
 ### Network
 
 <img src="docs/app-network.png" width="49%" align="right" alt="The app's Network tab: Enemy movement with Exact, Normal and Smooth, and Your inputs with Fastest, Normal and Safest, each with a line on what the picked choice does">
