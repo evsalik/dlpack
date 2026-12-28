@@ -1,6 +1,6 @@
 {
   "title": "Deadlock Pack",
-  "version": "6.10.4 (2026-12-28)",
+  "version": "6.11.0 (2026-12-29)",
   "categories": [
     {
       "id": "qol",
@@ -20,7 +20,7 @@
       "file": "pak07_dir.vpk",
       "name": "4:3 menu fixes",
       "description": "Refits the builds editor, item draft, profile, Watch page and post-game scoreboard to narrow screens. It only touches the game's 4:3 layout, so at 16:9 it changes nothing.",
-      "short": "Builds editor, draft, profile, Watch page, scoreboard.",
+      "short": "For 4:3 screens: makes the menus fit.",
       "default": true,
       "recommendedAt": [
         "4:3",
@@ -76,7 +76,7 @@
       "file": "pak02_dir.vpk",
       "name": "HUD++",
       "description": "CompLock's cleaner HUD: cooldowns in seconds, team souls, boss timers, a clean minimap and one running damage total per target. The top bar, lower HUD and minimap redraw 30 times a second, which saves FPS. It has its own settings panel.",
-      "short": "CompLock's faster HUD, with 4:3 fixes.",
+      "short": "A cleaner HUD with cooldowns and timers. Costs less FPS.",
       "default": true,
       "fps": "+7.9%",
       "fpsKind": "measured",
@@ -305,7 +305,7 @@
       "file": "pak96_dir.vpk",
       "name": "No music, quieter guns",
       "description": "No music in the menu, the Hideout or a match. Death sounds are quieter and your own gun is 5 dB quieter, so other sounds stand out more. Pausing, the end of a match and opening the shop are silent too. The short sounds for objectives stay.",
-      "short": "No music, quieter deaths, your own gun 5 dB quieter.",
+      "short": "No music, quieter deaths, and your own gun a bit quieter.",
       "default": false,
       "recommended": false,
       "fps": "~0",
@@ -326,7 +326,7 @@
       "file": "pak99_dir.vpk",
       "name": "Kill sounds",
       "description": "The Quake announcer, in a female voice, calls first blood and kill streaks instead of the game's own sounds. Nothing on the screen changes.",
-      "short": "Quake kill sounds.",
+      "short": "The Quake announcer calls your kill streaks.",
       "default": false,
       "recommended": false,
       "fps": "0",
@@ -347,7 +347,7 @@
       "file": "pak03_dir.vpk",
       "name": "Thicker outlines",
       "description": "Makes the outlines the game already draws thicker, so heroes stand out more. 1x is CompLock's original, wider ones have softer edges. DX11 only: with Vulkan nothing changes. Colour: in the game, Accessibility > Custom UI colors.",
-      "short": "Thicker outlines. DX11 only.",
+      "short": "Thicker outlines around heroes. No effect with Vulkan.",
       "default": true,
       "widthVariants": {
         "1x": "width/pak03_1x.vpk",
@@ -526,7 +526,7 @@
       "file": "pak15_dir.vpk",
       "name": "Sound update cap",
       "description": "The game works out where every playing sound comes from on every frame, around 80 at once in a team fight. This does it about 60 times a second for each sound, which saves processor time. New sounds still start at once.",
-      "short": "Updates positional sound less often. Not audible.",
+      "short": "Less work for the processor. You can't hear it.",
       "default": true,
       "fps": "+9.7%",
       "fpsKind": "measured",
