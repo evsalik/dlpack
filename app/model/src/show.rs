@@ -9,14 +9,16 @@ use crate::rules::number;
 use crate::setup::Skin;
 use crate::val::Val;
 use crate::view::{
-    Best, ChoiceView, Control, Foot, FovView, GroupTab, GroupsBar, Hint, LegendKey, LinkView, Mark, Marks,
-    Note, NoteKind, OptionView, Panel, RowKey, RowView, RowsPanel, SizeView, SliderView, SwitchView, TabView,
-    View, What,
+    Best, ChoiceView, Control, Foot, FovView, GraphicsPart, GroupTab, GroupsBar, Hint, LegendKey, LinkView,
+    Mark, Marks, Note, NoteKind, OptionView, Panel, PartTab, PartsBar, RowKey, RowView, RowsPanel, SizeView,
+    SliderView, SwitchView, TabView, View, What,
 };
 
-/// The rows behind "Fine-tune", with the switches for what the pack hides.
-const FINE: [&str; 5] = ["textures", "filter", "shader", "cpu", "farz"];
+/// The rows of the part "Detail" of Graphics.
+const DETAIL: [&str; 5] = ["textures", "filter", "shader", "cpu", "farz"];
 const OLD: &str = "partly outdated";
+/// What the foot says of a value that is Deadlock's own.
+const STOCK: &str = "Deadlock's own value.";
 const BEHIND: &str = "Deadlock has updated a few of these files since. It still works.";
 const NEW: &str = " New in the pack.";
 const LATE: &str = " Still downloading.";
@@ -69,25 +71,6 @@ fn words(label: &str) -> (String, Option<String>) {
     (label.to_string(), None)
 }
 
-/// The most files one of the pack's mods shares with this one: "3 shared files".
-fn shared(note: &str) -> String {
-    let mut most = 0u64;
-    for (at, _) in note.match_indices(" shared") {
-        let digits: String = note[..at]
-            .chars()
-            .rev()
-            .take_while(char::is_ascii_digit)
-            .collect();
-        let digits: String = digits.chars().rev().collect();
-        most = most.max(digits.parse().unwrap_or(0));
-    }
-    match most {
-        0 => String::new(),
-        1 => "1 shared file".to_string(),
-        n => format!("{n} shared files"),
-    }
-}
-
 fn note(kind: NoteKind, text: impl Into<String>) -> Note {
     Note {
         kind,
@@ -104,17 +87,34 @@ fn explained(mut notes: Vec<Note>) -> Vec<Note> {
     notes
 }
 
+/// Whether `v` is Deadlock's own value of the row.
+fn is_stock(d: &Setting, v: &Val) -> bool {
+    d.stock.as_ref().is_some_and(|s| s.same(v))
+}
+
+fn says_own(tip: &str) -> bool {
+    let tip = tip.to_lowercase();
+    tip.contains("game's own") || tip.contains("valve's own")
+}
+
 /// What the foot may say of one thing: the row's own line for the list of rooms, then its choices.
 struct Told {
     group: Option<Group>,
-    fine: bool,
+    /// On Graphics: the part its row is in.
+    part: Option<GraphicsPart>,
     hints: Vec<Hint>,
 }
 
 impl Model {
-    /// Behind "Fine-tune".
-    pub fn is_fine(&self, id: &str) -> bool {
-        FINE.contains(&id) || self.pack.by(id).is_some_and(Setting::hides)
+    /// The part of Graphics the row of this setting is in.
+    pub(crate) fn part_of(&self, id: &str) -> GraphicsPart {
+        if self.pack.by(id).is_some_and(Setting::hides) {
+            GraphicsPart::More
+        } else if DETAIL.contains(&id) {
+            GraphicsPart::Detail
+        } else {
+            GraphicsPart::Main
+        }
     }
 
     /// Something this player's pack did not have when it was last installed: its row says "New". `id` is a row's
@@ -145,7 +145,27 @@ impl Model {
         )
     }
 
-    /// The own mods that are switched off, those without a name of their own counted by kind.
+    /// What the player reads for the own mod the picks know as `key`.
+    pub(crate) fn skin_shown<'a>(&'a self, key: &'a str) -> &'a str {
+        let known = self.pack.skins.iter().find(|k| k.name == key);
+        known.map_or(key, Skin::shown)
+    }
+
+    /// The names of these own mods as they are shown. Those of a setup without names are counted by kind.
+    pub(crate) fn skin_names(&self, keys: &[&String]) -> Vec<String> {
+        let titled = |key: &&String| {
+            self.pack
+                .skins
+                .iter()
+                .any(|k| &k.name == *key && !k.title.is_empty())
+        };
+        let (named, plain): (Vec<&String>, Vec<&String>) = keys.iter().copied().partition(titled);
+        let mut out: Vec<String> = named.iter().map(|k| self.skin_shown(k).to_string()).collect();
+        out.extend(kinds(&plain));
+        out
+    }
+
+    /// The own mods that are switched off.
     pub fn skins_off(&self, s: &Picks) -> Vec<String> {
         let off: Vec<&String> = s
             .skins
@@ -153,7 +173,19 @@ impl Model {
             .filter(|(_, on)| !**on)
             .map(|(name, _)| name)
             .collect();
-        kinds(&off)
+        self.skin_names(&off)
+    }
+
+    /// The own mods that are switched other than recommended: those off, counted like `skins_off`, and those on.
+    pub fn skins_changed(&self, s: &Picks) -> (Vec<String>, Vec<String>) {
+        let (mut off, mut on) = (Vec::new(), Vec::new());
+        for (name, &kept) in &s.skins {
+            let recommended = self.pack.skins.iter().find(|k| &k.name == name);
+            if recommended.is_none_or(|k| k.recommended) != kept {
+                if kept { &mut on } else { &mut off }.push(name);
+            }
+        }
+        (self.skin_names(&off), self.skin_names(&on))
     }
 
     /// What differs from the recommended setup on a tab, a line each: "Lighting: Game default", "HUD++ off".
@@ -178,7 +210,9 @@ impl Model {
                 .map(|m| format!("{} on", m.name)),
         );
         if topic == Topic::Yours {
-            out.extend(self.skins_off(s).into_iter().map(|k| format!("{k} off")));
+            let (off, on) = self.skins_changed(s);
+            out.extend(off.into_iter().map(|k| format!("{k} off")));
+            out.extend(on.into_iter().map(|k| format!("{k} on")));
         }
         out
     }
@@ -259,7 +293,8 @@ impl Model {
                 .opts
                 .iter()
                 .find(|o| v.as_ref().is_some_and(|v| o.id.same(v)))
-                .map(said);
+                .map(said)
+                .or_else(|| self.own_line(d).map(|line| format!(" {line}")));
             return Hint {
                 text: d.about.clone(),
                 now: now.unwrap_or_default(),
@@ -319,6 +354,12 @@ impl Model {
         } else {
             o.tip.clone()
         };
+        // a tip that says it itself is not said twice
+        let own = if is_stock(d, &o.id) && !says_own(&o.tip) {
+            format!(" {STOCK}")
+        } else {
+            String::new()
+        };
         let now = if recommended {
             " Recommended."
         } else if !keep && here == Some(o.id.to_string().as_str()) {
@@ -329,11 +370,11 @@ impl Model {
         let may = if recommended {
             Vec::new()
         } else {
-            vec![" In your game now.".to_string()]
+            vec![format!("{own} In your game now.")]
         };
         Hint {
             text,
-            now: now.to_string(),
+            now: format!("{own}{now}"),
             may,
         }
     }
@@ -350,7 +391,8 @@ impl Model {
             };
             Some(format!("\n{name}{}", o.tip))
         });
-        d.about.clone() + &picked.unwrap_or_default()
+        let own = || self.own_line(d).map(|line| format!("\n{line}"));
+        d.about.clone() + &picked.or_else(own).unwrap_or_default()
     }
 
     fn options(&self, d: &Setting, v: &str, here: Option<&str>) -> Vec<OptionView> {
@@ -369,11 +411,16 @@ impl Model {
                 let stands_for = |x: &str| x == value || keep && is_now(x);
                 let picked = stands_for(v);
                 let in_game = here.is_some_and(stands_for);
-                let described: Vec<&str> = [(recommended, "recommended"), (in_game, "in your game now")]
-                    .iter()
-                    .filter(|x| x.0)
-                    .map(|x| x.1)
-                    .collect();
+                let stock = is_stock(d, &o.id);
+                let described: Vec<&str> = [
+                    (recommended, "recommended"),
+                    (in_game, "in your game now"),
+                    (stock, "Deadlock's own value"),
+                ]
+                .iter()
+                .filter(|x| x.0)
+                .map(|x| x.1)
+                .collect();
                 OptionView {
                     value: o.id.clone(),
                     label: if d.id == "res" && o.id.is("keep") {
@@ -385,6 +432,7 @@ impl Model {
                     gain: gain(o.fps.as_deref(), None),
                     picked,
                     recommended,
+                    stock,
                     in_game: in_game && !picked,
                     described: described.join(", "),
                     hint: self.option_hint(d, o, recommended, here),
@@ -422,7 +470,7 @@ impl Model {
         let shown = if d.topic == Topic::Mods {
             group.is_none_or(|g| g == ui.group)
         } else {
-            p.shown(s, id) && (ui.fine || !self.is_fine(id))
+            p.shown(s, id) && (d.topic != Topic::Graphics || self.part_of(id) == ui.part)
         };
         let can = p.usable(s, id);
         let value = p.value(s, id);
@@ -452,6 +500,13 @@ impl Model {
             }
         }
 
+        // a row of choices marks the choice itself, a switch or a slider has only its row to say it on
+        if matches!(kind, Kind::Switch | Kind::Slider) && value.as_ref().is_some_and(|v| is_stock(d, v)) {
+            notes.push(Note {
+                hint: Some(STOCK.to_string()),
+                ..note(NoteKind::Stock, "stock")
+            });
+        }
         let what = match kind {
             Kind::Choice if d.explained => Some(What {
                 text: self.explains(d, value.as_ref()),
@@ -476,9 +531,11 @@ impl Model {
             Kind::Choice => Control::Choice(ChoiceView {
                 options: self.options(d, &v, here),
                 size: None,
+                tune: self.tune_view(d, &v, here).map(Box::new),
             }),
             Kind::Size => Control::Choice(ChoiceView {
                 options: self.options(d, &v, here),
+                tune: None,
                 size: Some(SizeView {
                     shown: s.is("res", "custom"),
                     width: s.get("cw").map_or(String::new(), Val::to_string),
@@ -510,6 +567,7 @@ impl Model {
                 };
                 let step = d.opts.iter().position(|o| Some(&o.id) == s.get(id));
                 Control::Slider(SliderView {
+                    entry: self.entry(d),
                     steps: d.opts.len(),
                     at: step.unwrap_or(0),
                     text: step.map_or(String::new(), |n| d.opts[n].label.clone()),
@@ -518,6 +576,21 @@ impl Model {
             }
         };
 
+        let mut control = control;
+        if let Control::Choice(c) = &mut control {
+            let own = self.own_options(d, &v, here, &mut c.options);
+            if let Some(tune) = c.tune.as_mut().filter(|_| own) {
+                let hint = self.row_hint(d, switch, group.is_some());
+                tune.crowded = c.options.iter().find(|o| o.picked).and_then(|o| {
+                    let text = format!("{} {}.", hint.text, o.gain.as_ref()?);
+                    Some(Hint {
+                        text: text.trim_start().to_string(),
+                        ..hint
+                    })
+                });
+            }
+        }
+
         // the foot's room is measured with the row itself pointed at, never its switch
         let mut hints = vec![self.row_hint(d, false, group.is_some())];
         if let Control::Choice(c) = &control {
@@ -525,7 +598,7 @@ impl Model {
         }
         told.push(Told {
             group,
-            fine: self.is_fine(id),
+            part: (d.topic == Topic::Graphics).then(|| self.part_of(id)),
             hints,
         });
 
@@ -543,6 +616,8 @@ impl Model {
             hint: self.row_hint(d, switch, group.is_some()),
             eye: self.eye(&RowKey::Setting(d.id.clone())),
             sides: self.sides(&RowKey::Setting(d.id.clone())),
+            places: self.places(&RowKey::Setting(d.id.clone())),
+            rename: None,
         }
     }
 
@@ -583,12 +658,13 @@ impl Model {
         let group = listed.then_some(m.group);
         told.push(Told {
             group,
-            fine: false,
+            part: (topic == Topic::Graphics).then_some(GraphicsPart::Main),
             hints: vec![hint.clone()],
         });
         RowView {
             key: RowKey::Mod(m.name.clone()),
-            shown: group.is_none_or(|g| g == ui.group),
+            shown: group.is_none_or(|g| g == ui.group)
+                && (topic != Topic::Graphics || ui.part == GraphicsPart::Main),
             group,
             half: listed && m.group != Group::Fps,
             waits: false,
@@ -607,43 +683,54 @@ impl Model {
             hint,
             eye: self.eye(&RowKey::Mod(m.name.clone())),
             sides: self.sides(&RowKey::Mod(m.name.clone())),
+            places: self.places(&RowKey::Mod(m.name.clone())),
+            rename: None,
         }
     }
 
     fn skin_row(&self, k: &Skin, told: &mut Vec<Told>) -> RowView {
         let on = self.s.skins.get(&k.name).copied().unwrap_or(false);
-        let kept = if k.note.is_empty() {
-            "Stays as it is."
+        let off = if k.why.is_empty() {
+            "Moves to the backup.".to_string()
         } else {
-            k.note.as_str()
+            format!("{} Moves to the backup.", k.why)
         };
-        let moved = "Moves to the backup.";
-        let text = if on { kept } else { moved };
-        // room for both, so that the window keeps its height when the switch is flipped
+        let kept = if k.hud {
+            "If the game crashes after an update, try without it."
+        } else {
+            "Stays as it is."
+        };
+        // room for all it can say, so that the window keeps its height when the switch is flipped
         told.push(Told {
             group: None,
-            fine: false,
-            hints: [kept, moved]
+            part: None,
+            hints: [kept, off.as_str(), "Moves to the backup."]
                 .map(|text| Hint {
                     text: text.to_string(),
                     ..Hint::default()
                 })
                 .into(),
         });
-        let shared = shared(&k.note);
+        let text = if on {
+            kept.to_string()
+        } else if !self.ui.flipped.contains(&k.name) {
+            // the reason is told until the player has had their hand on the switch
+            off
+        } else {
+            "Moves to the backup.".to_string()
+        };
         RowView {
-            notes: if shared.is_empty() {
-                Vec::new()
-            } else {
-                vec![note(NoteKind::Plain, shared)]
-            },
+            what: Some(k.about.clone())
+                .filter(|a| !a.is_empty())
+                .map(|text| What { text, always: true }),
             hint: Hint {
-                text: text.to_string(),
+                text,
                 ..Hint::default()
             },
+            rename: Some(self.ui.naming.as_ref() == Some(&k.name)),
             ..plain_row(
                 RowKey::Skin(k.name.clone()),
-                &k.name,
+                k.shown(),
                 Control::Switch(SwitchView { on, gain: None }),
             )
         }
@@ -716,57 +803,32 @@ impl Model {
                     };
                     rows.push(RowView {
                         hint,
+                        shown: ui.part == GraphicsPart::Main,
                         ..plain_row(RowKey::Own("fps".to_string()), &name, control)
                     });
                 }
+                if let (Some(on), Some(percent)) = (s.own.get("scale"), p.render_scale) {
+                    let name = format!("Keep your render scale of {percent}%");
+                    let control = Control::Switch(SwitchView { on: *on, gain: None });
+                    let hint = Hint {
+                        text: "Off draws every pixel: sharper, but slower on a weak graphics card."
+                            .to_string(),
+                        ..Hint::default()
+                    };
+                    rows.push(RowView {
+                        hint,
+                        shown: ui.part == GraphicsPart::Main,
+                        ..plain_row(RowKey::Own("scale".to_string()), &name, control)
+                    });
+                }
                 add("preset", Kind::Choice, &mut rows, &mut told);
-                let sees: Vec<&Setting> = p.settings.iter().filter(|d| d.hides()).collect();
-                let more = if sees.is_empty() {
-                    "Five more settings, for when the preset is not enough."
-                } else {
-                    "More settings, and switches for what the pack hides."
-                };
-                rows.push(RowView {
-                    shown: !ui.fine,
-                    hint: Hint {
-                        text: more.to_string(),
-                        ..Hint::default()
-                    },
-                    ..plain_row(RowKey::Fine, "", Control::Link("Fine-tune".to_string()))
-                });
-                rows.push(RowView {
-                    shown: ui.fine,
-                    hint: Hint {
-                        text: "Hides these settings again. What you picked stays.".to_string(),
-                        ..Hint::default()
-                    },
-                    ..plain_row(RowKey::Less, "", Control::Link("Less".to_string()))
-                });
-                for id in FINE {
+                for id in DETAIL {
                     add(id, Kind::Choice, &mut rows, &mut told);
                 }
-                if !sees.is_empty() {
-                    // one of them costs nothing: then the word is with each of the others
-                    let free = |d: &&Setting| {
-                        d.fps
-                            .as_deref()
-                            .is_some_and(|f| !f.is_empty() && !f.contains('-'))
-                    };
-                    let head = if sees.iter().any(free) {
-                        "Show more"
-                    } else {
-                        "Show more (costs FPS)"
-                    };
-                    let head = plain_row(RowKey::SeeHead, "", Control::Part(head.to_string()));
-                    rows.push(RowView {
-                        shown: ui.fine,
-                        ..head
-                    });
-                    for d in sees {
-                        let d = p.by(&d.id).unwrap_or(d);
-                        let kind = if d.toggle { Kind::Switch } else { Kind::Choice };
-                        rows.push(self.setting_row(d, kind, &mut told));
-                    }
+                for d in p.settings.iter().filter(|d| d.hides()) {
+                    let d = p.by(&d.id).unwrap_or(d);
+                    let kind = if d.toggle { Kind::Switch } else { Kind::Choice };
+                    rows.push(self.setting_row(d, kind, &mut told));
                 }
             }
             Topic::Network => {
@@ -831,15 +893,91 @@ impl Model {
         }
     }
 
+    /// The line above the rows of Graphics: a part for the hidden things only where the pack has switches.
+    fn parts_bar(&self) -> PartsBar {
+        let (p, s) = (&self.pack, &self.s);
+        let sees: Vec<&Setting> = p.settings.iter().filter(|d| d.hides()).collect();
+        // the part's name says that they all cost something: none of them is free
+        let free = |d: &&Setting| {
+            d.fps
+                .as_deref()
+                .is_some_and(|f| !f.is_empty() && !f.contains('-'))
+        };
+        let more = if sees.iter().any(free) {
+            "Show more"
+        } else {
+            "Show more (costs FPS)"
+        };
+        let mut parts = vec![(GraphicsPart::Main, "Main"), (GraphicsPart::Detail, "Detail")];
+        if !sees.is_empty() {
+            parts.push((GraphicsPart::More, more));
+        }
+        let news = self.news(Topic::Graphics, None);
+        let tabs = parts
+            .into_iter()
+            .map(|(part, label)| {
+                let here = p
+                    .settings
+                    .iter()
+                    .filter(|d| d.topic == Topic::Graphics && self.part_of(&d.id) == part);
+                let new: Vec<String> = here
+                    .clone()
+                    .filter(|d| news.contains(&d.name))
+                    .map(|d| d.name.clone())
+                    .collect();
+                let mut mine: Vec<String> = here
+                    // "Your own mix" is no pick of its own: the rows it is made of say it where they stand
+                    .filter(|d| p.changed(s, &d.id) && !(d.id == "preset" && p.preset_of(s) == "mix"))
+                    .map(|d| format!("{}: {}", d.name, p.label(s, &d.id)))
+                    .collect();
+                let mut new = new;
+                // a mod that is a switch on this tab stands in Main
+                if part == GraphicsPart::Main {
+                    let on_tab = |m: &&Mod| m.tab == Topic::Graphics;
+                    mine.extend(
+                        p.off(s)
+                            .into_iter()
+                            .filter(on_tab)
+                            .map(|m| format!("{} off", m.name)),
+                    );
+                    mine.extend(
+                        p.added(s)
+                            .into_iter()
+                            .filter(on_tab)
+                            .map(|m| format!("{} on", m.name)),
+                    );
+                    new.extend(
+                        p.mods
+                            .iter()
+                            .filter(on_tab)
+                            .filter(|m| news.contains(&m.name))
+                            .map(|m| m.name.clone()),
+                    );
+                }
+                PartTab {
+                    part,
+                    label: label.to_string(),
+                    open: part == self.ui.part,
+                    mine: !mine.is_empty(),
+                    fresh: !new.is_empty(),
+                    tip: new.iter().map(|n| format!("New: {n}")).chain(mine).collect(),
+                }
+            })
+            .collect();
+        PartsBar { tabs }
+    }
+
     /// The open tab's rows, None while no tab with rows is open.
     pub(crate) fn rows_panel(&self) -> Option<RowsPanel> {
         let panel = self.ui.open?;
         let topic = panel.topic()?;
         let (rows, told) = self.rows_of(topic);
-        // every line the foot can show for what is listed: the open kind of mod, and no row behind "Fine-tune"
+        // every line the foot can show for what is listed: the open kind of mod, the open part of Graphics
         let room = told
             .iter()
-            .filter(|t| (self.ui.fine || !t.fine) && t.group.is_none_or(|g| g == self.ui.group))
+            .filter(|t| {
+                t.part.is_none_or(|x| x == self.ui.part) && t.group.is_none_or(|g| g == self.ui.group)
+            })
             .flat_map(|t| &t.hints)
             .flat_map(|h| {
                 std::iter::once(&h.now)
@@ -847,13 +985,20 @@ impl Model {
                     .map(|x| format!("{}{x}", h.text))
             })
             .collect();
+        let mut legend = legend(&rows);
+        let mut room: Vec<String> = room;
+        if topic == Topic::Yours {
+            legend.push(LegendKey {
+                marks: Vec::new(),
+                text: "Click a name to write your own.".to_string(),
+            });
+            room.push("Enter keeps it. Leave it empty for the name that was found.".to_string());
+        }
         Some(RowsPanel {
             panel,
             groups: (topic == Topic::Mods).then(|| self.groups_bar()),
-            foot: Foot {
-                legend: legend(&rows),
-                room,
-            },
+            parts: (topic == Topic::Graphics).then(|| self.parts_bar()),
+            foot: Foot { legend, room },
             rows,
         })
     }
@@ -868,7 +1013,8 @@ impl Model {
         let tab = |panel: Panel, label: &str, mine: Vec<String>, news: Vec<String>| TabView {
             panel,
             label: label.to_string(),
-            open: self.ui.open == Some(panel),
+            // the changes alone are "Full list" with its switch on
+            open: self.ui.open == Some(panel) || panel == Panel::Full && self.ui.open == Some(Panel::Plan),
             hidden: panel == Panel::Yours && self.s.skins.is_empty(),
             mine: !mine.is_empty(),
             fresh: !news.is_empty(),
@@ -930,6 +1076,8 @@ fn plain_row(key: RowKey, name: &str, control: Control) -> RowView {
         hint: Hint::default(),
         eye: None,
         sides: None,
+        places: None,
+        rename: None,
     }
 }
 
@@ -941,6 +1089,7 @@ fn legend(rows: &[RowView]) -> Vec<LegendKey> {
             Control::Choice(c) => {
                 bar |= c.options.iter().any(|o| o.recommended);
                 boxed |= c.options.iter().any(|o| o.in_game);
+                ball |= c.tune.as_ref().is_some_and(|t| t.open && t.marks.ring.is_some());
                 continue;
             }
             Control::Slider(v) => &v.marks,
@@ -975,5 +1124,6 @@ pub(crate) fn view(model: &Model) -> View {
         main: crate::flow::view(model),
         tabs: model.tabs(),
         rows: model.rows_panel(),
+        intro: crate::flow::intro::view(model),
     }
 }

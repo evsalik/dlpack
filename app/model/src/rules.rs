@@ -249,10 +249,18 @@ impl Pack {
         self.mods.iter().filter(is).collect()
     }
 
-    /// Switched on though recommended off.
+    /// A mod the pack marks neither way and leaves out of a first install. Its row says nothing about it, yet the
+    /// recommended setup does not have it.
+    fn optional(m: &Mod) -> bool {
+        m.rec.is_none() && !m.start
+    }
+
+    /// Switched on though the recommended setup leaves it out.
     pub fn added(&self, s: &Picks) -> Vec<&Mod> {
         let is = |m: &&Mod| {
-            self.advice(s, m) == Some(false) && s.has(&m.name) && self.as_choice(&m.name).is_none()
+            (self.advice(s, m) == Some(false) || Pack::optional(m))
+                && s.has(&m.name)
+                && self.as_choice(&m.name).is_none()
         };
         self.mods.iter().filter(is).collect()
     }
@@ -283,6 +291,9 @@ impl Pack {
         let Some(v) = v else {
             return "undefined".to_string();
         };
+        if let Some((exact, n)) = self.own_at(s, id) {
+            return exact.show(n);
+        }
         d.opts
             .iter()
             .find(|o| o.id.same(&v))
@@ -312,6 +323,14 @@ impl Pack {
     /// Sets a row to one of its choices.
     pub fn put(&self, s: &mut Picks, id: &str, v: Val) {
         let Some(d) = self.by(id) else { return };
+        // a number of one's own is taken where the row's stretch has it
+        let v = match &d.exact {
+            Some(exact) if crate::exact::own_number(&v).is_some() => match exact.accept(&v) {
+                Some(v) => v,
+                None => return,
+            },
+            _ => v,
+        };
         let name = d.mod_name.clone().unwrap_or_default();
         if let Some(see) = &d.see {
             s.see.insert(see.clone(), v.to_string());
@@ -337,30 +356,38 @@ impl Pack {
         }
     }
 
-    /// "Use everything recommended": every row and mod the pack recommends something for goes to that.
+    /// "Use everything recommended": every row and mod the pack recommends something for goes to that, and the optional
+    /// mods go out.
     pub fn reset(&self, s: &mut Picks) {
-        for d in &self.settings {
-            if Pack::switched_off(s, d) {
-                self.put(s, &d.id, d.start.clone());
-                continue;
-            }
-            if d.id == "preset" || Pack::good(d, self.value(s, &d.id).as_ref()) {
-                continue;
-            }
-            let to = match &d.rec {
-                Rec::Range(from, to) => Val::Num(to.min(from.max(d.start.num().unwrap_or(f64::NAN)))),
-                Rec::Is(r) => r.clone(),
-                Rec::None => continue,
-            };
-            self.put(s, &d.id, to);
+        // the preset goes back with its three rows
+        for d in self.settings.iter().filter(|d| d.id != "preset") {
+            self.reset_row(s, d);
         }
         for m in &self.mods {
-            if self.as_choice(&m.name).is_none()
-                && let Some(on) = self.advice(s, m)
-            {
+            if self.as_choice(&m.name).is_some() {
+                continue;
+            }
+            if let Some(on) = self.advice(s, m).or(Pack::optional(m).then_some(false)) {
                 s.mods.insert(m.name.clone(), on);
             }
         }
+    }
+
+    /// One row back to what is recommended, where it is not there.
+    pub(crate) fn reset_row(&self, s: &mut Picks, d: &Setting) {
+        if Pack::switched_off(s, d) {
+            self.put(s, &d.id, d.start.clone());
+            return;
+        }
+        if Pack::good(d, self.value(s, &d.id).as_ref()) {
+            return;
+        }
+        let to = match &d.rec {
+            Rec::Range(from, to) => Val::Num(to.min(from.max(d.start.num().unwrap_or(f64::NAN)))),
+            Rec::Is(r) => r.clone(),
+            Rec::None => return,
+        };
+        self.put(s, &d.id, to);
     }
 
     /// The field of view in degrees across. PROVISIONAL: 90° across at 4:3, widened by the game's r_aspectratio.
@@ -370,21 +397,56 @@ impl Pack {
 
     /// What the settings give together, percent: the pack's own lines, the draw distance (two lines in the game),
     /// and every switch and choice with a figure. They multiply, as in the engine's gain.rs. `but`: rows to leave
-    /// out.
+    /// out. A number of one's own counts as the smaller of its two neighbours, which never promises too much.
     pub fn config_fps(&self, s: &Picks, but: &[&str]) -> f64 {
-        let far = if s.is("farz", "6000") {
-            1.0 + (self.estimate.farz + self.estimate.ext) / 100.0
-        } else {
-            1.0
-        };
+        let far = if s.is("farz", "6000") { self.far() } else { 1.0 };
         let own = (1.0 + self.estimate.base / 100.0) * far;
         let rows = self.settings.iter().filter(|d| !but.contains(&d.id.as_str()));
-        100.0 * (rows.fold(own, |f, d| f * (1.0 + self.cost(s, d) / 100.0)) - 1.0)
+        100.0 * (rows.fold(own, |f, d| f * self.row_factor(s, d)) - 1.0)
     }
 
-    /// The figure of what is picked in a row, percent. 0 without one.
-    fn cost(&self, s: &Picks, d: &Setting) -> f64 {
-        let value = self.value(s, &d.id);
+    /// What the two lines of the draw distance give, as a factor.
+    fn far(&self) -> f64 {
+        1.0 + (self.estimate.farz + self.estimate.ext) / 100.0
+    }
+
+    fn row_factor(&self, s: &Picks, d: &Setting) -> f64 {
+        if self.own_at(s, &d.id).is_some() {
+            let (low, high) = self.neighbours(s, d);
+            let known = [low, high].into_iter().flatten();
+            return known
+                .map(|x| x.factor)
+                .reduce(f64::min)
+                .filter(|_| self.usable(s, &d.id))
+                .unwrap_or(1.0);
+        }
+        1.0 + self.cost(s, d, self.value(s, &d.id)) / 100.0
+    }
+
+    /// The named choices on both sides of the number of one's own that the row stands at.
+    pub(crate) fn neighbours(&self, s: &Picks, d: &Setting) -> (Option<Neighbour>, Option<Neighbour>) {
+        let Some((exact, n)) = self.own_at(s, &d.id) else {
+            return (None, None);
+        };
+        let of = |id: &str| {
+            let v = Val::text(id);
+            let far = d.id == "farz" && id == "6000";
+            let figure = d.opts.iter().find(|o| o.id == v).and_then(|o| o.cost).is_some()
+                || far && self.far() != 1.0
+                || d.see.is_some() && id == "on" && d.cost != 0.0;
+            let lines = if far { self.far() } else { 1.0 };
+            Neighbour {
+                id: id.to_string(),
+                factor: lines * (1.0 + self.cost(s, d, Some(v)) / 100.0),
+                figure,
+            }
+        };
+        let (low, high) = exact.around(n);
+        (low.map(of), high.map(of))
+    }
+
+    /// The figure of a row's choice `value`, percent. 0 without one.
+    fn cost(&self, s: &Picks, d: &Setting, value: Option<Val>) -> f64 {
         if d.see.is_some() {
             // a row of more than two has a figure on each choice, a switch only the one for "on"
             let picked = value.as_ref().and_then(|v| d.opts.iter().find(|o| o.id.same(v)));
@@ -401,4 +463,14 @@ impl Pack {
         let picked = d.opts.iter().find(|o| o.id.to_string() == value.to_string());
         picked.and_then(|o| o.cost).unwrap_or(0.0)
     }
+}
+
+/// A named choice next to a number of one's own.
+#[derive(Debug, Clone)]
+pub(crate) struct Neighbour {
+    pub id: String,
+    /// What the row multiplies the FPS with when it stands on that choice.
+    pub factor: f64,
+    /// The pack gives a figure for it.
+    pub figure: bool,
 }

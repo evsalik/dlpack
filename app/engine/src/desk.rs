@@ -186,6 +186,7 @@ impl Desk {
             return;
         }
         self.painted = true;
+        self.read_names();
         let engine = self.engine.clone();
         std::thread::spawn(move || engine.shown());
     }
@@ -257,7 +258,12 @@ impl Desk {
                     action,
                     Action::Load { .. } | Action::Flow(Act::Empty | Act::Unreadable(_))
                 );
+                // another game folder, or the mods that have just arrived: their own mods are read, too
+                let read = self.painted && matches!(action, Action::Load { .. });
                 self.apply(action);
+                if read {
+                    self.read_names();
+                }
             }
             News::Press(action) => {
                 if self.offers(&action) {

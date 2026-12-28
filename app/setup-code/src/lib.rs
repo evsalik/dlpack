@@ -6,6 +6,10 @@
 //! what is recommended changes. What belongs to the player or the PC is left out: [`OWN`], their own values and their
 //! own mods.
 //!
+//! A row may stand on a number of the player's own, a place on its track. The row itself then says the nearest
+//! named choice, and two more rows, `<id>.10` and `<id>.1`, say the place in digits. An app from before takes the
+//! named choice and counts two things it does not have.
+//!
 //! The bits, from the front: a 1, the pack's version (3 x 6), the field of view x 100 (10, 0 = not in it), how many
 //! mods (7), each mod (16 its name, 1 on or off), each row (16 its id, 8 its value) up to the check sum (20). Written
 //! in base 58.
@@ -75,6 +79,15 @@ pub trait Setup: Clone {
     fn switch(&mut self, name: &str, on: bool);
     fn fov(&self) -> f64;
     fn set_fov(&mut self, fov: f64);
+    /// The place on the row's track, 0 to 99, while the row stands on a number of the player's own.
+    /// [`Setup::value`] then says the nearest named choice.
+    fn place(&self, _row: &str) -> Option<usize> {
+        None
+    }
+    /// Puts the row on a place of its track. False where the row has no track or the place is not on it.
+    fn put_place(&mut self, _row: &str, _place: usize) -> bool {
+        false
+    }
 }
 
 /// What a code says, by hashes. In the order they stand in it; a hash that comes twice counts once, with the last word.
@@ -112,6 +125,11 @@ pub struct Used<S> {
     pub kept: Vec<String>,
     /// It wants Project Sol, which can't be picked here.
     pub no_sol: bool,
+}
+
+/// The names of the two rows that carry a row's place: its tens and its ones.
+pub fn digit_rows(row: &str) -> [String; 2] {
+    [format!("{row}.10"), format!("{row}.1")]
 }
 
 /// The first `bits` bits of a hash over the 16-bit units of a text, which is how JavaScript counts letters.
@@ -244,6 +262,12 @@ pub fn write(pack: &Pack, setup: &impl Setup, fov: (f64, f64)) -> String {
         if row.choice(value_of(&value)) == Some(&*value) && setup.usable(&row.id) {
             n.push(hash.into(), 16);
             n.push(value_of(&value).into(), 8);
+            if let Some(place) = setup.place(&row.id).filter(|p| *p < 100) {
+                for (name, digit) in digit_rows(&row.id).iter().zip([place / 10, place % 10]) {
+                    n.push(name_of(name).into(), 16);
+                    n.push(value_of(&digit.to_string()).into(), 8);
+                }
+            }
         }
     }
     n.push(check_sum(&n), 20);
@@ -409,6 +433,20 @@ pub fn apply<S: Setup>(pack: &Pack, setup: &S, code: &Code, fov: (f64, f64)) -> 
         .iter()
         .any(|r| r.id == "light" && r.choice(sol).is_some());
     let no_sol = find(&code.rows, light) == Some(&sol) && !has_sol;
+    // a place counts over the named choice beside it, so it comes last: what of it was taken is known
+    let mut places = Vec::new();
+    for (_, row) in &rows {
+        let [tens, ones] = digit_rows(&row.id).map(|name| name_of(&name));
+        let digit = |hash| {
+            let said = find(&code.rows, hash)?;
+            (0..10).find(|d: &usize| value_of(&d.to_string()) == *said)
+        };
+        if let (Some(a), Some(b)) = (digit(tens), digit(ones)) {
+            places.push((*row, 10 * a + b, [tens, ones]));
+        }
+    }
+    let paired: Vec<u16> = places.iter().flat_map(|p| p.2).collect();
+    let mut single = Vec::new();
     for &(hash, value) in &code.rows {
         let row = find(&rows, hash);
         if let Some((row, choice)) = row.and_then(|r| Some((r, r.choice(value)?))) {
@@ -419,7 +457,18 @@ pub fn apply<S: Setup>(pack: &Pack, setup: &S, code: &Code, fov: (f64, f64)) -> 
         let own = OWN.iter().any(|id| name_of(id) == hash);
         let goes_with_sol = no_sol && row.is_some_and(|r| hash == light || r.only);
         if !own && !goes_with_sol && (row.is_some() || value != value_of("off")) {
-            unknown += 1;
+            if paired.contains(&hash) {
+                single.push(hash);
+            } else {
+                unknown += 1;
+            }
+        }
+    }
+    for (row, place, hashes) in places {
+        if next.put_place(&row.id, place) {
+            set.push(&*row.id);
+        } else {
+            unknown += hashes.iter().filter(|h| single.contains(h)).count();
         }
     }
 
@@ -434,6 +483,9 @@ pub fn apply<S: Setup>(pack: &Pack, setup: &S, code: &Code, fov: (f64, f64)) -> 
     for row in pack.shared_rows() {
         if !next.usable(&row.id) {
             next.put(&row.id, &setup.value(&row.id));
+            if let Some(place) = setup.place(&row.id) {
+                next.put_place(&row.id, place);
+            }
         }
     }
 

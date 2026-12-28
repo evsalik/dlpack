@@ -3,16 +3,23 @@
 use dlpack_kit::gpui::{AnyElement, Rgba, Window, div, prelude::*};
 use dlpack_kit::{ARCHIVO_500, Kit, Link as KitLink, Place, Placed, Type, Words, spot, text, words, z};
 use dlpack_model::Action;
-use dlpack_model::flow::{Act, Link, Piece};
-use dlpack_text::link_id;
+use dlpack_model::flow::{Act, LinkPiece, Look, Piece};
+use dlpack_text::{kit_look, link_id};
 
 use crate::button::OnAction;
-use crate::lines::{Run, Word, set};
+use crate::lines::{Run, Word, opened, set};
+
+/// How much further apart two lines stand when a plate is in one of them, and when in both.
+const PLATE_LINE: f32 = 6.0;
+const PLATE_LINES: f32 = 8.0;
+/// Between two plates, and between words and a plate.
+const BESIDE_PLATE: f32 = 8.0;
+const AFTER_WORDS: f32 = 14.0;
 
 enum Kind {
     Words,
     Strong,
-    Link(Link),
+    Link(LinkPiece),
 }
 
 /// Pieces of text in one size, and where each of them stands.
@@ -20,6 +27,8 @@ pub(crate) struct Para {
     ty: Type,
     kinds: Vec<Kind>,
     lines: Vec<Vec<Run>>,
+    /// How far each of them stands below where lines of one height would put it.
+    down: Vec<f32>,
     /// The lines the text itself asked for.
     asked: Vec<usize>,
 }
@@ -48,11 +57,13 @@ fn words_of(pieces: &[Piece], kinds: &mut Vec<Kind>) -> Vec<Vec<Word>> {
                 continue;
             }
             Piece::Link(link) => {
+                let extra = kit_look(link.look()).extra();
                 words.push(Word {
                     space,
+                    extra,
                     ..Word::new(part, link.label.clone())
                 });
-                kinds.push(Kind::Link(link.act));
+                kinds.push(Kind::Link(link.clone()));
                 space = false;
                 continue;
             }
@@ -85,7 +96,27 @@ fn words_of(pieces: &[Piece], kinds: &mut Vec<Kind>) -> Vec<Vec<Word>> {
         space = said.ends_with(char::is_whitespace);
         kinds.push(kind);
     }
+    for line in &mut lines {
+        keep_apart(kinds, line);
+    }
     lines
+}
+
+/// A plate keeps its own distance from what stands beside it.
+fn keep_apart(kinds: &[Kind], words: &mut [Word]) {
+    let plate = |part: usize| matches!(&kinds[part], Kind::Link(l) if matches!(l.look(), Look::Does(_)));
+    for i in 1..words.len() {
+        let (before, part) = (words[i - 1].part, words[i].part);
+        if before == part || !(plate(before) || plate(part)) {
+            continue;
+        }
+        words[i].lead = if plate(before) && plate(part) {
+            BESIDE_PLATE
+        } else {
+            AFTER_WORDS
+        };
+        words[i].space = false;
+    }
 }
 
 /// What a screen reader reads for the box at this place and of this size.
@@ -102,7 +133,13 @@ impl Para {
     fn measured(pieces: &[Piece], ty: Type, width: f32, measure: impl Fn(&str, Type) -> f32) -> Para {
         let mut kinds = Vec::new();
         let words = words_of(pieces, &mut kinds);
-        let wide = |part: usize, t: &str| measure(t, style(ty, &kinds[part]));
+        let wide = |part: usize, t: &str| {
+            let of = style(ty, &kinds[part]);
+            match &kinds[part] {
+                Kind::Link(link) => measure(t, KitLink::words_type(kit_look(link.look()), of)),
+                _ => measure(t, of),
+            }
+        };
         let (mut lines, mut asked) = (Vec::new(), Vec::new());
         if !words.iter().all(Vec::is_empty) {
             for line in &words {
@@ -110,16 +147,19 @@ impl Para {
                 lines.extend(set(line, width, wide));
             }
         }
+        let plate = |part: usize| matches!(&kinds[part], Kind::Link(l) if matches!(l.look(), Look::Does(_)));
+        let down = opened(&lines, plate, PLATE_LINE, PLATE_LINES);
         Para {
             ty,
             kinds,
             lines,
+            down,
             asked,
         }
     }
 
     pub fn height(&self) -> f32 {
-        self.lines.len() as f32 * self.ty.line
+        self.lines.len() as f32 * self.ty.line + self.down.last().copied().unwrap_or(0.0)
     }
 
     pub fn width(&self) -> f32 {
@@ -165,17 +205,20 @@ impl Para {
                 let one = match kind {
                     Kind::Words => place.child(text(run.text.clone(), ty, plain)),
                     Kind::Strong => place.child(text(run.text.clone(), ty, strong)),
-                    Kind::Link(act) => {
-                        let mut link = KitLink::new(link_id(*act), run.text.clone()).ty(ty);
+                    Kind::Link(piece) => {
+                        let act = piece.act;
+                        let mut link = KitLink::new(link_id(act), run.text.clone())
+                            .look(kit_look(piece.look()))
+                            .ty(ty)
+                            .opens(piece.expanded);
                         if let Some(on) = on.cloned() {
-                            let act = *act;
                             link = link
                                 .on_click(move |_, window, cx| on(&Action::Flow(Act::Link(act)), window, cx));
                         }
                         place.child(link)
                     }
                 };
-                out.push(one.at(y + i as f32 * ty.line).into_any_element());
+                out.push(one.at(y + i as f32 * ty.line + self.down[i]).into_any_element());
             }
         }
         out
@@ -185,6 +228,7 @@ impl Para {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use dlpack_model::flow::Link;
 
     fn lines(pieces: &[Piece], width: f32) -> Vec<Vec<String>> {
         let para = Para::measured(pieces, Type::NOTE, width, |t, _| t.chars().count() as f32 * 6.0);
@@ -207,14 +251,11 @@ mod tests {
     fn a_note_goes_on_with_its_link() {
         let said = [
             Piece::text("One file was in use. "),
-            Piece::link(Link::Backup, "Your old files are in the backup"),
+            Piece::link(Link::Backup, "Open backup"),
         ];
         assert_eq!(lines(&said, 900.0).len(), 1);
         // a link is never broken
-        assert_eq!(
-            lines(&said, 200.0),
-            [["One file was in use."], ["Your old files are in the backup"]]
-        );
+        assert_eq!(lines(&said, 200.0), [["One file was in use."], ["Open backup"]]);
     }
 
     #[test]

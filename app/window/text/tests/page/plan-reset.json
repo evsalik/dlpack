@@ -1,7 +1,7 @@
 {
  "heading": "Your setup is ready",
  "panel": {"panel": "plan", "blocks": [{"say": {"name": "Your old picks", "body": [{"chip": {"line": true, "from": false, "pieces": [{"text": "Sol version "}, {"strong": "1.1"}, {"text": ", recommended "}, {"strong": "1.2"}]}}, {"chip": {"line": true, "from": false, "pieces": [{"text": "Snow "}, {"strong": "None"}, {"text": ", recommended "}, {"strong": "On the ground"}]}}, {"chip": {"line": true, "from": false, "pieces": [{"text": "Field of view "}, {"strong": "1.75"}, {"text": ", recommended "}, {"strong": "1.9 to 2.5"}]}}, {"chip": {"line": true, "from": false, "pieces": [{"text": "Draw distance "}, {"strong": "Game's own"}, {"text": ", recommended "}, {"strong": "6000"}]}}, {"chip": {"line": true, "from": false, "pieces": [{"text": "Off "}, {"strong": "Sound update cap"}]}}, {"link": {"label": "Put mine back", "act": "undo"}}], "kind": "past"}}]},
- "height": 130,
+ "height": 136,
  "runs": [
   ["Your old picks", 0, 79.28, 15, "mid", "13px 400", false],
   ["Sol version", 120, 184.03, 15, "mid", "13px 400", true],
@@ -22,6 +22,6 @@
   ["6000", 369.7, 399.5, 75, "mid", "13px 400", true],
   ["Off", 120, 137.27, 95, "mid", "13px 400", true],
   ["Sound update cap", 139.98, 244.91, 95, "mid", "13px 400", true],
-  ["Put mine back", 120, 201.69, 115, "mid", "13px 400", true]
+  ["Put mine back", 120, 201.68, 121, "mid", "13px 400", true]
  ]
 }

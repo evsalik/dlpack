@@ -268,12 +268,12 @@ fn an_install_can_fail_from_every_kind_of_setup() {
             "Pack 6.5.0-beta.9 is ready",
             newer(setup(Who::Yours), "6.5.0-beta.9", 0..1),
         ),
-        ("changes", "Your setup is ready", setup(Who::Mine)),
-        ("as recommended", "Your setup is ready", setup(Who::Same)),
+        ("changes", "The pack is in your game", setup(Who::Mine)),
+        ("as recommended", "The pack is in your game", setup(Who::Same)),
         ("first install", "Ready to install", setup(Who::First)),
         (
             "Project Sol is old",
-            "Your setup is ready",
+            "The pack is in your game",
             with(setup(Who::Yours), json!({"solStale": true})),
         ),
     ] {
@@ -323,7 +323,7 @@ fn the_first_download_can_fail_again_and_again() {
     assert_eq!(p.state(), State::Ready);
     assert_eq!(
         (p.heading().as_str(), p.button().as_str()),
-        ("Your setup is ready", "Install")
+        ("The pack is in your game", "Install")
     );
 }
 
@@ -334,7 +334,10 @@ fn the_wrong_folder_again_and_again() {
     let mut p = Page::with(with(setup(Who::Yours), json!({"found": false, "choices": null})));
     assert_eq!(p.state(), State::Lost);
     assert_eq!(p.heading(), "Deadlock not found");
-    assert_eq!(p.sub(), "Choose the folder named Deadlock.");
+    assert_eq!(
+        p.sub(),
+        "In Steam: right-click Deadlock, Manage, Browse local files. That is the folder."
+    );
     for trouble in &SAID {
         p.asked();
         p.go();
@@ -347,5 +350,5 @@ fn the_wrong_folder_again_and_again() {
     }
     p.go().hear(Hear::Folder(Ok(Some(setup(Who::Yours)))));
     assert_eq!((p.state(), p.button().as_str()), (State::Ready, "Install"));
-    assert_eq!(p.heading(), "Your setup is ready");
+    assert_eq!(p.heading(), "The pack is in your game");
 }

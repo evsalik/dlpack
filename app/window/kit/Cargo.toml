@@ -21,8 +21,8 @@ gpui = { workspace = true, features = ["test-support"] }
 [target.'cfg(target_os = "linux")'.dev-dependencies]
 gpui_platform = { workspace = true, features = ["x11"] }
 
-# On Windows the gallery takes GPUI's own manifest, or Windows would stretch its picture at
-# 150 %. The app itself must not: it has a manifest of its own, and two do not go into one exe.
-# These are dev-dependencies, so nothing that depends on the kit gets the feature.
+# Never "windows-manifest", not even here: `cargo test --workspace` adds up the features of all the
+# crates, and GPUI's manifest would end up in the app beside its own, which Microsoft's linker refuses.
+# The gallery has no manifest therefore: Windows stretches its picture at 150 %.
 [target.'cfg(windows)'.dev-dependencies]
-gpui_platform_windows = { workspace = true, features = ["d3d11", "windows-manifest"] }
+gpui_platform_windows = { workspace = true, features = ["d3d11"] }

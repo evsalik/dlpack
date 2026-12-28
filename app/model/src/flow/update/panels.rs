@@ -216,7 +216,11 @@ pub(crate) fn about(model: &Model) -> Vec<Block> {
         Block::Log {
             scrolls: update.older,
             rows: update.log.clone(),
-            more: update.more.then(|| link(Link::Older, "Earlier versions")),
+            more: update.more.then(|| LinkPiece {
+                // its arrow turns while the older versions show
+                expanded: update.older.then_some(true),
+                ..link(Link::Older, "Earlier versions")
+            }),
         },
     ];
     if !model.pack.path.is_empty() {
@@ -240,8 +244,10 @@ pub(crate) fn about(model: &Model) -> Vec<Block> {
             vec![Piece::text(words), Piece::link(Link::Menu, act)],
         )));
     }
-    out.extend(back::ways(model));
-    out
+    // the way back stands first, above what is new
+    let mut top = back::ways(model);
+    top.append(&mut out);
+    top
 }
 
 /// Once, on the first start after the app has updated itself: everything new since the version it came from.

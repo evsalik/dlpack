@@ -9,6 +9,7 @@
   ci.py lists                     checks release.json and app.json against the program on the release page
   ci.py tidy app|window           before the dependencies are saved: takes out what is built from this repository
   ci.py verdict                   whether every job this change needs is green ($NEEDS)
+  ci.py searched                  whether all four shares of the passwords check are green and add up ($NEEDS)
 """
 import argparse
 import concurrent.futures
@@ -37,8 +38,8 @@ LISTS = re.compile(r'release\.json$|app\.json$|docs/|(app/([a-z-]+/)?)?README\.m
 # The pack and the setting pictures. The app is not built from them: the test programs read them when they run.
 PACK = re.compile(r'pack/|pack\.json$|mods\.json$|previews/|previews\.json$|\.secrets\.baseline$')
 
-# What the window is not built from, of all that is in app/: the tool for the pack and the page of the 1.3.x window.
-NOT_WINDOW = re.compile(r'app/cli/|app/shell/ui/|app/eslint\.config\.js$')
+# What the window is not built from, of all that is in app/: the tool for the pack.
+NOT_WINDOW = re.compile(r'app/cli/')
 
 # How the test programs are built. They are never handed out. What comes from others is compiled once and then kept,
 # so it is built for speed, and so is the core, which does most of the work in the tests. Everything else changes with
@@ -57,10 +58,12 @@ TESTS = ['--release', '--workspace', '--features', 'dlpack-shell/test-server',
 # Test programs whose tests take turns (installs share one lock file in the temp folder), run in this many parts,
 # each with a temp folder of its own.
 PARTS = {'session': 8, 'dlp-ship': 3}
-# About how many seconds a test program takes on GitHub's Windows machine, all its parts together. The longest start
-# first, and two machines share them out by it. One that is not here counts as 5.
-SECONDS = {'session': 400, 'dlp-ship': 180, 'dlpack_core': 140, 'engine': 90, 'ship': 50, 'step': 35, 'trouble': 50,
-           'progress': 25, 'fetch': 12, 'swap': 11}
+# About how many seconds a test program takes on GitHub's Windows machine, all its parts together (medians of the runs
+# of 25 Dec 2026). The longest start first, and three machines share them out by it. One that is not here counts as 5.
+SECONDS = {'dlp-ship': 250, 'session': 205, 'ship': 110, 'engine': 40, 'dlpack_core': 28, 'progress': 22, 'step': 18,
+           'trouble': 11, 'swap': 10, 'fetch': 7, 'wait': 6}
+# On how many machines the passwords check searches the history: the matrix of the job "keys" in checks.yml.
+SHARES = 4
 # Run by itself, before all others: it starts a stand-in for the game, and every program on the PC can see that.
 ALONE = 'wait'
 
@@ -73,6 +76,18 @@ def dependencies():
     """Cargo.lock without our own version numbers: a new app version alone brings no new dependency."""
     lock = (APP / 'Cargo.lock').read_bytes().replace(b'\r\n', b'\n')
     return re.sub(rb'(name = "(?:dlpack-core|dlpack-shell|dlp-plan)"\nversion = )"[^"]*"', rb'\1""', lock)
+
+
+def built_as(folder):
+    """All that says how the dependencies are built, apart from Cargo.lock: the features and profiles in every
+    Cargo.toml of the workspace (without our own version numbers) and what a job sets for cargo. A name without them
+    would be found again after such a change, so nothing new would be saved and every run would build it again."""
+    place = 'app/window' if folder == WINDOW else 'app'
+    files = [f for f in git('ls-files', '-z', '--', place).split('\0')
+             if f.endswith('Cargo.toml') and (folder == WINDOW or not f.startswith('app/window/'))]
+    said = [re.sub(r'(?m)^version = "[^"]*"\r?$', '', (REPO / f).read_text(encoding='utf-8')) for f in files]
+    said += [f'{k}={v}' for k, v in sorted(os.environ.items()) if k.startswith(('CARGO_PROFILE_', 'CARGO_TARGET_'))]
+    return '\n'.join(said).encode()
 
 
 def short(data, length=12):
@@ -112,7 +127,14 @@ def window_rust():
     command = ['rustup', 'toolchain', 'install', channel.group(1), '--profile', 'minimal', '--no-self-update']
     for part in re.findall(r'"([^"]+)"', parts.group(1) if parts else ''):
         command += ['--component', part]
-    subprocess.run(command, check=True, stdout=subprocess.DEVNULL)
+    # a download: three tries, each with a limit, so that one that hangs does not take the job with it
+    for left in (2, 1, 0):
+        try:
+            subprocess.run(command, check=True, stdout=subprocess.DEVNULL, timeout=240)
+            break
+        except (subprocess.CalledProcessError, subprocess.TimeoutExpired):
+            if not left:
+                raise
     return subprocess.run(['rustc', '-vV'], cwd=WINDOW, env=window_env(), check=True, capture_output=True).stdout
 
 
@@ -174,20 +196,24 @@ def keys(args):
         say({
             # the programs hold the folder they were built in, to find pack/ there
             'programs': f'programs-{system}-{rustc}-{ci}-{short(str(REPO).encode(), 8)}-{short(tree.encode(), 40)}',
-            'deps': f'{rust}{short(dependencies(), 16)}',
+            'deps': f'{rust}{short(dependencies() + built_as(APP), 16)}',
             'deps-prefix': rust,
         })
     elif args.what == 'window':
         rust = f'window2-{system}-{short(window_rust())}-'
-        say({'deps': f'{rust}{short(window_dependencies(), 16)}', 'deps-prefix': rust})
+        # the window is built from crates of app/ too
+        said = window_dependencies() + built_as(WINDOW) + built_as(APP)
+        say({'deps': f'{rust}{short(said, 16)}', 'deps-prefix': rust})
     else:
         rust = f'style-{system}-{rustc}-{short(window_rust())}-'
-        say({'deps': f'{rust}{short(dependencies() + window_dependencies(), 16)}', 'deps-prefix': rust})
+        both = dependencies() + window_dependencies() + built_as(APP) + built_as(WINDOW)
+        say({'deps': f'{rust}{short(both, 16)}', 'deps-prefix': rust})
 
 
 def build(_):
     shutil.rmtree(PROGRAMS, ignore_errors=True)
-    command = ['cargo', 'test', *TESTS, '--no-run', '--message-format=json-render-diagnostics']
+    # --tests: without it cargo also links every example, which holds no test. clippy still looks at them.
+    command = ['cargo', 'test', *TESTS, '--tests', '--no-run', '--message-format=json-render-diagnostics']
     done = subprocess.run(command, cwd=APP, stdout=subprocess.PIPE)
     if done.returncode:
         sys.exit(done.returncode)
@@ -396,12 +422,33 @@ def verdict(_):
         sys.exit('\nNOT GREEN: ' + ', '.join(bad))
 
 
+def searched(_):
+    """The job main asks for by the passwords check's name. Red unless every share ran, was green and, together, they
+    searched as many versions as there are."""
+    keys = json.loads(os.environ['NEEDS'])['keys']
+    if keys['result'] != 'success':
+        sys.exit(f'NOT GREEN: the search: {keys["result"]}')
+    said = [(keys.get('outputs') or {}).get(f'share{part}', '').split() for part in range(1, SHARES + 1)]
+    if any(len(share) != 3 for share in said):
+        sys.exit(f'NOT GREEN: not all {SHARES} shares said what they searched: {said}')
+    for part, (own, every, _whole) in enumerate(said, 1):
+        print(f'share {part} of {SHARES}: {own} of {every} file versions')
+    if len({(every, whole) for _own, every, whole in said}) == 1:
+        total, every = sum(int(own) for own, _every, _whole in said), int(said[0][1])
+        if total != every:
+            sys.exit(f'NOT GREEN: the shares searched {total} of {every} file versions')
+        print(f'all {every} file versions were searched')
+    else:
+        # a branch was pushed while the shares started: each dealt out what it saw, by the object id alone
+        print('::notice::the shares saw different histories, so their counts are not added up')
+
+
 def main():
     # a test can print what the runner's own character set has no place for
     sys.stdout.reconfigure(encoding='utf-8', errors='replace')
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = parser.add_subparsers(required=True)
-    for command in (plan, keys, build, run, docs, lists, tidy, verdict):
+    for command in (plan, keys, build, run, docs, lists, tidy, verdict, searched):
         p = sub.add_parser(command.__name__)
         p.set_defaults(command=command)
         if command is run:

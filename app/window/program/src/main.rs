@@ -32,5 +32,6 @@ fn main() {
         return;
     }
     marks::mark("waiting update looked at");
+    engine.read_ahead();
     dlpack_window::run(args, Some(engine), View::default());
 }

@@ -1,5 +1,5 @@
-//! Deadlock Pack's window, apart from the window itself: what it shows and what it can ask for.
-//! src/main.rs puts a Tauri window on top of it.
+//! The program around the installer: the mods it fetches, updates, the PC it reads and what the player is told.
+//! The window (`app/window`) asks for all of it through `app/engine`.
 
 pub mod back;
 #[allow(dead_code)]
@@ -8,6 +8,8 @@ pub mod details;
 pub mod fetch;
 pub mod gain;
 pub mod keep;
+pub mod modnames;
+pub mod own;
 pub mod pack;
 #[allow(dead_code)]
 mod pc;
@@ -18,7 +20,6 @@ pub mod shortcut;
 pub mod trouble;
 pub mod update;
 pub mod wait;
-pub mod webview2;
 pub mod window;
 
 use crate::fetch::Fetch;
@@ -110,6 +111,16 @@ impl Mods {
             held.session = Some(Session::new(self.options.clone(), dir)?);
         }
         Ok(held.session.as_mut().map(work))
+    }
+
+    /// Makes the session before it is asked for, so that a program can read this PC while its window is being made.
+    /// It only reads: after a change that was cut off nothing is done here, because the first call of
+    /// [`Mods::with`] finishes that one. What goes wrong is met and told there, too.
+    pub fn read_ahead(&self) {
+        let backups = setup::backup_root(&self.options);
+        if backups.is_some_and(|root| !dlpack_core::install::back::unfinished_in(&root)) {
+            let _ = self.with(|_| ());
+        }
     }
 
     /// Fetches the set for a PC that has none that works. Every step is passed to `on`; the session is switched

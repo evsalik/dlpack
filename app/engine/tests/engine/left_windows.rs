@@ -5,7 +5,7 @@
 //! On Windows the documents folder is not a variable, so these PCs are practice folders: everything is inside of one.
 use crate::common::server::Server;
 use crate::desk::Window;
-use crate::laid::{Left, engine, here, same_answers, same_picks, undo};
+use crate::laid::{Left, as_said, engine, here, same_answers, same_picks, undo};
 use crate::pc::soon;
 use dlpack_engine::{Start, VERSION};
 use dlpack_shell::setup::Options;
@@ -82,7 +82,7 @@ fn this_pc_is_read() {
     let setup = engine(&root, &server, start(&root, None)).setup();
     let setup = json!(setup.unwrap().unwrap());
     for (key, value) in expect["undone"]["setup"].as_object().unwrap() {
-        assert_eq!(setup[key], *value, "{key}");
+        assert_eq!(as_said(key, &setup[key]), *value, "{key}");
     }
     let mut now = BTreeMap::new();
     for dir in ["game", "steam"] {

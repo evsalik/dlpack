@@ -1,7 +1,8 @@
 //! The small things around an install: the game's folder, picks kept for the next start, the Start menu entry and the
 //! folders the window shows.
-use crate::{Engine, caught};
+use crate::{Engine, caught, same::same};
 use dlpack_model::action::Place;
+use dlpack_model::setup::OwnName;
 use dlpack_shell::run;
 use dlpack_shell::shortcut::StartMenu;
 use serde_json::Value;
@@ -22,6 +23,19 @@ impl Engine {
     /// Keeps the picks that are not installed yet for the next start. None: there are none.
     pub fn keep_picks(&self, picks: Option<&Value>) -> Result<(), String> {
         self.session(|s| s.keep_picks(picks)).map(|_| ())
+    }
+
+    /// Reads the player's own mods that have not been read, and says how each one is shown. Big files take a
+    /// while.
+    pub fn own_names(&self) -> Result<Vec<OwnName>, String> {
+        let names = self.session(|s| s.own_names())?.unwrap_or_default();
+        same(&names)
+    }
+
+    /// Keeps the name the player typed for the mod `pakNN`, "" for the found one, and says how each is shown then.
+    pub fn keep_name(&self, file: &str, text: &str) -> Result<Vec<OwnName>, String> {
+        let names = self.session(|s| s.keep_name(file, text))?.unwrap_or_default();
+        same(&names)
     }
 
     /// Whether the app is in the Start menu: "in" or "out". None where the window has nothing to offer.

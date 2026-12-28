@@ -82,7 +82,7 @@ fn ui(model: &Model) -> Value {
     json!({
         "open": ui.open,
         "group": ui.group,
-        "fine": ui.fine,
+        "part": ui.part,
         "telling": ui.telling,
         "refused": ui.refused,
         "met": ui.met,

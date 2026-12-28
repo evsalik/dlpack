@@ -6,7 +6,7 @@ use crate::pack::{Group, Topic};
 use crate::val::Val;
 use serde::{Deserialize, Serialize};
 
-/// The fifteen panels below the heading.
+/// The panels below the heading.
 #[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 #[serde(rename_all = "lowercase")]
 pub enum Panel {
@@ -25,6 +25,8 @@ pub enum Panel {
     Done,
     Ask,
     Went,
+    /// The introduction of the first start: there while no other panel is, and never the open one of the model.
+    Intro,
 }
 
 impl Panel {
@@ -71,6 +73,9 @@ pub struct View {
     pub tabs: Vec<TabView>,
     /// The open panel with rows of settings. None while no tab is open or a panel of text is.
     pub rows: Option<RowsPanel>,
+    /// The introduction of the first start, while no panel is open.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub intro: Option<crate::flow::intro::IntroView>,
 }
 
 /// One tab.
@@ -95,6 +100,8 @@ pub struct RowsPanel {
     pub panel: Panel,
     /// The kinds of mod, only on the Mods tab.
     pub groups: Option<GroupsBar>,
+    /// The parts of the tab, only on Graphics.
+    pub parts: Option<PartsBar>,
     /// Every row of the tab in its order, also those that are not shown right now: a row that appears slides in.
     pub rows: Vec<RowView>,
     pub foot: Foot,
@@ -121,6 +128,38 @@ pub struct GroupTab {
     pub tip: Vec<String>,
 }
 
+/// The parts of the Graphics tab. One of them is on the screen at a time.
+#[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[serde(rename_all = "lowercase")]
+pub enum GraphicsPart {
+    /// The picture size, the field of view and the preset.
+    #[default]
+    Main,
+    /// What the preset sets and what stands with it.
+    Detail,
+    /// Switches for what the pack hides.
+    More,
+}
+
+/// The line above the rows of Graphics.
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
+pub struct PartsBar {
+    pub tabs: Vec<PartTab>,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
+pub struct PartTab {
+    pub part: GraphicsPart,
+    pub label: String,
+    pub open: bool,
+    /// White dot: something in here differs from what is recommended.
+    pub mine: bool,
+    /// Mustard dot: something new in here has not been on the screen yet.
+    pub fresh: bool,
+    /// The tooltip, a line each: "New: ..." first, then the changes.
+    pub tip: Vec<String>,
+}
+
 /// A link, and what the foot line says when it is pointed at.
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
 pub struct LinkView {
@@ -138,14 +177,8 @@ pub enum RowKey {
     Mod(String),
     /// One of the player's own mods.
     Skin(String),
-    /// A setting of the player's own ("fps").
+    /// A setting of the player's own ("fps", "scale").
     Own(String),
-    /// The link "Fine-tune".
-    Fine,
-    /// The link "Less" in its place, while what is behind it shows.
-    Less,
-    /// The small heading "Show more" or "Show more (costs FPS)".
-    SeeHead,
     /// The note that Project Sol is not updated for this Deadlock build.
     SolNote,
 }
@@ -153,7 +186,7 @@ pub enum RowKey {
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
 pub struct RowView {
     pub key: RowKey,
-    /// False: the row is not there right now (another kind of mod, behind "Fine-tune", Sol not picked).
+    /// False: the row is not there right now (another kind of mod, another part of Graphics, Sol not picked).
     pub shown: bool,
     /// On the Mods tab: the kind it is listed with.
     pub group: Option<Group>,
@@ -177,6 +210,12 @@ pub struct RowView {
     /// What the picture shows, on every row with an eye: the window reads it when the pointer comes to the eye,
     /// and still draws it while it shuts.
     pub sides: Option<Sides>,
+    /// The places the open picture can show, when there is more than one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub places: Option<Places>,
+    /// The name of an own mod can be typed over. True while it is a box.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rename: Option<bool>,
 }
 
 /// The two halves of a row's picture: left what is in the game now, right the choice.
@@ -189,6 +228,20 @@ pub struct Sides {
     pub left_words: String,
     /// The label in the lower right corner; "No picture of ..." when the pick has none; "" for the field of view.
     pub right_words: String,
+    /// The folder the two are read from: the row's own, or "<row>--2" for its second place.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub folder: String,
+}
+
+/// The places of a picture: the same setting seen somewhere else.
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
+pub struct Places {
+    /// Two or three, as they stand on the picture.
+    pub names: Vec<String>,
+    /// Where the pictures of each are.
+    pub folders: Vec<String>,
+    /// Which one is shown.
+    pub open: usize,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
@@ -196,6 +249,8 @@ pub struct Sides {
 pub enum NoteKind {
     /// "New", bold.
     New,
+    /// "stock": the switch or slider stands on Deadlock's own value.
+    Stock,
     /// "needs Low detail map".
     Needs,
     /// "recommended on", "recommended bilinear".
@@ -235,10 +290,6 @@ pub enum Control {
     Slider(SliderView),
     /// The field of view: a slider and a box to type in.
     Fov(FovView),
-    /// A row that is only a link.
-    Link(String),
-    /// A small heading between rows.
-    Part(String),
     /// A note between rows.
     Aside(String),
 }
@@ -255,6 +306,84 @@ pub struct ChoiceView {
     pub options: Vec<OptionView>,
     /// The two boxes "W × H" of the picture size, only in that row.
     pub size: Option<SizeView>,
+    /// The drawer of a row with a proven stretch, open or shut. It is there while the picked choice carries the
+    /// arrow: a click on that choice is then `Action::Tune`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tune: Option<Box<TuneView>>,
+}
+
+/// The drawer under a row: a track, its labels and a number box.
+///
+/// The track is measured in places. 0 to `places - 1` are the numbers, one step apart, and they lie on 0 to `span`
+/// of it. With `last` one more place, `places`, stands at its right end; between `span` and that the knob jumps to
+/// the nearer one. A drag, a key or a click on a label is `Action::Exact { id, place }`.
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
+pub struct TuneView {
+    pub open: bool,
+    pub places: usize,
+    pub last: bool,
+    pub span: f64,
+    /// The place the knob stands at.
+    pub at: usize,
+    /// Every named stop and both ends of the numbers, from left to right. They are the labels under the track.
+    pub stops: Vec<StopView>,
+    /// What stands in the number box: "7500", "24 ms", "Own" at the last stop.
+    pub text: String,
+    /// "6000 to 12000 only", after a typed number was refused: it stands instead of the labels.
+    pub refused: Option<String>,
+    /// The mustard dot (`best`, not drawn while `off`) and the ring for what is in the game.
+    pub marks: Marks,
+    /// For a screen reader, the slider: "Draw distance, 7500, recommended 6000".
+    pub said: String,
+    /// The number picked, None at the last stop.
+    pub value: Option<f64>,
+    /// The ends of the numbers, and their step.
+    pub min: f64,
+    pub max: f64,
+    pub step: f64,
+    /// The name of the last stop, "Game's own".
+    pub last_label: Option<String>,
+    /// For a row too narrow for the figure of the picked choice, which then leaves the row: the row's foot line
+    /// with the figure in it. Only with a value of one's own in the row and a figure to say.
+    pub crowded: Option<Hint>,
+}
+
+impl TuneView {
+    /// The highest place there is. Home and End go to 0 and here.
+    pub fn end(&self) -> usize {
+        self.places - usize::from(!self.last)
+    }
+
+    /// Where a place lies on the track, 0 to 1.
+    pub fn share_of(&self, place: usize) -> f64 {
+        if place >= self.places {
+            1.0
+        } else {
+            self.span * place as f64 / (self.places - 1) as f64
+        }
+    }
+
+    /// The place the knob jumps to from a point of the track, 0 to 1.
+    pub fn place_at(&self, share: f64) -> usize {
+        if self.last && share > (self.span + 1.0) / 2.0 {
+            return self.places;
+        }
+        ((share / self.span).clamp(0.0, 1.0) * (self.places - 1) as f64).round() as usize
+    }
+}
+
+/// A label under the track.
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
+pub struct StopView {
+    pub place: usize,
+    pub share: f64,
+    pub label: String,
+    /// It stands for a named choice. Where labels are too close, an unnamed one goes first.
+    pub named: bool,
+    /// A tick on the track.
+    pub tick: bool,
+    /// The knob stands here: the label is in INK.
+    pub on: bool,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
@@ -268,6 +397,9 @@ pub struct OptionView {
     pub picked: bool,
     /// The mustard line under it.
     pub recommended: bool,
+    /// Deadlock's own value: the small mark "stock".
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub stock: bool,
     /// The outline: this is in the game now, and something else is picked.
     pub in_game: bool,
     /// For a screen reader: "recommended", "in your game now", or both with a comma.
@@ -293,6 +425,18 @@ pub struct SliderView {
     /// The value beside it, "75%".
     pub text: String,
     pub marks: Marks,
+    /// The value beside it is a box to type in: only with a pack that has finer steps than the four.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub entry: Option<EntryView>,
+}
+
+/// The number box of a slider with steps. What is typed goes in as `Action::ExactTyped`.
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
+pub struct EntryView {
+    /// "25 to 100 only", after a typed number was refused.
+    pub refused: Option<String>,
+    pub min: f64,
+    pub max: f64,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]

@@ -15,6 +15,8 @@ pub struct Word {
     pub glued: bool,
     /// It takes at least this much room.
     pub room: f32,
+    /// What a link takes besides: its plate, sign or arrow.
+    pub extra: f32,
 }
 
 impl Word {
@@ -26,6 +28,7 @@ impl Word {
             lead: 0.0,
             glued: false,
             room: 0.0,
+            extra: 0.0,
         }
     }
 }
@@ -62,7 +65,7 @@ fn put(line: &mut Vec<Run>, word: &Word, measure: &impl Fn(usize, &str) -> f32) 
         part: word.part,
         text: word.text.clone(),
         x: end + before,
-        w: measure(word.part, &word.text).max(word.room),
+        w: measure(word.part, &word.text).max(word.room) + word.extra,
     });
 }
 
@@ -92,6 +95,23 @@ pub fn set(words: &[Word], width: f32, measure: impl Fn(usize, &str) -> f32) -> 
         i = end;
     }
     lines
+}
+
+/// How far each line stands below where lines of one height would put it, where plates are in some of them
+/// (`plate` says whether a part is one): `one` px more between two lines when one of them holds a plate, `two`
+/// when both do.
+pub fn opened(lines: &[Vec<Run>], plate: impl Fn(usize) -> bool, one: f32, two: f32) -> Vec<f32> {
+    let has: Vec<bool> = lines.iter().map(|l| l.iter().any(|r| plate(r.part))).collect();
+    let mut down = vec![0.0; lines.len()];
+    for n in 1..lines.len() {
+        down[n] = down[n - 1]
+            + match (has[n - 1], has[n]) {
+                (true, true) => two,
+                (true, false) | (false, true) => one,
+                (false, false) => 0.0,
+            };
+    }
+    down
 }
 
 /// Breaks plain text into as many words on a line as fit.
@@ -201,6 +221,31 @@ mod tests {
         let lines = set(&l, 80.0, |_, t| six(t));
         assert_eq!(lines[1][0].x, 0.0);
         assert_eq!(set(&l, 200.0, |_, t| six(t))[0][1].x, 78.0);
+    }
+
+    #[test]
+    fn lines_with_a_plate_stand_further_apart() {
+        let line = |part| {
+            vec![Run {
+                part,
+                text: String::new(),
+                x: 0.0,
+                w: 0.0,
+            }]
+        };
+        let lines = [line(0), line(1), line(1), line(0), line(0)];
+        assert_eq!(opened(&lines, |p| p == 1, 6.0, 8.0), [0.0, 6.0, 14.0, 20.0, 20.0]);
+        assert!(opened(&[], |_| true, 6.0, 8.0).is_empty());
+    }
+
+    #[test]
+    fn a_link_takes_its_plate_beside_its_words() {
+        let l = [Word {
+            room: 90.0,
+            extra: 38.0,
+            ..Word::new(0, "Copy details")
+        }];
+        assert_eq!(set(&l, 400.0, |_, t| six(t))[0][0].w, 128.0);
     }
 
     #[test]

@@ -230,7 +230,7 @@ fn escape_closes_the_full_list() {
 #[test]
 fn nothing_to_change_is_said() {
     let mut p = Page::open(Who::Same);
-    assert_eq!(p.sub(), "20 mods, recommended settings");
+    assert_eq!(p.sub(), "20 mods, and 3 of your own stay");
     assert_eq!(p.sub_links(), Vec::<String>::new());
     p.tab(Panel::Full);
     let lines = p.lines();

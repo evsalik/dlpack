@@ -2,6 +2,8 @@
 //! install belong to other parts of the crate: here they are done by hand, in the few lines a run needs, so that the full list, the FPS total and the finished screen are held against the
 //! page word for word whatever those parts do. `tests/runs.rs` replays the same runs through the whole model.
 
+use crate::flow::as_page::{about, as_page};
+
 use super::*;
 use crate::action::Action;
 use crate::flow::{Act, News, Reply};
@@ -62,7 +64,9 @@ fn installed(model: &mut Model, reply: Reply, setup: Option<Setup>) {
 /// What this area shows, as JSON.
 fn seen(model: &Model) -> Value {
     let main = serde_json::to_value(crate::flow::view(model)).expect("a view");
-    json!({ "state": main["state"], "total": main["total"], "tabs": main["tabs"], "panel": main["panel"] })
+    let mut seen = json!({ "state": main["state"], "total": main["total"], "tabs": main["tabs"], "panel": main["panel"] });
+    as_page(&mut seen, &|name| about(model, name));
+    seen
 }
 
 /// Lengths of bars are compared as the page can be read: to a billionth.
@@ -312,9 +316,9 @@ fn the_first_install_of_a_measured_pack() {
     );
     assert_eq!((g.sign.as_str(), g.figure.as_str()), ("+", "76"));
     let words = [
-        Piece::text("About this much more FPS than the plain game"),
+        Piece::text("About this much more FPS than without the pack"),
         Piece::Break,
-        Piece::text("1% low about +54%"),
+        Piece::text("Slowest moments +54%"),
     ];
     assert_eq!(g.words, words);
     let expected = [
@@ -425,21 +429,21 @@ fn the_total_is_said_once() {
             0.184,
             0.7618,
             Some(0.5412),
-            Some("About +76% FPS against the plain game, 1% low +54%"),
+            Some("About +76% FPS compared with no pack, slowest moments +54%"),
         ),
         (
             false,
             0.0,
             0.5,
             None,
-            Some("About +50% FPS against the plain game"),
+            Some("About +50% FPS compared with no pack"),
         ),
         (
             false,
             -0.07,
             0.0,
             Some(0.0),
-            Some("About the same FPS as the plain game"),
+            Some("About the same FPS compared with no pack"),
         ),
     ] {
         let gain = crate::flow::Gain {

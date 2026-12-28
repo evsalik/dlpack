@@ -1,7 +1,7 @@
 //! The pictures of the settings, between the engine, the model and whoever draws them.
 use super::{Desk, Post};
 use crate::Engine;
-use dlpack_model::Action;
+use dlpack_model::{Action, Pictures};
 use std::sync::Arc;
 
 /// Reads pictures without the desk, on any thread: reading one takes some milliseconds.
@@ -33,10 +33,19 @@ impl Desk {
 
 /// Tells the model which pictures are here.
 pub(super) fn show(engine: &Engine, post: &Post) {
-    post.action(Action::Pictures(engine.pictures()));
+    tell(engine, post, engine.pictures());
 }
 
-/// Fetches the missing ones, on this thread.
+/// The names first: a row that is open must not show its pictures without them.
+fn tell(engine: &Engine, post: &Post, here: Pictures) {
+    post.action(Action::PlaceNames(engine.picture_places()));
+    post.action(Action::Pictures(here));
+}
+
+/// Fetches the missing ones, on this thread, and after them the list of mods' names.
 pub(super) fn fetch(engine: &Engine, post: &Post) {
-    engine.fetch_pictures(&mut |here| post.action(Action::Pictures(here)));
+    engine.fetch_pictures(&mut |here| tell(engine, post, here));
+    if engine.fetch_names() {
+        super::work::read_own_names(engine, post);
+    }
 }

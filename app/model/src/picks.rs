@@ -34,7 +34,7 @@ pub struct Picks {
     pub options: BTreeMap<String, String>,
     /// The player's own mods, by the name shown -> kept.
     pub skins: BTreeMap<String, bool>,
-    /// "fps": keep the player's own frame limit.
+    /// "fps": keep the player's own frame limit. "scale": keep their render scale.
     pub own: BTreeMap<String, bool>,
     /// The mods that go with the picture's shape and were switched by hand.
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
@@ -85,6 +85,25 @@ impl Picks {
 
     pub fn fov(&self) -> f64 {
         self.values.get("fov").and_then(Val::num).unwrap_or(f64::NAN)
+    }
+
+    /// Puts what is picked under a mod's old name under its new one. `names`: (before, now), as a pack that
+    /// renames a mod gives them. The player's own mods have names of their own and stay.
+    pub fn rename(&mut self, names: &[(String, String)]) {
+        fn moved<T>(map: &mut BTreeMap<String, T>, names: &[(String, String)]) {
+            *map = std::mem::take(map)
+                .into_iter()
+                .map(|(key, v)| {
+                    let now = names.iter().find(|n| n.0 == key).map(|n| n.1.clone());
+                    (now.unwrap_or(key), v)
+                })
+                .collect();
+        }
+        if !names.is_empty() {
+            moved(&mut self.mods, names);
+            moved(&mut self.options, names);
+            moved(&mut self.touched, names);
+        }
     }
 
     /// The choices as the engine takes them for an install (host.js `choices`): without what a setup says besides
