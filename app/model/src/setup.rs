@@ -24,6 +24,10 @@ pub struct Setup {
     pub backup: String,
     /// The player's own FPS limit, when it differs from the pack's.
     pub fps_limit: Option<String>,
+    /// VSync is on. An install keeps it.
+    pub vsync: bool,
+    /// The player's own render scale, when it is below 1.
+    pub render_scale: Option<String>,
     /// Whether Project Sol can be picked.
     pub sol: bool,
     /// A Sol map in the game is for an older version of the game's map.
@@ -55,6 +59,9 @@ pub struct Setup {
     pub steps: Vec<Steps>,
     /// The manifest's `rows`: what the pack recommends in the rows that are no mod, or null.
     pub rows: Value,
+    /// The manifest's `exact`, as it is: the rows on which a value of one's own can be picked. Null without one.
+    #[serde(skip_serializing_if = "Value::is_null")]
+    pub exact: Value,
     /// The manifest's FPS estimate of the settings ({base, farz, ext}), or null.
     pub estimate: Value,
     /// Row -> choice -> what it does to the FPS, under the window's names. A 0 is a figure too: measured as nothing.
@@ -73,6 +80,21 @@ pub struct Setup {
     pub whats_new: Vec<News>,
     /// Picks from the last start that were not installed, as the window gave them.
     pub last_picks: Option<Value>,
+    /// Mods the pack has renamed (`was` in its manifest), [the name before, the name now]. Picks held from before
+    /// may still say the old one.
+    pub renamed: Vec<(String, String)>,
+    /// The "Start clean" switch of the first start. None: there is none.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub clean: Option<CleanStart>,
+}
+
+/// The "Start clean" switch: the setup it stands in is as the switch starts, `other` is the same PC with the switch the
+/// other way. Which way each is, its `choices` say under "clean".
+#[derive(Serialize, Deserialize, Debug, Clone, Default, PartialEq)]
+#[serde(default)]
+pub struct CleanStart {
+    pub on: bool,
+    pub other: Box<Setup>,
 }
 
 /// One version in a changelog: [version, lines, day].
@@ -88,12 +110,62 @@ pub struct SolColor {
 }
 
 /// A mod of the player's own.
-#[derive(Serialize, Deserialize, Debug, Clone, Default, PartialEq)]
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
 #[serde(default)]
 pub struct Skin {
     pub name: String,
     pub file: String,
     pub note: String,
+    /// Whether it is recommended to keep it on. A setup that does not say means yes.
+    pub recommended: bool,
+    /// Why it is recommended off, "" when it is not.
+    pub why: String,
+    /// The name shown, "" in a setup that has none: then `name`, which the picks know the mod by.
+    pub title: String,
+    /// The line under the name.
+    pub about: String,
+    /// "typed", "list", "inside" or "none".
+    pub source: String,
+    /// It changes the HUD.
+    pub hud: bool,
+}
+
+impl Skin {
+    /// What the player reads.
+    pub fn shown(&self) -> &str {
+        if self.title.is_empty() {
+            &self.name
+        } else {
+            &self.title
+        }
+    }
+}
+
+/// How one of the player's own mods is shown, as the engine has it now.
+#[derive(Serialize, Deserialize, Debug, Clone, Default, PartialEq)]
+#[serde(default)]
+pub struct OwnName {
+    /// `Skin::name`.
+    pub key: String,
+    pub title: String,
+    pub about: String,
+    pub source: String,
+}
+
+impl Default for Skin {
+    fn default() -> Self {
+        Skin {
+            name: String::new(),
+            file: String::new(),
+            note: String::new(),
+            recommended: true,
+            why: String::new(),
+            title: String::new(),
+            about: String::new(),
+            source: String::new(),
+            hud: false,
+        }
+    }
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, Default, PartialEq)]

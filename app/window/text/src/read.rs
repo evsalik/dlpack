@@ -92,6 +92,8 @@ mod tests {
             ty: Type::NOTE,
             ink: Ink::Mid,
             link,
+            extra: 0.0,
+            plate: false,
             selectable: false,
         };
         let (words, width) = (words.to_string(), 50.0);

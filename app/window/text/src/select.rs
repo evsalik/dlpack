@@ -215,6 +215,8 @@ mod tests {
             ty: Type::NOTE,
             ink: Ink::Ink,
             link: None,
+            extra: 0.0,
+            plate: false,
             selectable,
         };
         let run = Run {

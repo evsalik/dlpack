@@ -3,6 +3,8 @@
 //! panel is open are compared here step by step. Reading the pack, the clicks on rows and the start are done by the
 //! few lines below, in the place of the code that owns them; `tests/runs.rs` replays the whole window.
 
+use crate::flow::as_page::{about, as_page, stood_empty};
+
 use super::*;
 use crate::action::Action;
 use crate::flow::Act;
@@ -183,6 +185,10 @@ impl Run {
             *on = !*on;
         } else if let Some(t) = act.get("toggle") {
             let t = serde_json::from_value(t.clone()).expect("a panel");
+            // as in `tests/parity/replay.rs`: the page's click on "Full list" over the changes is the switch here
+            if t == Panel::Full && m.ui.open == Some(Panel::Plan) {
+                return self.does(Action::Flow(Act::Link(crate::flow::Link::Only)));
+            }
             return self.does(Action::Toggle(t));
         } else {
             let act: Act = serde_json::from_value(act.clone()).expect("an act");
@@ -193,6 +199,15 @@ impl Run {
 
     /// Everything of this area that the page showed or asked for in this step.
     fn compare(&mut self, n: usize, step: &Value) {
+        if stood_empty(&step["main"]) {
+            assert_eq!(
+                self.model.ui.open,
+                Some(Panel::Full),
+                "{}, step {n}: the whole list",
+                self.name
+            );
+            self.model.ui.open = Some(Panel::Plan);
+        }
         let m = &self.model;
         let at = format!("{}, step {n} ({})", self.name, step["note"]);
         let main = &step["main"];
@@ -202,14 +217,15 @@ impl Run {
         page.dropped = page.dropped.filter(|d| !d.is_empty());
         assert_eq!(m.s, page, "{at}: the picks");
         if matches!(m.ui.open, Some(Panel::Plan | Panel::Paste)) {
-            let blocks = json!(m.view().main.panel);
-            assert_eq!(blocks, main["panel"], "{at}: the panel");
+            let mut seen = json!({ "panel": m.view().main.panel });
+            as_page(&mut seen, &|name| about(m, name));
+            assert_eq!(seen["panel"], main["panel"], "{at}: the panel");
         }
         let sub = main["sub"].to_string();
         if m.flow.state == State::Ready {
             assert_eq!(m.last, sub.contains("\"forget\""), "{at}: the last picks");
             if !m.last {
-                let link = !changes_of(m, &m.s).is_empty() || m.was_picked();
+                let link = !changed(m, &m.s).is_empty() || m.was_picked();
                 assert_eq!(link, sub.contains("\"plan\""), "{at}: the way to the list");
             }
         }

@@ -14,8 +14,8 @@ pub struct Ui {
     pub open: Option<Panel>,
     /// The kind of mod that is open on the Mods tab.
     pub group: Group,
-    /// "Fine-tune" was pressed.
-    pub fine: bool,
+    /// The part of Graphics that is open.
+    pub part: crate::view::GraphicsPart,
     /// "What they do" is open.
     pub telling: bool,
     /// The row whose typed number was refused ("fov" or "res"), until something is typed there again.
@@ -30,8 +30,20 @@ pub struct Ui {
     pub typing: Option<(crate::action::Side, String)>,
     /// The row whose picture is open.
     pub peek: Option<crate::view::RowKey>,
+    /// The row whose drawer is open, by its id: one at a time.
+    pub tuned: Option<String>,
+    /// The names of the places, by folder.
+    pub place_names: std::collections::BTreeMap<String, Vec<String>>,
+    /// The place the open picture was last asked to show: 0 is the first.
+    pub place: usize,
     /// The choices that have a picture on this PC.
     pub pictures: crate::action::Pictures,
+    /// The own mods whose switch the player has clicked.
+    pub flipped: BTreeSet<String>,
+    /// The own mod whose name is a box right now.
+    pub naming: Option<String>,
+    /// What stands in that box, once something was typed.
+    pub name_typed: Option<String>,
 }
 
 impl Default for Ui {
@@ -39,7 +51,7 @@ impl Default for Ui {
         Ui {
             open: None,
             group: Group::Fps,
-            fine: false,
+            part: crate::view::GraphicsPart::default(),
             telling: false,
             refused: None,
             met: BTreeSet::new(),
@@ -47,7 +59,13 @@ impl Default for Ui {
             led: false,
             typing: None,
             peek: None,
+            tuned: None,
+            place_names: Default::default(),
+            place: 0,
             pictures: crate::action::Pictures::default(),
+            naming: None,
+            name_typed: None,
+            flipped: BTreeSet::new(),
         }
     }
 }
@@ -93,6 +111,13 @@ impl Model {
 
     /// Takes an action and says what has to happen outside the model.
     pub fn apply(&mut self, action: Action) -> Vec<Effect> {
+        // Escape shuts an open drawer first, and the keyboard goes back to the row's choices
+        if action == Action::Flow(crate::flow::Act::Escape)
+            && let Some(id) = self.ui.tuned.take()
+        {
+            self.ui.refused = None;
+            return vec![Effect::FocusRow(id)];
+        }
         // Escape shuts an open picture first, before it does anything else in the window
         if self.ui.peek.is_some() && action == Action::Flow(crate::flow::Act::Escape) {
             self.ui.peek = None;
@@ -101,9 +126,32 @@ impl Model {
         if !crate::flow::allows(self, &action) {
             return Vec::new();
         }
+        // another tab, a list or Install: what stands in an open name box is kept first
+        let mut kept = Vec::new();
+        use crate::flow::Act;
+        let leaves = matches!(
+            action,
+            Action::Toggle(_) | Action::KeepTyped | Action::Flow(Act::Go | Act::Link(_))
+        );
+        if leaves && let (Some(key), Some(text)) = (self.ui.naming.clone(), self.ui.name_typed.take()) {
+            crate::act::rename(self, &key, &text, &mut kept);
+        }
+        if matches!(action, Action::KeepTyped | Action::Flow(Act::Go)) {
+            self.ui.naming = None;
+        }
         // a picture is not remembered over another tab or another kind of mod
-        if matches!(action, Action::Toggle(_) | Action::Group(_) | Action::Load { .. }) {
+        if matches!(
+            action,
+            Action::Toggle(_) | Action::Group(_) | Action::Part(_) | Action::Load { .. }
+        ) {
             self.ui.peek = None;
+        }
+        // a drawer shuts with its tab or part, and at Install
+        if matches!(
+            action,
+            Action::Group(_) | Action::Part(_) | Action::Load { .. } | Action::Flow(Act::Go)
+        ) {
+            self.ui.tuned = None;
         }
         let mut effects = match action.clone() {
             Action::Flow(act) => crate::flow::apply(self, act),
@@ -114,7 +162,10 @@ impl Model {
         crate::flow::after(self, &action, &mut effects);
         self.pack.follow(&mut self.s);
         self.peek_after();
-        effects
+        self.tuned_after();
+        // the name is kept before anything that follows from the action
+        kept.append(&mut effects);
+        kept
     }
 
     /// What is on the screen now.

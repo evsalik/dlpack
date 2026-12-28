@@ -6,6 +6,10 @@
 //!   `View::main` and `flow::Act`. This half also plays the window: it tells the time, brings timers back when they
 //!   are due and answers with the number the question had.
 
+#[path = "../parity/as_page.rs"]
+mod as_page;
+use as_page::{about, as_page};
+
 use crate::pc::{self, Who};
 use dlpack_model::action::Place;
 use dlpack_model::flow::{self, Act, Block, Copied, Folder, GainView, Link, LinkPiece, Piece, Trend, text};
@@ -178,10 +182,28 @@ impl Page {
 
     /// Opens a tab unless it is open already.
     pub fn tab(&mut self, panel: Panel) -> &mut Page {
-        if self.open_panel() != Some(panel) {
+        if panel == Panel::Full && self.open_panel() == Some(Panel::Plan) {
+            // the tab is lit for the changes already: the switch leads to the whole list
+            self.act(Action::Flow(Act::Link(Link::Only)));
+        } else if self.open_panel() != Some(panel) {
             self.click_tab(panel);
         }
         self
+    }
+
+    /// The rows of the open tab that can be seen; on Graphics those of every part, one after the other.
+    pub fn every_shown(&mut self) -> Vec<RowView> {
+        let Some(parts) = self.panel().parts else {
+            return self.panel().rows.into_iter().filter(|r| r.shown).collect();
+        };
+        let mut all = Vec::new();
+        for tab in &parts.tabs {
+            self.act(Action::Part(tab.part));
+            all.extend(self.panel().rows.into_iter().filter(|r| r.shown));
+        }
+        let was = parts.tabs.iter().find(|t| t.open).expect("an open part");
+        self.act(Action::Part(was.part));
+        all
     }
 
     /// The Mods tab at one kind of mod.
@@ -363,7 +385,7 @@ pub const SOURCE: &str = "From CompLock's tests and our estimate for the setting
 
 /// What the full list says behind "FPS": the total, "+52%", and the line under it.
 pub fn against(total: &str) -> String {
-    format!("About {total} against the plain game | {SOURCE}")
+    format!("About {total} compared with no pack | {SOURCE}")
 }
 
 pub fn switch(row: &RowView) -> SwitchView {
@@ -378,10 +400,12 @@ pub fn on(row: &RowView) -> bool {
     switch(row).on
 }
 
-/// The small words behind the name, "" for none, with a comma between two.
+/// The small words behind the name, "" for none, with a comma between two. "stock" is not one of them:
+/// the old page had no such mark, and tests/stock.rs holds it.
 pub fn words(row: &RowView) -> String {
     row.notes
         .iter()
+        .filter(|n| n.kind != NoteKind::Stock)
         .map(|n| n.text.as_str())
         .collect::<Vec<_>>()
         .join(", ")
@@ -538,7 +562,7 @@ pub enum Ask {
 pub struct Figure {
     /// "+49%", "−3%", or the words in its place.
     pub number: String,
-    /// The words under it: "FPS from this install", "1% low about +8%".
+    /// The words under it: "FPS from this install", "Slowest moments +8%".
     pub words: Vec<String>,
     pub bars: Vec<Bar>,
     /// "and 3 more", "" when all are listed.
@@ -622,8 +646,14 @@ impl Page {
     }
 
     /// What stands in the open panel of text. Nothing without one.
+    /// The blocks of the open panel as the page had them (`parity/as_page.rs`): these are the page's checks.
     fn blocks(&self) -> Vec<Block> {
-        self.view().main.panel.map(|p| p.blocks).unwrap_or_default()
+        let mut main = json!({ "panel": self.view().main.panel });
+        as_page(&mut main, &|name| about(&self.model, name));
+        match main.pointer("/panel/blocks") {
+            Some(blocks) => serde_json::from_value(blocks.clone()).expect("blocks"),
+            None => Vec::new(),
+        }
     }
 
     /// An open panel of text as lines, "label: text" where a line has a label. Links are not among the words.
@@ -640,6 +670,7 @@ impl Page {
                 Block::Facts { parts, .. } => out.extend(parts.iter().map(|p| words_of(p))),
                 Block::Gain(gain) => out.extend(gain_lines(&gain)),
                 Block::Switch(row) => out.push(format!("{} {}", row.label, row.note)),
+                Block::Mine(_) => unreachable!("not in the page's form"),
                 Block::Log { rows, .. } => {
                     let name = |r: &flow::Say| format!("{} {}", r.name, r.mark.as_deref().unwrap_or(""));
                     out.extend(rows.iter().map(|r| line(name(r).trim(), words_of(&r.body))));
@@ -712,7 +743,7 @@ impl Page {
         });
         let all: Vec<String> = facts.unwrap_or_default().iter().map(|p| words_of(p)).collect();
         all.into_iter()
-            .find(|text| text.ends_with("the plain game") || text.contains("the plain game, "))
+            .find(|text| text.contains("compared with no pack") || text.contains("without the pack"))
             .unwrap_or_default()
     }
 
@@ -875,7 +906,8 @@ impl Page {
                 | Effect::After { .. }
                 | Effect::Cue(_)
                 | Effect::UsePack(_)
-                | Effect::Focus(_) => return None,
+                | Effect::Focus(_)
+                | Effect::KeepName { .. } => return None,
             })
         };
         new.into_iter().filter_map(ask).collect()

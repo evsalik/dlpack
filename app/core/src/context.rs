@@ -1,13 +1,14 @@
 //! What is on this PC and what is in the pack (Get-Context, L2481-2625).
 use crate::addons::{self, PackModPaths, Scan};
 use crate::env::{Cpu, Env};
+use crate::exact;
 use crate::gameinfo;
 use crate::maps::{self, MapContext};
 use crate::ps::{self, CiMap, eq_ci, list, prop, str_of};
 use crate::quality;
 use crate::valve;
 use crate::video::{self, Values};
-use regex::Regex;
+use regex_lite::Regex;
 use serde_json::Value;
 use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
@@ -36,6 +37,7 @@ pub struct ThreadPool {
     pub reason: &'static str,
 }
 
+#[derive(Clone)]
 pub struct Context {
     /// As given; the review text prints it.
     pub game_path: PathBuf,
@@ -52,6 +54,8 @@ pub struct Context {
     pub gameinfo_is_stock: bool,
     /// No sign that the pack was ever installed here.
     pub first_install: bool,
+    /// This is the PC as a first install that starts clean takes it: see [`Context::clean`].
+    pub clean_start: bool,
     /// Files read byte for byte because they are not UTF-8.
     pub byte_files: Vec<PathBuf>,
     pub user_autoexec: Option<String>,
@@ -80,6 +84,24 @@ pub struct Context {
 }
 
 impl Context {
+    /// The PC as a first install that starts clean takes it: Valve's gameinfo.gi, of which only the version stamp is
+    /// read, and no autoexec.cfg. An install then writes what it would write into a plain game. Everything else is as
+    /// read: video.txt, the keybind files, the mods.
+    pub fn clean(&self) -> Context {
+        let mut c = self.clone();
+        c.clean_start = true;
+        c.user_autoexec = None;
+        c.gameinfo_is_stock = true;
+        c.user_gi = gameinfo::values(
+            self.user_gameinfo.as_deref(),
+            &["GameInfo/PGIVersion".to_string()],
+        );
+        // nothing of these two files is carried over, so neither is how they were encoded
+        c.byte_files
+            .retain(|p| *p != self.gameinfo_path && *p != self.autoexec_path);
+        c
+    }
+
     /// The bytes an install writes for `text` at `path`.
     pub fn encode(&self, path: &Path, text: &str) -> Vec<u8> {
         let wanted = path.to_string_lossy();
@@ -308,6 +330,10 @@ pub fn read(game: &Path, manifest: &Value, env: &Env) -> Context {
         gi_names.extend(quality::names(&quality::positions(c), "gameinfo"));
     }
     gi_names.extend(quality::names(&quality::config_gains(manifest), "was"));
+    for entry in exact::entries(manifest) {
+        let add = prop(entry, "add").and_then(|a| prop(a, "line"));
+        gi_names.extend([prop(entry, "line"), add].map(|line| str_of(line)));
+    }
     let install_record: Option<Value> =
         ps::read_text(&citadel.join("deadlockpack_install.json")).and_then(|t| serde_json::from_str(&t).ok());
     let user_gi = gameinfo::values(user_gameinfo.as_deref(), &gi_names);
@@ -367,14 +393,14 @@ pub fn read(game: &Path, manifest: &Value, env: &Env) -> Context {
         .join()
         .unwrap_or_else(|crash| std::panic::resume_unwind(crash));
 
-    // The pack was never on this PC: none of its three marks. Valve's gameinfo.gi says nothing either way: a game
-    // update leaves it behind, and a config from somewhere else does not.
+    // The pack was never on this PC: neither of its two marks. Valve's gameinfo.gi says nothing either way: a game
+    // update leaves it behind, and a config from somewhere else does not. Mods say nothing either: players have the
+    // pack's mods from their makers too, whatever the scan takes them for.
     let first_install = !ps::truthy(install_record.as_ref())
         && !user_autoexec
             .as_deref()
             .unwrap_or_default()
-            .contains("// >>> Deadlock pack start")
-        && !scan.slots.iter().any(|s| s.kind == addons::SlotKind::Pack);
+            .contains("// >>> Deadlock pack start");
 
     Context {
         game_path: game.to_path_buf(),
@@ -390,6 +416,7 @@ pub fn read(game: &Path, manifest: &Value, env: &Env) -> Context {
         user_gameinfo,
         gameinfo_is_stock,
         first_install,
+        clean_start: false,
         byte_files,
         user_autoexec,
         settings_in_game_folder,

@@ -11,7 +11,6 @@ use dlpack_shell::run;
 use dlpack_shell::setup::{MARKER, Options, Session};
 use dlpack_shell::update::{Redirect, Store};
 use std::collections::BTreeMap;
-use std::net::TcpListener;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
@@ -394,10 +393,10 @@ fn without_a_connection_the_saved_set_is_used() {
     let server = Server::new();
     server.publish(&pack("1.0.0"), 1, "");
     let store = Store::new(temp("offline"));
-    let gone = TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap();
+    // port 1, where nobody listens: a port that was free a moment ago may be another test's server by now
     let net = Redirect {
         inner: HttpDownloader,
-        server: format!("http://{gone}/"),
+        server: "http://127.0.0.1:1/".into(),
     };
     let offline = |store: &Store| {
         let mut seen = Vec::new();

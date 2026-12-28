@@ -4,8 +4,9 @@
 
 mod gain;
 
-use super::say::{flat, js_round, kinds, low, points};
-use super::{Block, Copied, Link, Piece, Say, SayKind, State, turn_to};
+use super::memory;
+use super::say::{flat, js_round, low, points};
+use super::{Block, Copied, Link, Piece, Say, SayKind, State, clean, turn_to};
 use crate::action::{Cue, Effect};
 use crate::model::Model;
 use crate::pack::{Group, Topic};
@@ -39,6 +40,8 @@ pub struct Full {
     /// The finished screen as it was written when it came up. It is not made anew while it stands: a pack that
     /// arrives meanwhile changes nothing on it.
     pub done: Vec<Block>,
+    /// The last install started clean.
+    pub cleaned: bool,
 }
 
 impl Model {
@@ -104,6 +107,9 @@ impl Model {
         if keeps_limit(was) && !keeps_limit(s) {
             t.off.push("Your FPS limit".to_string());
         }
+        if keeps_scale(was) && !keeps_scale(s) {
+            t.off.push("Your render scale".to_string());
+        }
         Some(t)
     }
 
@@ -111,8 +117,13 @@ impl Model {
     /// engine makes of what is in the game, made of what Install will put in. None when nothing that is picked has a
     /// figure. Only a pack that was measured can say that it makes no difference.
     fn sum(&self) -> Option<f64> {
-        let sets = self.pack.config_fps(&self.s, &[]);
-        let figures = || self.pack.figures.iter().filter(|(name, _)| self.goes_in(name));
+        self.sum_of(&self.s)
+    }
+
+    /// The same of any picks.
+    pub(super) fn sum_of(&self, s: &Picks) -> Option<f64> {
+        let sets = self.pack.config_fps(s, &[]);
+        let figures = || self.pack.figures.iter().filter(|(name, _)| self.goes_in(s, name));
         if (sets == 0.0 || sets.is_nan()) && figures().next().is_none() && !self.pack.measured {
             return None;
         }
@@ -137,8 +148,7 @@ impl Model {
 
     /// Whether an install of what is picked puts this mod into the game. The map's two and the voices are rows of
     /// their own.
-    fn goes_in(&self, name: &str) -> bool {
-        let s = &self.s;
+    fn goes_in(&self, s: &Picks, name: &str) -> bool {
         let of = |id: &str| row_mod(self, id) == Some(name);
         if of("low") {
             s.is("low", "on")
@@ -172,6 +182,11 @@ impl Model {
 /// "Keep your FPS limit" is on.
 fn keeps_limit(x: &Picks) -> bool {
     x.own.get("fps").copied().unwrap_or(false)
+}
+
+/// "Keep your render scale" is on.
+fn keeps_scale(x: &Picks) -> bool {
+    x.own.get("scale").copied().unwrap_or(false)
 }
 
 /// The hero voices are turned down: their mod goes in.
@@ -218,11 +233,11 @@ pub(crate) fn tally_tip(model: &Model) -> String {
         return String::new();
     }
     if model.pack.fps_now.is_none() {
-        return "Against the plain game".to_string();
+        return "Compared with no pack".to_string();
     }
     let all = model.total().filter(|x| !flat(*x));
     let all = all.map_or_else(String::new, |x| {
-        format!(". In all about {} against the plain game", points(x))
+        format!(". In all about {} compared with no pack", points(x))
     });
     format!("Against your game as it is now{all}")
 }
@@ -369,6 +384,12 @@ pub(crate) fn full(model: &Model) -> Vec<Block> {
                 limit.unwrap_or_else(|| "240".to_string()),
             ));
         }
+        if tab == Topic::Graphics
+            && keeps_scale(s)
+            && let Some(percent) = p.render_scale
+        {
+            l.push(("Your render scale".to_string(), format!("{percent}%")));
+        }
         let mut out: Vec<Piece> = l
             .into_iter()
             .map(|(a, b)| Piece::chip(vec![Piece::text(format!("{a} ")), Piece::Strong(b)]))
@@ -386,6 +407,7 @@ pub(crate) fn full(model: &Model) -> Vec<Block> {
     };
 
     let mut out = Vec::new();
+    out.extend(memory::switch(model, false));
     out.extend(total_line(model));
     if was.is_some() {
         if changes.is_empty() {
@@ -411,9 +433,17 @@ pub(crate) fn full(model: &Model) -> Vec<Block> {
         .map(|k| &k.name)
         .filter(|k| s.skins.get(*k) == Some(&true))
         .collect();
-    line(&mut out, "Your mods", kinds(&kept).join(", "));
+    line(&mut out, "Your mods", model.skin_names(&kept).join(", "));
     if was.is_none() {
         line(&mut out, "To the backup", model.skins_off(s).join(", "));
+    }
+    if s.fresh && model.flow.world.clean.is_some() {
+        let said = if s.is(clean::KEY, "on") {
+            "Goes to the backup"
+        } else {
+            "Your own commands and values stay"
+        };
+        line(&mut out, "Old config", said.to_string());
     }
     out.extend(own_share(model));
     let folder = (!p.backup.is_empty()).then(|| Piece::text(&p.backup));
@@ -454,19 +484,24 @@ fn total_line(model: &Model) -> Option<Block> {
         Some(x) if !now && !flat(x) => {
             rows.push(about([
                 Piece::Strong(points(x)),
-                Piece::text(" against the plain game"),
+                Piece::text(" compared with no pack"),
             ]));
         }
         Some(x) => {
             let text = if flat(x) {
-                "the same as the plain game".to_string()
+                "the same as without the pack".to_string()
             } else {
-                format!("{} against the plain game", points(x))
+                format!("{} compared with no pack", points(x))
             };
             rows.push(Piece::row(vec![Piece::text(format!("About {text}"))]));
         }
     }
-    if !model.pack.elsewhere.iter().any(|name| model.goes_in(name)) {
+    if !model
+        .pack
+        .elsewhere
+        .iter()
+        .any(|name| model.goes_in(&model.s, name))
+    {
         rows.push(Piece::row(vec![Piece::text(&model.pack.source)]));
     }
     Some(Block::Say(Say::new("FPS", rows)))
@@ -522,28 +557,66 @@ fn done_now(model: &Model) -> Vec<Block> {
         let many = if k > 1 { "s" } else { "" };
         facts.push(vec![Piece::text(format!("Your {k} own mod{many} kept"))]);
     }
+    if model.flow.full.cleaned {
+        facts.push(vec![Piece::text("Old config taken out")]);
+    }
     let against = world.gain.as_ref().and_then(gain::against);
     facts.extend(against.map(|text| vec![Piece::text(text)]));
     out.push(Block::Facts {
         parts: facts,
         end: false,
     });
-    // what the install wants the player to know stands before the way to the backup
-    let backup = Piece::link(Link::Backup, "Your old files are in the backup");
-    let said = if world.notes.is_empty() {
-        vec![backup]
-    } else {
-        vec![Piece::text(format!("{} ", world.notes.join(" "))), backup]
-    };
+    if s.has("Flat HP bars") {
+        out.push(said_once(
+            "Start Deadlock as usual. A large HP number over every hero shows that it works.".to_string(),
+        ));
+    }
+    let more = world.gain.as_ref().is_some_and(gain::more);
+    out.extend(held_back(model).filter(|_| more).map(said_once));
+    // what the install wants the player to know stands on a line of its own above the ways on
+    if !world.notes.is_empty() {
+        out.push(Block::Facts {
+            parts: vec![vec![Piece::text(world.notes.join(" "))]],
+            end: false,
+        });
+    }
     out.push(Block::Facts {
         parts: vec![
-            said,
-            vec![Piece::link(Link::Back, "Undo this install")],
             vec![Piece::link(Link::Again, "Change something")],
+            vec![Piece::link(Link::Back, "Undo this install")],
+            vec![Piece::link(Link::Backup, "Open backup")],
         ],
         end: true,
     });
     out
+}
+
+/// A line of its own on the finished screen.
+fn said_once(text: String) -> Block {
+    Block::Facts {
+        parts: vec![vec![Piece::text(text)]],
+        end: false,
+    }
+}
+
+/// Why the player may not see the gain: VSync or an FPS limit of their own, both of which an install keeps.
+fn held_back(model: &Model) -> Option<String> {
+    let p = &model.pack;
+    let kept = model.s.own.get("fps") == Some(&true);
+    let limit = p.fps_limit.as_deref().filter(|l| kept && !l.is_empty());
+    match (p.vsync, limit) {
+        (true, Some(limit)) => Some(format!(
+            "VSync and your FPS limit of {limit} are on, so the gain may not show."
+        )),
+        (true, None) => Some(
+            "VSync is on, so the gain may not show. For more FPS, switch it off in the game's Video settings."
+                .to_string(),
+        ),
+        (false, Some(limit)) => Some(format!(
+            "Your FPS limit of {limit} is kept, so the gain may not show above it."
+        )),
+        (false, None) => None,
+    }
 }
 
 impl Model {
@@ -582,7 +655,11 @@ pub(crate) fn built(model: &mut Model) {
 pub(crate) fn finish(model: &mut Model, gone: Vec<String>, fx: &mut Vec<Effect>) {
     model.flow.full.turned = model.turns().map(|t| Turns { gone, ..t });
     let now = model.pack.label(&model.s, "res");
+    // only a first install starts clean, and the switch is gone with it
+    model.flow.full.cleaned = model.s.fresh && model.s.is(clean::KEY, "on");
+    model.flow.world.clean = None;
     let s = &mut model.s;
+    s.values.remove(clean::KEY);
     s.fresh = false;
     s.dropped = None;
     s.now = now;

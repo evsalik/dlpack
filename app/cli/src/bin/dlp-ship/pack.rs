@@ -601,7 +601,9 @@ fn check_in(dir: &Path, pack: &Pack) -> Result<Value, String> {
     check_switches(&manifest, &mut problems);
     check_figures(&manifest, &mut problems);
     let gameinfo = pack.get("gameinfo.gi").map(|f| String::from_utf8_lossy(&f.bytes));
-    check_config_gains(&manifest, &gameinfo.unwrap_or_default(), &mut problems);
+    let gameinfo = gameinfo.unwrap_or_default();
+    check_config_gains(&manifest, &gameinfo, &mut problems);
+    check_exact(&manifest, &gameinfo, &mut problems);
     if let Some(sol) = manifest.get("sol") {
         if let Some(path) = sol.get("lowDetail").and_then(Value::as_str) {
             need(path.to_string(), "Project Sol", &mut problems);
@@ -619,6 +621,78 @@ fn check_in(dir: &Path, pack: &Pack) -> Result<Value, String> {
         Ok(manifest)
     } else {
         Err(problems.join("\n"))
+    }
+}
+
+/// `exact`: the rows that can be set to a number. The app offers no value this list doesn't name, so what it names
+/// has to be a stretch the window can draw and lines the install can write.
+fn check_exact(manifest: &Value, gameinfo: &str, problems: &mut Vec<String>) {
+    let Some(entries) = manifest.get("exact") else {
+        return;
+    };
+    let Some(entries) = entries.as_array() else {
+        problems.push("manifest.json: \"exact\" is a list.".into());
+        return;
+    };
+    let lines = gameinfo::entries(gameinfo);
+    for entry in entries {
+        let id = text(entry, "id");
+        let number = |key: &str| entry.get(key).and_then(Value::as_f64);
+        let at = entry.get("at").and_then(Value::as_object);
+        let (Some(from), Some(to), Some(step), Some(at)) = (
+            number("from"),
+            number("to"),
+            number("step"),
+            at.filter(|at| !at.is_empty() && at.values().all(Value::is_number)),
+        ) else {
+            problems.push(format!(
+                "exact, {id}: it needs \"from\", \"to\" and \"step\" (numbers) and \"at\" (a number for each named choice)."
+            ));
+            continue;
+        };
+        if from >= to {
+            problems.push(format!("exact, {id}: \"from\" is not below \"to\"."));
+        } else {
+            let steps = (to - from) / step;
+            if step <= 0.0 || (steps - steps.round()).abs() > 1e-6 {
+                problems.push(format!("exact, {id}: the stretch is not whole steps."));
+            } else if steps.round() >= 100.0 {
+                problems.push(format!("exact, {id}: the stretch has more than 100 places."));
+            }
+        }
+        let control = quality::controls(manifest)
+            .into_iter()
+            .find(|c| text(c, "id") == id);
+        let (choices, recommended): (Vec<&str>, &str) = match control {
+            // the row the app has of its own
+            _ if id == "farz" => (vec!["6000", "default"], "6000"),
+            Some(c) => (
+                list(c, "positions").iter().map(|p| text(p, "id")).collect(),
+                text(c, "default"),
+            ),
+            None => {
+                problems.push(format!("exact, {id}: there is no row of that id."));
+                continue;
+            }
+        };
+        let last = Some(text(entry, "last")).filter(|l| !l.is_empty());
+        for choice in at.keys().map(String::as_str).chain(last) {
+            if !choices.contains(&choice) {
+                problems.push(format!("exact, {id}: the row has no choice \"{choice}\"."));
+            }
+        }
+        if let Some(n) = at.get(recommended).and_then(Value::as_f64)
+            && from < to
+            && (n < from || n > to)
+        {
+            problems.push(format!(
+                "exact, {id}: the recommended number {n} is outside the stretch."
+            ));
+        }
+        let line = text(entry, "line");
+        if gameinfo::select(&lines, line).is_empty() {
+            problems.push(format!("exact, {id}: pack/gameinfo.gi has no line \"{line}\"."));
+        }
     }
 }
 
@@ -713,6 +787,48 @@ mod tests {
         ] {
             assert_eq!(wrong(bad.clone()), 1, "{bad}");
         }
+    }
+
+    #[test]
+    fn an_exact_stretch_is_one_the_app_can_offer() {
+        use serde_json::json;
+        let gameinfo = "GameInfo\n{\n ConVars\n {\n r_farz \"6000\"\n far 1\n }\n}\n";
+        let good = json!({"id": "farz", "line": "r_farz", "from": 6000, "to": 12000, "step": 100,
+            "at": {"6000": 6000}, "last": "default"});
+        let small = json!({"id": "far", "line": "far", "from": 0.8, "to": 2.4, "step": 0.1,
+            "at": {"off": 0.8, "on": 1.6}, "add": {"line": "not_in_the_pack", "base": 5}});
+        let wrong = |entries: Value| {
+            let manifest = json!({"exact": entries, "quality": {"controls": [
+                {"id": "far", "default": "off", "positions": [{"id": "off"}, {"id": "on"}]}]}});
+            let mut problems = Vec::new();
+            check_exact(&manifest, gameinfo, &mut problems);
+            problems
+        };
+        assert_eq!(wrong(json!([good, small])), Vec::<String>::new());
+        let with = |key: &str, value: Value| {
+            let mut e = good.clone();
+            e[key] = value;
+            json!([e])
+        };
+        for (key, value, said) in [
+            ("from", json!(12000), "is not below"),
+            ("step", json!(700), "not whole steps"),
+            ("step", json!(0), "not whole steps"),
+            ("step", json!(50), "more than 100 places"),
+            ("from", json!(7000), "recommended number 6000 is outside"),
+            ("id", json!("nope"), "no row of that id"),
+            ("at", json!({"6000": 6000, "7000": 7000}), "no choice \"7000\""),
+            ("last", json!("far"), "no choice \"far\""),
+            ("line", json!("r_nope"), "no line \"r_nope\""),
+            ("at", json!({"6000": "6000"}), "it needs"),
+        ] {
+            let problems = wrong(with(key, value.clone()));
+            assert!(
+                problems.len() == 1 && problems[0].contains(said),
+                "{key} {value}: {problems:?}"
+            );
+        }
+        assert_eq!(wrong(json!({})).len(), 1);
     }
 
     #[test]

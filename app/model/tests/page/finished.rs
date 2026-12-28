@@ -6,6 +6,8 @@
 
 use crate::page::{Bar, Figure, Hear, Page};
 use crate::pc::{Who, changed, setup, with};
+use dlpack_model::flow::Block;
+use dlpack_model::flow::text::plain;
 use dlpack_model::{Group, Panel, State};
 use serde_json::{Value, json};
 
@@ -101,7 +103,7 @@ fn first_install_lists_what_has_a_figure() {
     let p = finish(has_everything(), gain);
     let f = figure(&p);
     assert_eq!(f.number, "+52%");
-    assert_eq!(words(&f), "About this much more FPS than the plain game");
+    assert_eq!(words(&f), "About this much more FPS than without the pack");
     assert_eq!(p.in_all(), "", "it is the same number");
     let bars = [
         bar("Settings", "", "about +15%"),
@@ -124,8 +126,8 @@ fn an_update_with_a_figure() {
     let f = figure(&p);
     assert_eq!(p.sub(), "Your game now has HUD++ v4");
     assert_eq!(f.number, "+2.6%");
-    assert_eq!(words(&f), "FPS from this update 1% low about +3.1%");
-    assert_eq!(p.in_all(), "About +49% FPS against the plain game");
+    assert_eq!(words(&f), "FPS from this update Slowest moments +3.1%");
+    assert_eq!(p.in_all(), "About +49% FPS compared with no pack");
     assert_eq!(f.bars, [bar("HUD++", "updated", "+2.6%")]);
     assert!(p.figure_adds());
 }
@@ -160,7 +162,7 @@ fn fps_as_before_has_no_number() {
         let f = figure(&p);
         assert_eq!(f.number, "FPS is as before", "{change}");
         assert_eq!(words(&f), "", "{change}");
-        assert_eq!(p.in_all(), "About +49% FPS against the plain game", "{change}");
+        assert_eq!(p.in_all(), "About +49% FPS compared with no pack", "{change}");
         assert_eq!(f.bars, bars, "{change}");
         assert!(!p.figure_adds(), "{change}");
     }
@@ -175,8 +177,8 @@ fn a_loss_is_said_as_it_is() {
     let p = finish(has_everything(), gain);
     let f = figure(&p);
     assert_eq!(f.number, "−7.3%");
-    assert_eq!(words(&f), "FPS from this install 1% low about −7.5%");
-    assert_eq!(p.in_all(), "About +38% FPS against the plain game");
+    assert_eq!(words(&f), "FPS from this install Slowest moments −7.5%");
+    assert_eq!(p.in_all(), "About +38% FPS compared with no pack");
     assert_eq!(f.bars, [bar("HUD++", "off", "−7.3%")]);
     assert!(!p.figure_adds());
 
@@ -185,7 +187,7 @@ fn a_loss_is_said_as_it_is() {
     let f = figure(&p);
     assert_eq!(f.number, "−34%");
     assert_eq!(words(&f), "FPS from this install");
-    assert_eq!(p.in_all(), "About the same FPS as the plain game");
+    assert_eq!(p.in_all(), "About the same FPS compared with no pack");
     assert_eq!(f.bars, [bar("A", "off", "−34%")]);
 }
 
@@ -304,11 +306,11 @@ fn without_figures_the_screen_still_stands() {
     let mut p = p;
     p.press("Change something");
     assert_eq!(p.state(), State::Ready);
-    assert_eq!(p.heading(), "Your setup is ready");
+    assert_eq!(p.heading(), "The pack is in your game");
 }
 
 /// After parity, 3: a first install of a pack without any figure says that FPS is as before, without a number. The
-/// page said "+0%" and "About this much more FPS than the plain game".
+/// page said "+0%" and "About this much more FPS than without the pack".
 #[test]
 fn after_parity_a_first_install_without_figures_has_no_number() {
     let gain = json!({"first": true, "change": 0, "total": 0, "changeLow": null, "totalLow": null,
@@ -317,7 +319,10 @@ fn after_parity_a_first_install_without_figures_has_no_number() {
     let lines = p.lines().join(" | ");
     assert!(lines.contains("FPS is as before"), "{lines}");
     assert!(!lines.contains("0%"), "{lines}");
-    assert!(!lines.contains("plain game"), "{lines}");
+    assert!(
+        !lines.contains("no pack") && !lines.contains("without the pack"),
+        "{lines}"
+    );
 }
 
 /// finished.js, "the real way through": a first install, HUD++ off, on again, and once more without a change.
@@ -362,4 +367,63 @@ fn the_first_start_says_how_much_there_is_to_get() {
     p.hear(Hear::Fetch(getting, None));
     assert_eq!(p.state(), State::Getting);
     assert_eq!(p.sub(), "Only the first time, about 20 MB.");
+}
+
+/// The line that says how to see that it worked, and the one that says why the gain may not show.
+const WORKS: &str = "Start Deadlock as usual. A large HP number over every hero shows that it works.";
+
+/// The lines of the finished screen as the window has them: the page's form leaves the two out.
+fn said(p: &Page) -> Vec<String> {
+    let blocks = p.view().main.panel.expect("the finished screen").blocks;
+    let lines = blocks.into_iter().filter_map(|b| match b {
+        Block::Facts { parts, .. } => Some(parts),
+        _ => None,
+    });
+    lines.flatten().map(|pieces| plain(&pieces)).collect()
+}
+
+fn first_gain(change: f64) -> Value {
+    over(json!({"first": true, "change": change, "total": change, "rows": [row("HUD++", "on", 0.079)]}))
+}
+
+#[test]
+fn the_hp_number_is_named_only_with_the_flat_bars_on() {
+    let p = finish(setup(Who::First), first_gain(0.52));
+    assert!(said(&p).iter().any(|l| l == WORKS), "{:?}", said(&p));
+    let mut without = setup(Who::First);
+    without["choices"]["mods"]["Flat HP bars"] = json!(false);
+    let p = finish(without, first_gain(0.52));
+    assert!(!said(&p).iter().any(|l| l == WORKS), "{:?}", said(&p));
+}
+
+#[test]
+fn vsync_and_an_fps_limit_are_named_when_the_gain_may_not_show() {
+    let held = |vsync: bool, limit: bool, keep: bool, change: f64| -> Vec<String> {
+        let mut pc = setup(Who::First);
+        pc["vsync"] = json!(vsync);
+        if limit {
+            pc["fpsLimit"] = json!("60");
+            pc["choices"]["own"] = json!({"fps": keep});
+        }
+        let p = finish(pc, first_gain(change));
+        let held = |l: &String| l.contains("may not show");
+        said(&p).into_iter().filter(held).collect()
+    };
+    assert_eq!(held(false, false, false, 0.5), Vec::<String>::new());
+    assert_eq!(
+        held(true, false, false, 0.5),
+        ["VSync is on, so the gain may not show. For more FPS, switch it off in the game's Video settings."]
+    );
+    assert_eq!(
+        held(false, true, true, 0.5),
+        ["Your FPS limit of 60 is kept, so the gain may not show above it."]
+    );
+    assert_eq!(
+        held(true, true, true, 0.5),
+        ["VSync and your FPS limit of 60 are on, so the gain may not show."]
+    );
+    // the limit goes: nothing holds the gain back
+    assert_eq!(held(false, true, false, 0.5), Vec::<String>::new());
+    // no gain is promised
+    assert_eq!(held(true, true, true, 0.0), Vec::<String>::new());
 }

@@ -15,6 +15,8 @@ dlpack-model = { path = "../../model" }
 gpui.workspace = true
 
 [dev-dependencies]
+# a kit with a clock that stands, for what moves
+gpui = { workspace = true, features = ["test-support"] }
 # measures the kit's fonts without a window, by the shaper GPUI has on Linux
 harfrust = "0.5"
 serde = { version = "1", features = ["derive"] }

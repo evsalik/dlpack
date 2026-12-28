@@ -4,6 +4,7 @@ use crate::edit;
 use crate::pack::{self, text, variant_key};
 use crate::picture::Size;
 use serde_json::Value;
+use std::collections::{BTreeMap, BTreeSet};
 
 const SIZE: Size = (1280, 720);
 /// Every step of the field of view can be cut out of this one, so it is larger.
@@ -51,6 +52,83 @@ pub fn size_of(row: &str, choice: &str) -> Size {
 }
 
 /// The rows that can have pictures with this pack.
+/// "light--2" is the folder of the second place "light" is shown at: the setting and the place's number.
+pub fn place_of(row: &str) -> (&str, usize) {
+    let further = |(end, n): (&str, usize)| row.strip_suffix(end).map(|setting| (setting, n));
+    [("--2", 2), ("--3", 3)]
+        .into_iter()
+        .find_map(further)
+        .unwrap_or((row, 1))
+}
+
+/// The setting a folder of pictures is of.
+pub fn setting_of(row: &str) -> &str {
+    place_of(row).0
+}
+
+/// The names of each setting's places, as places.json and previews.json have them.
+pub type Names = BTreeMap<String, Vec<String>>;
+
+/// Why the app would not show these names.
+fn bad_names(names: &[String]) -> Option<&'static str> {
+    if !(2..=3).contains(&names.len()) {
+        return Some("a setting is shown in two places or three.");
+    }
+    for (n, name) in names.iter().enumerate() {
+        if name.trim().is_empty() || name.chars().any(char::is_control) {
+            return Some("a place needs a name of plain letters.");
+        }
+        if name.chars().count() > 20 {
+            return Some("a place's name has 20 letters at most.");
+        }
+        if names[..n].contains(name) {
+            return Some("two places have one name.");
+        }
+    }
+    None
+}
+
+/// What is wrong between the folders of places (with the choices in each) and their names.
+pub fn places_wrong(folders: &BTreeMap<String, BTreeSet<String>>, names: &Names) -> Vec<String> {
+    let mut out = Vec::new();
+    for (folder, choices) in folders {
+        let (setting, n) = place_of(folder);
+        if n == 1 {
+            continue;
+        }
+        let before = match n {
+            2 => setting.to_string(),
+            _ => format!("{setting}--{}", n - 1),
+        };
+        if !folders.contains_key(&before) {
+            out.push(format!("{folder}: there is no {before}/ before it."));
+        }
+        if !names.contains_key(setting) {
+            out.push(format!("{folder}: its places have no names."));
+        }
+        let first = folders.get(setting).into_iter().flatten();
+        for missing in first.filter(|c| !choices.contains(*c)) {
+            out.push(format!(
+                "{folder}: it has no {missing}, which {setting}/ has. Every place shows all the choices of the first."
+            ));
+        }
+    }
+    for (setting, names) in names {
+        if let Some(why) = bad_names(names) {
+            out.push(format!("Names of {setting}: {why}"));
+        }
+        let there = folders.keys().filter(|f| setting_of(f) == setting).count();
+        if there != names.len() || !folders.contains_key(setting) {
+            out.push(format!(
+                "Names of {setting}: {} names, and {there} folders. The folders are {setting}/, {setting}--2/ and \
+                 {setting}--3/.",
+                names.len()
+            ));
+        }
+    }
+    out
+}
+
 pub struct Rows<'a> {
     manifest: &'a Value,
     /// "see-far" and the like. Only the pack names them, under quality.controls.
@@ -104,6 +182,10 @@ impl<'a> Rows<'a> {
 
     /// The plain game's choice and all choices of a row.
     fn row(&self, row: &str) -> Option<(&'static str, &'static [&'static str])> {
+        let (row, place) = place_of(row);
+        if row == "fov" && place > 1 {
+            return None;
+        }
         ROWS.iter()
             .find(|r| r.0 == row)
             .map(|r| (r.1, r.2))
@@ -112,6 +194,9 @@ impl<'a> Rows<'a> {
 
     /// Whether there is such a row, and such a choice in it.
     pub fn known(&self, row: &str, choice: Option<&str>) -> Result<(), String> {
+        if place_of(row).1 > 1 && setting_of(row) == "fov" {
+            return Err("The field of view is shown in one place.".into());
+        }
         let Some((_, choices)) = self.row(row) else {
             let ids: Vec<&str> = self.ids().collect();
             return Err(format!(
@@ -158,11 +243,13 @@ impl<'a> Rows<'a> {
     /// Where a picture stands in the list.
     pub fn place(&self, row: &str, choice: &str) -> (usize, usize) {
         let choices = self.row(row).map(|r| r.1).unwrap_or_default();
+        let (row, place) = place_of(row);
         let at = match row {
             // from the widest down: with that one alone the row is complete
             "fov" => ((*FOV.end() - choice.parse::<f64>().unwrap_or(0.0)) * 1e6) as usize,
             _ => choices.iter().position(|c| *c == choice).unwrap_or(choices.len()),
         };
+        let at = (place - 1) * 10_000_000 + at;
         (self.ids().position(|id| id == row).unwrap_or(usize::MAX), at)
     }
 
@@ -170,6 +257,7 @@ impl<'a> Rows<'a> {
     /// mods that were on when it was taken do not count. None: the pack has no such choice.
     pub fn own_files(&self, row: &str, choice: &str) -> Option<Vec<String>> {
         self.known(row, Some(choice)).ok()?;
+        let row = setting_of(row);
         let mods = || pack::list(self.manifest, "mods").into_iter();
         let path = |v: &Value, key: &str| Some(text(v, key).to_string()).filter(|p| !p.is_empty());
         let addon = |m: &Value| path(m, "file").map(|f| format!("addons/{f}"));

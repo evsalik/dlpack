@@ -19,7 +19,7 @@ impl Draw<'_> {
 
 /// The longest beginning of `name` that is no wider than `room` with an ellipsis behind it. None
 /// if all of it fits.
-fn cut(name: &str, room: f32, width_of: impl Fn(&str) -> f32) -> Option<String> {
+pub(crate) fn cut(name: &str, room: f32, width_of: impl Fn(&str) -> f32) -> Option<String> {
     if width_of(name) <= room {
         return None;
     }

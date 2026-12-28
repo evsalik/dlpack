@@ -2,12 +2,10 @@
 
 use std::hash::{DefaultHasher, Hash, Hasher};
 
-use dlpack_kit::motion::arrived;
+use dlpack_kit::motion::{WORD_MS, arrived};
 use dlpack_kit::{Key, Kit};
 use dlpack_model::flow::{Block, Piece};
 use gpui::ElementId;
-
-const MS: f64 = 180.0;
 
 /// What has to change for the list of this label to fade in. `None` for a list that never does.
 fn answer(block: &Block) -> Option<u64> {
@@ -34,7 +32,7 @@ pub fn answered(kit: &Kit, nth: usize, block: &Block) -> f32 {
     let Some(what) = answer(block) else { return 1.0 };
     let key = Key::new(&ElementId::from(("text-answer", nth)));
     kit.since_change(key, what)
-        .map_or(1.0, |ms| arrived(ms, 0.0, MS) as f32)
+        .map_or(1.0, |ms| arrived(ms, 0.0, WORD_MS) as f32)
 }
 
 #[cfg(test)]

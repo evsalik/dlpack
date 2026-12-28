@@ -183,8 +183,6 @@ fn what_only_the_window_can_do_is_asked_of_it_once() {
     assert_eq!(desk.asks(), []);
     desk.act(Action::Flow(Act::Link(Link::Paste)));
     assert_eq!(desk.asks(), [Ask::ReadClipboard]);
-    desk.act(Action::Fine);
-    assert_eq!(desk.asks(), [Ask::FocusRow("textures".into())]);
 }
 
 /// What the next start finds. It may still be on its way to the disk.

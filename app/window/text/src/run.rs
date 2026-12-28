@@ -49,6 +49,10 @@ pub struct Style {
     pub ink: Ink,
     /// The number of the link it is, if it is one.
     pub link: Option<usize>,
+    /// What a link takes beside its words: its plate, sign or arrow.
+    pub extra: f32,
+    /// It is a plate: the lines above and below stand further off.
+    pub plate: bool,
     /// Can be selected with the pointer and copied.
     pub selectable: bool,
 }

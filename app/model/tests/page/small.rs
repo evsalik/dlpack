@@ -352,7 +352,7 @@ fn the_way_back_lasts_until_the_install() {
         .wait(1000);
     assert_eq!(p.state(), State::Done);
     p.press("Change something");
-    assert_eq!(p.sub(), "20 mods, recommended settings");
+    assert_eq!(p.sub(), "20 mods, and 3 of your own stay");
     assert_eq!(p.sub_links(), Vec::<String>::new(), "nothing to put back");
 }
 

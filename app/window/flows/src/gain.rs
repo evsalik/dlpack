@@ -57,6 +57,8 @@ const COUNT_MS: f64 = 600.0;
 /// The first bar waits a moment, each further one a little longer.
 const GROW_AFTER: f64 = 150.0;
 const GROW_NEXT: f64 = 40.0;
+/// The sixth and all after it grow with the fifth after the first: a long list ends as soon as a short one.
+const GROW_WAITS: usize = 5;
 const GROW_MS: f64 = 500.0;
 
 /// The figure `ms` after it began to count: from 10, or in tenths from 0.0, so that the sign behind it keeps its
@@ -75,13 +77,13 @@ fn counted(end: &str, ms: f64) -> String {
 
 /// How much of the bar in line `n` is there, 0 to 1.
 fn grown(n: usize, ms: f64) -> f32 {
-    let k = (ms - GROW_AFTER - n as f64 * GROW_NEXT) / GROW_MS;
+    let k = (ms - GROW_AFTER - n.min(GROW_WAITS) as f64 * GROW_NEXT) / GROW_MS;
     Bez::SOFT.at(k.clamp(0.0, 1.0)) as f32
 }
 
 /// How long the whole screen moves.
 fn plays(lines: usize) -> f64 {
-    (GROW_AFTER + lines.saturating_sub(1) as f64 * GROW_NEXT + GROW_MS).max(COUNT_MS)
+    (GROW_AFTER + lines.saturating_sub(1).min(GROW_WAITS) as f64 * GROW_NEXT + GROW_MS).max(COUNT_MS)
 }
 
 /// A line of the bars where it stands, `top` from the first one.
@@ -377,6 +379,9 @@ mod tests {
     fn the_bars_grow_one_after_another() {
         assert_eq!(grown(0, 150.0), 0.0);
         assert!(grown(0, 200.0) > grown(1, 200.0));
+        // fifteen lines are over by 0.85 s
+        assert_eq!(plays(15), 850.0);
+        assert_eq!(grown(14, 850.0), 1.0);
         assert_eq!(grown(2, 230.0), 0.0);
         assert!(grown(2, 240.0) > 0.0);
         assert_eq!(grown(5, plays(6)), 1.0);

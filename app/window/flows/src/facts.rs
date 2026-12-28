@@ -12,30 +12,26 @@ const LINE: Type = Type {
     line: 20.0,
     ..Type::NOTE
 };
-/// Above the facts, and above the line of links under them.
+/// Above the facts, and above the line of plates under them: a plate hangs over its line.
 const BEFORE: f32 = 16.0;
-const BEFORE_END: f32 = 4.0;
-/// Between two facts, and between two lines of them.
+const BEFORE_END: f32 = 10.0;
+/// Between two facts, between two plates of the last line, and between two lines of them.
 const APART: f32 = 22.0;
+const PLATES_APART: f32 = 8.0;
 const UNDER: f32 = 4.0;
 
-/// Where things of these widths and heights stand: as many side by side as fit. `spread`: from edge to edge.
-fn placed(sizes: &[(f32, f32)], spread: bool) -> (Vec<(f32, f32)>, f32) {
+/// Where things of these widths and heights stand: as many side by side as fit, `apart` px between them.
+fn placed(sizes: &[(f32, f32)], apart: f32) -> (Vec<(f32, f32)>, f32) {
     let mut out: Vec<(f32, f32)> = Vec::new();
     let mut y = 0.0;
     let mut i = 0;
     while i < sizes.len() {
         let mut end = i + 1;
         let mut wide = sizes[i].0;
-        while end < sizes.len() && wide + APART + sizes[end].0 <= WIDTH {
-            wide += APART + sizes[end].0;
+        while end < sizes.len() && wide + apart + sizes[end].0 <= WIDTH {
+            wide += apart + sizes[end].0;
             end += 1;
         }
-        let rest = if spread && end - i > 1 {
-            (WIDTH - wide) / (end - i - 1) as f32
-        } else {
-            0.0
-        };
         if i > 0 {
             y += UNDER;
         }
@@ -43,7 +39,7 @@ fn placed(sizes: &[(f32, f32)], spread: bool) -> (Vec<(f32, f32)>, f32) {
         let mut high: f32 = 0.0;
         for (w, h) in &sizes[i..end] {
             out.push((x, y));
-            x += w + APART + rest;
+            x += w + apart;
             high = high.max(*h);
         }
         y += high;
@@ -62,7 +58,7 @@ impl Layout {
         let set = |p: &Vec<Piece>| Para::new(kit, window, p, LINE, WIDTH);
         let paras: Vec<Para> = parts.iter().map(set).collect();
         let sizes: Vec<_> = paras.iter().map(|p| (p.width(), p.height())).collect();
-        let (at, height) = placed(&sizes, end);
+        let (at, height) = placed(&sizes, if end { PLATES_APART } else { APART });
         let before = if end { BEFORE_END } else { BEFORE };
         Layout {
             parts: at.into_iter().map(|(x, y)| (x, before + y)).zip(paras).collect(),
@@ -80,7 +76,7 @@ pub(crate) struct Facts {
 }
 
 impl Facts {
-    /// `end`: the last line of a panel, its links from edge to edge.
+    /// `end`: the last line of a panel, its plates side by side.
     pub fn new(parts: &[Vec<Piece>], end: bool) -> Self {
         Self {
             parts: parts.to_vec(),
@@ -124,22 +120,15 @@ mod tests {
 
     #[test]
     fn facts_stand_side_by_side() {
-        let (at, height) = placed(&[(100.0, 20.0), (80.0, 20.0)], false);
+        let (at, height) = placed(&[(100.0, 20.0), (80.0, 20.0)], 22.0);
         assert_eq!(at, [(0.0, 0.0), (122.0, 0.0)]);
         assert_eq!(height, 20.0);
         // what does not fit begins a line
-        let (at, height) = placed(&[(400.0, 40.0), (90.0, 20.0)], false);
+        let (at, height) = placed(&[(400.0, 40.0), (90.0, 20.0)], 22.0);
         assert_eq!(at, [(0.0, 0.0), (0.0, 44.0)]);
         assert_eq!(height, 64.0);
-    }
-
-    #[test]
-    fn the_last_line_goes_from_edge_to_edge() {
-        let (at, _) = placed(&[(200.0, 20.0), (100.0, 20.0), (104.0, 20.0)], true);
-        assert_eq!(at, [(0.0, 0.0), (250.0, 0.0), (400.0, 0.0)]);
-        // the link in the middle is gone: the others keep their edges
-        let (at, _) = placed(&[(200.0, 20.0), (0.0, 0.0), (104.0, 20.0)], true);
-        assert_eq!(at[2], (400.0, 0.0));
-        assert_eq!(placed(&[(200.0, 20.0)], true).0, [(0.0, 0.0)]);
+        // the plates of the last line stand at the left, 8 apart
+        let (at, _) = placed(&[(140.0, 20.0), (130.0, 20.0), (120.0, 20.0)], 8.0);
+        assert_eq!(at, [(0.0, 0.0), (148.0, 0.0), (286.0, 0.0)]);
     }
 }

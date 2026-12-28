@@ -65,7 +65,7 @@ pub struct Reply {
     pub backup: Option<PathBuf>,
 }
 
-pub const LOG_NAME: &str = "install-log.txt";
+pub use install::LOG_NAME;
 
 /// The builds that go to review only install into a practice folder.
 pub const PRACTICE_ONLY: bool = cfg!(feature = "practice-only");
@@ -157,6 +157,16 @@ pub(crate) fn note_start(session: &Session, what: &str) {
             details::in_game(session)
         ),
     );
+}
+
+/// What the install had changed goes back now, not only at the next start. While the game runs its files are left
+/// alone.
+pub(crate) fn crashed(session: &Session, raw: &str, running: &dyn Fn() -> bool) -> Reply {
+    let cut = dlpack_core::install::back::unfinished(&session.env) && !running();
+    match cut.then(|| back::finish(session)) {
+        Some(Ok(true)) => trouble("The install stopped early", trouble::back_broke_off(raw, true)),
+        _ => broke_off(raw),
+    }
 }
 
 /// What a crash said, also for the log.
@@ -266,9 +276,11 @@ fn attempt(
     running: &dyn Fn() -> bool,
     on: &mut dyn FnMut(Step),
 ) -> Reply {
-    let Some(ctx) = &session.ctx else {
+    // the same view of the PC that the plan is made from: an install that starts clean reads nothing of the old files
+    let Some(ctx) = session.context_for(choices) else {
         return refuse("Nothing was changed", "Deadlock was not found.");
     };
+    let ctx = ctx.as_ref();
     let env = &session.env;
     let log: PathBuf = env.backup_root.join(LOG_NAME);
     note_start(session, details::INSTALL);
@@ -297,7 +309,7 @@ fn attempt(
     });
     let outcome = match std::panic::catch_unwind(run) {
         Ok(outcome) => outcome,
-        Err(cause) => return broke_off(&crash(&log, cause)),
+        Err(cause) => return crashed(session, &crash(&log, cause), running),
     };
     match outcome {
         Outcome::Refused(errors) => not_begun(&errors),

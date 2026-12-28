@@ -102,6 +102,7 @@ fn what_is_known_of_the_pc_is_carried_over() {
         name: "Red Abrams".to_string(),
         file: "pak21_dir.vpk".to_string(),
         note: "3 shared files".to_string(),
+        ..Skin::default()
     };
     assert_eq!(pack.skins, [skin]);
     assert_eq!(
@@ -195,7 +196,7 @@ fn a_mod_without_a_tab_keeps_the_windows_group_and_text() {
     let named = Mod {
         name: "HUD++".to_string(),
         group: Group::Fps,
-        tip: "CompLock's faster HUD, with 4:3 fixes.".to_string(),
+        tip: "A cleaner HUD with cooldowns and timers. Costs less FPS.".to_string(),
         fps: "+7.9%".to_string(),
         old: true,
         tab: Topic::Mods,

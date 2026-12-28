@@ -7,7 +7,7 @@
 use crate::page::{Ask, Hear, Page, against};
 use crate::pc::{Who, setup, with};
 use crate::share::code;
-use dlpack_model::{Action, Panel, State, View};
+use dlpack_model::{Panel, State, View};
 use serde_json::{Value, json};
 
 // ---- what the engine says
@@ -622,7 +622,7 @@ fn scenes() -> Vec<Scene> {
             "switched off",
             pc(Who::Mine, "gameinfo", none.clone(), json!({})),
             off,
-            "Install puts it back.",
+            "Usual after a game update. Install puts it back.",
             &["2 changes from recommended"],
             "+49%",
             false,
@@ -631,7 +631,7 @@ fn scenes() -> Vec<Scene> {
             "switched off, last picks",
             pc(Who::Mine, "gameinfo", many_last_picks(), json!({})),
             off,
-            "Install puts it back.",
+            "Usual after a game update. Install puts it back.",
             &["Drop last picks", "12 changes"],
             "+14%",
             false,
@@ -648,8 +648,8 @@ fn scenes() -> Vec<Scene> {
         (
             "all as recommended",
             pc(Who::Same, "", none, json!({})),
-            "Your setup is ready",
-            "20 mods, recommended settings",
+            "The pack is in your game",
+            "20 mods, and 3 of your own stay",
             &[],
             "+52%",
             true,
@@ -708,7 +708,7 @@ fn drop_them_brings_the_words_back() {
 #[test]
 fn only_far_things_cost_a_known_part() {
     let mut p = Page::open(Who::Mine);
-    p.tab(Panel::Graphics).act(Action::Fine);
+    p.tab(Panel::Graphics);
     let settings = |p: &Page| (p.pack().config_fps(p.s(), &[]) * 100.0).round() / 100.0;
     assert_eq!(settings(&p), 15.36);
     p.flip("see-far");
@@ -727,7 +727,7 @@ fn only_far_things_cost_a_known_part() {
 fn the_total_is_the_same_after_the_install() {
     let base = pc(Who::Mine, "", Value::Null, json!({}));
     let mut p = Page::with(base.clone());
-    p.tab(Panel::Graphics).act(Action::Fine);
+    p.tab(Panel::Graphics);
     assert_eq!(p.total().as_deref(), Some("about +49% FPS"));
     for id in ["see-far", "see-heroes", "see-effects", "see-glow"] {
         p.flip(id);
@@ -927,11 +927,11 @@ fn all_versions(who: Who, ways: Value) -> Page {
     p
 }
 
-/// joined.js 7: game folder, Start menu, backups and going back stand below each other in this order,
-/// whatever is possible on this PC. Escape leads out.
+/// joined.js 7: going back and backups stand first, game folder and Start menu further down, whatever is
+/// possible on this PC. Escape leads out.
 #[test]
 fn the_versions_panel_has_every_row() {
-    let last = ["Game folder", "Start menu", "Backups", "Go back"];
+    let last = ["Go back", "Backups", "Game folder", "Start menu"];
     for (who, ways, backups) in [
         (Who::Yours, many_ways(), "46 backups, 2.6 GB"),
         (Who::Yours, blocked_ways(), "12 backups, 640 MB"),
@@ -978,14 +978,14 @@ fn what_the_rows_for_going_back_offer() {
     assert_eq!(
         links(&p),
         [
-            "Open folder",
-            "Clean up",
             "Undo the last install",
-            "Remove everything"
+            "Remove everything",
+            "Open folder",
+            "Clean up"
         ]
     );
     let p = all_versions(Who::Yours, blocked_ways());
-    assert_eq!(links(&p), ["Open folder", "Clean up", "Remove everything"]);
+    assert_eq!(links(&p), ["Remove everything", "Open folder", "Clean up"]);
     assert!(p.says("Go back").is_some_and(|t| t.starts_with(BLOCKED)));
     let p = all_versions(Who::First, no_ways());
     assert_eq!(links(&p), Vec::<String>::new());
