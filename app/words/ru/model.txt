@@ -307,3 +307,5 @@ The Quake announcer calls your kill streaks.	Диктор из Quake объяв�
 For 4:3 screens: makes the menus fit.	Для экранов 4:3: меню помещаются.
 # the four simpler screens
 Show it	Показать
+Install again	Установить снова
+Extras	Дополнения
