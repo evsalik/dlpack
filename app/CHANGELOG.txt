@@ -1,4 +1,12 @@
-2.4.0 (new)
+2.5.0 (new)
+- Installing, updating, undoing and removing are faster
+- "Remove everything" brings back mods of your own that an install switched off, if "Keep your own mods" is on
+- New on the Mods tab: "Hero icons on the minimap", smaller or larger
+- Mods with several choices can show a picture for each choice
+- A screen reader says the percent of a picture's line
+- A new version of the app takes over by itself also when Deadlock is not found
+
+2.4.0 (29 Dec)
 - The app speaks Russian: it starts in Russian where Windows is set to Russian, and the versions panel has a Language switch
 - The full list shows what an install changes; the rest opens with "Show it"
 - Mods: "All on" and "All off" are gone, and the Hideout fix is with the must-have fixes
