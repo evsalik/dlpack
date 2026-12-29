@@ -14,8 +14,27 @@ pub fn trace(name: &str) -> Value {
     for line in BufReader::new(GzDecoder::new(packed)).lines() {
         let line = line.unwrap_or_else(|e| panic!("{file}: {e}"));
         if line.starts_with(&start) {
-            return serde_json::from_str(&line).unwrap_or_else(|e| panic!("{name} in {file}: {e}"));
+            let mut run = serde_json::from_str(&line).unwrap_or_else(|e| panic!("{name} in {file}: {e}"));
+            without_same(&mut run);
+            return run;
         }
     }
     panic!("no run {name} in {file}")
+}
+
+/// The page said "same FPS as now" beside Install. The window says nothing there, and has nothing to point at.
+fn without_same(v: &mut Value) {
+    match v {
+        Value::Array(l) => l.iter_mut().for_each(without_same),
+        Value::Object(o) => {
+            if o.get("total").is_some_and(|t| t[0]["text"] == "same FPS as now") {
+                o.insert("total".to_string(), Value::Array(Vec::new()));
+                if let Some(tip) = o.get_mut("total_tip") {
+                    *tip = Value::String(String::new());
+                }
+            }
+            o.values_mut().for_each(without_same);
+        }
+        _ => {}
+    }
 }

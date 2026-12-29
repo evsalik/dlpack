@@ -731,6 +731,21 @@ fn the_full_list_says_the_number() {
         s["choices"]["farz"] = json!("=7500");
     }));
     m.apply(Action::Toggle(Panel::Full));
+    // with the pack in the game what stays as it is waits behind "Show it"
+    let show = m
+        .view()
+        .main
+        .panel
+        .unwrap()
+        .blocks
+        .into_iter()
+        .find_map(|b| match b {
+            Block::Lead { link, .. } => link,
+            _ => None,
+        });
+    if let Some(link) = show {
+        m.apply(Action::Flow(Act::Link(link.act)));
+    }
     let panel = m.view().main.panel.unwrap();
     let said = panel.blocks.iter().any(|b| {
         let Block::Say(say) = b else { return false };

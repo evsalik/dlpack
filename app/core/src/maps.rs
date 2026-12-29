@@ -83,6 +83,11 @@ pub fn low_detail_hash(manifest: &Value, pack_dir: &Path) -> String {
         .unwrap_or_default()
 }
 
+/// Whether the pack never puts Project Sol in without snow on the ground.
+pub fn sol_snow_stays(manifest: &Value) -> bool {
+    sol(manifest).is_some_and(|s| ps::truthy(ps::prop(s, "snowStays")))
+}
+
 /// `Get-SolColors` (L1743).
 pub fn sol_colors(manifest: &Value) -> Vec<&Value> {
     ps::list(sol(manifest).and_then(|s| ps::prop(s, "colors")))

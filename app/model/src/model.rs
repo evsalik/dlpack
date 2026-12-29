@@ -34,6 +34,8 @@ pub struct Ui {
     pub tuned: Option<String>,
     /// The names of the places, by folder.
     pub place_names: std::collections::BTreeMap<String, Vec<String>>,
+    /// Where the line of a picture starts, by folder, where that is not the middle.
+    pub line_starts: std::collections::BTreeMap<String, u8>,
     /// The place the open picture was last asked to show: 0 is the first.
     pub place: usize,
     /// The choices that have a picture on this PC.
@@ -61,6 +63,7 @@ impl Default for Ui {
             peek: None,
             tuned: None,
             place_names: Default::default(),
+            line_starts: Default::default(),
             place: 0,
             pictures: crate::action::Pictures::default(),
             naming: None,
@@ -161,6 +164,10 @@ impl Model {
         self.pack.follow(&mut self.s);
         crate::flow::after(self, &action, &mut effects);
         self.pack.follow(&mut self.s);
+        // a pack without extras has taken the place of one with them
+        if self.ui.group == Group::Extras && !self.pack.has_extras() {
+            self.ui.group = Group::Fps;
+        }
         self.peek_after();
         self.tuned_after();
         // the name is kept before anything that follows from the action

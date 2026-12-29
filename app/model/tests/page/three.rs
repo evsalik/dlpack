@@ -26,7 +26,7 @@ fn mods(group: Group) -> Page {
 /// three.js 1: it is closed at the start. Every mod has a line, which is only seen while it is open.
 #[test]
 fn closed_at_the_start_and_a_line_for_every_mod() {
-    for (group, count) in [(Group::Fps, 4), (Group::Fix, 5), (Group::Qol, 9)] {
+    for (group, count) in [(Group::Fps, 4), (Group::Fix, 6), (Group::Qol, 9)] {
         let mut p = mods(group);
         assert!(!p.groups().telling);
         assert_eq!(p.groups().what.label, "What they do");
@@ -81,6 +81,10 @@ fn the_lines_are_the_mods_own() {
             (
                 "Sinner's Sacrifice lights fix",
                 "Fixes the lights on Sinner's Sacrifice machines."
+            ),
+            (
+                "Hideout fix",
+                "Fixes the lights in the first Hideout after launch."
             ),
         ])
     );
@@ -140,7 +144,7 @@ fn it_stays_open_for_the_other_kinds() {
     let mut p = mods(Group::Qol);
     p.act(Action::What).act(Action::Group(Group::Fix));
     assert!(p.groups().telling);
-    assert_eq!(listed(&p).len(), 5);
+    assert_eq!(listed(&p).len(), 6);
     p.tab(Panel::Map);
     assert_eq!(p.panel().groups, None);
     for row in listed(&p) {

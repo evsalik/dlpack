@@ -276,9 +276,9 @@ pub fn bar(
         bar = bar.child(check);
     }
     let least = |window: &mut Window, _: &mut App| window.minimize_window();
-    let name = ("title-minimise", "Minimise");
+    let name = ("title-minimise", dlpack_words::t("Minimise"));
     let minimise = button(name, MINIMISE, Icon::Minimise, least, window, cx);
-    let name = ("title-close", "Close window");
+    let name = ("title-close", dlpack_words::t("Close window"));
     let close = button(name, CLOSE, Icon::Close, close, window, cx);
     bar.child(minimise).child(close)
 }

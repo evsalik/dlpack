@@ -49,8 +49,6 @@ pub enum Action {
     Part(crate::view::GraphicsPart),
     /// "What they do": every mod's line under its name, or away again.
     What,
-    /// "All on" / "All off" for the kind of mod that is open.
-    GroupAll,
 
     // ---- rows ----
     /// A choice of a row. `id` is the row's, `value` the choice's.
@@ -87,6 +85,9 @@ pub enum Action {
     Pictures(Pictures),
     /// The names of the places of the rows whose picture shows the game in more than one, by folder.
     PlaceNames(std::collections::BTreeMap<String, Vec<String>>),
+    /// Where the line of a picture starts, in percent from the left, for the folders that don't start in the
+    /// middle.
+    LineStarts(std::collections::BTreeMap<String, u8>),
     /// A place was picked on the open picture: its number among the names on it, from 0.
     Place(crate::view::RowKey, usize),
     /// How the player's own mods are shown, once their files are read.
@@ -128,6 +129,8 @@ pub enum Effect {
     FocusSize,
     /// Keep the name the player typed for the mod in `file` ("pak23"). "": the found one again.
     KeepName { file: String, text: String },
+    /// Another language was picked in the versions panel: keep it, "en" or "ru".
+    Language(String),
 
     // ---- for the states (flow.rs) ----
     /// The picks that are not in the game yet have changed: keep them for the next start, None: there are none

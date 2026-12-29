@@ -401,14 +401,21 @@ pub fn compose_mods(manifest: &Value, ticked: &[ModEntry], c: &ModChoices) -> Re
         mods.push(voice_copy(&vm, c.voice_pct)?);
     }
     let mut mods = add_map_mods(&mods, manifest, c.low_detail, c.lighting);
+    // Project Sol never goes in without snow on the ground: its light is made for snowy maps
+    let snow_mode =
+        if eq_ci(c.lighting, "sol") && eq_ci(c.snow_mode, "none") && crate::maps::sol_snow_stays(manifest) {
+            "ground"
+        } else {
+            c.snow_mode
+        };
     if let Some(sm) = snow_mod(manifest)
-        && !eq_ci(c.snow_mode, "none")
+        && !eq_ci(snow_mode, "none")
     {
         for m in mods
             .iter_mut()
             .filter(|m| eq_ci(&m.file, &sm.file) && !snow_on(m))
         {
-            *m = snow_copy(m, c.snow_mode);
+            *m = snow_copy(m, snow_mode);
         }
     }
     if let Some(fm) = flash_mod(manifest)
@@ -469,6 +476,26 @@ mod tests {
             flash_mode: "full",
         };
         assert_eq!(compose_mods(&m, &ticked, &c).unwrap().len(), 1);
+    }
+
+    #[test]
+    fn project_sol_never_goes_in_without_snow_on_the_ground() {
+        let mut m = manifest();
+        m["sol"] = json!({"snowStays": true});
+        let none = CiMap::default();
+        let with = |lighting| {
+            let c = ModChoices {
+                options: &none,
+                voice_pct: 100,
+                low_detail: true,
+                lighting,
+                snow_mode: "none",
+                flash_mode: "full",
+            };
+            compose_mods(&m, &[], &c).unwrap()
+        };
+        assert_eq!(snow_mode(&with("sol")[0]), "ground");
+        assert_eq!(snow_mode(&with("game")[0]), "none");
     }
 
     #[test]

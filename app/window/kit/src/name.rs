@@ -2,6 +2,7 @@
 
 use std::rc::Rc;
 
+use dlpack_words::t;
 use gpui::accesskit::{Action, ActionData};
 use gpui::{
     App, CursorStyle, ElementId, IntoElement, MouseButton, RenderOnce, Role, SharedString, Window, div,
@@ -106,7 +107,7 @@ impl RenderOnce for NameBox {
         let mut field = div()
             .id(self.id)
             .role(Role::TextInput)
-            .aria_label("Name of this mod")
+            .aria_label(t("Name of this mod"))
             .aria_value(told.text.clone())
             .reached(&focus)
             .on_a11y_action(Action::SetValue, {

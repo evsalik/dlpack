@@ -1,0 +1,246 @@
+# English<TAB>Russian; see ../src/lib.rs
+# the engine
+An install is already running.	Установка уже идёт.
+The mods are not here yet.	Моды ещё не скачаны.
+no reason given	причина не указана
+This build does not replace itself.	Эта сборка не обновляет сама себя.
+An install is running.	Идёт установка.
+The app crashed: {why}	Приложение упало: {why}
+# installing and going back
+The install stopped early	Установка прервана раньше времени
+Nothing was changed	Ничего не изменено
+Not all files were put back	Не все файлы возвращены на место
+Deadlock is running	Deadlock запущен
+Close the game, then try again.	Закройте игру и повторите.
+Another copy of this app is installing.	В другой копии приложения уже идёт установка.
+The mods are still downloading.	Моды ещё скачиваются.
+Deadlock was not found.	Deadlock не найден.
+The pack saved on this PC was damaged. Try again, and the app downloads what it needs first.	Сохранённый на ПК пак повреждён. Повторите, и приложение сначала скачает нужное.
+Not all files are back yet	Возвращены ещё не все файлы
+This stopped early	Прервано раньше времени
+The pack saved on this PC was damaged. Close the app and open it again, then it gets a new one. Then try again.	Сохранённый на ПК пак повреждён. Закройте приложение и откройте снова, оно скачает новый. Потом повторите.
+Deadlock is running. Close the game, then try again.	Deadlock запущен. Закройте игру и повторите.
+Not in a practice run.	Недоступно в тестовом режиме.
+Steam was not found.	Steam не найден.
+Only on Windows.	Только на Windows.
+# the game folder and the Start menu
+The game's files are missing in "{name}". Install Deadlock in Steam first.	В «{name}» нет файлов игры. Сначала установите Deadlock в Steam.
+"{name}" is not Deadlock's folder: there is no game\citadel in it.	«{name}» — не папка Deadlock: в ней нет game\citadel.
+This is a practice run.	Это тестовый запуск.
+Mods and settings for Deadlock	Моды и настройки для Deadlock
+# problems (trouble.rs)
+The app could not write to its backup folder. Windows' ransomware protection or OneDrive may be blocking it. Allow the app there, then try again.	Папка резервных копий недоступна для записи. Возможно, мешает защита Windows от вымогателей или OneDrive. Разрешите приложение там и повторите.
+The app does not know this problem. Try again. If it comes back, copy the details and send them to a friend who can help.	Приложение не знает такой ошибки. Повторите. Если вернётся, скопируйте отчёт и отправьте другу, который сможет помочь.
+one of the files	один из файлов
+one of the game's files	один из файлов игры
+The drive	Диск
+The drive with the backup folder	Диск с папкой резервных копий
+The drive Deadlock is on	Диск с Deadlock
+The drive Steam is on	Диск со Steam
+Drive {d}	Диск {d}
+{disk} is full. Make some room on it, then try again.	{disk} заполнен. Освободите на нём место и повторите.
+{disk} is gone. Connect it again, then try again.	{disk} пропал. Подключите его снова и повторите.
+{disk} is write-protected. Take the protection off, then try again.	{disk} защищён от записи. Снимите защиту и повторите.
+{disk} had trouble with {known}. Restart the PC, then try again. If it comes back, the drive may be failing.	{disk}: ошибка чтения или записи ({known}). Перезагрузите ПК и повторите. Если повторится, диск может выходить из строя.
+Windows or an antivirus program blocked {known}. Allow the app there, then try again.	Заблокировано Windows или антивирусом: {known}. Разрешите приложение там и повторите.
+Another program is using {what}. Most likely Deadlock or Steam is still closing. Wait a moment, then try again.	Другая программа использует {what}. Скорее всего, Deadlock или Steam ещё закрываются. Подождите немного и повторите.
+Another program is using {known} in the backup folder. It may be OneDrive. Wait a moment, then try again.	Другая программа использует {known} в папке резервных копий. Возможно, это OneDrive. Подождите и повторите.
+Another program is using {known}. It may be an antivirus program. Wait a moment, then try again.	Другая программа использует {known}. Возможно, это антивирус. Подождите и повторите.
+ in the game folder	 в папке игры
+ in the Steam folder	 в папке Steam
+The pack on this PC is missing {name}. Close the app and open it again. If that does not help, wait for a newer pack.	В паке на этом ПК нет нужного файла: {name}. Закройте приложение и откройте снова. Если не поможет, дождитесь нового пака.
+Windows did not let the app read {known}, one of its own files. An antivirus program may be blocking it. Allow the app there, then try again.	Windows не дала приложению прочитать его собственный файл ({known}). Возможно, мешает антивирус. Разрешите приложение там и повторите.
+Windows did not let the app save its downloads. An antivirus program may be blocking it. Allow the app there, then try again.	Windows не дала приложению сохранить загрузки. Возможно, мешает антивирус. Разрешите приложение там и повторите.
+Windows did not let the app write to the folder for temporary files. Restart the PC, then try again.	Windows не дала приложению записать в папку временных файлов. Перезагрузите ПК и повторите.
+{known} was there a moment ago and is gone now. Steam may be updating Deadlock. Wait until it is done, then try again.	Только что был и пропал: {known}. Возможно, Steam обновляет Deadlock. Дождитесь конца и повторите.
+Something else named {known} is in the way{folder}. Move it out of there, then try again.	Мешает что-то другое с именем {known}{folder}. Уберите это оттуда и повторите.
+Windows did not let the app open {known}{folder}. Close Deadlock and Steam, then try again. If that does not help, restart the PC.	Windows не дала приложению открыть {known}{folder}. Закройте Deadlock и Steam и повторите. Если не поможет, перезагрузите ПК.
+, and {f} GB are free	, а свободно {f} ГБ
+Project Sol needs {need} GB on {on}{free}. Make some room, or pick another lighting.	Project Sol нужно {need} ГБ на {on}{free}. Освободите место или выберите другое освещение.
+the drive Deadlock is on	диске с Deadlock
+drive {d}	диске {d}
+the drive for its download	диске для его загрузки
+GitHub did not hand out Project Sol (error {code}). Try again later, or pick another lighting.	Project Sol не получен с GitHub (ошибка {code}). Повторите позже или выберите другое освещение.
+GitHub could not be reached for the Project Sol download. Check your connection and try again, or pick another lighting.	Не удалось связаться с GitHub, чтобы скачать Project Sol. Проверьте интернет и повторите или выберите другое освещение.
+The Project Sol download broke off. Try again and it carries on where it stopped, or pick another lighting.	Загрузка Project Sol прервана. Повторите, она продолжится с того же места, или выберите другое освещение.
+Windows did not let the app save the Project Sol download. An antivirus program may be blocking it. Allow the app there, or pick another lighting.	Windows не дала приложению сохранить Project Sol. Возможно, мешает антивирус. Разрешите приложение там или выберите другое освещение.
+Project Sol on GitHub is not what this pack was made for. Pick another lighting until there is a newer pack.	Project Sol на GitHub не тот, под который сделан этот пак. Выберите другое освещение, пока не выйдет новый пак.
+Something else has changed the Project Sol map in your game. Pick another lighting and install, then pick Project Sol again.	Карта Project Sol в вашей игре изменена чем-то другим. Выберите другое освещение и установите, потом снова выберите Project Sol.
+The Project Sol download was damaged, so it was thrown away. Try again and the app downloads it anew.	Загрузка Project Sol повреждена и удалена. Повторите, и приложение скачает заново.
+Deadlock has updated {list} since Project Sol was made. Pick another lighting until Sol is updated too.	В Deadlock обновлено после выхода Project Sol: {list}. Выберите другое освещение, пока Sol не обновлён.
+The game's own {map} map is missing. Have Steam verify Deadlock's files, then try again.	Нет родной карты игры {map}. Проверьте файлы Deadlock в Steam и повторите.
+the list of versions	список версий
+the download	загрузка
+GitHub did not hand out {what} (error {code}). Try again in a few minutes.	Не получено с GitHub: {what} (ошибка {code}). Повторите через несколько минут.
+GitHub could not be reached. Check your connection, then try again.	Не удалось связаться с GitHub. Проверьте интернет и повторите.
+The download was cut off. Check your connection, then try again.	Загрузка прервана. Проверьте интернет и повторите.
+The app can't read the pack on this PC. Close the app and open it again. If that does not help, look for a newer app.	Приложение не может прочитать пак на этом ПК. Закройте его и откройте снова. Если не поможет, поищите новую версию приложения.
+This pack has no file for one of your picks. Pick something else, or use everything recommended.	В паке нет файла для одного из выбранных пунктов. Выберите другое или возьмите всё рекомендуемое.
+There is no room left for all of your own mods. Switch one off under Your mods, then try again.	Для всех ваших модов не хватает места. Выключите какой-нибудь в «Ваши моды» и повторите.
+The copy of {name} in the backup is not complete. Check that the drive has room, then try again.	Копия {name} в резервной папке неполная. Проверьте, что на диске есть место, и повторите.
+The field of view must be a number, for example 2.4.	Угол обзора должен быть числом, например 2.4.
+Something else named {name} is in the way in the game folder. Try again, and the app looks at the folder anew.	В папке игры мешает что-то другое с именем {name}. Повторите, приложение посмотрит папку заново.
+One of the downloaded files is gone again. An antivirus program may have taken it. Allow the app there, then try again.	Один из скачанных файлов снова пропал. Возможно, он удалён антивирусом. Разрешите приложение там и повторите.
+Project Sol's maps stay as they are. 	Карты Project Sol остаются как есть. 
+Project Sol's maps don't come back. 	Карты Project Sol не вернутся. 
+A map of another mod stays in the game folder.	В папке игры остаётся карта другого мода.
+The copy of {name} in the backup did not come out right. Check that the drive has room, then try again.	Копия {name} в резервной папке сделана с ошибкой. Проверьте, что на диске есть место, и повторите.
+The app could not make a new folder for its backup. Wait a moment, then try again.	Новая папка для резервной копии не создана. Подождите и повторите.
+An install, an undo or a removal was cut off, and the game folder is out of reach now. Connect its drive, then try again.	Установка, отмена или удаление прерваны, а папка игры сейчас недоступна. Подключите её диск и повторите.
+The app can't read its note about a change that was cut off. Restart the PC, then try again. If it comes back, copy the details for a friend who can help.	Запись о прерванном изменении не читается. Перезагрузите ПК и повторите. Если вернётся, скопируйте отчёт для друга, который сможет помочь.
+One of the old backups has a link to another folder in it. The app leaves such a backup alone.	В одной из старых копий есть ссылка на другую папку. Приложение такую копию не трогает.
+What the app has saved of Project Sol's maps is damaged. A new install with another lighting still works.	Сохранённые приложением карты Project Sol повреждены. Новая установка с другим освещением всё равно работает.
+The copy of {name} in the backup is damaged, so this can't be undone. A new install still works.	Копия {name} в резервной папке повреждена, поэтому отменить нельзя. Новая установка всё равно работает.
+Some of your game's files are changed now. Close Deadlock and Steam, then undo this install.	Часть файлов игры сейчас изменена. Закройте Deadlock и Steam и отмените эту установку.
+Some of your game's files are changed now. Close Deadlock and Steam, open the backup folder {folder} and follow HOW TO RESTORE.txt.	Часть файлов игры сейчас изменена. Закройте Deadlock и Steam, откройте папку копии {folder} и сделайте по HOW TO RESTORE.txt.
+Some of your game's files may be changed. Close Deadlock, open the newest folder in the backup and follow HOW TO RESTORE.txt.	Часть файлов игры могла измениться. Закройте Deadlock, откройте самую новую папку в резервных копиях и сделайте по HOW TO RESTORE.txt.
+Some of your game's files are changed now. Close Deadlock and Steam, then try again. The app puts your files back first.	Часть файлов игры сейчас изменена. Закройте Deadlock и Steam и повторите. Приложение сначала вернёт ваши файлы.
+The app had a problem of its own and stopped. None of your files is half changed. Try again.	В самом приложении произошла ошибка, и оно остановилось. Ни один файл не изменён наполовину. Повторите.
+Some of your game's files may be changed. Close Deadlock and Steam, then start the app again. It puts your files back first.	Часть файлов игры могла измениться. Закройте Deadlock и Steam и запустите приложение снова. Сначала оно вернёт ваши файлы.
+The app had a problem of its own while it deleted old backups. Your game was not changed. Try again.	В приложении произошла ошибка при удалении старых копий. Игра не изменена. Повторите.
+Windows did not let the app ask Steam. In your Steam library, open the properties of Deadlock and have its files verified there.	Windows не дала приложению обратиться к Steam. В библиотеке Steam откройте свойства Deadlock и проверьте целостность файлов там.
+{name} was not right after the install, so everything was put back. An antivirus program may be in the way. Try again.	После установки {name} оказался не таким, поэтому всё возвращено. Возможно, мешает антивирус. Повторите.
+# updates
+The mods on this PC stay.	Моды на этом ПК остаются.
+The app is looking for a new version of itself.	Приложение ищет свою новую версию.
+The update stopped halfway. Close the app, and in its folder rename {old} to {stem}.exe before you start it again.	Обновление остановилось на полпути. Закройте приложение и переименуйте в его папке {old} в {stem}.exe, прежде чем запускать снова.
+Windows or an antivirus program may have blocked it.	Возможно, она заблокирована Windows или антивирусом.
+It was not the version it should be.	Это оказалась не та версия.
+{head} did not start, so {back} is back. {why}	Версия {head} не запустилась, поэтому возвращена {back}. {why}
+The drive the app is on is full. Make some room on it, then try again.	Диск с приложением заполнен. Освободите место и повторите.
+Another program is using the app's file. It may be an antivirus program. Wait a moment, then try again.	Файл приложения занят другой программой. Возможно, это антивирус. Подождите и повторите.
+Windows did not let the app replace itself where it is. Move it to another folder, start it there and try again.	Windows не дала приложению заменить себя на месте. Переместите его в другую папку, запустите оттуда и повторите.
+The new mods were not downloaded. {why} Nothing changed.	Новые моды не скачаны. {why} Ничего не изменено.
+App {version} was not downloaded. {why} Nothing changed.	Приложение {version} не скачано. {why} Ничего не изменено.
+The app's copy of the pack was damaged, so it was thrown away. Close the app and open it again, then it gets a new one.	Копия пака в приложении повреждена и удалена. Закройте приложение и откройте снова, оно скачает новую.
+# reasons of the downloads, as they stand (trouble::in_words)
+New mods need app {min} or newer. The mods on this PC stay.	Новым модам нужно приложение {min} или новее. Моды на этом ПК остаются.
+It could not be saved: {why}.	Не сохранено: {why}.
+A file was not given. {why}	Файл не получен. {why}
+The new mods could not be read. {why}	Новые моды не прочитаны. {why}
+GitHub did not give the list of versions. {why}	Список версий не получен с GitHub. {why}
+The head of {name} is missing.	Нет начала файла {name}.
+{name} is missing.	Нет файла {name}.
+The list of mods on GitHub is damaged.	Список модов на GitHub повреждён.
+The list of mods needs a newer app.	Списку модов нужна новая версия приложения.
+A download was damaged, so it was thrown away.	Файл скачан с ошибкой и удалён.
+No connection to GitHub.	Нет связи с GitHub.
+Stopped.	Остановлено.
+The set has no name.	У набора нет названия.
+GitHub gave an old list of mods. Try again in a few minutes.	Получен старый список модов с GitHub. Повторите через несколько минут.
+The mods are not published on GitHub yet.	Моды на GitHub ещё не опубликованы.
+The list of versions on GitHub is damaged.	Список версий на GitHub повреждён.
+The list of versions needs a newer app. What is on this PC stays.	Списку версий нужна новая версия приложения. То, что есть на ПК, остаётся.
+Its address is not one of the project's releases.	Этот адрес не из релизов проекта.
+Its size is not one the app accepts.	Приложение не принимает файл такого размера.
+The download was damaged, so it was thrown away.	Файл скачан с ошибкой и удалён.
+The download was cut off.	Загрузка прервана.
+It closed before its window was up.	Она закрылась раньше, чем появилось окно.
+Its window did not come up.	Её окно не появилось.
+There is no downloaded version.	Скачанной версии нет.
+# sentences of the library (undo, removal), as they stand
+{name} was changed by something else since then, so this can't be undone.	{name} с тех пор изменило что-то другое, поэтому отменить нельзя.
+The backup from then is incomplete: {name} is missing.	Резервная копия того времени неполная: нет файла {name}.
+The note about it in the backup is damaged.	Запись об этом в резервной копии повреждена.
+A game update has put Valve's own gameinfo.gi back. It stays.	Обновление игры вернуло родной gameinfo.gi от Valve. Он остаётся.
+Keybinds you have changed since then stay.	Клавиши, изменённые с тех пор, остаются.
+They have changed since then.	С тех пор они изменились.
+A game update has changed these maps since then.	С тех пор обновление игры изменило эти карты.
+Their copy is missing in the backup.	В резервной копии их нет.
+The backup is incomplete.	Резервная копия неполная.
+Your own mods stay in the addons folder, but the game does not load them now.	Ваши моды остаются в папке addons, но игра их сейчас не загружает.
+A video.txt stays as it is: the copy of yours in the backup can't be read.	Один video.txt остаётся как есть: вашу копию в резервной папке не прочитать.
+Not all of your graphics settings from before the pack are back in the game. The backup has them.	Не все ваши настройки графики, что были до пака, вернулись в игру. Они есть в резервной копии.
+The game picks its graphics settings anew at the next start: there was no backup of yours from before the pack.	При следующем запуске игра подберёт настройки графики заново: копии ваших настроек до пака не было.
+The game picks its graphics settings anew at the next start: it had none before the pack.	При следующем запуске игра подберёт настройки графики заново: до пака их не было.
+Your graphics settings from before the pack are back. A Steam account that had none of its own then has none again.	Ваши настройки графики, что были до пака, вернулись. У аккаунта Steam, где своих тогда не было, их снова нет.
+A Steam account that had no graphics settings of its own before the pack has none again.	У аккаунта Steam, где до пака не было своих настроек графики, их снова нет.
+# the player's own mods: why one is off (setup.rs)
+This file can't be read. It may be damaged.	Файл не читается. Возможно, он повреждён.
+Off because it changes game data, which doesn't work on servers.	Выключен: меняет игровые данные, а на серверах это не работает.
+Off because it changes the map.	Выключен: меняет карту.
+Off because {a} changes the same files.	Выключен: {a} меняет те же файлы.
+Off because {a} and {b} change the same files.	Выключен: {a} и {b} меняют те же файлы.
+Off because {a}, {b} and more change the same files.	Выключен: {a}, {b} и другие меняют те же файлы.
+# the player's own mods: names and lines of the library (own_words.rs)
+Several mods in one. 	Несколько модов в одном. 
+From GameBanana. {kinds}	С GameBanana. {kinds}
+By {author}. {kinds}	Автор: {author}. {kinds}
+{does}. No name in the file	{does}. В файле нет названия
+{a} and {b}	{a} и {b}
+kind::Skin	Скин
+kind::Effects	Эффекты
+kind::Sounds	Звуки
+kind::HUD	HUD
+kind::Map	Карта
+kind::Game data	Данные игры
+kind::Text	Тексты
+kind::Other files	Другие файлы
+hud::health bars	полоски здоровья
+hud::minimap	миникарта
+hud::crosshair	прицел
+hud::top bar	верхняя панель
+hud::shop	магазин
+hud::hero builds	сборки героев
+hud::damage numbers	цифры урона
+hud::scoreboard	таблица счёта
+hud::ability display	панель способностей
+hud::hero pictures	портреты героев
+hero::model	модель
+hero::weapon	оружие
+hero::effects	эффекты
+Changes {hero}'s {parts}	Меняет: {parts} ({hero})
+Changes how these heroes look	Меняет вид этих героев
+Changes how {a}, {b} and others look	Меняет вид героев: {a}, {b} и других
+Changes the HUD	Меняет HUD
+Changes the {a}	Меняет: {a}
+Changes the {a} and the {b}	Меняет: {a}, {b}
+Changes the {a}, the {b} and more	Меняет: {a}, {b} и другое
+Changes the HUD and {other}	Меняет HUD и ещё: {other}
+Changes music	Меняет музыку
+Changes sounds	Меняет звуки
+Changes effects	Меняет эффекты
+Changes models and surfaces	Меняет модели и поверхности
+Changes the map	Меняет карту
+Changes game data	Меняет данные игры
+HUD mod	Мод HUD
+Sound mod	Мод звука
+Effects mod	Мод эффектов
+Look mod	Мод внешнего вида
+Map mod	Мод карты
+Game data mod	Мод данных игры
+Unreadable file	Нечитаемый файл
+{part} mod	Мод: {part}
+{hero} skin	Скин: {hero}
+{hero} effects	Эффекты: {hero}
+Skins for {heroes}	Скины: {heroes}
+Skins for {n} heroes	Скины для {n} {героя|героев|героев}
+Mod with {n} files	Мод из {n} {файла|файлов|файлов}
+# lines under the pack mods (pack.rs), looked up where the model shows them
+Fixes menus and the scoreboard on 4:3 screens.	Чинит меню и таблицу счёта на экранах 4:3.
+Hides the air jump and dash pips by the stamina bar.	Прячет значки прыжка и дэша в воздухе у полоски стамины.
+CompLock's faster HUD.	Быстрый HUD от CompLock.
+No screen shake from abilities and objectives.	Экран не трясётся от способностей и целей.
+No blur behind menus and HUD panels.	Нет размытия за меню и панелями HUD.
+Enemies flash on headshots only.	Враги вспыхивают только от хедшотов.
+Flat hero bars, enemies in yellow, big HP number.	Плоские полоски героев, враги жёлтые, крупное число HP.
+Shows 4 v 3 under the clock after a death or respawn.	Показывает 4 v 3 под таймером после смерти или возрождения.
+Music off, your own gun 5 dB quieter.	Без музыки, ваше оружие тише на 5 дБ.
+Quake kill sounds.	Звуки убийств из Quake.
+Hero outlines 1.5x thicker. DX11 only.	Обводка героев в 1,5 раза толще. Только DX11.
+One-third bigger and clear of the crosshair.	На треть крупнее и не лезут на прицел.
+Orb glow updates every frame.	Свечение сфер обновляется каждый кадр.
+Plain round scope with thin lines.	Простой круглый прицел с тонкими линиями.
+Simpler teleporter model.	Упрощённая модель телепорта.
+Fixes the lights on the machines.	Чинит свет на автоматах.
+Keeps shapes and warnings, removes glow, smoke and sparks.	Формы и предупреждения остаются, свечение, дым и искры убраны.
+Positional sound updates less often. Sounds the same.	Позиционный звук обновляется реже. Звучит так же.
+# rows of what an install changed (gain.rs, setup.rs), looked up where the model shows them
+Settings	Настройки
+Draw distance	Дальность прорисовки
+Texture resolution (mip bias)	Текстуры (mip bias)
+Filtering	Фильтрация
+Shader detail	Шейдеры
+Snow	Снег
+Hideout fix	Фикс убежища
+Lighting	Освещение

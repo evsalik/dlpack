@@ -1,0 +1,152 @@
+# English<TAB>Russian; see ../src/lib.rs
+# the title bar
+Checking	Идёт проверка
+Try again in 5 minutes	Повторите через 5 минут
+Last checked at {seen}	Проверено в {seen}
+You have the latest pack, {pack}	У вас свежий пак, {pack}
+Pack {pack} is the latest	Пак {pack} — самый новый
+The latest mods are downloaded	Свежие моды скачаны
+New app version	Новая версия приложения
+Mods	Моды
+Pack {v}	Пак {v}
+New mods	Новые моды
+Restart to update the app	Перезапустите, чтобы обновить
+Restarting	Перезапуск
+No connection	Нет связи
+Update failed	Не обновлено
+Updates are off	Обновления выключены
+# what waits for Install, a whole sentence for each kind
+An update	Обновление
+1 mod update	Обновление мода
+{n} mod updates	Обновления модов ({n})
+Pack {v} downloaded	Пак {v} скачан
+{name} downloaded	{name}: скачано
+An update downloaded	Обновление скачано
+1 mod update downloaded	Обновление мода скачано
+{n} mod updates downloaded	Скачаны обновления модов: {n}
+Pack {v} is ready	Пак {v} готов
+{name} is ready	Обновление готово: {name}
+An update is ready	Обновление готово
+1 mod update is ready	Готово обновление мода
+{n} mod updates are ready	Готовы обновления модов: {n}
+pack:: downloaded at {at}.	 скачан в {at}.
+mod:: downloaded at {at}.	: скачано в {at}.
+update:: downloaded at {at}.	 скачано в {at}.
+mods:: downloaded at {at}.	 скачаны в {at}.
+# the versions panel
+Checking now.	Идёт проверка.
+GitHub gave an older answer. Try again in five minutes.	Получен старый ответ GitHub. Повторите через пять минут.
+GitHub gave an older answer. Last checked at {seen}.	Получен старый ответ GitHub. Проверено в {seen}.
+No pack for this app yet, checked at {at}.	Пака под это приложение ещё нет, проверено в {at}.
+Nothing newer than pack 	Нет ничего новее пака 
+, checked at {at}.	, проверено в {at}.
+Downloading mods, {share}.	Скачиваются моды, {share}.
+Downloading pack 	Скачивается пак 
+Downloading app 	Скачивается приложение 
+No connection at {at}. The app works with the pack it has.	В {at} не было связи. Приложение работает с тем паком, что есть.
+The pack's page on GitHub is still private, so the app can't check yet. It works with the pack it has.	Страница пака на GitHub пока закрыта, проверить обновления нельзя. Приложение работает с тем паком, что есть.
+App 	Приложение 
+ is downloaded and starts the next time you open the app. 	 скачано и запустится при следующем открытии. 
+Restart now	Перезапустить
+Try again	Повторить
+Copy details	Копировать отчёт
+Getting the mods, {share}.	Скачиваются моды, {share}.
+Not checked yet.	Ещё не проверено.
+ Your game has pack 	 В вашей игре пак 
+ until you press Install.	, пока вы не нажмёте «Установить».
+ Not in your game until you press Install.	 Попадёт в игру, когда нажмёте «Установить».
+Pack	Пак
+App	Приложение
+Updates	Обновления
+Earlier versions	Прошлые версии
+Change	Изменить
+Game folder	Папка игры
+Deadlock Pack is in there.	Deadlock Pack там есть.
+Remove	Убрать
+Deadlock Pack is not in there.	Deadlock Pack там нет.
+Add it	Добавить
+Start menu	Меню «Пуск»
+Windows did not allow that.	Не разрешено в Windows.
+# the news after an update
+The app is now {version}	Приложение обновлено до {version}
+Close	Закрыть
+To read this again, click Deadlock Pack at the top.	Чтобы прочитать ещё раз, нажмите Deadlock Pack вверху.
+# the first start
+Getting the mods	Скачиваются моды
+, about {mb} MB	, около {mb} МБ
+Only the first time{about}.	Только в первый раз{about}.
+Still no connection	Всё ещё нет связи
+The first start needs one to get the mods.	Для первого запуска нужен интернет, чтобы скачать моды.
+A new app is needed	Нужна новая версия приложения
+The download failed	Не скачано
+{why} Your game was not changed.	{why} Ваша игра не изменена.
+Some mods are still missing.	Некоторых модов всё ещё не хватает.
+One mod is still missing.	Одного мода всё ещё не хватает.
+{n} mods are still missing.	Всё ещё не хватает модов: {n}.
+The downloaded mods could not be read.	Скачанные моды не прочитаны.
+The pack could not be read	Пак не прочитан
+The new pack could not be read. {e}	Новый пак не прочитан. {e}
+More FPS and a clearer picture in Deadlock	Больше FPS и чище картинка в Deadlock
+This pack puts tested mods and settings into your game. {said}	Этот пак ставит в игру проверенные моды и настройки. {said}
+Faster	Быстрее
+Lighter HUD, effects, sound and map	Легче HUD, эффекты, звук и карта
+Clearer	Чище
+Flat health bars, no camera shake, no menu blur	HP-полоски проще, без тряски и размытия
+Fixed	Фиксы
+Vindicta’s scope, teleporter wall, Hideout lighting	Прицел Виндикты, стена телепорта, свет в убежище
+The recommended setup is already picked.	Рекомендуемые настройки уже выбраны.
+Some values are still your own.	Часть значений пока ваши.
+Press Install to use the recommended values, or go through the tabs above and change what you like first.	Нажмите «Установить», чтобы взять рекомендуемое, или сначала пройдите по вкладкам выше и поменяйте что хотите.
+Press Install to use what is picked now, or go through the tabs above and change what you like first.	Нажмите «Установить», чтобы взять то, что выбрано, или сначала пройдите по вкладкам выше и поменяйте что хотите.
+Start clean (recommended)	Начать с чистого (рекомендуем)
+Start clean	Начать с чистого
+Your files are backed up before anything changes, and you can undo it later.	Перед изменениями будет сохранена копия ваших файлов, всё можно отменить.
+# installing
+A practice copy. Your game is not touched.	Тестовая копия. Ваша игра не меняется.
+Keep Deadlock closed.	Не запускайте Deadlock.
+A practice copy.	Тестовая копия.
+Less than a minute left.	Осталось меньше минуты.
+About {n} min left.	Осталось около {n} мин.
+About {hours} hours left.	Осталось около {hours} ч.
+Install later	Установить позже
+Cancel	Назад
+The install then starts by itself. 	Потом установка начнётся сама. 
+The undo then starts by itself. 	Потом отмена начнётся сама. 
+The removal then starts by itself. 	Потом удаление начнётся само. 
+Getting the last mods	Докачиваются последние моды
+Close Deadlock first	Сначала закройте Deadlock
+Waiting	Ожидание
+the latest mods	свежие моды
+# the heading, the line under it and the button
+The pack's mods are gone	Модов пака больше нет
+Install adds them.	«Установить» вернёт их.
+The pack is switched off	Пак отключён
+Install puts it back.	«Установить» вернёт его.
+Install	Установить
+Practice install done	Тестовая установка готова
+Ready to play	Можно играть
+Your game now has pack {pack}	В вашей игре теперь пак {pack}
+Your game now has {what}	В вашей игре теперь {what}
+Nothing was changed	Ничего не изменено
+Choose the folder named Deadlock.	Выберите папку с названием Deadlock.
+Deadlock not found	Deadlock не найден
+Choose folder	Выбрать папку
+Undo this install	Отменить эту установку
+Open backup	Открыть копию
+Open log	Открыть лог
+Paste setup	Импортировать настройки
+Ready to install	Всё готово к установке
+Your last picks are back	Прошлый выбор восстановлен
+Your setup is ready	Ваши настройки готовы
+What's new	Что нового
+Drop last picks	Сбросить прошлый выбор
+Drop them	Сбросить
+{n} change	{n} {изменение|изменения|изменений}
+{n} changes	{n} {изменение|изменения|изменений}
+{n} change from recommended	{n} {изменение|изменения|изменений}
+{n} changes from recommended	{n} {изменение|изменения|изменений}
+{mods} mods, recommended settings	{mods} {мод|мода|модов}, рекомендуемые настройки
+{mods} mods, and 1 of your own stays	{mods} {мод|мода|модов} и 1 ваш остаётся
+{mods} mods, and {k} of your own stay	{mods} {мод|мода|модов}, ваших остаётся: {k}
+{mods} mods, 1 of your own is left out	{mods} {мод|мода|модов}, 1 ваш не берём
+{mods} mods, {g} of your own are left out	{mods} {мод|мода|модов}, ваших не берём: {g}

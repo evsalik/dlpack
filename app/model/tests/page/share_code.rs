@@ -59,7 +59,7 @@ fn rows_that_count_for_nothing_stay() {
         Some("Lighting from Project Sol to Game default")
     );
     p.press("Use this setup");
-    assert_eq!((p.s().word("solv"), p.s().word("solc")), ("1.2", "today"));
+    assert_eq!(p.s().word("solc"), "today");
 }
 
 /// share-code.js 8: a code carries the switches for what the pack hides.

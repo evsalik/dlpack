@@ -107,15 +107,13 @@ pub struct RowsPanel {
     pub foot: Foot,
 }
 
-/// The line above the mods: three kinds, "What they do" and "All on".
+/// The line above the mods: the kinds and "What they do".
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
 pub struct GroupsBar {
     pub tabs: Vec<GroupTab>,
     /// "What they do" is open.
     pub telling: bool,
     pub what: LinkView,
-    /// "All off" when every mod of the open kind is on, else "All on".
-    pub all: LinkView,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
@@ -231,6 +229,9 @@ pub struct Sides {
     /// The folder the two are read from: the row's own, or "<row>--2" for its second place.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub folder: String,
+    /// Where the line starts, in percent from the left. None: in the middle, or there is no line.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub line: Option<u8>,
 }
 
 /// The places of a picture: the same setting seen somewhere else.

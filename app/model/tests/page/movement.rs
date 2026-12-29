@@ -9,6 +9,8 @@ use dlpack_model::view::{Best, Control, RowKey, RowView};
 use dlpack_model::{Action, GraphicsPart, Group, Panel, State, Val};
 use serde_json::json;
 
+const FOR_NARROW: &str = "4:3 menu fixes";
+
 /// A tab, the kind of mod on Mods, the part on Graphics.
 type At = (Panel, Option<Group>, Option<GraphicsPart>);
 
@@ -74,6 +76,8 @@ fn a_click_changes_neither_the_list_nor_the_room() {
             let mut p = open_at(who, at);
             let before = stands(&p);
             let rows = p.panel().rows.into_iter().filter(|r| r.shown);
+            // the 4:3 fixes leave with their switch on other screens: tests/kinds.rs
+            let rows = rows.filter(|r| r.name != FOR_NARROW);
             let all: Vec<Action> = rows.flat_map(|r| clicks(&r)).collect();
             assert!(!all.is_empty(), "{at:?} has something to click");
             for click in all {
@@ -89,17 +93,22 @@ fn a_click_changes_neither_the_list_nor_the_room() {
     }
 }
 
-/// movement.js 1: "All on" and "All off" keep the list and the room, too, though every row then has its
-/// words.
+/// movement.js 1: every mod of a kind switched one after the other keeps the list and the room, too, though
+/// every row then has its words.
 #[test]
 fn a_whole_kind_switched_changes_neither_the_list_nor_the_room() {
     for who in [Who::Yours, Who::First] {
-        for group in Group::ALL {
+        for group in [Group::Fps, Group::Fix, Group::Qol] {
             let mut p = open_at(who, (Panel::Mods, Some(group), None));
             let before = stands(&p);
+            let mods = p.pack().mods.iter();
+            let mods = mods.filter(|m| m.group == group && m.name != FOR_NARROW);
+            let names: Vec<String> = mods.map(|m| m.name.clone()).collect();
             for time in 1..=2 {
-                p.act(Action::GroupAll);
-                assert_eq!(stands(&p), before, "{who:?} {group:?}, press {time}");
+                for name in &names {
+                    p.switch(name);
+                }
+                assert_eq!(stands(&p), before, "{who:?} {group:?}, time {time}");
             }
         }
     }

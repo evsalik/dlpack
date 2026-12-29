@@ -1,3 +1,12 @@
+2.4.0 (new)
+- The app speaks Russian: it starts in Russian where Windows is set to Russian, and the versions panel has a Language switch
+- The full list shows what an install changes; the rest opens with "Show it"
+- Mods: "All on" and "All off" are gone, and the Hideout fix is with the must-have fixes
+- Opened with nothing to do, the button is a grey "Install again"
+- Under Show more, only a switch that costs FPS says so
+- A setting's picture opens with its line where the difference is
+- Project Sol comes in its newest release only, and with it the snow stays on the ground
+
 2.3.0 (29 Dec)
 - Draw distance can be set to an exact value and Hero voices in steps of 5 %
 - The window opens and closes smoothly, and a slider's knob stays under your pointer

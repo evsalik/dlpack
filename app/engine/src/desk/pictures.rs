@@ -36,9 +36,10 @@ pub(super) fn show(engine: &Engine, post: &Post) {
     tell(engine, post, engine.pictures());
 }
 
-/// The names first: a row that is open must not show its pictures without them.
+/// The names and the starts of the line first: a row that is open must not show its pictures without them.
 fn tell(engine: &Engine, post: &Post, here: Pictures) {
     post.action(Action::PlaceNames(engine.picture_places()));
+    post.action(Action::LineStarts(engine.picture_lines()));
     post.action(Action::Pictures(here));
 }
 

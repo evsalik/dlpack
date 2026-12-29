@@ -1,3 +1,12 @@
+6.11.0 (29 Dec)
+- Hero voices can be set in steps of 5 % (app 2.3.0)
+- Draw distance can be set to an exact value (app 2.3.0)
+- Plainer lines under six mods
+
+6.10.4 (28 Dec)
+- Project Sol 1.3, made for the current maps. If you use Sol, it downloads once more (about 1 GB). Sol 1.1 is no longer offered: it doesn't fit the current maps
+- With Project Sol the snow now always stays on the ground
+
 6.10.3 (26 Dec)
 - Sound update cap brought up to date with Valve's change of 22 December: in very busy fights the quietest sound is the one cut again, as in the game's own file
 

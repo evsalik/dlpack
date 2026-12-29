@@ -143,7 +143,6 @@ impl Pc {
 fn picks(session: &Session, light: &str) -> Choices {
     let mut c: Choices = serde_json::from_value(session.setup("test").choices).unwrap();
     c.light = light.into();
-    c.solv = "1.2".into();
     c.solc = "today".into();
     c.low = "off".into();
     c

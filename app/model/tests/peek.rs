@@ -18,7 +18,7 @@ fn setup(installed: bool, change: impl Fn(&mut Value)) -> Setup {
 
 fn pictures() -> Pictures {
     serde_json::from_value(json!({
-        "light": ["game", "brighter", "sol"], "solv": ["1.2", "1.1"], "solc": ["today", "richer", "vibrant"],
+        "light": ["game", "brighter", "sol"], "solc": ["today", "richer", "vibrant"],
         "low": ["off", "on"], "snow": ["off", "ground", "falling"], "thick": ["off", "1", "1.5", "2"],
         "see-far": ["off", "on"], "farz": ["6000", "default"], "preset": ["comp", "bal", "qual"],
         "textures": ["4", "2", "0"], "fov": ["3"], "mod-hud": ["off", "on"], "mod-flat-hp-bars": ["off", "on"],
@@ -148,7 +148,6 @@ fn project_sol_in_the_game() {
         s["choices"]["light"] = json!("sol");
     });
     assert_eq!(words(&m, &row("light")), pair("Now: Project Sol", "Brighter"));
-    assert_eq!(words(&m, &row("solv")), pair("Now: 1.2", "1.1"));
     // the recommended colours are the left side already, so the last choice comes
     assert_eq!(words(&m, &row("solc")), pair("Now: Sol's own", "Vibrant"));
 }
@@ -168,7 +167,6 @@ fn a_new_player_sees_the_plain_game_on_the_left() {
         id: "light".into(),
         value: "sol".into(),
     });
-    assert_eq!(words(&m, &row("solv")), pair("1.1", "1.2"));
     assert_eq!(words(&m, &row("solc")), pair("Sol's own", "Vibrant"));
 }
 
@@ -455,4 +453,23 @@ fn the_place_is_not_remembered() {
     m.apply(Action::Toggle(Panel::Graphics));
     m.apply(Action::Toggle(Panel::Map));
     assert_eq!(places(&m, &light), at("", "light"));
+}
+
+// ---- where the line starts ----
+
+#[test]
+fn each_place_says_where_its_line_starts() {
+    let mut m = placed();
+    let lines = json!({"light--2": 72, "mod-hud": 57, "fov": 30});
+    m.apply(Action::LineStarts(serde_json::from_value(lines).unwrap()));
+    let light = row("light");
+    let line = |m: &Model, key: &RowKey| m.sides(key).unwrap().line;
+    m.apply(Action::Peek(light.clone()));
+    assert_eq!(line(&m, &light), None);
+    m.apply(Action::Place(light.clone(), 1));
+    assert_eq!(line(&m, &light), Some(72));
+    assert_eq!(line(&m, &RowKey::Mod("HUD++".into())), Some(57));
+    // one picture alone has no line
+    m.apply(Action::Toggle(Panel::Graphics));
+    assert_eq!(line(&m, &row("fov")), None);
 }

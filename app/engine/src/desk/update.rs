@@ -7,6 +7,7 @@ use dlpack_core::install::log_time;
 use dlpack_model::flow::engine::{UNREADABLE_MODS, unreadable_pack};
 use dlpack_model::flow::{Act, Fetch, Update};
 use dlpack_model::{Action, Effect, Picks};
+use dlpack_shell::trouble;
 
 /// One turn of the round arrow in the title bar, ms.
 const TURN: u64 = 900;
@@ -95,7 +96,7 @@ impl Desk {
             };
             let done = engine.fetch(&mut |event| pass(Box::new(move |engine| first(engine, event))));
             if let Err(why) = done {
-                pass(Box::new(move |_| no_mods(why)));
+                pass(Box::new(move |_| no_mods(trouble::in_words(&why))));
             }
         });
     }
@@ -112,7 +113,7 @@ impl Desk {
                 }
             });
             if let Err(why) = done {
-                return tell(&post, failed(why));
+                return tell(&post, failed(trouble::in_words(&why)));
             }
             pictures::fetch(&engine, &post);
         });

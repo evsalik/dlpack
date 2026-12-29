@@ -15,6 +15,7 @@ impl Engine {
             app_news: same(&update::app_news()).unwrap_or_default(),
             updated_from: store.map(|s| s.updated_from(VERSION)).unwrap_or_default(),
             framed: false,
+            language: true,
             picks: self.picks_of_before().map(Box::new),
         }
     }

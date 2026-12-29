@@ -170,7 +170,6 @@ fn mods_on_their_way_have_a_ring() {
             "No air move indicator",
             "No music, quieter guns",
             "Kill sounds",
-            "4:3 menu fixes",
         ],
     ];
     for ((panel, group), want) in everywhere().into_iter().zip(want) {
