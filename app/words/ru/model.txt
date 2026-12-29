@@ -163,7 +163,7 @@ A bit sharper, still below the game's Low.	Чуть чётче, но всё ещ
 The game's Low. Skins and signs clearly sharper.	Игровое «Низкое». Скины и вывески заметно чётче.
 The game's Medium. Much more video memory.	Игровое «Среднее». Видеопамяти нужно намного больше.
 0 highest	0, максимум
-Sharpest. Some 8 GB cards lose FPS after about 20 minutes.	Самые чёткие. Некоторые карты на 8 ГБ теряют FPS минут через 20.
+Sharpest. Skins, props and signs at full detail.	Самые чёткие. Облики, предметы и вывески в полной детализации.
 Filtering	Фильтрация
 How sharp floors and walls stay at a distance.	Насколько чёткими остаются полы и стены вдали.
 Bilinear	Билинейная
