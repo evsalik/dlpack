@@ -117,6 +117,7 @@ A run on `main` saves what it built, and a run every three days fills that again
 | Filtering | `filter` | `bi`, `a4`, `a16` |
 | Shader detail | `shader` | `low`, `med`, `high` |
 | A mod with a switch | `mod-<its name>`: small letters, one `-` for everything else, such as `mod-flat-hp-bars` | `off`, `on` |
+| A mod with several choices | `mod-<its name>`, written the same way. The headshot flash is `flash` | `off` and one for each choice, named by the choice's `id`. Apps from 2.5 |
 
 - A PNG is exactly 1280x720, and `fov/3.png` 1792x1008. Nothing is scaled. Only the picture itself goes out, as WebP: texts and marks in the PNG stay behind.
 - A setting needs the picture of the plain game's choice and one more (`fov` needs `3` alone). A choice may be left out.

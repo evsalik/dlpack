@@ -36,6 +36,7 @@ About **+76%** together: 374 FPS instead of 212. The slowest moments (1% lows) g
 ![The same moment twice: the game's own HP bars without a number, and flat white bars with the numbers 1,856 and 2,736 over them](docs/pack-bars.jpg)
 
 - **Bigger damage numbers**: a third bigger, clear of the crosshair.
+- **Hero icons on the minimap** (the game's own size at first): smaller or larger.
 - **Alive counter**: shows "4 v 3" for a moment when a hero dies or respawns.
 - **No air move indicator**: hides the small pips next to the stamina bar.
 - **Souls missing** (off at first): the souls you still need for your next quickbuy item.
@@ -135,7 +136,7 @@ The app updates itself and downloads new mods when it starts. New mods go into y
 Press the app's name at the top of the window:
 
 - **Undo the last install** puts your game back to how it was before that install.
-- **Remove everything** takes the whole pack out. Your own mods stay unless you say otherwise.
+- **Remove everything** takes the whole pack out. Your own mods stay unless you say otherwise, and those an install switched off come back.
 
 Backups are in `Documents\DeadlockPack backup`, one folder per install. If the app can't undo an install, follow `HOW TO RESTORE.txt` in that folder.
 </details>
