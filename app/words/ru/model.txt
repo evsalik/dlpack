@@ -73,7 +73,7 @@ Off because it changes the map.	Выключен: меняет карту.
 # what a screen reader says, and boxes
 See {name} in the game	Как выглядит в игре: {name}
 {name}, before and after	{name}, до и после
-{left} left, {right} right	{left} слева, {right} справа
+{percent}%, {left} left, {right} right	{percent}%, {left} слева, {right} справа
 Width	Ширина
 Height	Высота
 {name}, rename	{name}, переименовать

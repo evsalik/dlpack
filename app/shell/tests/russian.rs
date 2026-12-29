@@ -117,6 +117,9 @@ fn what_is_put_together_at_run_time_is_russian() {
         "Project Sol's maps stay as they are. They have changed since then.",
         "Project Sol's maps don't come back. The backup is incomplete.",
         "A map of another mod stays in addons\\maps.",
+        dlpack_core::install::back::OFF_BACK,
+        dlpack_core::install::back::OFF_MOVED,
+        dlpack_core::install::back::OFF_LOST,
         "Something nobody has heard of (7).",
     ] {
         russian(&trouble::say(raw, &Places::default()), &["Project Sol"]);

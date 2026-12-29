@@ -34,10 +34,12 @@ panic = "unwind"
 strip = true
 
 # Reading a picture is the one thing here that takes the processor a while: it is built for speed,
-# in the build one works with too. The exe does not grow by it.
+# in the build one works with too. The exe does not grow by it. So is the SHA-256 of every file, taken
+# before, during and after an install.
 [profile.release.package]
 image.opt-level = 3
 image-webp.opt-level = 3
+sha2.opt-level = 3
 dlpack-pictures.opt-level = 3
 
 [profile.dev.package]

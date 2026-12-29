@@ -381,7 +381,7 @@ pub(crate) fn went_back(
         return turn_to(model, State::Nope, None, fx);
     }
     if let Some(q) = &back.ask {
-        let own = q.back.remove.as_ref().map_or(0, |r| r.own);
+        let own = q.back.remove.as_ref().map_or(0, |r| r.own + r.back);
         back.went = Some(Went {
             what: q.what,
             u: q.back.undo.clone(),

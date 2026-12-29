@@ -264,6 +264,11 @@ pub fn read(game: &Path, manifest: &Value, env: &Env) -> Context {
     let video_path = ps::pj(&citadel, "cfg/video.txt");
     let autoexec_path = ps::pj(&citadel, "cfg/autoexec.cfg");
     let videos = userdata_videos(env.steam_path.as_deref());
+    // the longest part, and nothing else needs its answer: the game's own list of files, held against the pack's
+    let stale = {
+        let (citadel, pack) = (citadel.clone(), env.pack_dir.clone());
+        std::thread::spawn(move || addons::check_stale(&citadel, &pack))
+    };
 
     let pack = |name: &str| ps::read_text(&env.pack_dir.join(name)).unwrap_or_default();
     let (pack_gameinfo, pack_video, pack_autoexec) =
@@ -356,7 +361,6 @@ pub fn read(game: &Path, manifest: &Value, env: &Env) -> Context {
         "thread_pool_option",
     );
 
-    let (stale, stale_error) = addons::check_stale(&citadel, &env.pack_dir);
     let maps = maps::read_maps(&citadel, &addons_dir, manifest);
     let carry = settings_carry(&pack_gameinfo, &citadel, &videos);
     let record_paths = [
@@ -384,6 +388,10 @@ pub fn read(game: &Path, manifest: &Value, env: &Env) -> Context {
         Ok(s) => (s, None),
         Err(e) => (Scan::default(), Some(e)),
     };
+
+    let (stale, stale_error) = stale
+        .join()
+        .unwrap_or_else(|crash| std::panic::resume_unwind(crash));
 
     // The pack was never on this PC: neither of its two marks. Valve's gameinfo.gi says nothing either way: a game
     // update leaves it behind, and a config from somewhere else does not. Mods say nothing either: players have the

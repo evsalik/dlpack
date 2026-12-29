@@ -84,6 +84,9 @@ One of the downloaded files is gone again. An antivirus program may have taken i
 Project Sol's maps stay as they are. 	Карты Project Sol остаются как есть. 
 Project Sol's maps don't come back. 	Карты Project Sol не вернутся. 
 A map of another mod stays in the game folder.	В папке игры остаётся карта другого мода.
+The mods the install had switched off are back.	Моды, отключённые при установке, вернулись.
+One of them is under another number now: its own was taken.	Один из них теперь под другим номером: его номер был занят.
+A mod the install had switched off could not come back: its backup copy is missing or changed.	Мод, отключённый при установке, не вернулся: его копии в резерве нет или она изменена.
 The copy of {name} in the backup did not come out right. Check that the drive has room, then try again.	Копия {name} в резервной папке сделана с ошибкой. Проверьте, что на диске есть место, и повторите.
 The app could not make a new folder for its backup. Wait a moment, then try again.	Новая папка для резервной копии не создана. Подождите и повторите.
 An install, an undo or a removal was cut off, and the game folder is out of reach now. Connect its drive, then try again.	Установка, отмена или удаление прерваны, а папка игры сейчас недоступна. Подключите её диск и повторите.

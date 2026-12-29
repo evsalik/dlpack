@@ -6,7 +6,7 @@ use crate::own as own_names;
 use crate::own_words;
 use crate::pack::{self, Pack};
 use crate::pc;
-use dlpack_core::addons::{Slot, SlotKind};
+use dlpack_core::addons::{self, Slot, SlotKind};
 use dlpack_core::context::{self, Context};
 use dlpack_core::env::Env;
 use dlpack_core::exact::{self, Stretch};
@@ -1656,15 +1656,15 @@ fn why_off(s: &Slot, installed: bool) -> String {
             .keys()
             .any(|p| p.split_once('/').is_some_and(|(first, _)| eq_ci(first, folder)))
     };
-    if !s.readable {
-        t("This file can't be read. It may be damaged.").into()
-    } else if installed {
+    if !addons::starts_off(s, installed) {
         String::new()
+    } else if !s.readable {
+        t("This file can't be read. It may be damaged.").into()
     } else if under("scripts") {
         t("Off because it changes game data, which doesn't work on servers.").into()
     } else if under("maps") {
         t("Off because it changes the map.").into()
-    } else if under("panorama") && !s.pack_overlap.is_empty() {
+    } else {
         // the pack's mods by the names the window gives them
         match s.pack_overlap.as_slice() {
             [a] => tf!("Off because {a} changes the same files.", a = t(a)),
@@ -1680,8 +1680,6 @@ fn why_off(s: &Slot, installed: bool) -> String {
             ),
             [] => unreachable!(),
         }
-    } else {
-        String::new()
     }
 }
 
