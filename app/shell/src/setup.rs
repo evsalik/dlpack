@@ -587,6 +587,7 @@ impl Session {
         }
         p.voice = w.voice_pct;
         p.bind = on_off(w.bind_on);
+        p.heroicons = w.icons.clone();
         if let Some(keep) = keeps_fps(&w) {
             p.own.insert("fps".into(), keep);
         }
@@ -952,6 +953,8 @@ pub struct Choices {
     pub see: BTreeMap<String, String>,
     pub voice: u32,
     pub bind: String,
+    /// Hero icons on the minimap: "game", "small" or "large". "" (an app before this wrote it): as found.
+    pub heroicons: String,
     /// Mod name -> ticked.
     pub mods: BTreeMap<String, bool>,
     /// Mod name -> the picked id, for the mods with choices of their own (rows "opt:<name>").
@@ -1900,6 +1903,7 @@ pub fn apply(ctx: &Context, pack: &Pack, env: &Env, c: &Choices) -> Window {
         w.voice_pct = c.voice;
     }
     w.bind_on = c.bind == "on";
+    set(&mut w.icons, &c.heroicons, &["game", "small", "large"]);
     w
 }
 

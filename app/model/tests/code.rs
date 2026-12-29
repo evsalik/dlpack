@@ -72,3 +72,57 @@ fn what_belongs_to_the_pc_stays() {
     // a mod for one shape of picture stays with the player's own resolution
     assert!(!s.has("4:3 menu fixes"));
 }
+
+/// The same setup as an engine that knows the row of the hero icons says it.
+fn with_icons() -> Model {
+    let mut model = Model::new();
+    let mut choices = serde_json::to_value(&self::model().s).unwrap();
+    choices["heroicons"] = json!("game");
+    let setup: Setup = serde_json::from_value(json!({
+        "found": true, "pack": "6.6.1", "now": "2560×1440", "sol": true, "choices": choices,
+        "mods": [
+            {"name": "HUD++", "group": "fps", "tab": "mods", "start": true, "recommended": true},
+            {"name": "Kill sounds", "group": "qol", "tab": "mods", "start": false},
+            {"name": "4:3 menu fixes", "group": "qol", "tab": "mods", "start": true, "recommended": true, "at": ["4:3"]},
+        ],
+    }))
+    .unwrap();
+    model.apply(Action::Load {
+        setup: Box::new(setup),
+        picks: None,
+    });
+    model
+}
+
+#[test]
+fn hero_icons_travel_in_a_code_and_codes_with_and_without_them_load() {
+    let mut from = with_icons();
+    from.apply(Action::Pick {
+        id: "heroicons".into(),
+        value: "small".into(),
+    });
+    let new = code::read(&from.share_code()).unwrap();
+    let to = with_icons();
+    let used = to.with_code(&new);
+    assert!(used.unknown == 0 && used.next.s.is("heroicons", "small"));
+    // an app without the row (2.4.0): the code loads, and one pick is one it doesn't have
+    let older = model();
+    let old = older.with_code(&new);
+    assert_eq!(old.unknown, 1);
+    assert!(!old.next.s.knows("heroicons"));
+    // a code from such an app says nothing of the row: it stays
+    let theirs = code::read(&model().share_code()).unwrap();
+    let kept = from.with_code(&theirs).next.s;
+    assert!(kept.is("heroicons", "small"));
+}
+
+#[test]
+fn the_hero_icons_row_is_there_only_where_the_engine_says_it_and_nothing_recommends_it() {
+    assert!(model().pack.by("heroicons").is_none());
+    let m = with_icons();
+    let row = m.pack.by("heroicons").unwrap();
+    assert_eq!(row.rec, dlpack_model::pack::Rec::None);
+    let labels: Vec<_> = row.opts.iter().map(|o| o.label.as_str()).collect();
+    assert_eq!(labels, ["Game's own", "Smaller", "Larger"]);
+    assert!(m.s.is("heroicons", "game"));
+}
