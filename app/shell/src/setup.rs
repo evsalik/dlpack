@@ -706,6 +706,7 @@ impl Session {
                 .cloned()
                 .unwrap_or_default(),
             row_figures: row_figures(&self.pack.manifest),
+            overlap: prop(&self.pack.manifest, "overlap").and_then(Value::as_f64),
             config: config_figure(&self.pack.manifest),
             measured: prop(&self.pack.manifest, "measured")
                 .map(|m| quality::text(m, "about"))
@@ -1119,6 +1120,9 @@ pub struct Step {
     pub id: String,
     pub label: String,
     pub tip: String,
+    /// Not in the row at rest, only the slider's right end (`end` in the manifest).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub end: bool,
 }
 
 /// What a choice does to the FPS, percent.
@@ -1201,6 +1205,9 @@ pub struct Setup {
     pub rows: Value,
     /// The manifest's FPS estimate of the settings, or null.
     pub estimate: Value,
+    /// How much of every further gain of the rows of values in "Detail" counts, 0 to 1.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub overlap: Option<f64>,
     /// The manifest's `exact`: the rows that can be set to a number. Left out without any.
     #[serde(skip_serializing_if = "Value::is_null")]
     pub exact: Value,
@@ -1480,6 +1487,7 @@ fn step_rows(manifest: &Value) -> Vec<Steps> {
         id: quality::text(p, "id"),
         label: quality::text(p, "label"),
         tip: quality::text(p, "tip"),
+        end: prop(p, "end").and_then(Value::as_bool) == Some(true),
     };
     steps(manifest)
         .into_iter()
