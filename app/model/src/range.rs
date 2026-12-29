@@ -34,7 +34,7 @@ impl Pack {
             // the pack's 6000 is the two lines; the game's own is that turned round
             let far = self.far();
             if id == "default" {
-                return (far != 1.0).then(|| (100.0 * (1.0 / far - 1.0), true));
+                return (far != 1.0).then_some((100.0 * (1.0 / far - 1.0), true));
             }
             let o = option?;
             return Some((100.0 * ((1.0 + o.cost? / 100.0) / far - 1.0), o.measured));
