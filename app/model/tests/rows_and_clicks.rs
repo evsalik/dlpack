@@ -288,12 +288,18 @@ fn a_row_of_the_preset_picked_on_its_own_makes_it_a_mix_of_ones_own() {
 fn the_field_of_view_and_its_box() {
     let mut m = model(true, |_| {});
     m.apply(Action::Toggle(Panel::Graphics));
-    let Control::Fov(fov) = row(&m, "fov").control else {
-        panic!()
+    let drawn = |m: &Model| {
+        let Control::Choice(c) = row(m, "fov").control else {
+            panic!()
+        };
+        let plates: Vec<String> = c.options.iter().map(|o| o.label.clone()).collect();
+        (plates, c.tune.expect("a drawer"))
     };
+    let (plates, fov) = drawn(&m);
+    assert_eq!(plates, ["1.78", "2.4", "3"]);
     assert_eq!(
-        (fov.value, fov.text.as_str(), fov.described.as_deref()),
-        (2.4, "2.4", Some("recommended 1.9 to 2.5"))
+        (fov.value, fov.text.as_str(), fov.said.as_str()),
+        (Some(2.4), "2.4", "Field of view, 2.4, recommended 1.9 to 2.5")
     );
     let best = fov.marks.best.unwrap();
     assert!((best.from - 0.3 / 1.4).abs() < 1e-9 && (best.to.unwrap() - 0.9 / 1.4).abs() < 1e-9);
@@ -305,9 +311,9 @@ fn the_field_of_view_and_its_box() {
 
     m.apply(Action::Fov(2.849999));
     assert_eq!(m.s.fov(), 2.85);
-    let Control::Fov(fov) = row(&m, "fov").control else {
-        panic!()
-    };
+    // a number of one's own takes the place of the nearest wish that isn't recommended
+    let (plates, fov) = drawn(&m);
+    assert_eq!(plates, ["1.78", "2.4", "2.85"]);
     assert!((fov.marks.ring.unwrap() - 0.8 / 1.4).abs() < 1e-9);
     assert_eq!(
         row(&m, "fov").hint.line(),
@@ -319,10 +325,16 @@ fn the_field_of_view_and_its_box() {
     assert_eq!((m.s.fov(), m.ui.refused.clone()), (2.2, None));
     m.apply(Action::FovTyped("4".into()));
     assert_eq!(m.s.fov(), 2.2);
-    assert_eq!(notes(&row(&m, "fov")), ["1.6 to 3 only"]);
-    assert_eq!(row(&m, "fov").notes[0].kind, NoteKind::Limits);
+    assert_eq!(drawn(&m).1.refused.as_deref(), Some("1.6 to 3 only"));
     m.apply(Action::FovTyping);
-    assert!(notes(&row(&m, "fov")).is_empty());
+    assert_eq!(drawn(&m).1.refused, None);
+    // the knob goes in steps of a hundredth
+    m.apply(Action::Exact {
+        id: "fov".into(),
+        place: 18,
+    });
+    assert_eq!(m.s.fov(), 1.78);
+    m.apply(Action::FovTyped("2,2".into()));
     m.apply(Action::FovTyped("wide".into()));
     assert_eq!(m.ui.refused.as_deref(), Some("fov"));
     // an emptied box just gets its number back

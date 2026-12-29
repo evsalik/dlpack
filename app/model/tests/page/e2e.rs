@@ -7,9 +7,9 @@
 //! a folder is known at the next start (7), which backups may be deleted (9).
 
 use crate::e2e_packs::{first, in_game, picked};
-use crate::page::{Ask, Hear, Page, against, note, words};
+use crate::page::{Ask, Hear, Page, against, words};
 use crate::pc::with;
-use dlpack_model::view::{Control, NoteKind};
+use dlpack_model::view::Control;
 use dlpack_model::{Action, Group, Panel, State};
 use serde_json::{Value, json};
 
@@ -184,8 +184,8 @@ fn a_first_install_works() {
 fn a_field_of_view_of_5_is_refused() {
     let mut p = Page::with(in_game("6.6.0"));
     p.tab(Panel::Graphics).type_fov("5");
-    let limits = note(&p.row("fov"), NoteKind::Limits).expect("a note");
-    assert_eq!(limits.text, "1.6 to 3 only");
+    let refused = p.choices("fov").tune.and_then(|t| t.refused);
+    assert_eq!(refused.as_deref(), Some("1.6 to 3 only"));
     assert_eq!(p.val("fov"), "2.4");
     assert_eq!(p.fov().text, "2.4");
     p.type_fov("2.6");

@@ -858,7 +858,7 @@ fn a_switch_counts_with_the_settings() {
     graphics(&mut p);
     assert_eq!(every_listed(&mut p)[8..], ["see-fog", "see-grass"]);
     assert_eq!(p.pack().config_fps(p.s(), &[]).round(), 15.0);
-    assert_eq!(switch(&p.row("see-fog")).gain.as_deref(), Some("+2.5% FPS"));
+    assert_eq!(switch(&p.row("see-fog")).gain.as_deref(), Some("+3% FPS"));
     assert_eq!(hint(&p.row("see-grass")), "The grass. On: all.");
     p.flip("see-fog");
     // 1.1536 x 1.025
@@ -902,7 +902,7 @@ fn the_map_rows_are_the_packs_mods() {
     p.tab(Panel::Map);
     let low = p.row("low");
     assert_eq!(words(&low), "partly outdated");
-    assert_eq!(switch(&low).gain.as_deref(), Some("+1.6% FPS"));
+    assert_eq!(switch(&low).gain.as_deref(), Some("+2% FPS"));
     assert_eq!(hint(&low), "Fewer details.");
     assert_eq!(read(&p, "light"), ["Game default", "Brighter * <"]);
     let brighter = p.option("light", "brighter");
@@ -927,13 +927,13 @@ fn the_map_rows_without_the_packs_words() {
     assert_eq!(p.pack().row_mod["low"], "Low detail map");
     assert_eq!(p.pack().row_mod["light"], "Brighter lighting");
     p.tab(Panel::Map);
-    assert_eq!(switch(&p.row("low")).gain.as_deref(), Some("+1.4% FPS"));
+    assert_eq!(switch(&p.row("low")).gain.as_deref(), Some("+1% FPS"));
     assert_eq!(
         hint(&p.row("low")),
         "Simpler textures on the map, with the same shapes."
     );
     let brighter = p.option("light", "brighter");
-    assert_eq!(brighter.gain.as_deref(), Some("+2.1% FPS"));
+    assert_eq!(brighter.gain.as_deref(), Some("+2% FPS"));
     assert_eq!(brighter.hint.line(), "CompLock's brighter, clearer map lighting.");
 }
 

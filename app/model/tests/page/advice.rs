@@ -210,7 +210,7 @@ fn no_mark_without_a_recommendation_on_the_sound_tab() {
     );
     assert!(!hint(&p.row("voice")).contains("ecommended"));
     assert_eq!(p.legend(), "In your game now");
-    assert_eq!(p.legend_marks(), [[Mark::Ball]]);
+    assert_eq!(p.legend_marks(), [[Mark::Box]]);
     p.flip("bind");
     assert_eq!(words(&p.row("bind")), "", "the keybind on: no words");
 }

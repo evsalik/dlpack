@@ -115,7 +115,11 @@ fn assert_marks(p: &Page, id: &str, when: &str) {
         Control::Choice(c) => {
             for o in &c.options {
                 let (name, at) = (o.value.to_string(), format!("{at}: {}", o.label));
-                let best = matches!(&d.rec, Rec::Is(r) if r.to_string() == name);
+                let best = match &d.rec {
+                    Rec::Is(r) => r.to_string() == name,
+                    Rec::Range(from, to) => o.value.num().is_some_and(|n| n >= *from && n <= *to),
+                    Rec::None => false,
+                };
                 let is_here = here.as_ref() == Some(&name);
                 assert_eq!(o.picked, name == v, "{at}: the plate");
                 assert_eq!(o.recommended, best, "{at}: the line");

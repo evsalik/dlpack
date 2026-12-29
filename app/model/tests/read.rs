@@ -33,6 +33,7 @@ fn opt(id: impl Into<Val>, label: &str, tip: &str) -> Opt {
         fps: None,
         cost: None,
         measured: false,
+        end: false,
     }
 }
 

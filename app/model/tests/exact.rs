@@ -2,7 +2,7 @@
 
 use dlpack_model::flow::text::{Piece, plain};
 use dlpack_model::flow::{Act, Block, Link, Update};
-use dlpack_model::view::{ChoiceView, Control, RowKey, RowView, TuneView};
+use dlpack_model::view::{ChoiceView, Control, Mark, RowKey, RowView, TuneView};
 use dlpack_model::{Action, Effect, GraphicsPart, Model, Panel, Picks, Pictures, Val};
 use serde_json::{Value, json};
 
@@ -193,17 +193,18 @@ fn drawn() -> Model {
 
 /// The same figures as the measured pack's: +76 % as recommended.
 #[test]
-fn a_number_of_ones_own_counts_the_smaller_figure() {
+fn a_number_of_ones_own_counts_the_line_between_the_measured_ones() {
     let mut m = drawn();
     assert_eq!(figures(&mut m).0, "about +76% FPS");
     pick(&mut m, "farz", "=7500");
     let (heading, changes) = figures(&mut m);
-    assert_eq!(heading, "about +69% FPS");
-    assert_eq!(changes, ["Draw distance 7500 | 0 to \u{2212}3.8% FPS"]);
-    // the last digit is that of the game's own distance
-    let own = m.pack.config_fps(&m.s, &[]);
+    assert_eq!(heading, "about +74% FPS");
+    assert_eq!(changes, ["Draw distance 7500 | about \u{2212}1% FPS"]);
+    // the right end of the slider, where nothing was measured, counts like the game's own
+    pick(&mut m, "farz", "=12000");
+    let end = m.pack.config_fps(&m.s, &[]);
     pick(&mut m, "farz", "default");
-    assert_eq!(own.to_bits(), m.pack.config_fps(&m.s, &[]).to_bits());
+    assert!((end - m.pack.config_fps(&m.s, &[])).abs() < 1e-9);
 }
 
 #[test]
@@ -289,7 +290,10 @@ fn without_exact_the_row_is_as_it_was() {
     let mut with = on_detail(model()).view();
     let rows = &mut with.rows.as_mut().unwrap().rows;
     let mut arrows = 0;
-    for r in rows {
+    for r in rows
+        .iter_mut()
+        .filter(|r| r.key == RowKey::Setting("farz".into()))
+    {
         if let Control::Choice(c) = &mut r.control {
             arrows += usize::from(c.tune.take().is_some());
         }
@@ -349,21 +353,24 @@ fn the_drawer_shows_the_track_and_its_labels() {
 fn a_number_of_ones_own_has_its_own_choice_between_the_named_ones() {
     let mut m = on_detail(model());
     tune(&mut m);
-    assert_eq!(choices(&m), ["*!6000 (about +3% FPS)", "Game's own"]);
+    assert_eq!(choices(&m), ["*!6000", "Game's own (\u{2212}3%)"]);
     exact(&mut m, 15);
     assert!(open(&m), "the drawer stays");
-    assert_eq!(choices(&m), ["!o6000", "*7500 (0 to +3% FPS)", "Game's own"]);
+    assert_eq!(
+        choices(&m),
+        ["!o6000", "*7500 (about \u{2212}1% FPS)", "Game's own"]
+    );
     let t = drawer(&m);
     assert_eq!((t.text.as_str(), t.at), ("7500", 15));
     let line = t.crowded.expect("a line for a row too narrow").line();
     assert_eq!(
         line,
-        "How far away the game still draws. 0 to +3% FPS. Recommended 6000."
+        "How far away the game still draws. about \u{2212}1% FPS. Recommended 6000."
     );
     // another choice only picks it; the number is gone, the drawer stays
     pick(&mut m, "farz", "default");
     assert!(open(&m));
-    assert_eq!(choices(&m), ["!o6000 (about +3% FPS)", "*Game's own"]);
+    assert_eq!(choices(&m), ["!o6000", "*Game's own (\u{2212}3% FPS)"]);
     assert!(drawer(&m).crowded.is_none());
     // and one press shuts it
     tune(&mut m);
@@ -375,26 +382,32 @@ fn a_number_in_the_game_keeps_its_choice_and_its_ring() {
     let mut m = on_detail(load(setup(json!([far()]), |s| {
         s["choices"]["farz"] = json!("=7500");
     })));
-    assert_eq!(choices(&m), ["!6000", "*7500 (0 to +3% FPS)", "Game's own"]);
+    assert_eq!(
+        choices(&m),
+        ["!6000", "*7500 (about \u{2212}1% FPS)", "Game's own"]
+    );
     pick(&mut m, "farz", "6000");
     tune(&mut m);
-    assert_eq!(choices(&m), ["*!6000 (about +3% FPS)", "o7500", "Game's own"]);
+    assert_eq!(choices(&m), ["*!6000", "Game's own (\u{2212}3%)"]);
     assert_eq!(drawer(&m).marks.ring, Some(0.18));
     let legend = m.view().rows.unwrap().foot.legend;
     assert!(
         legend
             .iter()
-            .any(|k| k.text == "In your game now" && k.marks.len() == 2)
+            .any(|k| k.text == "In your game now" && k.marks == [Mark::Ball])
     );
-    // a second number of one's own stands beside it, in order
+    // another number of one's own
     exact(&mut m, 40);
     assert_eq!(
         choices(&m),
-        ["!6000", "o7500", "*10000 (0 to +3% FPS)", "Game's own"]
+        ["!6000", "*10000 (about \u{2212}2% FPS)", "Game's own"]
     );
-    // back to the one in the game: it was never gone
+    // back to the one in the game
     pick(&mut m, "farz", "=7500");
-    assert_eq!(choices(&m), ["!6000", "*7500 (0 to +3% FPS)", "Game's own"]);
+    assert_eq!(
+        choices(&m),
+        ["!6000", "*7500 (about \u{2212}1% FPS)", "Game's own"]
+    );
 }
 
 /// The player's own 4500, 7550 and 20000 have no place: no arrow, and they are written back untouched.
@@ -406,7 +419,7 @@ fn a_value_off_the_stretch_stays_yours() {
             s["yours"]["farz"] = json!(own);
         })));
         let yours = format!("*Yours: {own}");
-        let plain = ["!6000 (about +3% FPS)", "Game's own"];
+        let plain = ["!6000", "Game's own (\u{2212}3%)"];
         assert_eq!(choices(&m), [plain[0], plain[1], &yours]);
         assert!(choice(&m).tune.is_none(), "{own}");
         tune(&mut m);
@@ -414,7 +427,7 @@ fn a_value_off_the_stretch_stays_yours() {
         assert_eq!(m.s.for_engine()["farz"], "keep");
         // an own number stands before the last stop, not behind "Yours"
         pick(&mut m, "farz", "=8000");
-        let gain = "*8000 (0 to +3% FPS)";
+        let gain = "*8000 (about \u{2212}1% FPS)";
         let their = format!("oYours: {own}");
         assert_eq!(choices(&m), ["!6000", gain, "Game's own", &their]);
         assert_eq!(m.unsaved().unwrap()["farz"], "=8000");
@@ -547,17 +560,17 @@ fn a_pack_with_exact_arriving_live_keeps_every_pick() {
         ("high".into(), "a16".into())
     );
     assert_eq!(m.in_game("farz").as_deref(), Some("=7500"));
-    assert_eq!(choices(&m), ["!6000", "*7500 (0 to +3% FPS)", "Game's own"]);
+    assert_eq!(
+        choices(&m),
+        ["!6000", "*7500 (about \u{2212}1% FPS)", "Game's own"]
+    );
     let kept = m.unsaved().unwrap();
     assert!(kept.get("farz").is_none(), "{kept}");
 
     // a later one that drops the stretch: the value stays as the player's own
     update(&mut m, setup(Value::Null, game("keep")));
     assert_eq!(at(&m, "farz"), "keep");
-    assert_eq!(
-        choices(&m),
-        ["!6000 (about +3% FPS)", "Game's own", "*Yours: 7500"]
-    );
+    assert_eq!(choices(&m), ["!6000", "Game's own (\u{2212}3%)", "*Yours: 7500"]);
     assert_eq!(
         (at(&m, "shader"), at(&m, "filter")),
         ("high".into(), "a16".into())
@@ -609,12 +622,15 @@ fn a_pack_without_exact_has_the_same_rows_and_codes() {
 #[test]
 fn the_voices_have_a_box_with_finer_steps() {
     let voice = |m: &Model| match row(m, "voice").control {
-        Control::Slider(v) => v,
-        _ => panic!("no slider"),
+        Control::Choice(c) => c,
+        _ => panic!("no row of choices"),
     };
+    let drawer = |m: &Model| voice(m).tune.expect("a drawer");
     let mut m = model();
     m.apply(Action::Toggle(Panel::Sound));
-    assert!(voice(&m).entry.is_none());
+    // four values: each has its plate, and there is nothing to type
+    assert!(voice(&m).tune.is_none());
+    assert_eq!(voice(&m).options.len(), 4);
     let mut m = load(setup(Value::Null, |s| {
         let step = |n: i32| json!({"id": n, "label": format!("{n}%"), "tip": ""});
         let steps: Vec<Value> = (5..=20).map(|n| step(n * 5)).collect();
@@ -626,7 +642,9 @@ fn the_voices_have_a_box_with_finer_steps() {
         );
     }));
     m.apply(Action::Toggle(Panel::Sound));
-    let entry = voice(&m).entry.expect("a box");
+    let plates: Vec<String> = voice(&m).options.iter().map(|o| o.label.clone()).collect();
+    assert_eq!(plates, ["25%", "50%", "100%"]);
+    let entry = drawer(&m);
     assert_eq!((entry.min, entry.max, entry.refused), (25.0, 100.0, None));
     let typed = |m: &mut Model, text: &str| {
         m.apply(Action::ExactTyped {
@@ -635,16 +653,16 @@ fn the_voices_have_a_box_with_finer_steps() {
         });
     };
     typed(&mut m, "68%");
-    assert_eq!(voice(&m).text, "70%");
+    assert_eq!(drawer(&m).text, "70%");
+    // a value without a plate takes the place of the nearest name that isn't Deadlock's own
+    let plates: Vec<String> = voice(&m).options.iter().map(|o| o.label.clone()).collect();
+    assert_eq!(plates, ["25%", "70%", "100%"]);
     typed(&mut m, "24");
-    assert_eq!(
-        voice(&m).entry.unwrap().refused.as_deref(),
-        Some("25 to 100 only")
-    );
-    assert_eq!(voice(&m).text, "70%");
+    assert_eq!(drawer(&m).refused.as_deref(), Some("25 to 100 only"));
+    assert_eq!(drawer(&m).text, "70%");
     m.apply(Action::FovTyping);
     typed(&mut m, "");
-    assert_eq!(voice(&m).entry.unwrap().refused, None);
+    assert_eq!(drawer(&m).refused, None);
 }
 
 /// "Copy setup" as the window does it.

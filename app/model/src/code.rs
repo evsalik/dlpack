@@ -76,13 +76,14 @@ impl Pack {
 
     /// The place of a number of one's own, which a code carries beside that choice.
     pub(crate) fn code_place(&self, s: &Picks, row: &str) -> Option<usize> {
-        self.own_at(s, row).and_then(|(exact, n)| exact.place(n))
+        self.own_at(s, row)
+            .and_then(|(exact, n)| exact.place(n).map(|p| exact.coded(p)))
     }
 
     /// Sets a row to a place of its track, one with a number. False where it has no such place.
     pub(crate) fn put_place(&self, s: &mut Picks, row: &str, place: usize) -> bool {
         let exact = self.by(row).and_then(|d| d.exact.as_ref());
-        let pick = exact.filter(|e| place < e.places()).and_then(|e| e.pick(place));
+        let pick = exact.and_then(|e| e.pick(e.decoded(place)?));
         pick.map(|v| self.put(s, row, v)).is_some()
     }
 
