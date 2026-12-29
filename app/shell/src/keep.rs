@@ -178,7 +178,9 @@ impl Session {
             }
             // a value of the player's own ("keep") went with the file. An exact one is a pick, while the pack
             // still has a stretch for it
-            let exact = exact::of(&self.pack.manifest, "farz").and_then(|s| s.picked(&last.farz));
+            let exact = exact::of(&self.pack.manifest, "farz").filter(|s| {
+                s.picked(&last.farz).is_some() || s.at.iter().any(|a| a.0 == last.farz)
+            });
             if last.farz == "default" || exact.is_some() {
                 p.farz = last.farz;
             }

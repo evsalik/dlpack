@@ -15,6 +15,8 @@ pub struct Stretch {
     pub at: Vec<(String, f64)>,
     /// A choice with no number, one stop past the others. "" without one.
     pub last: String,
+    /// The line takes this divided by the number that is shown.
+    pub inverse: Option<f64>,
     /// A second line and its base: it takes the base plus what the value is past the named stop.
     pub add: Option<(String, f64)>,
 }
@@ -72,6 +74,7 @@ impl Stretch {
             unit: str_of(prop(entry, "unit")),
             at,
             last: str_of(prop(entry, "last")),
+            inverse: number(entry, "inverse").filter(|k| *k > 0.0),
             add: add.filter(|a| !a.0.is_empty()),
         })
     }
@@ -86,6 +89,15 @@ impl Stretch {
     pub fn picked(&self, pick: &str) -> Option<f64> {
         let n: f64 = pick.strip_prefix('=')?.parse().ok()?;
         self.on_step(n).then_some(n)
+    }
+
+    /// What the line takes for the number `n`: the number itself, or with `inverse` that divided by it, five
+    /// decimals at most.
+    pub fn in_file(&self, n: f64) -> String {
+        match self.inverse {
+            Some(k) if n != 0.0 => format!("{}", (k / n * 1e5).round() / 1e5),
+            _ => text(n),
+        }
     }
 
     /// The named choice that stands for `n`.
@@ -111,21 +123,70 @@ impl Stretch {
         Some(&rec.unwrap_or(first).0)
     }
 
-    /// The choices on both sides of `n`, for its figure. Past the largest number the other side is `last`.
-    pub fn neighbours(&self, n: f64) -> Vec<&str> {
-        let below = self.at.iter().rev().find(|a| a.1 <= n + NEAR);
-        let above = self.at.iter().find(|a| a.1 >= n - NEAR);
-        let above = above
-            .map(|a| a.0.as_str())
-            .or(Some(self.last.as_str()).filter(|l| !l.is_empty()));
-        below.map(|a| a.0.as_str()).into_iter().chain(above).collect()
-    }
-
     /// The number in the game, where the line that takes it says one. Not for a stretch with `add`.
     pub fn in_game(&self, lines: &CiMap<String>) -> Option<f64> {
         let n: f64 = lines.get(&self.line)?.trim().parse().ok()?;
-        self.on_step(n).then_some(n)
+        self.of_file(n)
     }
+
+    /// The number that is shown for what the line has. None where no place of the stretch writes that.
+    pub fn of_file(&self, there: f64) -> Option<f64> {
+        if self.inverse.is_none() {
+            return self.on_step(there).then_some(there);
+        }
+        // every place's own text: a quotient is rarely a round number
+        let places = ((self.to - self.from) / self.step).round() as usize;
+        (0..=places)
+            .map(|i| self.from + i as f64 * self.step)
+            .find(|n| self.in_file(*n).parse::<f64>().is_ok_and(|w| near(w, there)))
+            .map(|n| (n * 1e6).round() / 1e6)
+    }
+}
+
+/// What was measured for the row `id`, as (shown number, percent against the recommended value), the smallest number
+/// first: the named choices with a figure in `figure`, and the stretch's `gains`, which have no name. The choice without
+/// a number counts at the end of the stretch while nothing was measured there.
+pub fn measured(
+    manifest: &Value,
+    id: &str,
+    figure: &dyn Fn(&str) -> Option<f64>,
+) -> Vec<(f64, f64)> {
+    let Some(s) = of(manifest, id) else {
+        return Vec::new();
+    };
+    let mut points: Vec<(f64, f64)> = s
+        .at
+        .iter()
+        .filter_map(|(choice, n)| Some((*n, figure(choice)?)))
+        .collect();
+    let entry = entries(manifest)
+        .into_iter()
+        .find(|e| eq_ci(&str_of(prop(e, "id")), id));
+    let gains = entry.and_then(|e| prop(e, "gains")).and_then(Value::as_object);
+    for (n, fps) in gains.into_iter().flatten() {
+        if let (Ok(n), Some(fps)) = (n.parse::<f64>(), fps.as_f64()) {
+            points.push((n, fps));
+        }
+    }
+    if !points.iter().any(|p| near(p.0, s.to))
+        && !s.last.is_empty()
+        && let Some(fps) = figure(&s.last)
+    {
+        points.push((s.to, fps));
+    }
+    points.sort_by(|a, b| a.0.total_cmp(&b.0));
+    points
+}
+
+/// The figure at `n`: the measured one, or the straight line between the two around it. None outside them. The
+/// window's model keeps the same rule: the two must agree to the last digit.
+pub fn on_line(points: &[(f64, f64)], n: f64) -> Option<f64> {
+    if let Some(p) = points.iter().find(|p| near(p.0, n)) {
+        return Some(p.1);
+    }
+    let low = points.iter().rfind(|p| p.0 < n)?;
+    let high = points.iter().find(|p| p.0 > n)?;
+    Some(low.1 + (high.1 - low.1) * (n - low.0) / (high.0 - low.0))
 }
 
 #[cfg(test)]
@@ -152,6 +213,5 @@ mod tests {
         assert_eq!(s.nearest(1.2, "mid"), Some("mid"));
         assert_eq!(s.nearest(1.2, "max"), Some("pack"));
         assert_eq!(s.below(1.5), Some(("pack", 0.8)));
-        assert_eq!(s.neighbours(2.0), ["mid", "max"]);
     }
 }

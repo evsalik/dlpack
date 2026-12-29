@@ -4085,3 +4085,7 @@ mod hero_icons {
         assert_eq!(autoexec(&pc), THEIRS, "remove everything");
     }
 }
+
+#[cfg(not(feature = "practice-only"))]
+#[path = "session/less.rs"]
+mod less;
