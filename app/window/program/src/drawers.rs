@@ -34,6 +34,11 @@ fn model() -> Model {
 
 fn open(cx: &mut TestAppContext) -> (Entity<Frame>, VisualTestContext) {
     cx.update(|cx| Kit::install(cx, KitOptions::default()).expect("the kit"));
+    window(cx)
+}
+
+/// One more window, with the kit installed already.
+fn window(cx: &mut TestAppContext) -> (Entity<Frame>, VisualTestContext) {
     let model = model();
     let view = model.view();
     let (frame, mut cx) = cx.add_window_view(|_, cx| {
@@ -267,15 +272,6 @@ fn the_hero_voices_have_the_drawer_with_its_box(cx: &mut TestAppContext) {
         cx.notify();
     });
     frames(cx);
-    // the rows of a panel come in one after another. A box of a row that is still on its way forgets what was
-    // typed when the row arrives: they are all let in first
-    cx.update(|_, cx| {
-        let kit = Kit::of(cx);
-        kit.stop();
-        kit.advance(2000.0);
-        kit.run();
-    });
-    frames(cx);
     focus("settings-set-voice-pick", cx);
     press("enter", cx);
     press("left tab", cx);
@@ -294,4 +290,78 @@ fn the_hero_voices_have_the_drawer_with_its_box(cx: &mut TestAppContext) {
         (refused.value(), refused.description()),
         (Some("70%"), Some("25 to 100 only"))
     );
+}
+
+/// Types `digits` one by one into the box that has the keyboard, with a picture after each and `between` ms
+/// of the kit's clock between two.
+fn type_slowly(digits: &str, between: f64, cx: &mut VisualTestContext) {
+    for digit in digits.chars() {
+        cx.simulate_input(&digit.to_string());
+        frames(cx);
+        cx.update(|_, cx| Kit::of(cx).advance(between));
+        frames(cx);
+    }
+}
+
+fn clock(cx: &mut VisualTestContext, what: impl FnOnce(&Kit)) {
+    cx.update(|_, cx| what(&Kit::of(cx)));
+}
+
+/// Whatever of its arrival a panel has behind it when somebody begins to type into a box in it, from
+/// above or from the side, every digit stays.
+#[gpui::test]
+fn digits_typed_while_a_panel_comes_in_are_kept(cx: &mut TestAppContext) {
+    cx.update(|cx| Kit::install(cx, KitOptions::default()).expect("the kit"));
+    for from_the_side in [false, true] {
+        // past the end of the longest arrival, a picture at a time
+        for ms in (0..=320).step_by(16) {
+            for between in [0.0, 100.0] {
+                let (frame, cx) = &mut window(cx);
+                let mut with = model();
+                with.apply(Action::Part(GraphicsPart::Main));
+                with.apply(Action::Pick {
+                    id: "res".into(),
+                    value: "custom".into(),
+                });
+                let open = with.view();
+                let was = if from_the_side {
+                    Panel::Sound
+                } else {
+                    Panel::Graphics
+                };
+                with.apply(Action::Toggle(was));
+                let before = with.view();
+                with.apply(Action::Toggle(Panel::Graphics));
+                frame.update(cx, |frame, cx| {
+                    frame.shows(before);
+                    cx.notify();
+                });
+                frames(cx);
+                // as after a click: after a key nothing comes in, it is just there
+                clock(cx, |kit| {
+                    kit.pointer_down();
+                    kit.stop();
+                    kit.advance(2000.0);
+                });
+                frames(cx);
+                frame.update(cx, |frame, cx| {
+                    frame.shows(open);
+                    frame.played = Some(with);
+                    cx.notify();
+                });
+                frames(cx);
+                clock(cx, |kit| kit.advance(f64::from(ms)));
+                frames(cx);
+                focus("settings-set-res-width", cx);
+                type_slowly("1280", between, cx);
+                assert_eq!(
+                    focused(cx).value(),
+                    Some("1280"),
+                    "from the side: {from_the_side}, after {ms} ms, {between} ms between digits"
+                );
+                clock(cx, |kit| kit.run());
+                cx.update(|window, _| window.remove_window());
+            }
+        }
+    }
 }
