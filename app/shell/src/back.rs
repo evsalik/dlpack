@@ -36,11 +36,11 @@ pub struct Undo {
     pub blocked: String,
 }
 
-/// What "Remove everything" would do now.
 fn is_zero(n: &usize) -> bool {
     *n == 0
 }
 
+/// What "Remove everything" would do now.
 #[derive(Serialize, Debug, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct Remove {
