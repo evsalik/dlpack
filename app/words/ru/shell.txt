@@ -23,7 +23,6 @@ Deadlock is running. Close the game, then try again.	Deadlock запущен. З
 Not in a practice run.	Недоступно в тестовом режиме.
 Steam was not found.	Steam не найден.
 Only on Windows.	Только на Windows.
-This test build only installs into a practice folder.	Эта тестовая сборка ставит только в тестовую папку.
 # the game folder and the Start menu
 The game's files are missing in "{name}". Install Deadlock in Steam first.	В «{name}» нет файлов игры. Сначала установите Deadlock в Steam.
 "{name}" is not Deadlock's folder: there is no game\citadel in it.	«{name}» — не папка Deadlock: в ней нет game\citadel.
