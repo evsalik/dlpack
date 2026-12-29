@@ -1554,7 +1554,9 @@ fn distance_of(manifest: &Value, id: &str) -> Option<f64> {
 
 /// The such choice that the line `value` is.
 fn named_distance(manifest: &Value, value: &str) -> Option<String> {
-    let ids = named_distances(manifest).into_iter().map(|p| quality::text(p, "id"));
+    let ids = named_distances(manifest)
+        .into_iter()
+        .map(|p| quality::text(p, "id"));
     ids.into_iter()
         .find(|id| distance_of(manifest, id).is_some_and(|n| ps::same_value(&exact::text(n), value)))
 }

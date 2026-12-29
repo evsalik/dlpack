@@ -26,7 +26,11 @@ fn add_rows(m: &mut Value) {
     let far = row(
         "far",
         "off",
-        &["r_size_cull_threshold", "r_propsmaxdist", "citadel_camera_see_distance_max"],
+        &[
+            "r_size_cull_threshold",
+            "r_propsmaxdist",
+            "citadel_camera_see_distance_max",
+        ],
         vec![
             pos("half", "+6", far_lines("3.2", "600", "7000")),
             pos("off", "", far_lines("1.6", "600", "7000")),
@@ -91,7 +95,9 @@ fn gameinfo_bytes(pc: &Pc) -> Vec<u8> {
 
 fn value(pc: &Pc, name: &str) -> Option<String> {
     let text = String::from_utf8(gameinfo_bytes(pc)).unwrap();
-    gameinfo::values(Some(&text), &[name.to_string()]).get(name).cloned()
+    gameinfo::values(Some(&text), &[name.to_string()])
+        .get(name)
+        .cloned()
 }
 
 fn pick(s: &Setup, id: &str) -> String {
@@ -229,10 +235,26 @@ fn a_number_of_ones_own_installs_reads_back_and_goes_back() {
     let c = choices(&now);
     for (id, to, lines) in [
         // the lines that go with it are never the game's own, however near
-        ("far", "=1.8", [("r_size_cull_threshold", "0.88889"), ("r_propsmaxdist", "600")]),
-        ("far", "=0.7", [("r_size_cull_threshold", "2.28571"), ("r_propsmaxdist", "600")]),
-        ("smooth", "=90", [("r_particle_min_timestep", "0.01111"), ("r_farz", "6000")]),
-        ("fxfar", "=4200", [("r_particle_max_draw_distance", "4200"), ("r_farz", "6000")]),
+        (
+            "far",
+            "=1.8",
+            [("r_size_cull_threshold", "0.88889"), ("r_propsmaxdist", "600")],
+        ),
+        (
+            "far",
+            "=0.7",
+            [("r_size_cull_threshold", "2.28571"), ("r_propsmaxdist", "600")],
+        ),
+        (
+            "smooth",
+            "=90",
+            [("r_particle_min_timestep", "0.01111"), ("r_farz", "6000")],
+        ),
+        (
+            "fxfar",
+            "=4200",
+            [("r_particle_max_draw_distance", "4200"), ("r_farz", "6000")],
+        ),
         ("farz", "=4500", [("r_farz", "4500"), ("r_mapextents", "3500")]),
         ("farz", "=7500", [("r_farz", "7500"), ("r_mapextents", "3500")]),
     ] {
@@ -271,7 +293,10 @@ fn an_update_keeps_what_far_on_meant() {
         let now = session.setup("test");
         assert_eq!(pick(&now, "far"), far);
         installed(&mut session, &choices(&now));
-        assert!(before == gameinfo_bytes(&pc), "far {far}: a line of the file changed");
+        assert!(
+            before == gameinfo_bytes(&pc),
+            "far {far}: a line of the file changed"
+        );
     }
 }
 
@@ -289,10 +314,16 @@ fn values_of_the_players_own_stay_theirs() {
     let text = text
         .replace("r_size_cull_threshold \"1.6\"", "r_size_cull_threshold \"2.4\"")
         .replace("r_farz \"6000\"", "r_farz \"4550\"")
-        .replace("r_particle_max_draw_distance \"300000\"", "r_particle_max_draw_distance \"2550\"");
+        .replace(
+            "r_particle_max_draw_distance \"300000\"",
+            "r_particle_max_draw_distance \"2550\"",
+        );
     put(&path, text);
     let s = pc.session_with(pack.pack()).setup("test");
-    assert_eq!((pick(&s, "far"), pick(&s, "fxfar")), ("yours".into(), "yours".into()));
+    assert_eq!(
+        (pick(&s, "far"), pick(&s, "fxfar")),
+        ("yours".into(), "yours".into())
+    );
     assert_eq!(s.yours.get("far").map(String::as_str), Some("2.4"));
     assert_eq!(pick(&s, "farz"), "keep");
     let mut session = pc.session_with(pack.pack());
@@ -362,7 +393,10 @@ fn the_figures_of_the_rows_and_their_overlap() {
         (&[("farz", "default")], own),
         (&[("farz", "=9000")], line(0.0, own, 0.5)),
         // the largest gain in full, each further one by half
-        (&[("far", "half"), ("smooth", "30")], 100.0 * (1.06 * 1.04f64.sqrt() - 1.0)),
+        (
+            &[("far", "half"), ("smooth", "30")],
+            100.0 * (1.06 * 1.04f64.sqrt() - 1.0),
+        ),
         (&[("far", "on"), ("smooth", "30")], 100.0 * (0.94 * 1.04 - 1.0)),
     ];
     for (picks, percent) in cases {

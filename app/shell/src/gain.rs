@@ -124,7 +124,11 @@ impl InGame {
 /// What to multiply the plain product with, where `gains` overlap: the largest counts in full, every further one by
 /// the share `overlap`. Costs stay as they are. The window's model keeps the same rule.
 pub fn overlap_correction(gains: &[f64], overlap: f64) -> f64 {
-    let mut up: Vec<f64> = gains.iter().filter(|g| **g > 0.0).map(|g| 1.0 + g / 100.0).collect();
+    let mut up: Vec<f64> = gains
+        .iter()
+        .filter(|g| **g > 0.0)
+        .map(|g| 1.0 + g / 100.0)
+        .collect();
     up.sort_by(f64::total_cmp);
     let Some(largest) = up.pop() else { return 1.0 };
     let all: f64 = up.iter().product::<f64>();

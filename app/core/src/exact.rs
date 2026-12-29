@@ -146,19 +146,14 @@ impl Stretch {
 /// What was measured for the row `id`, as (shown number, percent against the recommended value), the smallest number
 /// first: the named choices with a figure in `figure`, and the stretch's `gains`, which have no name. The choice without
 /// a number counts at the end of the stretch while nothing was measured there.
-pub fn measured(
-    manifest: &Value,
-    id: &str,
-    figure: &dyn Fn(&str) -> Option<f64>,
-) -> Vec<(f64, f64)> {
+pub fn measured(manifest: &Value, id: &str, figure: &dyn Fn(&str) -> Option<f64>) -> Vec<(f64, f64)> {
     let Some(s) = of(manifest, id) else {
         return Vec::new();
     };
-    let mut points: Vec<(f64, f64)> = s
-        .at
-        .iter()
-        .filter_map(|(choice, n)| Some((*n, figure(choice)?)))
-        .collect();
+    let mut points: Vec<(f64, f64)> =
+        s.at.iter()
+            .filter_map(|(choice, n)| Some((*n, figure(choice)?)))
+            .collect();
     let entry = entries(manifest)
         .into_iter()
         .find(|e| eq_ci(&str_of(prop(e, "id")), id));
