@@ -1,21 +1,14 @@
 """Cuts the app's variable Archivo into the fixed files the window loads.
 
-    python3 mkfonts.py archivo-variable.woff2 . [GolosText[wght].ttf]
-
-Archivo has no Cyrillic letters. With the third argument, Golos Text's are added to the
-four word weights (README.md here says where that file comes from).
+    python3 mkfonts.py archivo-variable.woff2 .
 
 GPUI on Windows does not take a weight between the named ones (650) or a width from a
 variable font, so every weight and width the window uses is a file of its own, each
 with a family name of its own ("Archivo 650"). Needs fonttools and brotli.
 """
-import io
 import sys
 
-from fontTools.merge import Merger
-from fontTools.subset import Options, Subsetter
 from fontTools.ttLib import TTFont
-from fontTools.ttLib.scaleUpem import scale_upem
 from fontTools.varLib import instancer
 
 # (weight, width in per cent, family name)
@@ -27,56 +20,7 @@ CUTS = [
     (650, 78, "Archivo 650 Figures"),
 ]
 
-# Russian and its neighbours, and the number sign
-CYRILLIC = [*range(0x0400, 0x0460), 0x0490, 0x0491, 0x2116]
-# Golos Text's capitals are 700 high in 1000, Archivo's 686: its letters are drawn that much smaller.
-GOLOS_EM = 980
-
-
-def cyrillic(golos, weight, upem):
-    """Golos Text's Cyrillic letters at this weight, sized for Archivo's em."""
-    f = TTFont(golos)
-    f = instancer.instantiateVariableFont(f, {"wght": weight})
-    options = Options()
-    options.layout_features = ["kern", "mark", "mkmk"]
-    options.drop_tables += ["STAT", "vhea", "vmtx"]
-    options.name_IDs = [1, 2]
-    subsetter = Subsetter(options)
-    subsetter.populate(unicodes=CYRILLIC)
-    subsetter.subset(f)
-    scale_upem(f, GOLOS_EM)
-    f["head"].unitsPerEm = upem
-    out = io.BytesIO()
-    f.save(out)
-    return out.getvalue()
-
-
-def merged(font, golos, weight):
-    """`font` with the Cyrillic letters in it; names, sizes and line heights stay `font`'s."""
-    first = io.BytesIO()
-    font.save(first)
-    second = io.BytesIO(cyrillic(golos, weight, font["head"].unitsPerEm))
-    first.seek(0)
-    both = Merger().merge([first, second])
-    for table in ("name", "OS/2", "hhea", "head"):
-        kept = TTFont(io.BytesIO(first.getvalue()))[table]
-        if table == "head":
-            for box in ("xMin", "yMin", "xMax", "yMax"):
-                of = min if box.endswith("Min") else max
-                setattr(kept, box, of(getattr(kept, box), getattr(both["head"], box)))
-            both["head"] = kept
-        elif table == "name":
-            both["name"] = kept
-        elif table == "OS/2":
-            both["OS/2"] = kept
-        else:
-            for field in ("ascent", "descent", "lineGap"):
-                setattr(both["hhea"], field, getattr(kept, field))
-    return both
-
-
 src, out = sys.argv[1], sys.argv[2]
-golos = sys.argv[3] if len(sys.argv) > 3 else None
 for weight, width, family in CUTS:
     f = TTFont(src)
     f.flavor = None
@@ -103,9 +47,5 @@ for weight, width, family in CUTS:
     if "STAT" in f:
         del f["STAT"]
     name = family.lower().replace(" ", "-") + ".ttf"
-    # the figures' cut holds no words
-    if golos and width == 100:
-        f = merged(f, golos, weight)
-        f.recalcTimestamp = False
     f.save(f"{out}/{name}")
     print(name)
