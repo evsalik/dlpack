@@ -79,7 +79,8 @@ No music, quieter deaths, your own gun 5 dB quieter.	Без музыки, тиш
 No music in the menu, the Hideout or a match. Death sounds are quieter and your own gun is 5 dB quieter, so other sounds stand out more. Pausing, the end of a match and opening the shop are silent too. The short sounds for objectives stay.	Нет музыки в меню, убежище и матче. Звуки смерти тише, а ваше оружие тише на 5 дБ, поэтому остальные звуки лучше слышны. Пауза, конец матча и открытие магазина тоже без звука. Короткие сигналы целей остаются.
 Fewer sounds playing; too small to measure (estimate).	Играет меньше звуков; разница слишком мала для замера (оценка).
 
-# Kill sounds
+# Quake kill sounds
+Quake kill sounds	Звуки убийств из Quake
 Kill sounds	Звуки убийств
 Quake kill sounds.	Звуки убийств из Quake.
 The Quake announcer, in a female voice, calls first blood and kill streaks instead of the game's own sounds. Nothing on the screen changes.	Вместо игровых звуков первую кровь и серии убийств объявляет диктор из Quake женским голосом. На экране ничего не меняется.

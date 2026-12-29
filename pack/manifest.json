@@ -1,6 +1,6 @@
 {
   "title": "Deadlock Pack",
-  "version": "6.12.0 (2026-12-29)",
+  "version": "6.12.1 (2026-12-29)",
   "categories": [
     {
       "id": "qol",
@@ -327,7 +327,8 @@
     },
     {
       "file": "pak99_dir.vpk",
-      "name": "Kill sounds",
+      "name": "Quake kill sounds",
+      "was": "Kill sounds",
       "description": "The Quake announcer, in a female voice, calls first blood and kill streaks instead of the game's own sounds. Nothing on the screen changes.",
       "short": "The Quake announcer calls your kill streaks.",
       "default": false,

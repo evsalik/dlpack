@@ -1482,7 +1482,7 @@ fn recommended_and_started_with_are_two_things() {
     // a first install starts with the new picks
     let c = choices(&s);
     assert_eq!((c.thick.as_str(), c.flash.as_str()), ("1", "classic"));
-    assert_eq!(c.mods.get("Kill sounds"), Some(&false));
+    assert_eq!(c.mods.get("Quake kill sounds"), Some(&false));
 
     // a pack from before 6.6.0 says none of it
     said(&set, false);
@@ -1776,7 +1776,7 @@ fn a_view_of_the_pack_recognises_the_pc_like_the_full_pack() {
         c.snow = "falling".into();
         c.light = "game".into();
         c.textures = json!(1);
-        c.mods.insert("Kill sounds".into(), false);
+        c.mods.insert("Quake kill sounds".into(), false);
     });
     check(&pc, "other picks");
     check(
@@ -2864,7 +2864,7 @@ mod keeping {
         c.snow = "off".into();
         c.light = "game".into();
         c.bind = "on".into();
-        c.mods.insert("Kill sounds".into(), false);
+        c.mods.insert("Quake kill sounds".into(), false);
         c
     }
 
@@ -2975,7 +2975,7 @@ mod keeping {
         need_pack!();
         let _t = turn();
         let pc = Pc::new("picks");
-        let picks = json!({ "fov": 2.6, "mods": { "Kill sounds": false } });
+        let picks = json!({ "fov": 2.6, "mods": { "Quake kill sounds": false } });
         let mut session = pc.session();
         assert!(session.setup("test").last_picks.is_none());
         session.keep_picks(Some(&picks));
