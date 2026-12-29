@@ -779,6 +779,12 @@ impl Model {
             let d = p.by(&d.id).unwrap_or(d);
             rows.push(self.setting_row(d, Kind::Choice, told));
         }
+        // beside the pack's rows of choices, where its minimap row is
+        if topic == Topic::Mods
+            && let Some(d) = p.by("heroicons")
+        {
+            rows.push(self.setting_row(d, Kind::Choice, told));
+        }
         for m in p
             .mods
             .iter()

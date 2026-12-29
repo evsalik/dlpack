@@ -35,7 +35,7 @@ pub use exact::Exact;
 pub use flow::{Flow, State};
 pub use model::{Model, Ui};
 pub use pack::{Estimate, Group, Mod, Opt, PRESETS, Pack, Rec, Setting, Topic};
-pub use peek::folder_of;
+pub use peek::{folder_of, picture_folder};
 pub use picks::{Picks, YOURS_MIP};
 pub use setup::Setup;
 pub use val::Val;

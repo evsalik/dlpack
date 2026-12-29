@@ -77,6 +77,9 @@ pub struct Journal {
     pub maps: Vec<MapNote>,
     /// Folders that were not there before.
     pub made: Vec<PathBuf>,
+    /// The files of the player's own mods that this install switched off because they start so: a removal brings them
+    /// back. `None`: an app that did not note it.
+    pub off: Option<Vec<PathBuf>>,
 }
 
 fn text(v: &Value, key: &str) -> String {
@@ -106,12 +109,16 @@ impl Journal {
                 json!({ "path": ps::show(&f.path), "kind": kind, "was": was, "now": f.now })
             })
             .collect();
-        json!({
+        let mut out = json!({
             "format": 1, "pc": this_pc(), "build": self.build, "what": self.what, "pack": self.pack, "first": self.first,
             "mixed": self.mixed, "game": self.game, "prev": self.prev, "files": files,
             "maps": self.maps.iter().map(MapNote::to_json).collect::<Vec<_>>(),
             "made": self.made.iter().map(|p| ps::show(p)).collect::<Vec<_>>(),
-        })
+        });
+        if let Some(off) = &self.off {
+            out["off"] = off.iter().map(|p| ps::show(p)).collect::<Vec<_>>().into();
+        }
+        out
     }
 
     /// `None` for a note of a later app, or one that can't be read.
@@ -129,6 +136,10 @@ impl Journal {
                 now: Some(text(f, "now")).filter(|s| !s.is_empty()),
             });
         }
+        let paths = |key| {
+            let all = ps::list(ps::prop(v, key)).into_iter();
+            all.map(|p| PathBuf::from(ps::str_of(Some(p)))).collect()
+        };
         let mut maps = Vec::new();
         for m in ps::list(ps::prop(v, "maps")) {
             maps.push(MapNote::from_json(m)?);
@@ -144,10 +155,8 @@ impl Journal {
             prev: text(v, "prev"),
             files,
             maps,
-            made: ps::list(ps::prop(v, "made"))
-                .into_iter()
-                .map(|p| PathBuf::from(ps::str_of(Some(p))))
-                .collect(),
+            made: paths("made"),
+            off: ps::prop(v, "off").map(|_| paths("off")),
         })
     }
 
@@ -167,21 +176,32 @@ impl Journal {
         Journal::read(dir, UNDO).or_else(|| Journal::read(dir, UNDONE))
     }
 
-    /// Notes one file: its copy in `dir`, or none when it was not there. A file that is the same as before needs no
-    /// note.
-    pub fn note(&mut self, dir: &Path, path: &Path, kind: Kind, copy: Option<&Path>) -> Result<(), String> {
-        let was = match copy {
-            Some(copy) => Some((inside(dir, copy), sha(copy)?.unwrap_or_default())),
-            None => None,
-        };
-        let now = sha(path)?;
-        if was.as_ref().map(|(_, sha)| sha) != now.as_ref() {
-            self.files.push(FileNote {
-                path: path.to_path_buf(),
-                kind,
-                was,
-                now,
-            });
+    /// Notes files, each with its copy in `dir`, or none when it was not there. A file that is the same as before
+    /// needs no note.
+    pub fn note(
+        &mut self,
+        dir: &Path,
+        files: &[(PathBuf, Option<PathBuf>)],
+        kind: impl Fn(&Path) -> Kind,
+    ) -> Result<(), String> {
+        let looks: Vec<Option<&Path>> = files
+            .iter()
+            .flat_map(|(path, copy)| [copy.as_deref(), Some(path)])
+            .collect();
+        let mut shas = super::by_side(&looks, |p| p.map_or(Ok(None), sha)).into_iter();
+        for (path, copy) in files {
+            let (was, now) = (shas.next().unwrap_or(Ok(None))?, shas.next().unwrap_or(Ok(None))?);
+            let was = copy
+                .as_ref()
+                .map(|copy| (inside(dir, copy), was.unwrap_or_default()));
+            if was.as_ref().map(|(_, sha)| sha) != now.as_ref() {
+                self.files.push(FileNote {
+                    path: path.clone(),
+                    kind: kind(path),
+                    was,
+                    now,
+                });
+            }
         }
         Ok(())
     }
@@ -198,6 +218,11 @@ pub fn sha(path: &Path) -> Result<Option<String>, String> {
         return Ok(None);
     }
     digest::sha256(path).map(|h| Some(digest::hex(&h)))
+}
+
+/// `sha` of several files.
+pub fn shas<P: AsRef<Path> + Sync>(paths: &[P]) -> Vec<Result<Option<String>, String>> {
+    super::by_side(paths, |p| sha(p.as_ref()))
 }
 
 /// "2026-12-24_03-12-05", and for a second one in that second "2026-12-24_03-12-05_2".
@@ -544,4 +569,49 @@ pub fn clean(root: &Path, game: Option<&Path>, names: &[String]) -> Cleaned {
     }
     out.left = names.iter().filter(|n| root.join(n).exists()).count();
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_note_has_each_file_with_its_own_hashes_and_none_that_is_the_same() {
+        let dir = std::env::temp_dir().join(format!("dlp-note-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        // the first letter: what the file is now, the second: what its copy is, "-": not there
+        let files: Vec<(PathBuf, Option<PathBuf>)> = ["ab", "aa", "a-", "-b", "--", "ba"]
+            .iter()
+            .enumerate()
+            .map(|(i, text)| {
+                let (now, was) = (dir.join(format!("{i}")), dir.join(format!("{i} was")));
+                for (path, text) in [(&now, &text[..1]), (&was, &text[1..])] {
+                    if text != "-" {
+                        std::fs::write(path, text).unwrap();
+                    }
+                }
+                let copy = was.is_file().then_some(was);
+                (now, copy)
+            })
+            .collect();
+        let mut note = Journal::default();
+        note.note(&dir, &files, |_| Kind::Addon).unwrap();
+        let sha = |text: &str| digest::hex(&digest::sha256_of(text.as_bytes()));
+        let was = |i: usize, text: &str| Some((format!("{i} was"), sha(text)));
+        let want = [
+            (0, was(0, "b"), Some(sha("a"))),
+            (2, None, Some(sha("a"))),
+            (3, was(3, "b"), None),
+            (5, was(5, "a"), Some(sha("b"))),
+        ]
+        .map(|(i, was, now)| FileNote {
+            path: dir.join(format!("{i}")),
+            kind: Kind::Addon,
+            was,
+            now,
+        });
+        assert_eq!(note.files, want);
+        std::fs::remove_dir_all(dir).unwrap();
+    }
 }

@@ -415,6 +415,37 @@ fn settings() -> Vec<Setting> {
     ]
 }
 
+/// Hero icons on the minimap: the game's own setting, with the sizes seen in the game. The row is only there where
+/// the engine says where it stands, and the pack's lists recommend nothing for it.
+pub(crate) fn hero_icons() -> Setting {
+    let mut d = row(
+        "heroicons",
+        Topic::Mods,
+        "Hero icons on the minimap",
+        "How large the heroes are on the minimap. The game's own setting.",
+        vec![
+            opt(
+                "game",
+                "Game's own",
+                "Nothing is written: your setting in the game counts.",
+            ),
+            opt(
+                "small",
+                "Smaller",
+                "Others 5.5 instead of the game's 7, you 10 instead of 12.",
+            ),
+            opt(
+                "large",
+                "Larger",
+                "Others 9 instead of the game's 7, you 14 instead of 12.",
+            ),
+        ],
+    )
+    .start("game");
+    d.group = Some(Group::Qol);
+    d
+}
+
 fn mods() -> Vec<Mod> {
     use Group::{Fix, Fps, Qol};
     let m = |name: &str, group: Group, tip: &str, fps: &str, old: bool| Mod {

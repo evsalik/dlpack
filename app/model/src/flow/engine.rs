@@ -163,12 +163,19 @@ pub struct Undo {
 pub struct Remove {
     pub mods: usize,
     pub own: usize,
+    /// Own mods that an install switched off and that come back if the own mods are kept.
+    #[serde(skip_serializing_if = "is_zero")]
+    pub back: usize,
     pub sol: u64,
     pub sol_back: bool,
     pub size: u64,
     /// The autoexec.cfg from before the pack comes back whole.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub autoexec_back: bool,
+}
+
+fn is_zero(n: &usize) -> bool {
+    *n == 0
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Default)]

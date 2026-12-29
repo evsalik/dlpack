@@ -206,6 +206,13 @@ pub fn settle(path: &Path) -> Result<(), String> {
     done
 }
 
+/// `settle` for several files. They wait for the disk together, not one after the other.
+pub fn settle_all<P: AsRef<Path> + Sync>(paths: &[P]) -> Result<(), String> {
+    super::by_side(paths, |p| settle(p.as_ref()))
+        .into_iter()
+        .collect()
+}
+
 pub fn length(path: &Path) -> Result<u64, String> {
     fs::metadata(path).map(|m| m.len()).map_err(|e| explain(path, e))
 }
