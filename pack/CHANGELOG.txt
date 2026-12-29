@@ -1,3 +1,6 @@
+6.12.1 (29 Dec)
+- Kill sounds is now called Quake kill sounds
+
 6.12.0 (29 Dec)
 - No music and Kill sounds are on the Sound tab
 - Souls missing for Quickbuy, Parry seconds and the Bhop guide are under Extras (app 2.4.0)
