@@ -3667,10 +3667,10 @@ fn an_exact_draw_distance_stays() {
         *reply.gain.unwrap()
     };
 
-    // between 6000 and the game's own: it counts with the smaller figure, which is nothing
+    // between 6000 and the game's own: a quarter of the way, so a quarter of its figure
     c.farz = "=7500".into();
     let g = gain(&mut session, &c);
-    assert_eq!(rows(&g), ["settings Draw distance -0.0291"]);
+    assert_eq!(rows(&g), ["settings Draw distance -0.0073"]);
     assert_eq!(game_lines(&pc, ["r_farz", "r_mapextents"]), ["7500", "3500"]);
     let seven = |session: &Session| assert_eq!(choices(&session.setup("test")).farz, "=7500");
 
@@ -3785,7 +3785,7 @@ fn an_exact_value_of_a_control_is_written_and_stays() {
     c.see.insert("enemies".into(), "=24".into());
     let reply = install(&mut session, &c);
     assert!(reply.ok, "{}", reply.why);
-    // between the pack's own, without a figure, and the game's: the smaller of the two
+    // between the pack's own and the game's: on the straight line, 3/8 of the way
     let gain = reply.gain.unwrap();
     let name = |id: &str| {
         let manifest = manifest_of(&set.pack());
@@ -3793,7 +3793,7 @@ fn an_exact_value_of_a_control_is_written_and_stays() {
         let control = controls.iter().find(|x| x["id"] == id).unwrap();
         control["name"].as_str().unwrap().to_string()
     };
-    assert_eq!(rows(&gain), [format!("settings {} -0.06", name("far"))]);
+    assert_eq!(rows(&gain), [format!("settings {} -0.0225", name("far"))]);
     assert_eq!(game_lines(&pc, far), ["1.3", "600"]);
     assert_eq!(game_lines(&pc, net), ["1", "13"]);
 
