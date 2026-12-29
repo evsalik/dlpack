@@ -1,7 +1,7 @@
 //! The picture behind a row's eye: which rows have one and what is left and right.
 
 use dlpack_model::view::{RowKey, Sides};
-use dlpack_model::{Action, Model, Panel, Pictures, Setup};
+use dlpack_model::{Action, Model, Panel, Pictures, Setup, Val};
 use serde_json::{Value, json};
 
 /// The engine's own answer for a made-up PC: pack 6.6.1 installed as recommended at 1920×1080, or never installed.
@@ -472,4 +472,93 @@ fn each_place_says_where_its_line_starts() {
     // one picture alone has no line
     m.apply(Action::Toggle(Panel::Graphics));
     assert_eq!(line(&m, &row("fov")), None);
+}
+
+/// The pack's own rows of choices: a mod with choices of its own ("opt:<name>"), and the headshot flash.
+fn with_choice_rows(installed: bool) -> Model {
+    model(installed, |s| {
+        s["choiceMods"].as_array_mut().unwrap().push(json!({
+            "mod": "Minimap icon size", "id": "opt:Minimap icon size", "name": "Minimap icon size", "about": "",
+            "more": "", "tab": "mods", "group": "", "rec": "off", "recommended": false, "base": "large", "off": true,
+            "options": [
+                {"id": "off", "label": "Game's own", "tip": ""},
+                {"id": "large", "label": "Larger", "tip": ""},
+                {"id": "small", "label": "Smaller", "tip": ""},
+            ],
+        }));
+    })
+}
+
+const SIZES: &str = "opt:Minimap icon size";
+
+fn both(model: &Model, key: &RowKey) -> (String, Option<String>, String) {
+    let s = model.sides(key).unwrap();
+    (s.left.to_string(), s.right.map(|r| r.to_string()), s.folder)
+}
+
+#[test]
+fn a_mod_with_choices_has_its_pictures_under_the_mods_name() {
+    for installed in [false, true] {
+        let mut m = with_choice_rows(installed);
+        assert_eq!(m.eye(&row(SIZES)), None, "no pictures, no eye");
+        m.apply(Action::Pictures(
+            serde_json::from_value(json!({"mod-minimap-icon-size": ["off", "large", "small"]})).unwrap(),
+        ));
+        assert_eq!(m.eye(&row(SIZES)), Some(false), "installed {installed}");
+        // left is the game's own, whatever choice stands last
+        assert_eq!(
+            both(&m, &row(SIZES)),
+            ("off".into(), Some("small".into()), "mod-minimap-icon-size".into())
+        );
+    }
+}
+
+#[test]
+fn the_picked_choice_stands_on_the_right_and_the_line_and_places_count() {
+    let mut m = with_choice_rows(false);
+    m.apply(Action::Pick {
+        id: SIZES.to_string(),
+        value: Val::text("large"),
+    });
+    m.apply(Action::Pictures(
+        serde_json::from_value(json!({
+            "mod-minimap-icon-size": ["off", "large", "small"],
+            "mod-minimap-icon-size--2": ["off", "large", "small"],
+        }))
+        .unwrap(),
+    ));
+    m.apply(Action::LineStarts(
+        [("mod-minimap-icon-size".to_string(), 80)].into(),
+    ));
+    m.apply(Action::PlaceNames(
+        [(
+            "mod-minimap-icon-size".to_string(),
+            vec!["Near".to_string(), "Far".to_string()],
+        )]
+        .into(),
+    ));
+    let s = m.sides(&row(SIZES)).unwrap();
+    assert_eq!(s.right.map(|r| r.to_string()), Some("large".to_string()));
+    assert_eq!(s.line, Some(80));
+}
+
+#[test]
+fn pictures_without_the_games_own_give_no_eye() {
+    let mut m = with_choice_rows(false);
+    m.apply(Action::Pictures(
+        serde_json::from_value(json!({"mod-minimap-icon-size": ["large", "small"]})).unwrap(),
+    ));
+    assert_eq!(m.eye(&row(SIZES)), None);
+}
+
+#[test]
+fn the_headshot_flash_starts_from_the_games_own() {
+    let mut m = model(false, |_| {});
+    m.apply(Action::Pictures(
+        serde_json::from_value(json!({"flash": ["off", "full", "classic"]})).unwrap(),
+    ));
+    assert_eq!(
+        m.sides(&row("flash")).map(|s| s.left.to_string()),
+        Some("off".to_string())
+    );
 }
