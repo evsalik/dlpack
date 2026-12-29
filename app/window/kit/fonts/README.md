@@ -6,8 +6,8 @@ width the window uses, by `mkfonts.py` here. Each file is a family of its own: `
 
 Archivo has no Cyrillic letters. The four word weights also hold those of Golos Text, drawn at 98 % so that
 capitals are as high as Archivo's. They come from `ofl/golostext/GolosText[wght].ttf` of
-https://github.com/google/fonts (sha256 `7beaf350d662e9304e61f0781d90ff340ed013c04b2e56607a160db444be2a4c`),
-given to `mkfonts.py` as its third argument. Golos Text is Copyright 2019 The Golos Text Project Authors, under
+https://github.com/google/fonts (sha256 `7beaf350d662e9304e61f0781d90ff340ed013c04b2e56607a160db444be2a4c`).
+Golos Text is Copyright 2019 The Golos Text Project Authors, under
 the SIL Open Font License 1.1 too, and names no Reserved Font Name; neither does Archivo.
 
 Why files and not the variable font: on Windows the toolkit does not take a weight between the named ones
