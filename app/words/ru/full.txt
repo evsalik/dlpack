@@ -163,6 +163,9 @@ Your autoexec.cfg from before the pack	Ваш autoexec.cfg, каким он бы
 Your keybinds and your own lines in autoexec.cfg	Ваши бинды и ваши строки в autoexec.cfg
 They stay and keep loading	Остаются и продолжают загружаться
 They go to the backup too	Тоже уйдут в резервную копию
+They stay, and those the install switched off come back	Остаются, а отключённые при установке вернутся
+Those the install switched off come back	Отключённые при установке вернутся
+They stay in the backup	Останутся в резервной копии
 A copy of about {room} is made first, so you can undo this	Сначала будет сохранена копия, около {room}, чтобы это можно было отменить
 Keep your own mods	Оставить мои моды
 The pack is out	Пак удалён

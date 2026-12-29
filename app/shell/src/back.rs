@@ -37,11 +37,18 @@ pub struct Undo {
 }
 
 /// What "Remove everything" would do now.
+fn is_zero(n: &usize) -> bool {
+    *n == 0
+}
+
 #[derive(Serialize, Debug, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct Remove {
     pub mods: usize,
     pub own: usize,
+    /// Own mods that an install switched off and that come back if the own mods are kept.
+    #[serde(skip_serializing_if = "is_zero")]
+    pub back: usize,
     pub sol: u64,
     pub sol_back: bool,
     pub size: u64,
@@ -199,6 +206,7 @@ pub fn going_back(session: &mut Session) -> GoingBack {
         remove: ways.remove.map(|r| Remove {
             mods: r.mods,
             own: r.own,
+            back: r.back,
             sol: r.sol,
             sol_back: r.sol_back,
             size: r.size,

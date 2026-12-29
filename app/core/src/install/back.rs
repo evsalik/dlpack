@@ -3,6 +3,8 @@
 use super::journal::{self, Cleaned, FileNote, FirstCopy, Journal, Kind};
 use super::mapback::{self, MapNote, Places};
 use super::swap::{self, Broken, Change, Want};
+use super::switched_off;
+pub use super::switched_off::{OFF_BACK, OFF_LOST, OFF_MOVED};
 use super::{Event, Options, backup, cut, digest, fsops, log_error, log_line};
 use crate::addons::SlotKind;
 use crate::context::Context;
@@ -39,6 +41,8 @@ pub struct RemoveWay {
     pub mods: usize,
     /// The player's own mods.
     pub own: usize,
+    /// Own mods that an install switched off and that come back if the own mods are kept.
+    pub back: usize,
     /// Bytes of Project Sol's maps, which are not copied.
     pub sol: u64,
     /// The saved download can bring them back.
@@ -354,10 +358,30 @@ fn removal(ctx: &Context, manifest: &Value, env: &Env, keep_own: bool) -> Option
         }
     }
 
+    // the own mods that an install switched off come back, over a file of the pack's where one has their name
+    let off = if keep_own {
+        switched_off::find(ctx, manifest, env)
+    } else {
+        Default::default()
+    };
+    for c in off.files {
+        files.retain(|f| f.path != c.path);
+        files.push(c);
+    }
+    if off.mods > 0 {
+        notes.push(OFF_BACK.into());
+    }
+    if off.moved {
+        notes.push(OFF_MOVED.into());
+    }
+    if off.lost {
+        notes.push(OFF_LOST.into());
+    }
+
     // gameinfo.gi: Valve's own, with the lines for the player's own mods if any stay
     let have = std::fs::read(&ctx.gameinfo_path).unwrap_or_default();
     let (mut text, current) = valves_own(ctx, env, &have);
-    if keep_own && of(SlotKind::Foreign).next().is_some() {
+    if keep_own && (of(SlotKind::Foreign).next().is_some() || off.mods > 0) {
         match valve::with_addons(&ps::decode(&text)) {
             Some(with) => text = with.into_bytes(),
             None => notes
@@ -484,6 +508,7 @@ fn removal(ctx: &Context, manifest: &Value, env: &Env, keep_own: bool) -> Option
     let way = RemoveWay {
         mods: of(SlotKind::Pack).count(),
         own: of(SlotKind::Foreign).count(),
+        back: off.mods,
         sol: maps.iter().map(|r| r.bytes).sum(),
         sol_back: false,
         size: files.iter().filter_map(|c| fsops::length(&c.path).ok()).sum(),
@@ -829,21 +854,36 @@ pub fn remove(
                 },
                 ..Journal::bare("removal", prev.clone())
             };
-            let files: Vec<&Path> = r.files.iter().map(|c| c.path.as_path()).collect();
-            let copies = copy_first(ctx, &dir, &files)?;
+            let there: Vec<&Path> = r
+                .files
+                .iter()
+                .map(|c| c.path.as_path())
+                .filter(|p| p.is_file())
+                .collect();
+            let mut copies = copy_first(ctx, &dir, &there)?.into_iter();
             let mut put = Vec::new();
-            for (c, (copy, sha)) in r.files.iter().zip(copies) {
-                seen.push((c.path.clone(), Some(sha.clone())));
+            let mut new = Vec::new();
+            for c in &r.files {
+                let was = if there.contains(&c.path.as_path()) {
+                    copies.next()
+                } else {
+                    new.push(c.path.clone());
+                    None
+                };
+                seen.push((c.path.clone(), was.as_ref().map(|(_, sha)| sha.clone())));
+                if let Some((copy, _)) = &was {
+                    put.push((copy.clone(), c.path.clone()));
+                }
                 note.files.push(FileNote {
                     path: c.path.clone(),
                     kind: kind_of(ctx, &c.path),
-                    was: Some((journal::inside(&dir, &copy), sha)),
+                    was: was.map(|(copy, sha)| (journal::inside(&dir, &copy), sha)),
                     now: match &c.want {
                         Want::Bytes(b) => Some(digest::hex(&digest::sha256_of(b))),
+                        Want::Copy(_, sha) => Some(sha.clone()),
                         _ => None,
                     },
                 });
-                put.push((copy, c.path.clone()));
             }
             let record = maps::read_map_record(&ctx.citadel);
             for row in &r.maps {
@@ -859,7 +899,7 @@ pub fn remove(
                     want: Want::Gone,
                 });
             }
-            backup::write_how_to(&dir, "taking the pack out", &put, &[], &[])?;
+            backup::write_how_to(&dir, "taking the pack out", &put, &new, &[])?;
             // before anything changes: should this be cut off, nothing has changed yet and there is nothing to undo
             note.write(&dir, journal::UNDO)?;
             journal::copied(&dir)

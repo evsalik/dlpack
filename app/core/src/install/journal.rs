@@ -77,6 +77,9 @@ pub struct Journal {
     pub maps: Vec<MapNote>,
     /// Folders that were not there before.
     pub made: Vec<PathBuf>,
+    /// The files of the player's own mods that this install switched off because they start so: a removal brings them
+    /// back. `None`: an app that did not note it.
+    pub off: Option<Vec<PathBuf>>,
 }
 
 fn text(v: &Value, key: &str) -> String {
@@ -106,12 +109,16 @@ impl Journal {
                 json!({ "path": ps::show(&f.path), "kind": kind, "was": was, "now": f.now })
             })
             .collect();
-        json!({
+        let mut out = json!({
             "format": 1, "pc": this_pc(), "build": self.build, "what": self.what, "pack": self.pack, "first": self.first,
             "mixed": self.mixed, "game": self.game, "prev": self.prev, "files": files,
             "maps": self.maps.iter().map(MapNote::to_json).collect::<Vec<_>>(),
             "made": self.made.iter().map(|p| ps::show(p)).collect::<Vec<_>>(),
-        })
+        });
+        if let Some(off) = &self.off {
+            out["off"] = off.iter().map(|p| ps::show(p)).collect::<Vec<_>>().into();
+        }
+        out
     }
 
     /// `None` for a note of a later app, or one that can't be read.
@@ -129,6 +136,10 @@ impl Journal {
                 now: Some(text(f, "now")).filter(|s| !s.is_empty()),
             });
         }
+        let paths = |key| {
+            let all = ps::list(ps::prop(v, key)).into_iter();
+            all.map(|p| PathBuf::from(ps::str_of(Some(p)))).collect()
+        };
         let mut maps = Vec::new();
         for m in ps::list(ps::prop(v, "maps")) {
             maps.push(MapNote::from_json(m)?);
@@ -144,10 +155,8 @@ impl Journal {
             prev: text(v, "prev"),
             files,
             maps,
-            made: ps::list(ps::prop(v, "made"))
-                .into_iter()
-                .map(|p| PathBuf::from(ps::str_of(Some(p))))
-                .collect(),
+            made: paths("made"),
+            off: ps::prop(v, "off").map(|_| paths("off")),
         })
     }
 

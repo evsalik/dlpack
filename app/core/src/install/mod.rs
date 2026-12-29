@@ -16,6 +16,7 @@ mod mapback;
 mod psjson;
 mod sol;
 mod swap;
+mod switched_off;
 mod time_left;
 
 use crate::context::Context;
@@ -625,6 +626,7 @@ impl Run<'_> {
             game: ps::show(&ctx.game_path),
             maps,
             made: record.made.clone(),
+            off: Some(switched_off::by(ctx, self.plan)),
             ..journal::Journal::bare("install", record.prev.clone())
         };
         note.note(&record.dir, &record.touched(), |path| back::kind_of(ctx, path))?;

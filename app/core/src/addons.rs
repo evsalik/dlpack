@@ -630,6 +630,34 @@ pub struct Move {
     pub to: PathBuf,
 }
 
+/// Whether a mod of the player's own starts switched off when the player does not touch its switch. With the pack in
+/// the game it was kept or put there by the player, so only a file that can't be read does.
+pub fn starts_off(s: &Slot, installed: bool) -> bool {
+    let under = |folder: &str| {
+        s.paths.keys().any(|p| {
+            p.split_once('/')
+                .is_some_and(|(first, _)| ps::eq_ci(first, folder))
+        })
+    };
+    !s.readable
+        || (!installed
+            && (under("scripts") || under("maps") || (under("panorama") && !s.pack_overlap.is_empty())))
+}
+
+/// A number for a mod that can't stay on `from`: the first free one of 40-49, else the nearest free one.
+pub fn free_slot(
+    from: i32,
+    pack_slots: &std::collections::HashSet<i32>,
+    taken: &std::collections::HashSet<i32>,
+) -> Option<i32> {
+    let free = |c: i32| !pack_slots.contains(&c) && !taken.contains(&c);
+    (40..=49).find(|&c| free(c)).or_else(|| {
+        (1..=98)
+            .flat_map(|d| [from + d, from - d])
+            .find(|&c| (1..=99).contains(&c) && free(c))
+    })
+}
+
 /// A pack mod that changes some of the same game files as a kept mod of the player's.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Conflict {
@@ -741,13 +769,7 @@ pub fn plan_addons(
     // A mod on a number the pack uses moves to the first free number of 40-49, else to the nearest free one.
     for i in to_move {
         let row = &mut plan.foreign[i];
-        let free = |c: i32| !pack_slots.contains(&c) && !taken.contains(&c);
-        let new = (40..=49).find(|&c| free(c)).or_else(|| {
-            (1..=98)
-                .flat_map(|d| [row.slot + d, row.slot - d])
-                .find(|&c| (1..=99).contains(&c) && free(c))
-        });
-        let Some(new) = new else {
+        let Some(new) = free_slot(row.slot, &pack_slots, &taken) else {
             plan.errors.push(format!(
                 "There is no free number in the addons folder for your {}. Untick one of your mods.",
                 row.name

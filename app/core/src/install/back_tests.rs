@@ -1,4 +1,5 @@
 //! Undo, removal and the clearing of backups on made-up game folders, after real installs of a made-up pack.
+use super::back::{OFF_BACK, OFF_LOST, OFF_MOVED};
 use super::*;
 use crate::context;
 use crate::download::{Downloader, Response};
@@ -3263,4 +3264,205 @@ fn a_players_mod_with_a_wrong_checksum_stays() {
     put(&pc.citadel("addons/pak01_dir.vpk"), &own);
     pc.start_again();
     assert_eq!(std::fs::read(pc.citadel("addons/pak01_dir.vpk")).unwrap(), own);
+}
+
+/// A mod of the player's own that starts switched off: it changes game data.
+fn scripts_mod(body: &str) -> Vec<u8> {
+    vpk(&[("scripts/abilities.vdata_c", body.as_bytes())])
+}
+
+impl Pc {
+    fn addon(&self, name: &str) -> PathBuf {
+        self.citadel("addons").join(name)
+    }
+    /// A player with a mod that the install switches off, on a number the pack does not use.
+    fn with_off_mod(tag: &str) -> Pc {
+        let pc = Pc::new(tag);
+        put(&pc.addon("pak30_dir.vpk"), scripts_mod("30"));
+        put(&pc.addon("pak30_000.vpk"), "the other part");
+        pc
+    }
+    fn back(&self, name: &str) -> Option<Vec<u8>> {
+        std::fs::read(self.addon(name)).ok()
+    }
+    /// The backup of the install that switched it off.
+    fn first_backup(&self) -> PathBuf {
+        self.env.backup_root.join(&self.backups()[0])
+    }
+}
+
+fn off_is_back(pc: &Pc) {
+    assert_eq!(pc.back("pak30_dir.vpk"), Some(scripts_mod("30")));
+    assert_eq!(pc.back("pak30_000.vpk").as_deref(), Some(&b"the other part"[..]));
+}
+
+/// The note as an app from before this one wrote it.
+fn as_an_older_app(dir: &Path) {
+    let file = dir.join(journal::UNDO);
+    let mut note: Value = serde_json::from_str(&std::fs::read_to_string(&file).unwrap()).unwrap();
+    note.as_object_mut().unwrap().remove("off");
+    std::fs::write(file, note.to_string()).unwrap();
+}
+
+#[test]
+fn a_mod_the_install_switched_off_comes_back_at_a_removal() {
+    let pc = Pc::with_off_mod("off");
+    pc.install(|_| {});
+    assert_eq!(pc.back("pak30_dir.vpk"), None);
+    let way = pc.ways().remove.unwrap();
+    assert_eq!((way.own, way.back), (1, 1));
+    let went = ok(pc.remove(true));
+    off_is_back(&pc);
+    assert!(went.notes.contains(&OFF_BACK.to_string()), "{:?}", went.notes);
+    let gameinfo = std::fs::read_to_string(pc.citadel("gameinfo.gi")).unwrap();
+    assert!(gameinfo.contains("citadel/addons"));
+}
+
+#[test]
+fn one_on_a_pack_number_comes_back_under_its_own_name() {
+    let pc = Pc::new("offpack");
+    put(&pc.addon("pak02_dir.vpk"), scripts_mod("02"));
+    pc.install(|_| {});
+    assert_ne!(pc.back("pak02_dir.vpk"), Some(scripts_mod("02")));
+    ok(pc.remove(true));
+    assert_eq!(pc.back("pak02_dir.vpk"), Some(scripts_mod("02")));
+}
+
+#[test]
+fn it_comes_back_after_an_update_of_the_pack_too() {
+    for older in [false, true] {
+        let pc = Pc::with_off_mod("offupdate");
+        pc.install(|_| {});
+        if older {
+            as_an_older_app(&pc.first_backup());
+        }
+        pc.install(|w| w.ticked = Default::default());
+        ok(pc.remove(true));
+        off_is_back(&pc);
+    }
+}
+
+#[test]
+fn a_mod_the_player_switched_off_stays_off() {
+    for older in [false, true] {
+        let pc = Pc::new("chosen");
+        put(&pc.addon("pak30_dir.vpk"), skin("haze"));
+        pc.install(|w| {
+            w.keep_foreign.insert("pak30_dir.vpk", false);
+        });
+        if older {
+            as_an_older_app(&pc.first_backup());
+        }
+        assert_eq!(pc.ways().remove.unwrap().back, 0);
+        ok(pc.remove(true));
+        assert_eq!(pc.back("pak30_dir.vpk"), None);
+    }
+}
+
+#[test]
+fn without_keep_your_own_mods_it_stays_in_the_backup() {
+    let pc = Pc::with_off_mod("offgo");
+    pc.install(|_| {});
+    ok(pc.remove(false));
+    assert_eq!(pc.back("pak30_dir.vpk"), None);
+    assert_eq!(pc.back("pak30_000.vpk"), None);
+}
+
+#[test]
+fn where_the_name_is_taken_it_comes_back_on_a_free_number() {
+    let pc = Pc::with_off_mod("offtaken");
+    pc.install(|_| {});
+    put(&pc.addon("pak30_dir.vpk"), skin("new"));
+    let went = ok(pc.remove(true));
+    assert_eq!(pc.back("pak30_dir.vpk"), Some(skin("new")));
+    // (40 is where the install moved the player's skin)
+    assert_eq!(pc.back("pak41_dir.vpk"), Some(scripts_mod("30")));
+    assert_eq!(pc.back("pak41_000.vpk").as_deref(), Some(&b"the other part"[..]));
+    assert!(went.notes.contains(&OFF_MOVED.to_string()), "{:?}", went.notes);
+}
+
+#[test]
+fn one_the_player_has_put_back_is_not_there_twice() {
+    let pc = Pc::with_off_mod("offtwice");
+    pc.install(|_| {});
+    put(&pc.addon("pak35_dir.vpk"), scripts_mod("30"));
+    put(&pc.addon("pak35_000.vpk"), "the other part");
+    assert_eq!(pc.ways().remove.unwrap().back, 0);
+    ok(pc.remove(true));
+    assert_eq!(pc.back("pak30_dir.vpk"), None);
+    assert_eq!(pc.back("pak35_dir.vpk"), Some(scripts_mod("30")));
+}
+
+#[test]
+fn a_backup_copy_that_is_missing_or_changed_is_left_out() {
+    for gone in [true, false] {
+        let pc = Pc::with_off_mod("offlost");
+        put(&pc.addon("pak31_dir.vpk"), scripts_mod("31"));
+        pc.install(|_| {});
+        let copy = pj(&pc.first_backup(), "game\\citadel\\addons\\pak30_000.vpk");
+        if gone {
+            std::fs::remove_file(copy).unwrap();
+        } else {
+            std::fs::write(copy, "something else").unwrap();
+        }
+        assert_eq!(pc.ways().remove.unwrap().back, 1);
+        let went = ok(pc.remove(true));
+        // all of a mod's files or none
+        assert_eq!(pc.back("pak30_dir.vpk"), None);
+        assert_eq!(pc.back("pak30_000.vpk"), None);
+        assert_eq!(pc.back("pak31_dir.vpk"), Some(scripts_mod("31")));
+        assert!(went.notes.contains(&OFF_LOST.to_string()), "{:?}", went.notes);
+    }
+}
+
+#[test]
+fn an_undo_of_the_removal_takes_it_out_again_and_a_second_removal_brings_it_back() {
+    let pc = Pc::with_off_mod("offundo");
+    pc.install(|_| {});
+    let installed = pc.files();
+    ok(pc.remove(true));
+    ok(pc.undo());
+    same(&pc.files(), &installed);
+    ok(pc.remove(true));
+    off_is_back(&pc);
+    let removed = pc.files();
+    // and there is nothing to remove twice
+    let went = pc.remove(true);
+    assert!(!went.ok && went.untouched);
+    same(&pc.files(), &removed);
+}
+
+#[test]
+fn an_install_that_was_undone_says_nothing_about_it() {
+    let pc = Pc::new("offundone");
+    put(&pc.addon("pak30_dir.vpk"), scripts_mod("30"));
+    pc.install(|_| {});
+    ok(pc.undo());
+    // the player takes the mod away, and installs again
+    std::fs::remove_file(pc.addon("pak30_dir.vpk")).unwrap();
+    pc.install(|_| {});
+    assert_eq!(pc.ways().remove.unwrap().back, 0);
+    ok(pc.remove(true));
+    assert_eq!(pc.back("pak30_dir.vpk"), None);
+}
+
+#[test]
+fn a_removal_cut_off_half_way_takes_it_back_out_and_brings_it_the_next_time() {
+    let pc = Pc::with_off_mod("offcut");
+    pc.install(|_| {});
+    let installed = pc.files();
+    hooks::set(|what, p| {
+        if what == "move" && p.to_string_lossy().contains("pak30") {
+            panic!("the program ends")
+        } else {
+            Ok(())
+        }
+    });
+    let run = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| pc.remove(true)));
+    hooks::clear();
+    assert!(run.is_err());
+    assert!(back::recover(&pc.env, None).unwrap());
+    same(&pc.files(), &installed);
+    ok(pc.remove(true));
+    off_is_back(&pc);
 }
