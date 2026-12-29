@@ -272,7 +272,7 @@ pub struct GainView {
     /// "" when it changed nothing: then there is no number, no sign and no `words`, and `beside` stands in the
     /// figure's place.
     pub figure: String,
-    /// Under the figure: "FPS from this install", and "1% low about +3%" on a second line when that is known.
+    /// Under the figure: "FPS from this install", and "Slowest moments +3%" on a second line when that is known.
     pub words: Vec<Piece>,
     /// "FPS is as before", when there is no figure. Empty with one.
     pub beside: Vec<Piece>,
@@ -328,11 +328,14 @@ mod tests {
             "Close Deadlock, then try again. Open log Copy details"
         );
         let line = [
-            Piece::text("Install puts it back."),
+            Piece::text("Usual after a game update. Install puts it back."),
             log.clone(),
             Piece::text("."),
         ];
-        assert_eq!(plain(&line), "Install puts it back. Open log.");
+        assert_eq!(
+            plain(&line),
+            "Usual after a game update. Install puts it back. Open log."
+        );
         let line = [log, Piece::text("or"), Piece::One(vec![details])];
         assert_eq!(plain(&line), "Open log or Copy details");
     }

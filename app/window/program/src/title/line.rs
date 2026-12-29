@@ -295,7 +295,7 @@ mod tests {
         said.heard(&told("checking", "Checking"), 100.0, false);
         assert_eq!(said.coming(100.0), Some(0.0));
         assert!(said.coming(190.0).is_some_and(|share| share > 0.9 && share < 1.0));
-        assert_eq!(said.coming(280.0), None);
+        assert_eq!(said.coming(300.0), None);
         said.heard(&told("downloading", "Pack 6.8.0 0%"), 1000.0, false);
         assert!(said.coming(1000.0).is_some());
         said.heard(&told("downloading", "Pack 6.8.0 1%"), 1300.0, false);

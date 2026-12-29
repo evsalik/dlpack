@@ -421,7 +421,7 @@ fn the_last_picks_come_back() {
     assert!(part(&p).expect("a part").mine);
     p.press("Drop them");
     assert_eq!(see(&p), ["off"; 4]);
-    assert_eq!(p.heading(), "Your setup is ready");
+    assert_eq!(p.heading(), "The pack is in your game");
 }
 
 /// switches.js 9: when all of them are things that are gone, no picks are back.
@@ -429,7 +429,7 @@ fn the_last_picks_come_back() {
 fn last_picks_that_are_all_gone() {
     let last = json!({"ext": "default", "see": {"gone": "on"}});
     let p = Page::with(with(setup(Who::Same), json!({"lastPicks": last})));
-    assert_eq!(p.heading(), "Your setup is ready");
+    assert_eq!(p.heading(), "The pack is in your game");
 }
 
 /// switches.js 9: the game was updated and dropped the pack, then the app restarted into a new version. The
@@ -445,7 +445,10 @@ fn an_update_of_the_app_after_one_of_the_game() {
     let mut p = Page::empty();
     p.load_after_restart(dropped.clone(), old);
     assert_eq!(p.heading(), "The pack is switched off");
-    assert_eq!(p.sub(), "Install puts it back. 1 change from recommended");
+    assert_eq!(
+        p.sub(),
+        "Usual after a game update. Install puts it back. 1 change from recommended"
+    );
     assert_eq!(see(&p), ["on", "off", "off", "off"]);
     assert_eq!(kept(&mut p).flatten(), None);
     let after = p.installed(dropped);
@@ -455,5 +458,5 @@ fn an_update_of_the_app_after_one_of_the_game() {
     ));
     p.wait(1000).press("Change something");
     assert_eq!(see(&p), ["on", "off", "off", "off"]);
-    assert_eq!(p.heading(), "Your setup is ready");
+    assert_eq!(p.heading(), "The pack is in your game");
 }

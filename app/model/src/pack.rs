@@ -140,6 +140,9 @@ pub struct Setting {
     /// What a first install starts with.
     pub start: Val,
     pub rec: Rec,
+    /// The choice that is Deadlock's own value, where that is known and its label does not say so already.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stock: Option<Val>,
     pub opts: Vec<Opt>,
     /// Only shown while the row named first is set to the second ("light", "sol").
     pub only: Option<(String, String)>,
@@ -162,6 +165,9 @@ pub struct Setting {
     pub cost: f64,
     /// The gain of a switch, as a row shows it. "0": measured as nothing.
     pub fps: Option<String>,
+    /// The stretch of numbers the pack has proven for the row: a value of one's own can be picked on it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub exact: Option<crate::exact::Exact>,
 }
 
 impl Setting {
@@ -239,6 +245,10 @@ pub struct Pack {
     pub sol_stale: bool,
     /// The player's own FPS limit, when it differs from the pack's.
     pub fps_limit: Option<String>,
+    /// VSync is on in the game.
+    pub vsync: bool,
+    /// The player's own render scale as a whole percentage, when it is below 100.
+    pub render_scale: Option<u32>,
     /// The app's version as the title bar shows it.
     pub version: String,
     /// The pack version in use, and the one in the game ("" when not known).

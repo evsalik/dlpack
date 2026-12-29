@@ -6,7 +6,8 @@
 //! not have: buttons under the rows, a panel that opens gently, a group that dims. `--buttons` shows every
 //! button in every state instead. `--fields`
 //! shows sliders and number boxes in a window of their own instead, `--pictures` rows with an eye and the
-//! picture it opens, drawn from made-up scenes.
+//! picture it opens, drawn from made-up scenes. `--exact` shows rows whose picked choice opens a slider under
+//! them, in every state.
 //!
 //! `--zoom 1.5` draws it larger, `--at 0,0` places the window (Linux), `--group 3` opens
 //! another group, `--told` starts with the explanations open. `--virtual` stops the clock, so
@@ -16,6 +17,7 @@
 #![cfg_attr(windows, windows_subsystem = "windows")]
 
 mod buttons;
+mod exact;
 mod fields;
 mod pictures;
 mod sample;
@@ -87,6 +89,7 @@ struct Options {
     told: bool,
     extras: bool,
     buttons: bool,
+    exact: bool,
     fields: bool,
     pictures: bool,
     stopped_clock: bool,
@@ -101,6 +104,7 @@ fn options() -> Options {
         told: false,
         extras: false,
         buttons: false,
+        exact: false,
         fields: false,
         pictures: false,
         stopped_clock: false,
@@ -125,6 +129,7 @@ fn options() -> Options {
                     "--told" => o.told = true,
                     "--extras" => o.extras = true,
                     "--buttons" => o.buttons = true,
+                    "--exact" => o.exact = true,
                     "--fields" => o.fields = true,
                     "--pictures" => o.pictures = true,
                     "--virtual" => o.stopped_clock = true,
@@ -700,6 +705,9 @@ fn main() {
             .detach();
         } else if options.buttons {
             cx.open_window(window, |_, cx| cx.new(|_| buttons::Buttons))
+                .detach();
+        } else if options.exact {
+            cx.open_window(window, |_, cx| cx.new(|_| exact::Exact::new()))
                 .detach();
         } else if options.fields {
             cx.open_window(window, |_, cx| cx.new(|_| fields::Fields::new()))

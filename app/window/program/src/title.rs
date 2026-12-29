@@ -103,7 +103,7 @@ fn button(
 ) -> Stateful<Div> {
     let kit = Kit::of(cx);
     let key = Key::new(&ElementId::from(id));
-    let hover = kit.fade(key, if kit.hovered(key) { 1.0 } else { 0.0 });
+    let hover = kit.light(key, kit.hovered(key));
     let press = kit.fade(key.part(1), if kit.pressed(key) { 1.0 } else { 0.0 });
     let focus = stop(key, window, cx);
     let lit = hover.max(press);
@@ -168,7 +168,7 @@ fn about(
     let key = about_key();
     let focus = stop(key, window, cx);
     let lit = title.open || kit.hovered(key) || focus.ring;
-    let ink = mix(col(MID), col(INK), kit.fade(key, if lit { 1.0 } else { 0.0 }));
+    let ink = mix(col(MID), col(INK), kit.light(key, lit));
     let number = before.now(window, cx);
     let version = if number.old {
         before.version()

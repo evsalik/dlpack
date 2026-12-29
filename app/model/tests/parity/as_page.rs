@@ -42,10 +42,21 @@ pub fn as_page(main: &mut Value, about: About) {
     let Some(blocks) = main.pointer_mut("/panel/blocks").and_then(Value::as_array_mut) else {
         return;
     };
-    blocks.retain(|b| b.get("mine").is_none());
+    blocks.retain(|b| b.get("mine").is_none() && !newer_line(b));
     if plan {
         *blocks = lists(blocks, about);
     }
+}
+
+/// The lines on the finished screen that the page did not have: what shows that the pack works, and what may hide the
+/// gain. `tests/page/finished.rs` has those.
+fn newer_line(block: &Value) -> bool {
+    let text = block.pointer("/facts/parts/0/0/text").and_then(Value::as_str);
+    text.is_some_and(|t| {
+        ["Start Deadlock as usual.", "VSync ", "Your FPS limit of "]
+            .iter()
+            .any(|start| t.starts_with(start))
+    })
 }
 
 fn lists(blocks: &[Value], about: About) -> Vec<Value> {

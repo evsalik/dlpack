@@ -1,6 +1,7 @@
 //! Your settings and the Graphics card (L2627-2897): personal rows, the install record, the manifest's "quality"
 //! controls and what each pick writes.
 use crate::context::Context;
+use crate::exact::{self, Stretch};
 use crate::gameinfo;
 use crate::ps::{self, CiMap, eq_ci, list, prop, str_of, truthy};
 use crate::video::Values;
@@ -215,7 +216,8 @@ pub fn problems(manifest: &Value, pack_gameinfo: &str) -> Vec<String> {
     out
 }
 
-/// Where a Graphics control stands: a position id, or "yours" for values the pack does not offer.
+/// Where a Graphics control stands: a position id, "=n" for a number on its stretch, or "yours" for values the pack
+/// does not offer.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Pick {
     pub id: String,
@@ -223,18 +225,27 @@ pub struct Pick {
 }
 
 /// Get-QualityPick (L2766): where a control starts, so that installing again keeps what is there.
-pub fn pick(ctx: Option<&Context>, control: &Value) -> Pick {
+pub fn pick(ctx: Option<&Context>, manifest: &Value, control: &Value) -> Pick {
     let mut pick = Pick {
         id: text(control, "default"),
         text: None,
     };
     let Some(ctx) = ctx else { return pick };
     let cid = text(control, "id");
+    let stretch = exact::of(manifest, &cid);
     let graphics = record(Some(ctx), "graphics").filter(|g| truthy(Some(g)));
     if ctx.gameinfo_is_stock {
         if let Some(last) = graphics.and_then(|g| prop(g, &cid)) {
             let last = str_of(Some(last));
+            // the position a number counts as where the game's menu is asked
+            let mut near = None;
             if positions(control).iter().any(|p| eq_ci(&text(p, "id"), &last)) {
+                pick.id = last;
+            } else if let Some(s) = &stretch
+                && let Some(n) = s.picked(&last)
+                && s.named(n).is_none()
+            {
+                near = s.nearest(n, &pick.id).map(str::to_string);
                 pick.id = last;
             }
             // a game update leaves video.txt alone: a choice made in the game's menu since the last install wins
@@ -252,8 +263,9 @@ pub fn pick(ctx: Option<&Context>, control: &Value) -> Pick {
                     })
                     .map(|p| text(p, "id"))
                     .collect();
+                let now = near.as_ref().unwrap_or(&pick.id);
                 if let Some(first) = with.first()
-                    && !with.iter().any(|id| eq_ci(id, &pick.id))
+                    && !with.iter().any(|id| eq_ci(id, now))
                 {
                     pick.id = first.clone();
                 }
@@ -275,7 +287,17 @@ pub fn pick(ctx: Option<&Context>, control: &Value) -> Pick {
             mine.set(name, v.clone());
         }
     }
-    if mine.is_empty() || before_control(control, graphics, &mine) {
+    if before_control(control, graphics, &mine) && !mine.is_empty() {
+        return pick;
+    }
+    // before "yours": a number on the stretch is a value the app can set
+    if let Some(s) = &stretch
+        && let Some(n) = own_in_game(ctx, control, s)
+    {
+        pick.id = format!("={}", exact::text(n));
+        return pick;
+    }
+    if mine.is_empty() {
         return pick;
     }
     for pos in positions(control) {
@@ -293,6 +315,27 @@ pub fn pick(ctx: Option<&Context>, control: &Value) -> Pick {
     pick.id = "yours".into();
     pick.text = Some(mine.iter().map(|(_, v)| v).collect::<Vec<_>>().join(", "));
     pick
+}
+
+/// The number the game has, where it is on the stretch and no named choice's.
+fn own_in_game(ctx: &Context, control: &Value, s: &Stretch) -> Option<f64> {
+    let n = match &s.add {
+        None => s.in_game(&ctx.user_gi)?,
+        // the line has the value of a named stop, the second one what the number is past it
+        Some((second, base)) => {
+            let there = ctx.user_gi.get(&s.line)?;
+            let past = ctx.user_gi.get(second)?.trim().parse::<f64>().ok()? - base;
+            let stops = positions(control);
+            s.at.iter().find_map(|(choice, at)| {
+                let stop = stops.iter().find(|p| eq_ci(&text(p, "id"), choice))?;
+                let n = at + past;
+                let fits = ps::same_value(&value_of(stop, "gameinfo", &s.line), there)
+                    && s.below(n).is_some_and(|b| eq_ci(b.0, choice));
+                (fits && s.on_step(n)).then_some(n)
+            })?
+        }
+    };
+    s.named(n).is_none().then_some(n)
 }
 
 /// Whether the game has only what packs wrote before they had this control (its `was`: values of gameinfo.gi by name).
@@ -316,7 +359,10 @@ fn knows(graphics: Option<&Value>, control: &Value) -> bool {
     graphics.and_then(|g| prop(g, &text(control, "id"))).is_some()
 }
 
-fn label(control: &Value, id: &str, own: Option<&str>) -> String {
+fn label(control: &Value, id: &str, own: Option<&str>, unit: &str) -> String {
+    if let Some(n) = id.strip_prefix('=') {
+        return format!("{n} {unit}").trim_end().to_string();
+    }
     if eq_ci(id, "yours") {
         return format!("yours ({})", own.unwrap_or_default());
     }
@@ -351,6 +397,10 @@ pub struct Writes {
     pub review: Vec<String>,
     pub picks: CiMap<String>,
     pub short: Vec<String>,
+    /// Lines an own value needs that the pack's gameinfo.gi does not have: (behind the line of, name, value).
+    pub new_lines: Vec<(String, String, String)>,
+    /// What the log of the install should say.
+    pub log: Vec<String>,
 }
 
 /// Get-QualityWrites (L2825).
@@ -362,9 +412,34 @@ pub fn writes(ctx: &Context, manifest: &Value, picks: &CiMap<String>) -> Writes 
         if let Some(p) = picks.get(&cid).filter(|p| !p.is_empty()) {
             id = p.clone();
         }
-        let now = pick(Some(ctx), c);
+        let now = pick(Some(ctx), manifest, c);
         if eq_ci(&id, "yours") && !eq_ci(&now.id, "yours") {
             id = now.id.clone();
+        }
+        // "=n": a named choice's number is that choice; else its nearest one with the number over it
+        let stretch = exact::of(manifest, &cid);
+        let mut own = None;
+        let mut near = None;
+        if id.starts_with('=') {
+            if let Some((s, n)) = stretch.as_ref().and_then(|s| Some((s, s.picked(&id)?))) {
+                if let Some(choice) = s.named(n) {
+                    id = choice.to_string();
+                } else {
+                    near = s.nearest(n, &text(c, "default")).map(str::to_string);
+                    if near.is_some() {
+                        own = Some(n);
+                        id = format!("={}", exact::text(n));
+                    }
+                }
+            }
+            if id.starts_with('=') && own.is_none() {
+                let fallback = text(c, "default");
+                w.log.push(format!(
+                    "{cid}: {} is not on the pack's stretch, so the default ({fallback}) is written.",
+                    &id[1..]
+                ));
+                id = fallback;
+            }
         }
         let (mut video_text, mut gi_text) = (Vec::new(), Vec::new());
         if eq_ci(&id, "yours") {
@@ -388,7 +463,8 @@ pub fn writes(ctx: &Context, manifest: &Value, picks: &CiMap<String>) -> Writes 
                 w.auto.insert(name, None);
             }
         } else {
-            let mut pos = positions(c).into_iter().find(|p| eq_ci(&text(p, "id"), &id));
+            let wanted = near.as_ref().unwrap_or(&id).clone();
+            let mut pos = positions(c).into_iter().find(|p| eq_ci(&text(p, "id"), &wanted));
             if pos.is_none() {
                 id = text(c, "default");
                 pos = positions(c).into_iter().find(|p| eq_ci(&text(p, "id"), &id));
@@ -418,11 +494,21 @@ pub fn writes(ctx: &Context, manifest: &Value, picks: &CiMap<String>) -> Writes 
                     w.auto.insert(name, Some(v));
                 }
             }
+            if let (Some(n), Some(s)) = (own, &stretch) {
+                for (name, value) in write_own(&mut w, c, s, n) {
+                    let key = format!("{name} ");
+                    gi_text.retain(|t| !t.starts_with(&key));
+                    gi_text.push(format!("{name} {value}"));
+                    w.off.retain(|off| !eq_ci(off, &name));
+                    w.set.insert(name, value);
+                }
+            }
         }
         w.picks.insert(cid, id.clone());
-        let shown = label(c, &id, now.text.as_deref());
+        let unit = stretch.as_ref().map_or("", |s| s.unit.as_str());
+        let shown = label(c, &id, now.text.as_deref(), unit);
         let was = if !ctx.gameinfo_is_stock && !eq_ci(&now.id, &id) {
-            format!("   (was {})", label(c, &now.id, now.text.as_deref()))
+            format!("   (was {})", label(c, &now.id, now.text.as_deref(), unit))
         } else {
             String::new()
         };
@@ -441,6 +527,23 @@ pub fn writes(ctx: &Context, manifest: &Value, picks: &CiMap<String>) -> Writes 
         }
     }
     w
+}
+
+/// The lines of an own value `n`, over those of the nearest position.
+fn write_own(w: &mut Writes, control: &Value, s: &Stretch, n: f64) -> Vec<(String, String)> {
+    let Some((second, base)) = &s.add else {
+        return vec![(s.line.clone(), exact::text(n))];
+    };
+    let Some((choice, at)) = s.below(n) else {
+        return Vec::new();
+    };
+    let stop = positions(control)
+        .into_iter()
+        .find(|p| eq_ci(&text(p, "id"), choice));
+    let first = stop.map_or_else(String::new, |p| value_of(p, "gameinfo", &s.line));
+    let rest = exact::text(base + n - at);
+    w.new_lines.push((s.line.clone(), second.clone(), rest.clone()));
+    vec![(s.line.clone(), first), (second.clone(), rest)]
 }
 
 /// Set-CfgValues (L2877): the pack's cfg with some console variables given another value, or switched off.

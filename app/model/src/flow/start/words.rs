@@ -10,7 +10,10 @@ use crate::view::Panel;
 fn dropped(what: &str) -> (&'static str, &'static str) {
     match what {
         "mods" => ("The pack's mods are gone", "Install adds them."),
-        _ => ("The pack is switched off", "Install puts it back."),
+        _ => (
+            "The pack is switched off",
+            "Usual after a game update. Install puts it back.",
+        ),
     }
 }
 
@@ -103,7 +106,7 @@ pub(crate) fn words(model: &Model) -> Words {
         }
         State::Lost => {
             let why = if start.wrong.is_empty() {
-                "Choose the folder named Deadlock."
+                "In Steam: right-click Deadlock, Manage, Browse local files. That is the folder."
             } else {
                 &start.wrong
             };
@@ -184,7 +187,7 @@ fn ready(model: &Model) -> String {
     } else if model.last {
         "Your last picks are back".into()
     } else {
-        "Your setup is ready".into()
+        "The pack is in your game".into()
     }
 }
 

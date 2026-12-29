@@ -92,7 +92,7 @@ fn the_title_bar_follows_the_check() {
         p.wait(1000).hear(update(news));
         assert_eq!(p.bar(), bar);
         assert_eq!(p.state(), State::Ready);
-        assert_eq!(p.heading(), "Your setup is ready");
+        assert_eq!(p.heading(), "The pack is in your game");
         assert_eq!(p.button(), "Install", "{bar}: Install is never blocked");
         assert_eq!(p.open_panel(), None);
     }
@@ -301,7 +301,7 @@ fn a_new_version_shows_what_is_new_once() {
         p.text_foot(),
         "To read this again, click Deadlock Pack at the top."
     );
-    assert_eq!(p.heading(), "Your setup is ready");
+    assert_eq!(p.heading(), "The pack is in your game");
     assert_eq!(p.button(), "Install");
     p.hear(update(json!({"state": "current"})));
     assert_eq!(p.bar(), "You have the latest pack, 6.5.0-beta.8");
@@ -540,5 +540,5 @@ fn not_found_stays_not_found() {
     p.go();
     assert_eq!(p.asked(), [Ask::ChooseFolder]);
     p.hear(Hear::Folder(Ok(Some(setup(Who::Yours)))));
-    assert_eq!(p.heading(), "Your setup is ready");
+    assert_eq!(p.heading(), "The pack is in your game");
 }

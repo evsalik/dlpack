@@ -8,7 +8,7 @@
 //! |---|---|
 //! | `flow/start.rs` | the first start, installing, waiting, the heading and the big button in every state |
 //! | `flow/full.rs` | "Full list": what Install changes, "New", the FPS total, the finished screen |
-//! | `flow/memory.rs` | picks kept and recalled, "Only my changes", "Put everything back", "Put mine back", a pasted setup |
+//! | `flow/memory.rs` | picks kept and recalled, "Only my changes", "Use everything recommended", "Put mine back", a pasted setup |
 //! | `flow/update.rs` | every update sentence, the title bar, the versions panel, "What's new" |
 //! | `flow/back.rs` | undo, removal, clean-up: what is possible, the question, what was done |
 //! | `flow/say.rs` | small words many of them need: numbers, counts, days |
@@ -158,9 +158,9 @@ pub enum Link {
     Check,
     /// "Restart to update the app", "Restart now".
     Restart,
-    /// "Put everything back": what is recommended, everywhere.
+    /// "Use everything recommended": what is recommended, everywhere.
     Reset,
-    /// "Put mine back", after "Put everything back".
+    /// "Put mine back", after "Use everything recommended".
     Undo,
     /// The switch "Only my changes" of "Full list".
     Only,
@@ -698,19 +698,18 @@ pub(crate) fn read_setup(model: &mut Model, setup: &Setup) {
     model.flow.world.found = found;
     follow_renames(model);
     known(model, setup);
+    settle_own(model);
 }
 
-/// A pack that renames mods has taken the place of another: everything the window holds by a mod's name moves to
-/// the new one, or the mod would count as a new one and be off. Picks that are handed in from outside (from
-/// before a restart) get the same where they are read (`seeing`), and the engine does it to its own notes.
-fn follow_renames(model: &mut Model) {
-    let names = model.pack.renamed.clone();
-    if names.is_empty() {
-        return;
-    }
-    let flow = &mut model.flow;
-    let mut held = vec![&mut model.s, &mut model.read];
-    held.extend(model.was.as_mut());
+/// Every setup the window holds on to.
+fn held<'a>(
+    s: &'a mut Picks,
+    read: &'a mut Picks,
+    was: &'a mut Option<Picks>,
+    flow: &'a mut Flow,
+) -> Vec<&'a mut Picks> {
+    let mut held = vec![s, read];
+    held.extend(was.as_mut());
     held.extend(flow.start.seen_view.as_mut());
     held.extend(flow.memory.kept.as_mut());
     if let Some(aside) = &mut flow.memory.aside {
@@ -722,6 +721,19 @@ fn follow_renames(model: &mut Model) {
             held.extend([&mut aside.mine, &mut aside.after]);
         }
     }
+    held
+}
+
+/// A pack that renames mods has taken the place of another: everything the window holds by a mod's name moves to
+/// the new one, or the mod would count as a new one and be off. Picks that are handed in from outside (from
+/// before a restart) get the same where they are read (`seeing`), and the engine does it to its own notes.
+fn follow_renames(model: &mut Model) {
+    let names = model.pack.renamed.clone();
+    if names.is_empty() {
+        return;
+    }
+    let flow = &mut model.flow;
+    let held = held(&mut model.s, &mut model.read, &mut model.was, flow);
     held.into_iter().for_each(|x| x.rename(&names));
     for (was, now) in &names {
         // a list names a mod, or the row of a mod with choices
@@ -736,6 +748,14 @@ fn follow_renames(model: &mut Model) {
         if model.ui.met.remove(was) {
             model.ui.met.insert(now.clone());
         }
+    }
+}
+
+/// The new pack's stretches over everything the window holds: see [`Pack::settle_own`].
+fn settle_own(model: &mut Model) {
+    let found = model.flow.world.found.clone();
+    for x in held(&mut model.s, &mut model.read, &mut model.was, &mut model.flow) {
+        model.pack.settle_own(x, found.as_ref());
     }
 }
 

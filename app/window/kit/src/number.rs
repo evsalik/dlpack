@@ -46,6 +46,8 @@ pub(crate) struct Typing {
     pub(crate) grab: bool,
     /// A short text stands at the left end, not in the middle.
     pub(crate) from_left: bool,
+    /// Escape puts the old text back before it goes on to the window.
+    escape_reverts: bool,
     /// Only while the box is typed in: what is in it now, and what was when that began.
     edit: Option<(Edit, String)>,
     /// The caret's turn to be seen.
@@ -83,6 +85,7 @@ impl Typing {
             ty: TYPE,
             grab: false,
             from_left: false,
+            escape_reverts: false,
             edit: None,
             caret: true,
             blinking: None,
@@ -172,7 +175,8 @@ impl Typing {
 
     /// Whether the key was one for the box.
     pub(crate) fn key(&mut self, ev: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) -> bool {
-        let Some((edit, _)) = &mut self.edit else {
+        let reverts = self.escape_reverts;
+        let Some((edit, before)) = &mut self.edit else {
             return false;
         };
         // an input method has the keys while it composes
@@ -194,6 +198,11 @@ impl Typing {
             "end" | "down" => edit.go(usize::MAX, shift),
             "backspace" => typed = edit.backspace(),
             "delete" => typed = edit.delete(),
+            // without a change it is the window's
+            "escape" if reverts && edit.text() != before => {
+                *edit = Edit::new(before);
+                typed = true;
+            }
             "enter" => {
                 window.blur(cx);
                 return true;
@@ -489,6 +498,7 @@ pub struct NumberBox {
     fade: Fade,
     on_type: Option<Say>,
     on_done: Option<Say>,
+    escape_reverts: bool,
 }
 
 impl NumberBox {
@@ -507,7 +517,28 @@ impl NumberBox {
             fade: Fade::none(),
             on_type: None,
             on_done: None,
+            escape_reverts: false,
         }
+    }
+    /// Another width than [`NumberBox::WIDTH`].
+    pub fn width(mut self, width: f32) -> Self {
+        self.width = width;
+        self
+    }
+    /// Escape in a box whose text was changed puts the old text back and goes no further; the next one
+    /// does what Escape does in the window.
+    pub fn escape_reverts(mut self) -> Self {
+        self.escape_reverts = true;
+        self
+    }
+    /// Puts the keyboard on the box `id` and `text` in the place of what it shows, as if it had been typed
+    /// there: a digit typed on a slider goes on in its box. The box may be drawn only in the next picture.
+    pub fn type_into(id: &ElementId, text: impl Into<SharedString>, window: &mut Window, cx: &mut App) {
+        let kit = Kit::of(cx);
+        let key = Key::new(id);
+        kit.seed(key, text.into());
+        kit.focus_handle(key, cx).focus(window, cx);
+        window.refresh();
     }
     /// What a screen reader calls it: "Width".
     pub fn called(mut self, name: impl Into<SharedString>) -> Self {
@@ -557,7 +588,15 @@ impl RenderOnce for NumberBox {
             let (focus, given) = (focus.clone(), self.text.clone());
             move |window, cx| Typing::new(focus, given, window, cx)
         });
+        if focused && let Some(text) = kit.take_seed(key) {
+            let typing = typing.clone();
+            window.defer(cx, move |window, cx| {
+                typing.update(cx, |s, cx| s.put(&text, window, cx));
+            });
+        }
+        let escape_reverts = self.escape_reverts;
         typing.update(cx, |s, _| {
+            s.escape_reverts = escape_reverts;
             s.given = self.text;
             s.on_type = self.on_type;
             s.on_done = self.on_done;

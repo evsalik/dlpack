@@ -544,7 +544,7 @@ fn pasted_on_the_finished_screen() {
     p.install(after, json!({"ok": true, "title": "", "why": "", "notes": []}));
     p.paste(Some(code("voices")));
     assert_eq!((p.state(), p.open_panel()), (State::Ready, Some(Panel::Paste)));
-    assert_eq!(p.heading(), "Your setup is ready");
+    assert_eq!(p.heading(), "The pack is in your game");
     p.escape();
     assert_eq!(p.open_panel(), None);
 }

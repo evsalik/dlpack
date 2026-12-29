@@ -170,7 +170,7 @@ fn the_rows_are_there_before_the_answer() {
         assert!(p.asked().is_empty(), "{name}: looking does nothing");
         let heading = match name {
             "nothing" => "Ready to install",
-            _ => "Your setup is ready",
+            _ => "The pack is in your game",
         };
         assert_eq!(p.heading(), heading, "{name}");
     }
@@ -197,15 +197,15 @@ fn the_rows_say_what_is_possible() {
             "normal",
             "12 backups, 640 MB",
             "24 Dec, 03:12",
-            vec![FOLDER, TIDY, UNDO, OUT],
+            vec![UNDO, OUT, FOLDER, TIDY],
         ),
         (
             "blocked",
             "12 backups, 640 MB",
             "pak05_dir.vpk is another file now, so the last install can't be undone.",
-            vec![FOLDER, TIDY, OUT],
+            vec![OUT, FOLDER, TIDY],
         ),
-        ("noundo", "12 backups, 640 MB", "", vec![FOLDER, TIDY, OUT]),
+        ("noundo", "12 backups, 640 MB", "", vec![OUT, FOLDER, TIDY]),
         (
             "nothing",
             "None yet",
@@ -216,13 +216,13 @@ fn the_rows_say_what_is_possible() {
             "tidy",
             "6 backups, 304 MB",
             "24 Dec, 03:12",
-            vec![FOLDER, UNDO, OUT],
+            vec![UNDO, OUT, FOLDER],
         ),
         (
             "many",
             "46 backups, 2.6 GB",
             "24 Dec, 03:12",
-            vec![FOLDER, TIDY, UNDO, OUT],
+            vec![UNDO, OUT, FOLDER, TIDY],
         ),
     ] {
         let p = about(name);
@@ -269,7 +269,7 @@ fn the_newest_answer_wins() {
     p.hear_look(2, Some(way("noundo")))
         .hear_look(1, Some(way("normal")));
     assert_eq!(row(&p, "Go back"), "");
-    assert_eq!(ways(&p), [FOLDER, TIDY, OUT]);
+    assert_eq!(ways(&p), [OUT, FOLDER, TIDY]);
 }
 
 // ---- 2. the question about an undo
@@ -746,7 +746,7 @@ fn old_backups_are_deleted() {
     assert_eq!(p.asked(), [Ask::GoingBack], "what is there now?");
     p.hear(Hear::GoingBack(Some(way("tidy"))));
     assert_eq!(row(&p, "Backups"), "6 backups, 304 MB. 336 MB freed");
-    assert_eq!(ways(&p), [FOLDER, UNDO, OUT]);
+    assert_eq!(ways(&p), [UNDO, OUT, FOLDER]);
     p.press_title()
         .press_title()
         .hear(Hear::GoingBack(Some(way("tidy"))));

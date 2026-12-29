@@ -61,7 +61,7 @@ pub enum Action {
     Mod(String),
     /// One of the player's own mods, by the name shown.
     Skin(String),
-    /// A setting of the player's own ("fps": keep the own frame limit).
+    /// A setting of the player's own ("fps": keep the own frame limit, "scale": the own render scale).
     Own(String),
     /// A slider with steps (the voice volume): the step it is dragged to, from 0.
     Slide { id: String, step: usize },
@@ -85,6 +85,10 @@ pub enum Action {
     Peek(crate::view::RowKey),
     /// Which choices have a picture on this PC.
     Pictures(Pictures),
+    /// The names of the places of the rows whose picture shows the game in more than one, by folder.
+    PlaceNames(std::collections::BTreeMap<String, Vec<String>>),
+    /// A place was picked on the open picture: its number among the names on it, from 0.
+    Place(crate::view::RowKey, usize),
     /// How the player's own mods are shown, once their files are read.
     OwnNames(Vec<crate::setup::OwnName>),
     /// A click on the name of an own mod: it becomes a box to type in.
@@ -97,6 +101,13 @@ pub enum Action {
     Renamed { key: String, text: String },
     /// Escape in that box: what was typed is dropped.
     RenameLeft,
+    /// A click (or Enter) on the picked choice of a row with a drawer, by the row's id: opens it or shuts it.
+    Tune(String),
+    /// The knob of that row is put on a place of its track: see [`crate::view::TuneView`].
+    Exact { id: String, place: usize },
+    /// Its number box, or that of the hero voices ("voice"), is left or Enter is pressed. What is typed there
+    /// sends `FovTyping`, which takes a refusal away.
+    ExactTyped { id: String, text: String },
 }
 
 /// The pictures that are on this PC, as the list of pictures names them: the folder (a row's id such as "light" or

@@ -123,7 +123,7 @@ impl Draw<'_> {
             self.fade.share *= share;
             let (height, element) = self.line(line, unroll.p(n) as f32);
             self.fade = whole;
-            self.ends.row(height);
+            self.ended(height);
             column = column.row(height, crate::row::beside(element, right, down, height));
             for row in on_line {
                 let Some((height, element)) = self.picture(&row) else {
@@ -192,7 +192,8 @@ impl Draw<'_> {
                     let switch = self.switch_row(row, view).explanation(said.clone(), p);
                     (SwitchRow::FULL_HEIGHT + more, switch.into_any_element())
                 }
-                Control::Choice(view) => {
+                // one with a drawer is drawn as anywhere else
+                Control::Choice(view) if view.tune.is_none() => {
                     let choice = self.choice_row(row, view).explanation(said.clone(), p);
                     (choice.tall() + more, choice.into_any_element())
                 }

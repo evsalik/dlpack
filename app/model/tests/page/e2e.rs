@@ -346,7 +346,11 @@ fn dropped(why: &str, picks: Value) -> Value {
 }
 
 const DROPPED: [(&str, &str, &str); 2] = [
-    ("gameinfo", "The pack is switched off", "Install puts it back."),
+    (
+        "gameinfo",
+        "The pack is switched off",
+        "Usual after a game update. Install puts it back.",
+    ),
     ("mods", "The pack's mods are gone", "Install adds them."),
 ];
 
@@ -430,7 +434,7 @@ fn install_puts_a_dropped_pack_back() {
         p.install(picked(in_game("6.6.0"), own_picks()), worked());
         assert_eq!(p.state(), State::Done);
         p.press("Change something");
-        assert_eq!(p.heading(), "Your setup is ready", "{why}");
+        assert_eq!(p.heading(), "The pack is in your game", "{why}");
         assert_eq!(p.val("fov"), "2.2");
     }
 }
@@ -496,7 +500,7 @@ fn the_next_start_has_the_last_picks() {
     assert_eq!(row(&p, "Off"), "No camera shake, No UI blur");
     p.wait(700).asked();
     p.press("Drop them").wait(700);
-    assert_eq!(p.heading(), "Your setup is ready");
+    assert_eq!(p.heading(), "The pack is in your game");
     assert_eq!(p.sub(), "17 mods, recommended settings");
     assert_eq!(p.val("fov"), "2.4");
     assert!(p.s().has("No UI blur"));
@@ -512,7 +516,7 @@ fn last_picks_that_no_longer_exist_are_dropped() {
         "nonsense": {"a": 1}});
     let mut p = Page::with(with_last(in_game("6.6.0"), last));
     let untouched = Page::with(in_game("6.6.0"));
-    assert_eq!(p.heading(), "Your setup is ready");
+    assert_eq!(p.heading(), "The pack is in your game");
     assert_eq!(p.changes(), 0);
     assert_eq!(p.val("light"), "brighter");
     assert_eq!(p.val("cw"), untouched.val("cw"));
@@ -528,14 +532,19 @@ fn last_picks_and_a_dropped_pack() {
     let last = json!({"fov": 2.8});
     let mut p = Page::with(with_last(dropped("gameinfo", json!({})), last.clone()));
     assert_eq!(p.heading(), "The pack is switched off");
-    assert!(p.sub().starts_with("Install puts it back."), "{}", p.sub());
+    assert!(
+        p.sub()
+            .starts_with("Usual after a game update. Install puts it back."),
+        "{}",
+        p.sub()
+    );
     assert_eq!(p.sub_links(), ["Drop last picks", "1 change"]);
     assert_eq!(p.val("fov"), "2.8");
     p.install(picked(in_game("6.6.0"), json!({"fov": 2.8})), worked())
         .wait(700);
     assert_eq!(kept(p.asked()).last(), Some(&None));
     p.press("Change something");
-    assert_eq!(p.heading(), "Your setup is ready");
+    assert_eq!(p.heading(), "The pack is in your game");
     assert_eq!(p.sub(), "1 change from recommended");
     assert_eq!(p.val("fov"), "2.8");
 
@@ -563,7 +572,10 @@ fn a_wrong_folder_says_why() {
     let mut p = lost();
     assert_eq!(p.state(), State::Lost);
     assert_eq!(p.heading(), "Deadlock not found");
-    assert_eq!(p.sub(), "Choose the folder named Deadlock.");
+    assert_eq!(
+        p.sub(),
+        "In Steam: right-click Deadlock, Manage, Browse local files. That is the folder."
+    );
     assert_eq!(p.button(), "Choose folder");
     for why in [NOT_IT, LEFT] {
         p.asked();
@@ -649,7 +661,7 @@ fn undone_twice() {
     assert_eq!(p.heading(), "Undone");
     assert_eq!(p.sub(), "Your game is as it was before");
     p.press("Change something");
-    assert_eq!(p.heading(), "Your setup is ready");
+    assert_eq!(p.heading(), "The pack is in your game");
     assert_eq!(p.val("fov"), "2.4");
 
     about(&mut p, one_install()).press("Undo the last install");
@@ -746,7 +758,7 @@ fn the_removal_is_undone() {
     assert_eq!(p.heading(), "Undone");
     assert_eq!(p.sub(), "The pack is back in your game");
     p.press("Change something");
-    assert_eq!(p.heading(), "Your setup is ready");
+    assert_eq!(p.heading(), "The pack is in your game");
 }
 
 /// e2e.js 9: a switched off pack can be taken out as well, here with the own mods. The way back starts right

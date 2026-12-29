@@ -378,10 +378,10 @@ fn an_older_pack_in_the_game_while_the_mods_come() {
     );
     let mut p = coming(mine.clone());
     p.tab(Panel::Map).pick("snow", "falling");
-    assert_eq!(p.heading(), "Your setup is ready");
+    assert_eq!(p.heading(), "The pack is in your game");
     assert_eq!(p.sub_links(), ["2 changes from recommended"]);
     p.hear(getting(21));
-    assert_eq!(p.heading(), "Your setup is ready");
+    assert_eq!(p.heading(), "The pack is in your game");
     p.hear(ready(mine));
     assert_eq!(p.heading(), "Pack 6.5.0-beta.8 is ready");
     assert_eq!(p.sub_links(), ["What's new", "2 changes"]);
@@ -597,7 +597,7 @@ fn updated_mods_of_the_same_pack() {
         assert_eq!(p.state(), State::Done);
         assert_eq!(p.sub(), done);
         p.press("Change something");
-        assert_eq!(p.heading(), "Your setup is ready", "nothing waits any more");
+        assert_eq!(p.heading(), "The pack is in your game", "nothing waits any more");
     }
 }
 
@@ -637,7 +637,7 @@ fn an_arrived_pack_is_named() {
     for (start, before, pack, news, tab) in [
         (
             setup(Who::Yours),
-            "Your setup is ready",
+            "The pack is in your game",
             "6.5.0-beta.9",
             0..1,
             None,
@@ -651,7 +651,7 @@ fn an_arrived_pack_is_named() {
         ),
         (
             setup(Who::Yours),
-            "Your setup is ready",
+            "The pack is in your game",
             "6.5.0-beta.9",
             0..1,
             Some(Panel::Map),
@@ -706,7 +706,7 @@ fn downloaded_is_not_installed() {
             assert!(links.iter().any(|l| l == link), "{link} in {links:?}");
         }
         p.press("Change something");
-        assert_eq!(p.heading(), "Your setup is ready");
+        assert_eq!(p.heading(), "The pack is in your game");
         look_again(&mut p, "12:50");
         assert_eq!(p.bar(), format!("You have the latest pack, {pack}"));
         p.press_title();

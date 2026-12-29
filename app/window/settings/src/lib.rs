@@ -14,6 +14,7 @@ mod row;
 mod size;
 mod slide;
 mod switch;
+mod tune;
 mod words;
 
 #[cfg(test)]
@@ -79,6 +80,7 @@ pub fn panel_coming(view: &RowsPanel, send: Send, at: Arrive, window: &mut Windo
     let mut rows = Column::new();
     let mut slide = 0.0;
     picture::one_for_another(&view.rows, &kit, draw.window, draw.cx);
+    tune::one_for_another(&view.rows, &kit, draw.window, draw.cx);
     let bar = match (&view.groups, &view.parts) {
         (Some(groups), _) => Some(mods::bar(groups, &send, &kit, draw.window)),
         (None, Some(parts)) => Some(parts::bar(parts, &send)),
@@ -109,7 +111,7 @@ pub fn panel_coming(view: &RowsPanel, send: Send, at: Arrive, window: &mut Windo
             draw.fade = whole;
             if let Some((height, element)) = drawn {
                 nth += 1;
-                draw.ends.row(height);
+                draw.ended(height);
                 rows = rows.row(height, row::beside(element, right, down, height));
             }
             if let Some((height, element)) = draw.picture(row) {

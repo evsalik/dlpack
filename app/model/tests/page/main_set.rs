@@ -121,7 +121,12 @@ fn assert_marks(p: &Page, id: &str, when: &str) {
                 assert_eq!(o.picked, name == v, "{at}: the plate");
                 assert_eq!(o.recommended, best, "{at}: the line");
                 assert_eq!(o.in_game, is_here && name != v, "{at}: the outline");
-                let spoken = [(best, "recommended"), (is_here, "in your game now")];
+                let stock = d.stock.as_ref().is_some_and(|s| s.to_string() == name);
+                let spoken = [
+                    (best, "recommended"),
+                    (is_here, "in your game now"),
+                    (stock, "Deadlock's own value"),
+                ];
                 let spoken: Vec<&str> = spoken.iter().filter(|s| s.0).map(|s| s.1).collect();
                 assert_eq!(o.described, spoken.join(", "), "{at}: for a screen reader");
             }
@@ -174,7 +179,8 @@ fn assert_marks(p: &Page, id: &str, when: &str) {
     let said: Vec<String> = row
         .notes
         .iter()
-        .filter(|n| n.kind != NoteKind::Limits)
+        // "stock" is not the old page's: tests/stock.rs holds it
+        .filter(|n| !matches!(n.kind, NoteKind::Limits | NoteKind::Stock))
         .map(|n| n.text.clone())
         .collect();
     assert_eq!(said, want, "{at}: the small words");
@@ -330,12 +336,12 @@ fn every_row_explains_itself() {
         ),
         (
             "preset",
-            "Texture resolution, filtering and shader detail in one.",
+            "How sharp the game looks. Too soft for you? Try Balanced.",
         ),
         ("textures", "Lower is sharper. 4 uses the least video memory."),
         ("filter", "How sharp floors and walls stay at a distance."),
         ("shader", "How detailed light and reflections are."),
-        ("cpu", "Not a thread count. Effect unproven: keep Auto."),
+        ("cpu", "Leave it on Auto. No effect has been proven."),
         ("farz", "How far away the game still draws."),
         (
             "see-glow",
@@ -1138,7 +1144,7 @@ fn the_finished_screen() {
     assert_eq!(p.state(), State::Done);
     let figure = p.figure().expect("the gain");
     assert_eq!(figure.number, "FPS is as before");
-    assert_eq!(p.in_all(), "About +49% FPS against the plain game");
+    assert_eq!(p.in_all(), "About +49% FPS compared with no pack");
     let bars: Vec<(&str, &str)> = figure
         .bars
         .iter()

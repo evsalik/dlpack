@@ -7,7 +7,7 @@ use std::hash::{Hash, Hasher};
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
-use dlpack_motion::{Bez, Elastic, FADE_MS, Gentle, Tween, Unroll};
+use dlpack_motion::{Bez, Elastic, FADE_MS, Gentle, LIGHT_MS, Settle, Tween, Unroll};
 use gpui::{App, Bounds, ElementId, FocusHandle, Global, Pixels, SharedString, TextRun, Window, black, font};
 
 use crate::scale::{set_zoom, z, zoom};
@@ -87,6 +87,9 @@ struct State {
     strips: HashMap<Key, Elastic>,
     gentles: HashMap<Key, Gentle>,
     unrolls: HashMap<Key, Unroll>,
+    settles: HashMap<Key, Settle>,
+    /// What is drawn now is not to be walked to by Tab.
+    still: bool,
     /// What last changed for a key, and when.
     changes: HashMap<Key, (u64, Option<f64>)>,
     /// For what plays once each time it comes: which time this is, and when it began. Kept while it is not drawn,
@@ -98,8 +101,10 @@ struct State {
     places: HashMap<Key, f32>,
     /// Something that goes round and round was drawn since the last [`Kit::frame`].
     turning: bool,
-    /// The slider whose knob is held, and over how many steps it has been dragged so far.
-    drag: Option<(Key, u32)>,
+    /// The slider whose knob is held.
+    drag: Option<Drag>,
+    /// The slider whose knob was just let go from where the pointer had pulled it, until it is drawn.
+    let_go: Option<Key>,
     flags: HashSet<(Key, By)>,
     /// The parts that were drawn since the last [`Kit::frame`] and answer the pointer.
     drawn: HashSet<Key>,
@@ -107,6 +112,8 @@ struct State {
     widths: HashMap<(SharedString, &'static str, u32), f32>,
     wraps: HashMap<(SharedString, &'static str, u32, u32), Rc<[SharedString]>>,
     focus: HashMap<Key, FocusHandle>,
+    /// Text on its way into a box that has just been given the keyboard.
+    seed: Option<(Key, SharedString)>,
     root_focus: Option<FocusHandle>,
     rings: Rings,
     walked: Walked,
@@ -174,18 +181,22 @@ impl State {
             strips: HashMap::new(),
             gentles: HashMap::new(),
             unrolls: HashMap::new(),
+            settles: HashMap::new(),
+            still: false,
             changes: HashMap::new(),
             turns: HashMap::new(),
             asked: HashSet::new(),
             places: HashMap::new(),
             turning: false,
             drag: None,
+            let_go: None,
             flags: HashSet::new(),
             drawn: HashSet::new(),
             hint: None,
             widths: HashMap::new(),
             wraps: HashMap::new(),
             focus: HashMap::new(),
+            seed: None,
             root_focus: None,
             rings: Rings::default(),
             walked: Walked::default(),
@@ -216,6 +227,9 @@ impl State {
         for u in self.unrolls.values_mut() {
             u.step(now);
         }
+        for s in self.settles.values_mut() {
+            s.step(now);
+        }
     }
 
     /// Forgets the parts that were not in the last picture. A part that is not drawn any more
@@ -229,6 +243,7 @@ impl State {
         self.strips.retain(|key, _| asked.contains(key));
         self.gentles.retain(|key, _| asked.contains(key));
         self.unrolls.retain(|key, _| asked.contains(key));
+        self.settles.retain(|key, _| asked.contains(key));
         self.changes.retain(|key, _| asked.contains(key));
         self.places.retain(|key, _| asked.contains(key));
 
@@ -256,6 +271,7 @@ impl State {
 
     fn moving(&self, now: f64) -> bool {
         self.rolling()
+            || self.settles.values().any(Settle::moving)
             || self.turning
             || self.tweens.values().any(|t| t.moving(now))
             || self.strips.values().any(|e| e.moving(now))
@@ -264,6 +280,19 @@ impl State {
                 .values()
                 .any(|(_, at)| at.is_some_and(|at| now - at < 400.0))
     }
+}
+
+/// A knob that is held.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Drag {
+    key: Key,
+    /// Over how many steps it has been dragged so far.
+    pub(crate) steps: u32,
+    /// Where the pointer pressed, and how far to the right of the knob's middle that was.
+    pub(crate) pressed_at: f32,
+    pub(crate) grab: f32,
+    /// Where the pointer has pulled the knob's middle to. None while the pointer has not moved.
+    pub(crate) knob: Option<f32>,
 }
 
 /// The kit's memory. One for the program; every part finds it by itself.
@@ -381,6 +410,37 @@ impl Kit {
         self.0.borrow().rolling()
     }
 
+    // ---- a height that glides ----
+
+    /// How much to add to the true height that goes by this key, so that what is shown glides after a jump.
+    /// Ask at every picture, also when there was none.
+    pub fn settle(&self, key: Key) -> f32 {
+        let mut s = self.0.borrow_mut();
+        s.asked.insert(key);
+        s.settles.get(&key).map_or(0.0, |settle| settle.off() as f32)
+    }
+
+    /// The true height jumped: `by` is the old one minus the new one.
+    pub fn settle_jump(&self, key: Key, by: f32) {
+        let mut s = self.0.borrow_mut();
+        let now = s.now();
+        s.settles.entry(key).or_default().jump(now, f64::from(by));
+    }
+
+    /// The height is the true one at once.
+    pub fn settle_stop(&self, key: Key) {
+        self.0.borrow_mut().settles.remove(&key);
+    }
+
+    /// While `on`, the Tab key has no stop in what is drawn. For [`crate::Unheard`].
+    pub(crate) fn still(&self, on: bool) {
+        self.0.borrow_mut().still = on;
+    }
+
+    pub(crate) fn is_still(&self) -> bool {
+        self.0.borrow().still
+    }
+
     // ---- keys and pointer ----
 
     /// True after a key and until the next press of a pointer: changes then happen at once,
@@ -427,6 +487,12 @@ impl Kit {
         self.tween(key, to, FADE_MS, Bez::EASE, false)
     }
 
+    /// The light of what the pointer is on: it comes faster than it goes (80 and 150 ms), 0 to 1.
+    pub fn light(&self, key: Key, on: bool) -> f32 {
+        let ms = if on { LIGHT_MS } else { FADE_MS };
+        self.tween(key, f32::from(u8::from(on)), ms, Bez::EASE, false)
+    }
+
     /// [`Kit::fade`] for what changes at once after a key: a switch's gold, a dot, a choice.
     pub fn fade_keys(&self, key: Key, to: f32) -> f32 {
         let keys = self.keys();
@@ -442,6 +508,14 @@ impl Kit {
         let t = s.tweens.entry(key).or_insert_with(|| Tween::at_rest(to as f64));
         t.go_or_set(start, to as f64, ms, bez, at_once);
         t.value(now) as f32
+    }
+
+    /// Where the movement of this key is now, without a word about where it should be.
+    #[cfg(test)]
+    pub(crate) fn peek(&self, key: Key) -> Option<f32> {
+        let s = self.0.borrow();
+        let now = s.now();
+        s.tweens.get(&key).map(|t| t.value(now) as f32)
     }
 
     /// A strip from `left` to `right` that follows elastically: a plate, a line under a tab.
@@ -568,29 +642,64 @@ impl Kit {
 
     /// Over how many steps the knob known by `key` has been dragged. None while it is not held.
     pub(crate) fn drag(&self, key: Key) -> Option<u32> {
-        self.0
-            .borrow()
-            .drag
-            .filter(|(k, _)| *k == key)
-            .map(|(_, steps)| steps)
+        self.held(key).map(|drag| drag.steps)
+    }
+
+    /// The hold on the knob known by `key`.
+    pub(crate) fn held(&self, key: Key) -> Option<Drag> {
+        self.0.borrow().drag.filter(|drag| drag.key == key)
     }
 
     pub(crate) fn start_drag(&self, key: Key) {
-        self.0.borrow_mut().drag = Some((key, 0));
+        let mut s = self.0.borrow_mut();
+        s.let_go = None;
+        s.drag = Some(Drag {
+            key,
+            steps: 0,
+            grab: 0.0,
+            pressed_at: 0.0,
+            knob: None,
+        });
+    }
+
+    /// Where the pointer pressed, and how far from the knob's middle: the knob is held there.
+    pub(crate) fn grab(&self, key: Key, pressed_at: f32, grab: f32) {
+        self.change_drag(key, |drag| (drag.pressed_at, drag.grab) = (pressed_at, grab));
+    }
+
+    /// The pointer pulled the knob's middle to `x`.
+    pub(crate) fn pull(&self, key: Key, x: f32) {
+        self.change_drag(key, |drag| drag.knob = Some(x));
     }
 
     pub(crate) fn step_drag(&self, key: Key) {
+        {
+            let mut s = self.0.borrow_mut();
+            s.acted_at = s.now();
+        }
+        self.change_drag(key, |drag| drag.steps += 1);
+    }
+
+    fn change_drag(&self, key: Key, change: impl FnOnce(&mut Drag)) {
         let mut s = self.0.borrow_mut();
-        s.acted_at = s.now();
-        if let Some((_, steps)) = s.drag.as_mut().filter(|(k, _)| *k == key) {
-            *steps += 1;
+        if let Some(drag) = s.drag.as_mut().filter(|drag| drag.key == key) {
+            change(drag);
         }
     }
 
     pub(crate) fn end_drag(&self, key: Key) {
         let mut s = self.0.borrow_mut();
         s.acted_at = s.now();
-        s.drag.take_if(|(k, _)| *k == key);
+        if let Some(drag) = s.drag.take_if(|drag| drag.key == key)
+            && drag.knob.is_some()
+        {
+            s.let_go = Some(key);
+        }
+    }
+
+    /// Whether this knob was let go after a pull. True once: the movement to its place begins then.
+    pub(crate) fn just_let_go(&self, key: Key) -> bool {
+        self.0.borrow_mut().let_go.take_if(|k| *k == key).is_some()
     }
 
     /// Whether the pointer is on the thing that [`crate::Touch::touch`] watches under this key.
@@ -716,13 +825,27 @@ impl Kit {
 
     // ---- focus ----
 
+    pub(crate) fn seed(&self, key: Key, text: SharedString) {
+        self.0.borrow_mut().seed = Some((key, text));
+    }
+
+    pub(crate) fn take_seed(&self, key: Key) -> Option<SharedString> {
+        let mut s = self.0.borrow_mut();
+        match &s.seed {
+            Some((k, _)) if *k == key => s.seed.take().map(|(_, text)| text),
+            _ => None,
+        }
+    }
+
     /// The focus handle of a part: a stop for the Tab key.
     pub fn focus_handle(&self, key: Key, cx: &mut App) -> FocusHandle {
         let mut s = self.0.borrow_mut();
+        let still = s.still;
         s.focus
             .entry(key)
             .or_insert_with(|| cx.focus_handle().tab_index(0).tab_stop(true))
             .clone()
+            .tab_stop(!still)
     }
 
     /// The stop `key` is in this picture, `focused` or not. Every part that is a stop says so, in the order
@@ -1015,6 +1138,28 @@ mod tests {
             wrap_words("first line\nsecond", 600.0, six),
             ["first line", "second"]
         );
+    }
+
+    #[gpui::test]
+    fn a_light_comes_faster_than_it_goes(cx: &mut gpui::TestAppContext) {
+        let options = KitOptions {
+            stopped_clock: true,
+            ..KitOptions::default()
+        };
+        cx.update(|cx| Kit::install(cx, options).expect("the kit"));
+        let kit = cx.update(|cx| Kit::of(cx));
+        let key = Key::from("light");
+        kit.light(key, false);
+        kit.light(key, true);
+        kit.advance(60.0);
+        assert!(kit.light(key, true) > 0.9);
+        kit.advance(500.0);
+        kit.light(key, false);
+        kit.advance(100.0);
+        let left = kit.light(key, false);
+        assert!(left > 0.02 && left < 0.5, "{left}");
+        kit.advance(60.0);
+        assert_eq!(kit.light(key, false), 0.0);
     }
 
     #[test]

@@ -286,7 +286,7 @@ impl Link {
         let kit = Kit::of(cx);
         let key = Key::new(&self.id);
         let width = kit.width(window, &self.words, self.ty);
-        let hover = kit.fade(key, if kit.hovered(key) { 1.0 } else { 0.0 });
+        let hover = kit.light(key, kit.hovered(key));
         let on = kit.fade(key.part(LIT), if on { 1.0 } else { 0.0 });
         let focus = stop(key, window, cx);
         if focus.ring
@@ -397,7 +397,7 @@ impl RenderOnce for Link {
         let can = !self.off;
         let posed = self.posed;
         let pointed = posed == Some(Posed::Pointer) || kit.hovered(key);
-        let hover = kit.fade(key, if can && pointed { 1.0 } else { 0.0 });
+        let hover = kit.light(key, can && pointed);
         let press = match posed {
             Some(Posed::Pressed) if can => 1.0,
             _ if can => press_share(&kit, key),

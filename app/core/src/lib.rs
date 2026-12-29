@@ -7,6 +7,7 @@ pub mod autoexec;
 pub mod context;
 pub mod download;
 pub mod env;
+pub mod exact;
 pub mod gameinfo;
 pub mod install;
 pub mod maps;

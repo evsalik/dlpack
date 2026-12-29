@@ -3,6 +3,7 @@
 use crate::{Engine, caught};
 use dlpack_model::Pictures;
 use dlpack_shell::modnames::Outcome;
+use std::collections::BTreeMap;
 use std::sync::atomic::Ordering;
 
 impl Engine {
@@ -12,6 +13,12 @@ impl Engine {
         let here = here.and_then(Result::ok).unwrap_or_default();
         let choices = |of: std::collections::BTreeSet<String>| of.into_iter().collect();
         Pictures(here.0.into_iter().map(|(row, of)| (row, choices(of))).collect())
+    }
+
+    /// The names of the places of the rows that have more than one.
+    pub fn picture_places(&self) -> BTreeMap<String, Vec<String>> {
+        let here = self.previews.as_ref().map(|p| caught(|| p.places()));
+        here.and_then(Result::ok).unwrap_or_default()
     }
 
     /// The WebP of one choice, checked. None: there is none, or it was damaged; then its row is out of

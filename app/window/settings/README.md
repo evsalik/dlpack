@@ -17,7 +17,8 @@ let drawn = dlpack_settings::panel(view.rows.as_ref()?, send.clone(), window, cx
 // after an action the model can ask for the keyboard: Effect::FocusRow, Effect::FocusSize
 dlpack_settings::focus(&effect, window, cx);
 
-// Escape, before anything else in the window hears it: true if it shut a picture
+// Escape, before anything else in the window hears it: true if it shut a picture. With a drawer open it
+// takes nothing: the model shuts the drawer and asks for the focus on its row (Effect::FocusRow)
 dlpack_settings::escape(rows, &send, window, cx);
 
 // the pictures under the rows: once, and then first in every drawing
@@ -39,6 +40,7 @@ panel can bring both into sight while the picture opens.
 | `lib.rs` | A panel put together: what is above the rows, the rows, the foot line. `focus` |
 | `row.rs` | What all rows have in common: id, notes, hint, how a new row drops in |
 | `switch.rs`, `choice.rs`, `slide.rs`, `size.rs`, `words.rs` | One file for each kind of row: a switch; words to choose from; the voices and the field of view; the two boxes under "Custom" and why a number was refused; links, headings and notes |
+| `tune.rs` | The drawer under a row with a proven stretch of numbers: the slider, its labels and box, the light row and drawer share, opened by a key the knob has the keyboard |
 | `mods.rs` | The Mods panel: the bar with the three kinds, half rows side by side, "What they do" |
 | `picture.rs` | The eye behind a name, the picture it opens under the row, what is read for it and when |
 | `foot.rs`, `fit.rs` | The foot line and its room; names too long for their row |

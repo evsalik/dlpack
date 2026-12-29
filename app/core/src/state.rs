@@ -65,7 +65,9 @@ pub struct Window {
     pub user_ar: Option<String>,
     pub bind_on: bool,
     pub tp_mode: String,
+    /// "rec", "keep", "off", or "own" with the number in `farz_own`.
     pub farz_mode: String,
+    pub farz_own: Option<String>,
     pub mapext_mode: String,
     /// The player's own distance, when it differs from the pack's and can be kept.
     pub farz_keep: Option<String>,
@@ -243,14 +245,14 @@ impl Window {
         let mut quality_yours = Vec::new();
         for control in quality::controls(manifest) {
             let id = str_of(prop(control, "id"));
-            let pick = quality::pick(Some(ctx), control);
+            let pick = quality::pick(Some(ctx), manifest, control);
             let offered = quality::positions(control)
                 .iter()
                 .any(|p| eq_ci(&str_of(prop(p, "id")), &pick.id));
             if eq_ci(&pick.id, "yours") {
                 quality_yours.push(id.clone());
                 picks.insert(&id, pick.id);
-            } else if offered {
+            } else if offered || pick.id.starts_with('=') {
                 picks.insert(&id, pick.id);
             }
         }
@@ -274,6 +276,7 @@ impl Window {
             bind_on,
             tp_mode: "auto".into(),
             farz_mode: "rec".into(),
+            farz_own: None,
             mapext_mode: "rec".into(),
             farz_keep: distance(ctx, "r_farz"),
             mapext_keep: distance(ctx, "r_mapextents"),
@@ -359,6 +362,7 @@ impl Window {
             bind_on: self.bind_on,
             tp_mode: self.tp_mode.clone(),
             farz_mode: self.farz_mode.clone(),
+            farz_own: self.farz_own.clone(),
             mapext_mode: self.mapext_mode.clone(),
             lighting: self.lighting.clone(),
             sol_version: self.sol_version.clone(),

@@ -315,17 +315,19 @@ fn the_tab_key_goes_from_the_tabs_to_the_parts_and_on_to_the_rows_of_one(cx: &mu
 
 /// How high the window is, in px of the design, once it has stopped moving.
 fn height(frame: &Entity<Frame>, view: &View, cx: &mut VisualTestContext) -> f32 {
+    // as after a key: there at once, with nothing to wait for
+    cx.update(|_, cx| Kit::of(cx).key_down("x"));
     show(frame, view, cx);
     cx.update(|window, _| f32::from(window.viewport_size().height))
 }
 
 /// The window is as high as the open part, not as all of Graphics: Detail has five rows to Main's three.
 /// "Show more" has one row fewer than Detail here, and no line of marks under it. The test's letters are
-/// wider than the real ones, so a line at the foot folds here that does not on a screen.
+/// wider than the real ones, so the heading and a line at the foot fold here as they do not on a screen.
 #[gpui::test]
 fn the_window_is_as_high_as_the_open_part(cx: &mut TestAppContext) {
     let (frame, cx) = &mut open(cx);
     let heights = [GraphicsPart::Main, GraphicsPart::Detail, GraphicsPart::More]
         .map(|part| height(frame, &graphics(part), cx));
-    assert_eq!(heights, [418.0, 504.0, 478.0]);
+    assert_eq!(heights, [450.0, 536.0, 510.0]);
 }

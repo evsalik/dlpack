@@ -8,13 +8,13 @@ use crate::flow::start::Words;
 use crate::flow::{Block, ButtonView, Link, Piece, Say, SayKind, SwitchRow};
 use crate::model::Model;
 
-/// The two rows "Backups" and "Go back" at the end of the versions panel. What is possible is asked when the panel
+/// The two rows "Go back" and "Backups" at the top of the versions panel. What is possible is asked when the panel
 /// opens and takes a moment: their room is there before the answer.
 pub(crate) fn ways(model: &Model) -> Vec<Block> {
     let (backups, go) = ways_in(model);
     vec![
-        Block::Say(Say::new("Backups", backups).kind(SayKind::Ways)),
         Block::Say(Say::new("Go back", go).kind(SayKind::Ways)),
+        Block::Say(Say::new("Backups", backups).kind(SayKind::Ways)),
     ]
 }
 

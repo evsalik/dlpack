@@ -244,8 +244,10 @@ pub(crate) fn about(model: &Model) -> Vec<Block> {
             vec![Piece::text(words), Piece::link(Link::Menu, act)],
         )));
     }
-    out.extend(back::ways(model));
-    out
+    // the way back stands first, above what is new
+    let mut top = back::ways(model);
+    top.append(&mut out);
+    top
 }
 
 /// Once, on the first start after the app has updated itself: everything new since the version it came from.

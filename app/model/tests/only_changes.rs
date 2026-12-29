@@ -157,7 +157,7 @@ fn switched_on_the_list_keeps_its_columns_with_only_the_changes() {
     // the categories stand in the order they have in the whole list, and no other is left
     let kept: Vec<String> = full.into_iter().filter(|n| names(&m).contains(n)).collect();
     assert_eq!(kept, names(&m));
-    assert_eq!(under(&m), ["Put everything back"]);
+    assert_eq!(under(&m), ["Use everything recommended"]);
     assert!(says(&m).iter().all(|s| {
         s.body
             .iter()

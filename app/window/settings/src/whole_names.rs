@@ -8,7 +8,7 @@ use dlpack_model::{Action, GraphicsPart, Group, Model, Panel, Val};
 use harfrust::{FontRef, ShaperData, UnicodeBuffer};
 use serde_json::{Value, json};
 
-use crate::choice::{beside_choices, choice};
+use crate::choice::{beside_choices, choice, crowd};
 use crate::fit::cut;
 use crate::picture::{behind_width, drawn_eye, folder};
 use crate::row::{name_room, shown_room};
@@ -125,7 +125,7 @@ fn spare(row: &RowView, width: &dyn Fn(&str, Type) -> f32) -> Option<f32> {
     let room = match &row.control {
         Control::Choice(view) => {
             let choices: Vec<_> = view.options.iter().map(choice).collect();
-            beside_choices(&choices, width)
+            beside_choices(&choices, view.tune.is_some(), width)
         }
         Control::Switch(view) => beside_switch(row, view, width),
         _ => return None,
@@ -245,7 +245,7 @@ fn the_packs_network_rows_fit() {
                     panic!("no choices")
                 };
                 let choices: Vec<_> = view.options.iter().map(choice).collect();
-                let room = name_room(&row, 0.0, beside_choices(&choices, &width), &width);
+                let room = name_room(&row, 0.0, beside_choices(&choices, false, &width), &width);
                 assert!(room >= width(&row.name, Type::NAME), "{} is cut", row.name);
                 let what = row.what.expect("an explanation").text;
                 assert_eq!(lines(&what), 3, "{what}");
@@ -334,7 +334,7 @@ fn no_name_of_a_pack_mod_is_cut() {
                 let room = match &laid.control {
                     Control::Choice(view) => {
                         let choices: Vec<_> = view.options.iter().map(choice).collect();
-                        beside_choices(&choices, &width)
+                        beside_choices(&choices, view.tune.is_some(), &width)
                     }
                     Control::Switch(view) => beside_switch(&laid, view, &width),
                     other => panic!("{} is {other:?}", row.name),
@@ -399,4 +399,51 @@ fn an_own_mods_name_that_is_cut_on_its_row_is_cut_for_the_foot_line_too() {
         "{name} is cut on the row at {} px and whole for the foot at {room} px",
         free - NAME_FREE
     );
+}
+
+/// A row with a number of one's own whose name and choices do not fit: the picked choice loses its figure and the
+/// foot line says it. With the names of the pack's own rows nothing is taken away.
+#[test]
+fn a_figure_leaves_a_row_too_narrow_for_it() {
+    let mut setup: Value =
+        serde_json::from_str(include_str!("../../../model/tests/setups/measured-1080.json"))
+            .expect("a setup");
+    setup["exact"] = json!([{"id": "farz", "line": "r_farz", "from": 6000, "to": 12000, "step": 100,
+        "unit": "", "at": {"6000": 6000}, "last": "default"}]);
+    let mut model = Model::new();
+    model.apply(Action::Load {
+        setup: serde_json::from_value(setup).expect("the engine's setup"),
+        picks: None,
+    });
+    model.apply(Action::Toggle(Panel::Graphics));
+    model.apply(Action::Part(GraphicsPart::Detail));
+    model.apply(Action::Pick {
+        id: "farz".into(),
+        value: Val::text("=7500"),
+    });
+    let width = fonts();
+    let rows = model.view().rows.expect("the tab").rows;
+    let mut row = rows
+        .into_iter()
+        .find(|row| row.key == RowKey::Setting("farz".into()))
+        .expect("the row");
+    let behind = 4.0 + behind_width(false, 0.0);
+    let taken = |row: &RowView| {
+        let Control::Choice(view) = &row.control else {
+            panic!("no choices")
+        };
+        let mut choices: Vec<_> = view.options.iter().map(choice).collect();
+        let line = crowd(row, view, &mut choices, behind, &width);
+        (line, choices.iter().filter(|c| c.small.is_some()).count())
+    };
+    assert_eq!(taken(&row), (None, 1));
+    for name in [
+        "Draw distance of everything far away",
+        "Sichtweite für weit Entferntes",
+    ] {
+        row.name = name.into();
+        let (line, figures) = taken(&row);
+        assert_eq!(figures, 0, "{name}");
+        assert!(line.is_some_and(|line| line.contains("FPS")), "{name}");
+    }
 }

@@ -229,7 +229,8 @@ fn a_row_that_needs_another_waits_and_takes_no_click() {
     m.apply(Action::Flip("low".into()));
     let low = row(&m, "low");
     assert!(matches!(&low.control, Control::Switch(s) if !s.on));
-    assert!(notes(&low).is_empty(), "pack 6.6.1 recommends nothing for it");
+    // pack 6.6.1 recommends nothing for it: only that off is the game's own
+    assert_eq!(notes(&low), ["stock"]);
     let snow = row(&m, "snow");
     assert!(snow.waits && snow.shown);
     assert_eq!(notes(&snow), ["needs Low detail map"]);

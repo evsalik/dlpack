@@ -24,6 +24,10 @@ pub struct Setup {
     pub backup: String,
     /// The player's own FPS limit, when it differs from the pack's.
     pub fps_limit: Option<String>,
+    /// VSync is on. An install keeps it.
+    pub vsync: bool,
+    /// The player's own render scale, when it is below 1.
+    pub render_scale: Option<String>,
     /// Whether Project Sol can be picked.
     pub sol: bool,
     /// A Sol map in the game is for an older version of the game's map.
@@ -55,6 +59,9 @@ pub struct Setup {
     pub steps: Vec<Steps>,
     /// The manifest's `rows`: what the pack recommends in the rows that are no mod, or null.
     pub rows: Value,
+    /// The manifest's `exact`, as it is: the rows on which a value of one's own can be picked. Null without one.
+    #[serde(skip_serializing_if = "Value::is_null")]
+    pub exact: Value,
     /// The manifest's FPS estimate of the settings ({base, farz, ext}), or null.
     pub estimate: Value,
     /// Row -> choice -> what it does to the FPS, under the window's names. A 0 is a figure too: measured as nothing.

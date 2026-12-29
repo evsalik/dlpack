@@ -217,7 +217,7 @@ dependencies = [
 
 [[package]]
 name = "dlpack-shell"
-version = "2.2.1"
+version = "2.3.0"
 dependencies = [
  "crc32fast",
  "dlpack-core",

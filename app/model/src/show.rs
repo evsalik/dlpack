@@ -17,6 +17,8 @@ use crate::view::{
 /// The rows of the part "Detail" of Graphics.
 const DETAIL: [&str; 5] = ["textures", "filter", "shader", "cpu", "farz"];
 const OLD: &str = "partly outdated";
+/// What the foot says of a value that is Deadlock's own.
+const STOCK: &str = "Deadlock's own value.";
 const BEHIND: &str = "Deadlock has updated a few of these files since. It still works.";
 const NEW: &str = " New in the pack.";
 const LATE: &str = " Still downloading.";
@@ -83,6 +85,16 @@ fn explained(mut notes: Vec<Note>) -> Vec<Note> {
         notes.iter_mut().for_each(|n| n.hint = Some(BEHIND.to_string()));
     }
     notes
+}
+
+/// Whether `v` is Deadlock's own value of the row.
+fn is_stock(d: &Setting, v: &Val) -> bool {
+    d.stock.as_ref().is_some_and(|s| s.same(v))
+}
+
+fn says_own(tip: &str) -> bool {
+    let tip = tip.to_lowercase();
+    tip.contains("game's own") || tip.contains("valve's own")
 }
 
 /// What the foot may say of one thing: the row's own line for the list of rooms, then its choices.
@@ -281,7 +293,8 @@ impl Model {
                 .opts
                 .iter()
                 .find(|o| v.as_ref().is_some_and(|v| o.id.same(v)))
-                .map(said);
+                .map(said)
+                .or_else(|| self.own_line(d).map(|line| format!(" {line}")));
             return Hint {
                 text: d.about.clone(),
                 now: now.unwrap_or_default(),
@@ -341,6 +354,12 @@ impl Model {
         } else {
             o.tip.clone()
         };
+        // a tip that says it itself is not said twice
+        let own = if is_stock(d, &o.id) && !says_own(&o.tip) {
+            format!(" {STOCK}")
+        } else {
+            String::new()
+        };
         let now = if recommended {
             " Recommended."
         } else if !keep && here == Some(o.id.to_string().as_str()) {
@@ -351,11 +370,11 @@ impl Model {
         let may = if recommended {
             Vec::new()
         } else {
-            vec![" In your game now.".to_string()]
+            vec![format!("{own} In your game now.")]
         };
         Hint {
             text,
-            now: now.to_string(),
+            now: format!("{own}{now}"),
             may,
         }
     }
@@ -372,7 +391,8 @@ impl Model {
             };
             Some(format!("\n{name}{}", o.tip))
         });
-        d.about.clone() + &picked.unwrap_or_default()
+        let own = || self.own_line(d).map(|line| format!("\n{line}"));
+        d.about.clone() + &picked.or_else(own).unwrap_or_default()
     }
 
     fn options(&self, d: &Setting, v: &str, here: Option<&str>) -> Vec<OptionView> {
@@ -391,11 +411,16 @@ impl Model {
                 let stands_for = |x: &str| x == value || keep && is_now(x);
                 let picked = stands_for(v);
                 let in_game = here.is_some_and(stands_for);
-                let described: Vec<&str> = [(recommended, "recommended"), (in_game, "in your game now")]
-                    .iter()
-                    .filter(|x| x.0)
-                    .map(|x| x.1)
-                    .collect();
+                let stock = is_stock(d, &o.id);
+                let described: Vec<&str> = [
+                    (recommended, "recommended"),
+                    (in_game, "in your game now"),
+                    (stock, "Deadlock's own value"),
+                ]
+                .iter()
+                .filter(|x| x.0)
+                .map(|x| x.1)
+                .collect();
                 OptionView {
                     value: o.id.clone(),
                     label: if d.id == "res" && o.id.is("keep") {
@@ -407,6 +432,7 @@ impl Model {
                     gain: gain(o.fps.as_deref(), None),
                     picked,
                     recommended,
+                    stock,
                     in_game: in_game && !picked,
                     described: described.join(", "),
                     hint: self.option_hint(d, o, recommended, here),
@@ -474,6 +500,13 @@ impl Model {
             }
         }
 
+        // a row of choices marks the choice itself, a switch or a slider has only its row to say it on
+        if matches!(kind, Kind::Switch | Kind::Slider) && value.as_ref().is_some_and(|v| is_stock(d, v)) {
+            notes.push(Note {
+                hint: Some(STOCK.to_string()),
+                ..note(NoteKind::Stock, "stock")
+            });
+        }
         let what = match kind {
             Kind::Choice if d.explained => Some(What {
                 text: self.explains(d, value.as_ref()),
@@ -498,9 +531,11 @@ impl Model {
             Kind::Choice => Control::Choice(ChoiceView {
                 options: self.options(d, &v, here),
                 size: None,
+                tune: self.tune_view(d, &v, here).map(Box::new),
             }),
             Kind::Size => Control::Choice(ChoiceView {
                 options: self.options(d, &v, here),
+                tune: None,
                 size: Some(SizeView {
                     shown: s.is("res", "custom"),
                     width: s.get("cw").map_or(String::new(), Val::to_string),
@@ -532,6 +567,7 @@ impl Model {
                 };
                 let step = d.opts.iter().position(|o| Some(&o.id) == s.get(id));
                 Control::Slider(SliderView {
+                    entry: self.entry(d),
                     steps: d.opts.len(),
                     at: step.unwrap_or(0),
                     text: step.map_or(String::new(), |n| d.opts[n].label.clone()),
@@ -539,6 +575,21 @@ impl Model {
                 })
             }
         };
+
+        let mut control = control;
+        if let Control::Choice(c) = &mut control {
+            let own = self.own_options(d, &v, here, &mut c.options);
+            if let Some(tune) = c.tune.as_mut().filter(|_| own) {
+                let hint = self.row_hint(d, switch, group.is_some());
+                tune.crowded = c.options.iter().find(|o| o.picked).and_then(|o| {
+                    let text = format!("{} {}.", hint.text, o.gain.as_ref()?);
+                    Some(Hint {
+                        text: text.trim_start().to_string(),
+                        ..hint
+                    })
+                });
+            }
+        }
 
         // the foot's room is measured with the row itself pointed at, never its switch
         let mut hints = vec![self.row_hint(d, false, group.is_some())];
@@ -565,6 +616,7 @@ impl Model {
             hint: self.row_hint(d, switch, group.is_some()),
             eye: self.eye(&RowKey::Setting(d.id.clone())),
             sides: self.sides(&RowKey::Setting(d.id.clone())),
+            places: self.places(&RowKey::Setting(d.id.clone())),
             rename: None,
         }
     }
@@ -631,6 +683,7 @@ impl Model {
             hint,
             eye: self.eye(&RowKey::Mod(m.name.clone())),
             sides: self.sides(&RowKey::Mod(m.name.clone())),
+            places: self.places(&RowKey::Mod(m.name.clone())),
             rename: None,
         }
     }
@@ -752,6 +805,20 @@ impl Model {
                         hint,
                         shown: ui.part == GraphicsPart::Main,
                         ..plain_row(RowKey::Own("fps".to_string()), &name, control)
+                    });
+                }
+                if let (Some(on), Some(percent)) = (s.own.get("scale"), p.render_scale) {
+                    let name = format!("Keep your render scale of {percent}%");
+                    let control = Control::Switch(SwitchView { on: *on, gain: None });
+                    let hint = Hint {
+                        text: "Off draws every pixel: sharper, but slower on a weak graphics card."
+                            .to_string(),
+                        ..Hint::default()
+                    };
+                    rows.push(RowView {
+                        hint,
+                        shown: ui.part == GraphicsPart::Main,
+                        ..plain_row(RowKey::Own("scale".to_string()), &name, control)
                     });
                 }
                 add("preset", Kind::Choice, &mut rows, &mut told);
@@ -1009,6 +1076,7 @@ fn plain_row(key: RowKey, name: &str, control: Control) -> RowView {
         hint: Hint::default(),
         eye: None,
         sides: None,
+        places: None,
         rename: None,
     }
 }
@@ -1021,6 +1089,7 @@ fn legend(rows: &[RowView]) -> Vec<LegendKey> {
             Control::Choice(c) => {
                 bar |= c.options.iter().any(|o| o.recommended);
                 boxed |= c.options.iter().any(|o| o.in_game);
+                ball |= c.tune.as_ref().is_some_and(|t| t.open && t.marks.ring.is_some());
                 continue;
             }
             Control::Slider(v) => &v.marks,

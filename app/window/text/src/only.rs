@@ -4,13 +4,10 @@
 
 use std::collections::HashMap;
 
-use dlpack_kit::motion::{Bez, arrived};
+use dlpack_kit::motion::{Bez, WORD_MS, arrived};
 use dlpack_kit::{Key, Kit};
 use dlpack_model::flow::Block;
 use gpui::ElementId;
-
-/// As long as a list's words take to fade in.
-const MS: f64 = 180.0;
 
 /// The name of each block that is a row: its label, and which row of that label it is.
 fn rows(blocks: &[Block]) -> Vec<Option<String>> {
@@ -54,13 +51,13 @@ pub(crate) fn switching(kit: &Kit, blocks: &[Block], tops: &[(f32, f32)]) -> (Ve
         .map(|(row, (top, _))| {
             row.map_or(0.0, |row| {
                 let key = Key::new(&ElementId::Name(format!("text-row {row}").into()));
-                kit.tween(key, *top, MS, Bez::EASE, kit.keys() || !on) - top
+                kit.tween(key, *top, WORD_MS, Bez::EASE, kit.keys() || !on) - top
             })
         })
         .collect();
     let down = carried(blocks, down);
     let since = kit.since_change(Key::from("text-only"), u64::from(on));
-    let come = since.map_or(1.0, |ms| arrived(ms, 0.0, MS) as f32);
+    let come = since.map_or(1.0, |ms| arrived(ms, 0.0, WORD_MS) as f32);
     (down, come)
 }
 
@@ -84,7 +81,7 @@ mod tests {
         let want = [Some("Map 0"), Some(" 0"), None, Some("Map 1")];
         assert_eq!(keys, want.map(|k| k.map(str::to_string)));
     }
-    /// "Put everything back" has no name: it rides with the row above, or that row would glide over it.
+    /// "Use everything recommended" has no name: it rides with the row above, or that row would glide over it.
     #[test]
     fn a_row_without_a_label_rides_with_the_one_above() {
         let blocks = [say("Map"), say("Graphics"), say("")];
