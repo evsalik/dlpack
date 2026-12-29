@@ -308,6 +308,14 @@ fn check_rows(manifest: &Value, problems: &mut Vec<String>) {
         return;
     };
     for (id, row) in rows {
+        // the draw distance's row can name more distances instead of recommending anything
+        if id == "farz"
+            && row.get("recommended").is_none()
+            && (row.get("named").is_some() || row.get("end").is_some())
+        {
+            check_named(row, problems);
+            continue;
+        }
         let ok = match row.get("recommended") {
             Some(Value::Bool(on)) => !on,
             Some(Value::Array(range)) => {
@@ -320,6 +328,49 @@ fn check_rows(manifest: &Value, problems: &mut Vec<String>) {
                 "rows, {id}: \"recommended\" is false or two rising numbers."
             ));
         }
+    }
+}
+
+/// The distances `rows.farz.named` adds beside 6000, and `rows.farz.end`: the game's own is only the slider's end.
+fn check_named(row: &Value, problems: &mut Vec<String>) {
+    if row.get("end").is_some_and(|v| !v.is_boolean()) {
+        problems.push("rows, farz: \"end\" is true or false.".into());
+    }
+    let Some(named) = row.get("named") else { return };
+    let good = |n: &Value| !text(n, "id").is_empty() && !text(n, "tip").is_empty();
+    if !named.as_array().is_some_and(|l| l.iter().all(good)) {
+        problems.push("rows, farz: each of \"named\" needs an \"id\" and a \"tip\".".into());
+    }
+    for n in named.as_array().into_iter().flatten() {
+        if n.get("fps").is_some_and(|v| !is_fps(v)) {
+            problems.push("rows, farz: an FPS figure is a number in quotes, above -100.".into());
+        }
+        check_margin(n, "rows, farz", problems);
+    }
+}
+
+/// A figure below its margin is not one: it doesn't go into the pack.
+fn check_margin(p: &Value, called: &str, problems: &mut Vec<String>) {
+    let fps = p
+        .get("fps")
+        .and_then(Value::as_str)
+        .and_then(|s| s.parse::<f64>().ok());
+    if let Some((fps, margin)) = fps.zip(p.get("margin").and_then(Value::as_f64))
+        && fps.abs() < margin
+    {
+        problems.push(format!(
+            "{called}: the figure {fps} is below its margin {margin}."
+        ));
+    }
+}
+
+/// How much of every further gain counts.
+fn check_overlap(manifest: &Value, problems: &mut Vec<String>) {
+    if manifest
+        .get("overlap")
+        .is_some_and(|v| v.as_f64().is_none_or(|v| !(0.0..=1.0).contains(&v)))
+    {
+        problems.push("manifest.json: \"overlap\" is a number from 0 to 1.".into());
     }
 }
 
@@ -413,6 +464,9 @@ fn check_steps(c: &Value, called: &str, personal: &BTreeSet<String>, problems: &
             ));
         }
     }
+    if let Some(part) = c.get("part") {
+        check_detail(c, part, called, personal, problems);
+    }
     let Some(tab) = c.get("tab") else { return };
     if tab != "network" {
         problems.push(format!(
@@ -435,6 +489,55 @@ fn check_steps(c: &Value, called: &str, personal: &BTreeSet<String>, problems: &
     }
     if list(c, "positions").len() < 2 {
         problems.push(format!("{called}: a row on a tab needs at least two positions."));
+    }
+    for line in lines_of(c).intersection(personal) {
+        problems.push(format!(
+            "{called}: {line} is also in gameinfoPersonal, so it stays as the player has it whatever is picked."
+        ));
+    }
+}
+
+/// A control with "part": "detail" is a row of values in Detail of Graphics.
+fn check_detail(
+    c: &Value,
+    part: &Value,
+    called: &str,
+    personal: &BTreeSet<String>,
+    problems: &mut Vec<String>,
+) {
+    if part != "detail" {
+        problems.push(format!(
+            "{called}: \"part\" is \"detail\", the only part for such a row."
+        ));
+    }
+    if c.get("switch").is_some() || c.get("tab").is_some() {
+        problems.push(format!(
+            "{called}: a row with \"part\" has no \"switch\" and no \"tab\"."
+        ));
+    }
+    let positions = list(c, "positions");
+    let bare = |v: &Value, words: &[&str]| words.iter().any(|w| text(v, w).is_empty());
+    if bare(c, &["id", "name", "tip"]) || positions.iter().any(|p| bare(p, &["id", "label", "tip"])) {
+        problems.push(format!(
+            "{called}: a row in Detail needs an id, a name and a tip, and each position an id, a label and a tip."
+        ));
+    }
+    if positions.len() < 2 {
+        problems.push(format!("{called}: a row in Detail needs at least two positions."));
+    }
+    // most FPS first, the game's own last: only that one can be the slider's end alone
+    let ends = |p: &&Value| p.get("end").and_then(Value::as_bool) == Some(true);
+    if positions.iter().rev().skip(1).any(ends) {
+        problems.push(format!("{called}: only the last position can have \"end\"."));
+    }
+    if positions
+        .last()
+        .is_some_and(|p| ends(p) && text(p, "id") == text(c, "default"))
+    {
+        problems.push(format!("{called}: the default position cannot have \"end\"."));
+    }
+    for p in &positions {
+        check_margin(p, called, problems);
     }
     for line in lines_of(c).intersection(personal) {
         problems.push(format!(
@@ -599,6 +702,7 @@ fn check_in(dir: &Path, pack: &Pack) -> Result<Value, String> {
     }
     check_rows(&manifest, &mut problems);
     check_switches(&manifest, &mut problems);
+    check_overlap(&manifest, &mut problems);
     check_figures(&manifest, &mut problems);
     let gameinfo = pack.get("gameinfo.gi").map(|f| String::from_utf8_lossy(&f.bytes));
     let gameinfo = gameinfo.unwrap_or_default();
@@ -665,7 +769,16 @@ fn check_exact(manifest: &Value, gameinfo: &str, problems: &mut Vec<String>) {
             .find(|c| text(c, "id") == id);
         let (choices, recommended): (Vec<&str>, &str) = match control {
             // the row the app has of its own
-            _ if id == "farz" => (vec!["6000", "default"], "6000"),
+            _ if id == "farz" => {
+                let named = manifest
+                    .get("rows")
+                    .and_then(|r| r.get("farz"))
+                    .map(|f| list(f, "named"))
+                    .unwrap_or_default();
+                let mut ids = vec!["6000", "default"];
+                ids.extend(named.iter().map(|n| text(n, "id")));
+                (ids, "6000")
+            }
             Some(c) => (
                 list(c, "positions").iter().map(|p| text(p, "id")).collect(),
                 text(c, "default"),
@@ -689,8 +802,36 @@ fn check_exact(manifest: &Value, gameinfo: &str, problems: &mut Vec<String>) {
                 "exact, {id}: the recommended number {n} is outside the stretch."
             ));
         }
+        if entry
+            .get("inverse")
+            .is_some_and(|v| v.as_f64().is_none_or(|k| k.is_nan() || k <= 0.0))
+        {
+            problems.push(format!("exact, {id}: \"inverse\" is a number above 0."));
+        }
+        if let Some(gains) = entry.get("gains") {
+            let good = |(n, v): (&String, &Value)| {
+                n.parse::<f64>().is_ok_and(|n| n >= from && n <= to) && v.as_f64().is_some_and(is_share)
+            };
+            if !gains.as_object().is_some_and(|o| o.iter().all(good)) {
+                problems.push(format!(
+                    "exact, {id}: \"gains\" has a figure for numbers inside the stretch."
+                ));
+            }
+        }
+        if let Some(first) = entry.get("codeFrom") {
+            let steps = first.as_f64().map(|n| (n - from) / step);
+            if !steps
+                .is_some_and(|s| s >= 0.0 && (s - s.round()).abs() < 1e-6 && from + s * step <= to + 1e-6)
+            {
+                problems.push(format!(
+                    "exact, {id}: \"codeFrom\" is a number on a step of the stretch."
+                ));
+            }
+        }
         let line = text(entry, "line");
-        if gameinfo::select(&lines, line).is_empty() {
+        // "adds": a line the pack's gameinfo.gi lacks, which the row writes itself
+        let added = control.is_some_and(|c| list(c, "adds").iter().any(|a| a.as_str() == Some(line)));
+        if gameinfo::select(&lines, line).is_empty() && !added {
             problems.push(format!("exact, {id}: pack/gameinfo.gi has no line \"{line}\"."));
         }
     }
@@ -874,6 +1015,116 @@ mod tests {
             ),
         ] {
             assert_eq!(wrong(bad.clone()), 1, "{bad}");
+        }
+    }
+
+    #[test]
+    fn the_rows_of_values_have_a_shape_the_app_shows() {
+        use serde_json::json;
+        let row = |changes: Value| {
+            let mut c = json!({"id": "far", "name": "Small things", "tip": "A row.", "part": "detail",
+            "default": "off", "positions": [
+                {"id": "half", "label": "0.5x", "tip": "Sooner.", "fps": "6", "margin": 0.5},
+                {"id": "off", "label": "1.0x", "tip": "Not drawn."},
+                {"id": "on", "label": "Game's own", "tip": "Farther.", "end": true},
+            ]});
+            for (k, v) in changes.as_object().unwrap() {
+                c[k] = v.clone();
+            }
+            let mut problems = Vec::new();
+            check_switches(&json!({"quality": {"controls": [c]}}), &mut problems);
+            problems
+        };
+        assert_eq!(row(json!({})), Vec::<String>::new());
+        let p = |id: &str, more: Value| {
+            let mut p = json!({"id": id, "label": id, "tip": "A position."});
+            for (k, v) in more.as_object().unwrap() {
+                p[k] = v.clone();
+            }
+            p
+        };
+        for (changes, said) in [
+            (json!({"part": "main"}), "\"part\" is"),
+            (json!({"switch": true}), "no \"switch\""),
+            (json!({"name": ""}), "needs an id"),
+            (json!({"positions": [p("off", json!({}))]}), "at least two"),
+            (
+                json!({"positions": [p("off", json!({})), p("half", json!({"end": true})), p("on", json!({}))]}),
+                "only the last",
+            ),
+            (
+                json!({"positions": [p("half", json!({})), p("off", json!({"end": true}))]}),
+                "default position",
+            ),
+            (
+                json!({"positions": [p("half", json!({"fps": "0.3", "margin": 0.8})), p("off", json!({}))]}),
+                "below its margin",
+            ),
+        ] {
+            let problems = row(changes.clone());
+            assert!(
+                problems.iter().any(|x| x.contains(said)),
+                "{changes}: {problems:?}"
+            );
+        }
+        let wrong = |manifest: Value| {
+            let mut problems = Vec::new();
+            check_rows(&manifest, &mut problems);
+            check_overlap(&manifest, &mut problems);
+            problems.len()
+        };
+        let named = |n: Value| json!({"rows": {"farz": {"end": true, "named": [n]}}});
+        assert_eq!(
+            wrong(named(
+                json!({"id": "3500", "tip": "Sky.", "fps": "5.8", "margin": 0.8})
+            )),
+            0
+        );
+        assert_eq!(wrong(named(json!({"id": "3500"}))), 1);
+        assert_eq!(wrong(named(json!({"id": "3500", "tip": "Sky.", "fps": 5}))), 1);
+        assert_eq!(wrong(json!({"overlap": 0.5})), 0);
+        assert_eq!(wrong(json!({"overlap": 1.5})), 1);
+        assert_eq!(wrong(json!({"overlap": "0.5"})), 1);
+    }
+
+    #[test]
+    fn an_exact_stretch_takes_the_new_keys() {
+        use serde_json::json;
+        let gameinfo = "GameInfo\n{\n ConVars\n {\n r_farz \"6000\"\n far 1\n }\n}\n";
+        let entries = |change: Value| {
+            let mut farz = json!({"id": "farz", "line": "r_farz", "from": 3500, "to": 12000, "step": 100,
+                "at": {"3500": 3500, "6000": 6000}, "last": "default", "codeFrom": 6000});
+            let mut smooth = json!({"id": "smooth", "line": "r_step", "inverse": 1, "from": 30, "to": 120,
+                "step": 10, "at": {"30": 30}, "gains": {"45": 3.5}, "last": "full"});
+            for (k, v) in change.as_object().unwrap() {
+                let (row, key) = k.split_once('.').unwrap();
+                if row == "farz" {
+                    farz[key] = v.clone();
+                } else {
+                    smooth[key] = v.clone();
+                }
+            }
+            let manifest = json!({"exact": [farz, smooth],
+                "rows": {"farz": {"named": [{"id": "3500", "tip": "Sky."}]}},
+                "quality": {"controls": [{"id": "smooth", "default": "full", "adds": ["r_step"],
+                    "positions": [{"id": "30"}, {"id": "full"}]}]}});
+            let mut problems = Vec::new();
+            check_exact(&manifest, gameinfo, &mut problems);
+            problems
+        };
+        assert_eq!(entries(json!({})), Vec::<String>::new());
+        for (key, value, said) in [
+            ("farz.codeFrom", json!(6050), "codeFrom"),
+            ("farz.codeFrom", json!(3000), "codeFrom"),
+            ("smooth.inverse", json!(0), "inverse"),
+            ("smooth.gains", json!({"200": 1}), "gains"),
+            ("smooth.gains", json!({"45": "1"}), "gains"),
+        ] {
+            let problems = entries(json!({key: value.clone()}));
+            assert!(
+                problems.len() == 1 && problems[0].contains(said),
+                "{key} {value}: {problems:?}"
+            );
         }
     }
 
