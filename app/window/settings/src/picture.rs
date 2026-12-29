@@ -4,8 +4,10 @@ use std::sync::Arc;
 
 use dlpack_kit::gpui::{AnyElement, App, ElementId, RenderImage, Window, div, prelude::*};
 use dlpack_kit::{Eye, Fade, GamePicture, GentlePanel, Key, Kit, Side, z, zoom};
+/// What the pictures of a row are called in the list of pictures.
+pub(crate) use dlpack_model::picture_folder as folder;
 use dlpack_model::view::{Places, RowKey, RowView, Sides};
-use dlpack_model::{Action, Val, folder_of};
+use dlpack_model::{Action, Val};
 use dlpack_pictures::{Album, Pixels, Shown};
 use dlpack_words::tf;
 
@@ -38,15 +40,6 @@ pub fn eye_id(key: &RowKey) -> ElementId {
 
 fn panel_id(key: &RowKey) -> ElementId {
     part(key, "picture")
-}
-
-/// What the pictures of a row are called in the list of pictures.
-pub(crate) fn folder(key: &RowKey) -> Option<String> {
-    match key {
-        RowKey::Setting(id) => Some(id.clone()),
-        RowKey::Mod(name) => Some(folder_of(name)),
-        _ => None,
-    }
 }
 
 /// The eye the window draws on this row, and whether it is open. A half row has it like a full one.
