@@ -62,6 +62,7 @@ pub fn defaults(w: &Window, manifest: &Value) -> Value {
         "resolution": {"mode": res_mode, "width": width, "height": height},
         "aspect": {"mode": w.ar_mode, "custom": w.ar_custom},
         "bind": w.bind_on,
+        "heroIcons": w.icons,
         "threadPool": w.tp_mode,
         "farz": w.farz_mode,
         "mapext": w.mapext_mode,

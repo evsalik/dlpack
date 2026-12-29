@@ -64,6 +64,8 @@ pub struct Window {
     pub pack_ar: Option<String>,
     pub user_ar: Option<String>,
     pub bind_on: bool,
+    /// Hero icons on the minimap: "game", "small" or "large".
+    pub icons: String,
     pub tp_mode: String,
     /// "rec", "keep", "off", or "own" with the number in `farz_own`.
     pub farz_mode: String,
@@ -266,6 +268,7 @@ impl Window {
             pack_ar,
             user_ar,
             bind_on,
+            icons: autoexec::icons_in_block(ctx.user_autoexec.as_deref()).into(),
             tp_mode: "auto".into(),
             farz_mode: "rec".into(),
             farz_own: None,
@@ -350,6 +353,7 @@ impl Window {
             ar_custom: self.ar_custom.clone(),
             keep_mine: self.keep_mine.clone(),
             bind_on: self.bind_on,
+            icons: self.icons.clone(),
             tp_mode: self.tp_mode.clone(),
             farz_mode: self.farz_mode.clone(),
             farz_own: self.farz_own.clone(),
