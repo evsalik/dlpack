@@ -181,8 +181,8 @@ fn the_bar_stands_full_before_the_finished_screen() {
     }
 }
 
-/// A number of one's own counts the smaller figure of its two neighbours, in the window's model and in the engine
-/// alike: what stands beside Install is what the finished screen works out from the game, also after a restart.
+/// A number of one's own counts on the straight line between the measured ones, in the window's model and in the
+/// engine alike: what stands beside Install is what the finished screen works out from the game, also after a restart.
 #[test]
 fn model_and_engine_give_the_same_total_with_a_number_of_ones_own() {
     need_pack!();
@@ -208,8 +208,12 @@ fn model_and_engine_give_the_same_total_with_a_number_of_ones_own() {
         beside(&first).0
     };
     let [near, own, last] = ["6000", "=7500", "default"].map(&mut said);
-    assert_eq!(own, last, "the smaller of the two");
-    assert_ne!(own, near);
+    let percent = |said: &str| {
+        let figure = said.trim_end_matches("% FPS").trim_start_matches("about +");
+        figure.parse::<f64>().unwrap_or_else(|_| panic!("{said}"))
+    };
+    assert!(percent(&last) < percent(&own), "{last} {own}");
+    assert!(percent(&own) < percent(&near), "{own} {near}");
     far(&mut first, "=7500");
     let gain = install(&mut first);
     let all = format!("{}{}%", gain.sign, gain.figure);
