@@ -955,5 +955,5 @@ pub fn recover(env: &Env, game: Option<&Path>) -> Result<bool, String> {
 /// Puts back what an install that was cut off had changed. Call it like `recover`. True when that is done. The install
 /// log beside the backups says what it did, what it left alone and why.
 pub fn recover_install(env: &Env, game: Option<&Path>) -> Result<bool, String> {
-    cut::recover(&env.backup_root, game)
+    cut::recover(&env.backup_root, game, &env.temp_dir)
 }

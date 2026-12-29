@@ -550,11 +550,31 @@ fn give_up(root: &Path, some: bool, why: &str) -> Result<bool, String> {
     Ok(false)
 }
 
+/// The folder in the temp folder where the mods made for this PC wait while they are copied.
+pub(super) const BUILT: &str = "DeadlockPack-snow";
+
+/// `recover_list`, and then what the install had made for this PC in `temp` goes: by the names on the list, so that
+/// nothing else in that folder is touched.
+pub(super) fn recover(root: &Path, game: Option<&Path>, temp: &Path) -> Result<bool, String> {
+    let note = read(root).ok().flatten();
+    let done = recover_list(root, game)?;
+    if let Some(note) = note.filter(|_| !unfinished(root)) {
+        for f in ps::list(ps::prop(&note, "files")) {
+            if let Some(name) = path_of(f).file_name() {
+                // (the next install writes over one that is held)
+                let _ = delete(&temp.join(BUILT).join(name));
+            }
+        }
+        let _ = std::fs::remove_dir(temp.join(BUILT));
+    }
+    Ok(done)
+}
+
 /// Puts back what an install that was cut off had changed. True when all of it is done; what stays as it is, and why
 /// nothing was done, is in the install log. An error: some of it could not be done now, and the list waits for the next
 /// time. Never while an install is under way or the game runs. `game` is the game folder, once it is known: when files
 /// are out of reach the list waits for them, unless the game is elsewhere now.
-pub(super) fn recover(root: &Path, game: Option<&Path>) -> Result<bool, String> {
+fn recover_list(root: &Path, game: Option<&Path>) -> Result<bool, String> {
     let list = list_in(root);
     delete(&beside(&list, ".dlp_new"))?;
     if !list.is_file() {
