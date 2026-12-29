@@ -28,6 +28,7 @@ fn block_holds(block: &Block, link: Link) -> bool {
     match block {
         Block::Say(say) => holds(&say.body, link),
         Block::Facts { parts, .. } => parts.iter().any(|part| holds(part, link)),
+        Block::Risk(row) => link == Link::Rec(row.n) && !row.plate.is_empty(),
         _ => false,
     }
 }

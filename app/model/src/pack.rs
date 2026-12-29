@@ -234,6 +234,9 @@ pub struct Pack {
     /// How much of every further gain of the rows of values in "Detail" counts, 0 to 1.
     #[serde(default)]
     pub overlap: f64,
+    /// The values that are highly not recommended, from the pack.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub risky: Vec<crate::risk::Risk>,
     /// The mods that have a measured figure, [name, percent].
     pub figures: Vec<(String, f64)>,
     /// The mods whose figure is not of the test that `source` speaks of: with one of them listed, no line.

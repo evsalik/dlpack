@@ -341,6 +341,7 @@ fn differs(model: &Model, diff: &Between, x: &Offer) -> Vec<Block> {
                 Piece::text(tf!("{name} from {a} to ", name = t(name), a = t(a))),
                 Piece::strong(t(b)),
             ];
+            l.extend(model.gold(&x.next, id).map(Piece::Warn));
             if id == "light" && x.next.is("light", "sol") && !sol_here {
                 l.push(Piece::text(t(", a download of 1 GB")));
             }
@@ -353,8 +354,8 @@ fn differs(model: &Model, diff: &Between, x: &Offer) -> Vec<Block> {
     }
     for (word, l) in [("On", &diff.on), ("Off", &diff.off)] {
         if !l.is_empty() {
-            let l: Vec<&str> = l.iter().map(|n| t(n)).collect();
-            out.push(Block::Say(Say::text(t(word), l.join(", "))));
+            let pieces = model.listed(&x.next, l, Piece::Text);
+            out.push(Block::Say(Say::new(t(word), pieces)));
         }
     }
     out.extend(left_out(model, x));

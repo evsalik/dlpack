@@ -84,7 +84,9 @@ fn words_of(pieces: &[Piece], kinds: &mut Vec<Kind>) -> Vec<Vec<Word>> {
                 continue;
             }
             Piece::Strong(t) => (Kind::Strong, t),
-            Piece::Text(t) | Piece::Soft(t) | Piece::Tick(t) | Piece::Day(t) => (Kind::Words, t),
+            Piece::Text(t) | Piece::Soft(t) | Piece::Tick(t) | Piece::Day(t) | Piece::Warn(t) => {
+                (Kind::Words, t)
+            }
         };
         space |= said.starts_with(char::is_whitespace);
         for (n, word) in said.split_whitespace().enumerate() {

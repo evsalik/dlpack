@@ -279,10 +279,75 @@ pub(crate) fn show(model: &mut Model) {
 }
 
 /// A label with names behind it, nothing for none.
-fn names(out: &mut Vec<Block>, name: &str, l: &[String]) {
+fn names(model: &Model, out: &mut Vec<Block>, name: &str, l: &[String]) {
     if !l.is_empty() {
-        let l: Vec<&str> = l.iter().map(|n| t(n)).collect();
-        out.push(Block::Say(Say::text(t(name), l.join(", "))));
+        let pieces = model.listed(&model.s, l, Piece::Text);
+        out.push(Block::Say(Say::new(t(name), pieces)));
+    }
+}
+
+/// A name in a list, with its gold word where its value is marked.
+struct Listed {
+    text: String,
+    gold: Option<String>,
+}
+
+/// The names as one text, with commas, broken only where a gold word stands.
+fn joined(l: Vec<Listed>, piece: fn(String) -> Piece) -> Vec<Piece> {
+    let mut out = Vec::new();
+    let mut text = String::new();
+    for (n, x) in l.into_iter().enumerate() {
+        if n > 0 {
+            text.push_str(", ");
+        }
+        text.push_str(&x.text);
+        if let Some(gold) = x.gold {
+            out.push(piece(std::mem::take(&mut text)));
+            out.push(Piece::Warn(gold));
+        }
+    }
+    if !text.is_empty() {
+        out.push(piece(text));
+    }
+    out
+}
+
+fn id_of(d: &crate::pack::Setting) -> &str {
+    &d.id
+}
+
+impl Model {
+    /// Names of rows and mods as one text, each with the gold word of what `s` picks for it.
+    pub(super) fn listed(&self, s: &Picks, names: &[String], piece: fn(String) -> Piece) -> Vec<Piece> {
+        let p = &self.pack;
+        let l = names.iter().map(|name| {
+            let id = p
+                .settings
+                .iter()
+                .find(|d| &d.name == name)
+                .map_or(name.as_str(), id_of);
+            Listed {
+                text: t(name).to_string(),
+                gold: self.gold(s, id),
+            }
+        });
+        joined(l.collect(), piece)
+    }
+
+    /// The question's list of what else the install changes, without the rows and mods in `skip`. None where there
+    /// is nothing in the game to compare with.
+    pub(super) fn also(&self, skip: &[&str]) -> Option<Vec<Block>> {
+        let mut turns = self.turns()?;
+        turns.from.retain(|x| !skip.contains(&x.3.as_str()));
+        let named: Vec<&str> = skip
+            .iter()
+            .map(|id| self.pack.by(id).map_or(*id, |d| d.name.as_str()))
+            .collect();
+        for l in [&mut turns.on, &mut turns.off] {
+            l.retain(|n| !named.contains(&n.as_str()));
+        }
+        turns.fresh.retain(|x| !named.contains(&x.0.as_str()));
+        Some(installs(self, &mut turns))
     }
 }
 
@@ -304,14 +369,16 @@ fn installs(model: &Model, turns: &mut Turns) -> Vec<Block> {
     let some: Vec<Piece> = turns
         .from
         .iter()
-        .map(|(name, a, b, _)| {
+        .map(|(name, a, b, id)| {
+            let mut pieces = vec![
+                Piece::text(tf!("{name} from {a} to ", name = t(name), a = t(a))),
+                Piece::strong(t(b)),
+            ];
+            pieces.extend(model.gold(s, id).map(Piece::Warn));
             Piece::Chip(super::Chip {
                 line: !many,
                 from: many,
-                pieces: vec![
-                    Piece::text(tf!("{name} from {a} to ", name = t(name), a = t(a))),
-                    Piece::strong(t(b)),
-                ],
+                pieces,
             })
         })
         .collect();
@@ -326,9 +393,9 @@ fn installs(model: &Model, turns: &mut Turns) -> Vec<Block> {
             _ => format!("{} {}", t(name), t(choice)),
         })
         .collect();
-    names(&mut out, "New", &fresh);
-    names(&mut out, "On", &turns.on);
-    names(&mut out, "Off", &turns.off);
+    names(model, &mut out, "New", &fresh);
+    names(model, &mut out, "On", &turns.on);
+    names(model, &mut out, "Off", &turns.off);
     // a newer pack that changed none of the mods in this game is named itself
     // ... unless it is the pack the game has and what it changed is switched off: then nothing is updated (the
     // page named the pack all the same)
@@ -342,8 +409,8 @@ fn installs(model: &Model, turns: &mut Turns) -> Vec<Block> {
     } else {
         vec![tf!("Pack {pack}", pack = model.pack.pack)]
     };
-    names(&mut out, "Updated", &updated);
-    names(&mut out, "To the backup", &turns.gone);
+    names(model, &mut out, "Updated", &updated);
+    names(model, &mut out, "To the backup", &turns.gone);
     out
 }
 
@@ -364,7 +431,7 @@ pub(crate) fn full(model: &Model) -> Vec<Block> {
     let changes = turns.as_mut().map(|x| installs(model, x)).unwrap_or_default();
     let here = |id: &str| turns.as_ref().is_none_or(|x| !x.ids.contains(id));
     // the mods of a tab that are in: those that are a choice with what is picked, then the switches
-    let mods = |tab: Topic, g: Option<Group>| -> String {
+    let mods = |tab: Topic, g: Option<Group>| -> Vec<Listed> {
         let choices = p
             .settings
             .iter()
@@ -375,7 +442,10 @@ pub(crate) fn full(model: &Model) -> Vec<Block> {
                     && here(&d.id)
                     && p.value(s, &d.id) != d.opts.first().map(|o| o.id.clone())
             })
-            .map(|d| format!("{} ({})", t(&d.name), small(t(&p.label(s, &d.id)))));
+            .map(|d| Listed {
+                text: format!("{} ({})", t(&d.name), small(t(&p.label(s, &d.id)))),
+                gold: model.gold(s, &d.id),
+            });
         let switches = p
             .mods
             .iter()
@@ -386,7 +456,10 @@ pub(crate) fn full(model: &Model) -> Vec<Block> {
                     && s.has(&m.name)
                     && here(&m.name)
             })
-            .map(|m| t(&m.name).to_string());
+            .map(|m| Listed {
+                text: t(&m.name).to_string(),
+                gold: model.gold(s, &m.name),
+            });
         // the rows that are no mod and stand among a kind of them
         let others = p
             .settings
@@ -399,16 +472,15 @@ pub(crate) fn full(model: &Model) -> Vec<Block> {
                     && here(&d.id)
                     && p.value(s, &d.id).is_some_and(|v| v.is("on"))
             })
-            .map(|d| t(&d.name).to_string());
-        choices
-            .chain(switches)
-            .chain(others)
-            .collect::<Vec<_>>()
-            .join(", ")
+            .map(|d| Listed {
+                text: t(&d.name).to_string(),
+                gold: model.gold(s, &d.id),
+            });
+        choices.chain(switches).chain(others).collect()
     };
     let sets = |tab: Topic| -> Vec<Piece> {
         let mix = p.preset_of(s) == "mix";
-        let mut l: Vec<(String, String)> = p
+        let mut l: Vec<(String, String, Option<String>)> = p
             .settings
             .iter()
             .filter(|d| {
@@ -428,7 +500,7 @@ pub(crate) fn full(model: &Model) -> Vec<Block> {
                 } else {
                     label
                 };
-                (t(&d.name).to_string(), label)
+                (t(&d.name).to_string(), label, model.gold(s, id_of(d)))
             })
             .collect();
         if tab == Topic::Graphics && s.hz != 0 {
@@ -438,34 +510,44 @@ pub(crate) fn full(model: &Model) -> Vec<Block> {
             } else {
                 tf!("{value}, kept", value = hz)
             };
-            l.insert(l.len().min(1), (t("Refresh rate").to_string(), hz));
+            l.insert(l.len().min(1), (t("Refresh rate").to_string(), hz, None));
         }
         if tab == Topic::Graphics && keeps_limit(s) {
             let limit = p.fps_limit.clone().filter(|x| !x.is_empty());
             l.push((
                 t("Your FPS limit").to_string(),
                 limit.unwrap_or_else(|| "240".to_string()),
+                None,
             ));
         }
         if tab == Topic::Graphics
             && keeps_scale(s)
             && let Some(percent) = p.render_scale
         {
-            l.push((t("Your render scale").to_string(), format!("{percent}%")));
+            l.push((t("Your render scale").to_string(), format!("{percent}%"), None));
         }
         let mut out: Vec<Piece> = l
             .into_iter()
-            .map(|(a, b)| Piece::chip(vec![Piece::text(format!("{a} ")), Piece::Strong(b)]))
+            .map(|(a, b, gold)| {
+                let mut pieces = vec![Piece::text(format!("{a} ")), Piece::Strong(b)];
+                pieces.extend(gold.map(Piece::Warn));
+                Piece::chip(pieces)
+            })
             .collect();
         let m = mods(tab, None);
         if !m.is_empty() {
-            out.push(Piece::row(vec![Piece::Strong(m)]));
+            out.push(Piece::row(joined(m, Piece::Strong)));
         }
         out
     };
     let line = |out: &mut Vec<Block>, name: &str, text: String| {
         if !text.is_empty() {
             out.push(Block::Say(Say::text(name, text)));
+        }
+    };
+    let listed = |out: &mut Vec<Block>, name: &str, l: Vec<Listed>| {
+        if !l.is_empty() {
+            out.push(Block::Say(Say::new(name, joined(l, Piece::Text))));
         }
     };
 
@@ -487,7 +569,7 @@ pub(crate) fn full(model: &Model) -> Vec<Block> {
         }
     }
     for g in Group::ALL {
-        line(&mut out, t(g.title()), mods(Topic::Mods, Some(g)));
+        listed(&mut out, t(g.title()), mods(Topic::Mods, Some(g)));
     }
     for tab in [Topic::Map, Topic::Graphics, Topic::Network, Topic::Sound] {
         let body = sets(tab);
@@ -719,12 +801,16 @@ impl Model {
     /// The game has the pack with all that is picked, and nothing newer waits: there is nothing to do, though
     /// Install may still be pressed, to put it all in again.
     pub(crate) fn idle(&self) -> bool {
+        self.flow.state == State::Ready && self.holds_all()
+    }
+
+    /// The same in any state.
+    pub(super) fn holds_all(&self) -> bool {
         let same = |was: &Picks| self.in_install_of(was) == self.in_install();
         // a row or mod the game has never had is not in it, whatever it was read as
         let brings =
             |t: Turns| !(t.from.is_empty() && t.on.is_empty() && t.off.is_empty() && t.fresh.is_empty());
-        self.flow.state == State::Ready
-            && self.first().is_none()
+        self.first().is_none()
             && !self.s.fresh
             && !self.last
             && !self.newer()

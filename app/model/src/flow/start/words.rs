@@ -52,6 +52,7 @@ pub(crate) fn words(model: &Model) -> Words {
                 },
             };
         }
+        State::Ask if model.flow.risk.is_some() => return crate::flow::risk::words(model),
         State::Ask => return back::ask_words(model),
         State::Went => return back::went_words(model),
         State::Getting => {

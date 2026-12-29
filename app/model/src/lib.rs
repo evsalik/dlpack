@@ -22,6 +22,7 @@ mod peek;
 pub mod picks;
 mod range;
 mod read;
+pub mod risk;
 mod rows;
 mod rules;
 pub mod setup;

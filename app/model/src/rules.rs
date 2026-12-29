@@ -292,7 +292,7 @@ impl Pack {
 
     /// A mod the pack marks neither way and leaves out of a first install. Its row says nothing about it, yet the
     /// recommended setup does not have it.
-    fn optional(m: &Mod) -> bool {
+    pub(crate) fn optional(m: &Mod) -> bool {
         m.rec.is_none() && !m.start
     }
 

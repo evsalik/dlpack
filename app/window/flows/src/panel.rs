@@ -14,6 +14,7 @@ use crate::button::OnAction;
 use crate::facts::Facts;
 use crate::gain::Gain;
 use crate::head::Cues;
+use crate::risk;
 
 /// Above the first block, beside all of them, and below the last one.
 const TOP: f32 = 14.0;
@@ -31,7 +32,10 @@ pub struct FlowPanel {
 
 /// Whether the text crate draws it: such blocks that follow one another are drawn as one text.
 fn is_text(block: &Block) -> bool {
-    !matches!(block, Block::Gain(_) | Block::Facts { .. } | Block::Switch(_))
+    !matches!(
+        block,
+        Block::Gain(_) | Block::Facts { .. } | Block::Switch(_) | Block::Risk(_)
+    )
 }
 
 /// The blocks as they are drawn: each of ours alone, texts together.
@@ -44,6 +48,7 @@ fn run_height(kit: &Kit, window: &Window, run: &[Block]) -> f32 {
         [Block::Gain(gain)] => Gain::height(kit, window, gain),
         [Block::Facts { parts, end }] => Facts::height(kit, window, parts, *end),
         [Block::Switch(_)] => SwitchRow::FULL_HEIGHT,
+        [Block::Risk(row)] => risk::height(kit, window, row),
         texts => TextBlocks::height(kit, window, texts),
     }
 }
@@ -120,6 +125,7 @@ impl RenderOnce for FlowPanel {
                     }
                     ours(place.child(facts))
                 }
+                [Block::Risk(row)] => ours(place.child(risk::row(window, cx, row, self.on.clone()))),
                 [Block::Switch(row)] => {
                     let mut switch = SwitchRow::new("panel-switch", row.label.clone())
                         .note(Note::plain(row.note.clone()))

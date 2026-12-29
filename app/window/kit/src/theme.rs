@@ -36,6 +36,8 @@ pub const GREY: u32 = 0x8c8c8c;
 /// [`FILL`].
 pub const PLATE: u32 = 0x323232;
 pub const PLATE_ON_BASE: u32 = 0x2b2b2b;
+/// A plate at rest on a lit row.
+pub const PLATE_ON_LIGHT: u32 = 0x454545;
 /// A plate held down.
 pub const PLATE_DOWN: u32 = 0x444444;
 /// A plate that cannot be pressed now, and its words.
