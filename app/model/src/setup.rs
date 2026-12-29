@@ -32,9 +32,10 @@ pub struct Setup {
     pub sol: bool,
     /// A Sol map in the game is for an older version of the game's map.
     pub sol_stale: bool,
-    pub sol_versions: Vec<String>,
     pub sol_colors: Vec<SolColor>,
     pub sol_colors_about: String,
+    /// The pack never puts Project Sol in without snow on the ground.
+    pub sol_snow_stays: bool,
     /// The pack's resolution presets, "WIDTHxHEIGHT".
     pub resolutions: Vec<String>,
     /// The setup as found in the game, None without a game folder.
@@ -172,7 +173,7 @@ impl Default for Skin {
 #[serde(default)]
 pub struct ModInfo {
     pub name: String,
-    /// "fps", "fix" or "qol".
+    /// "fps", "fix", "qol" or "extras".
     pub group: String,
     pub tip: String,
     /// The gain as a row shows it: "" for none, "0" for one that was measured as nothing, "~" in front of an estimate.

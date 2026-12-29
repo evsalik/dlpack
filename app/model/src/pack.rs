@@ -64,16 +64,19 @@ pub enum Group {
     Fps,
     Fix,
     Qol,
+    /// What starts off and is for who wants it. Only there when the pack puts something in it.
+    Extras,
 }
 
 impl Group {
-    pub const ALL: [Group; 3] = [Group::Fps, Group::Fix, Group::Qol];
+    pub const ALL: [Group; 4] = [Group::Fps, Group::Fix, Group::Qol, Group::Extras];
 
     pub fn title(self) -> &'static str {
         match self {
             Group::Fps => "More FPS",
             Group::Fix => "Must-have fixes",
             Group::Qol => "Quality of life",
+            Group::Extras => "Extras",
         }
     }
 
@@ -82,6 +85,7 @@ impl Group {
             Group::Fps => "fps",
             Group::Fix => "fix",
             Group::Qol => "qol",
+            Group::Extras => "extras",
         }
     }
 
@@ -90,6 +94,7 @@ impl Group {
         match id {
             "fps" => Group::Fps,
             "fix" => Group::Fix,
+            "extras" => Group::Extras,
             _ => Group::Qol,
         }
     }
@@ -220,9 +225,6 @@ pub struct Pack {
     pub settings: Vec<Setting>,
     pub mods: Vec<Mod>,
     pub estimate: Estimate,
-    /// The settings were measured by themselves: "Config files" shows their sum times this. None: the sum itself.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub config_scale: Option<f64>,
     /// The mods that have a measured figure, [name, percent].
     pub figures: Vec<(String, f64)>,
     /// The mods whose figure is not of the test that `source` speaks of: with one of them listed, no line.
@@ -243,6 +245,7 @@ pub struct Pack {
     pub sol_colors: Vec<SolColor>,
     /// A Sol map in the game is for an older version of the game's map.
     pub sol_stale: bool,
+    pub sol_snow_stays: bool,
     /// The player's own FPS limit, when it differs from the pack's.
     pub fps_limit: Option<String>,
     /// VSync is on in the game.

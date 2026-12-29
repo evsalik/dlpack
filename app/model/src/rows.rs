@@ -75,6 +75,11 @@ impl Setting {
         self
     }
 
+    fn kind(mut self, group: Group) -> Setting {
+        self.group = Some(group);
+        self
+    }
+
     fn only_sol(mut self) -> Setting {
         self.only = Some(("light".to_string(), "sol".to_string()));
         self
@@ -162,18 +167,6 @@ fn settings() -> Vec<Setting> {
             ],
         )
         .start("brighter"),
-        row(
-            "solv",
-            Map,
-            "Sol version",
-            "Which release of Project Sol goes in.",
-            vec![
-                opt("1.2", "1.2", "The current release: a flat, overcast sky."),
-                opt("1.1", "1.1", "The release before: a cloudy sky and warmer light."),
-            ],
-        )
-        .rec("1.2")
-        .only_sol(),
         Setting {
             explained: true,
             ..row(
@@ -240,7 +233,7 @@ fn settings() -> Vec<Setting> {
         },
         row(
             "hide",
-            Map,
+            Mods,
             "Hideout fix",
             "Fixes the lights in the first Hideout after launch.",
             vec![
@@ -254,6 +247,7 @@ fn settings() -> Vec<Setting> {
         )
         .rec("on")
         .toggle()
+        .kind(Group::Fix)
         .fine(),
         row(
             "res",
@@ -601,7 +595,6 @@ impl Pack {
                 farz: 2.0,
                 ext: 1.0,
             },
-            config_scale: None,
             figures: Vec::new(),
             elsewhere: Vec::new(),
             source: SOURCE.to_string(),
@@ -611,6 +604,7 @@ impl Pack {
             renamed: Vec::new(),
             sol_colors: Vec::new(),
             sol_stale: false,
+            sol_snow_stays: false,
             fps_limit: None,
             vsync: false,
             render_scale: None,

@@ -171,20 +171,14 @@ pub fn apply(w: &mut Window, manifest: &Value, c: &Value) {
     {
         w.outline_width = v;
     }
-    if eq_ci(&w.lighting, "sol") {
-        if let Some(v) = text(c, "solVersion")
-            && let Some(found) = w.sol_versions.iter().find(|x| eq_ci(x, &v))
-        {
-            w.sol_version = Some(found.clone());
-        }
-        if let Some(v) = text(c, "solColor")
-            && let Some(found) = dlpack_core::maps::sol_colors(manifest)
-                .iter()
-                .map(|x| str_of(prop(x, "id")))
-                .find(|x| eq_ci(x, &v))
-        {
-            w.sol_color = Some(found);
-        }
+    if eq_ci(&w.lighting, "sol")
+        && let Some(v) = text(c, "solColor")
+        && let Some(found) = dlpack_core::maps::sol_colors(manifest)
+            .iter()
+            .map(|x| str_of(prop(x, "id")))
+            .find(|x| eq_ci(x, &v))
+    {
+        w.sol_color = Some(found);
     }
 
     let controls = quality::controls(manifest);

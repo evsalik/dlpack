@@ -10,6 +10,7 @@ name = "dlpack_model"
 path = "src/lib.rs"
 
 [dependencies]
+dlpack-words = { path = "../words" }
 dlpack-setup-code = { path = "../setup-code" }
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order"] }

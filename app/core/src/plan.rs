@@ -40,7 +40,6 @@ pub struct State {
     pub farz_own: Option<String>,
     pub mapext_mode: String,
     pub lighting: String,
-    pub sol_version: Option<String>,
     pub sol_color: String,
     pub quality: CiMap<String>,
     pub hideout_fix: bool,
@@ -162,10 +161,12 @@ pub fn build(ctx: &Context, manifest: &Value, state: &State, env: &Env) -> Plan 
         mods.retain(|m| !eq_ci(&m.file, &l.file));
     }
     let sol_picked = eq_ci(&lighting, "sol");
-    let mut sol_ver = ctx.maps.installed.clone().unwrap_or_default();
-    if sol_picked && let Some(v) = state.sol_version.as_ref().filter(|v| !v.is_empty()) {
-        sol_ver = v.clone();
-    }
+    // Sol goes in in the pack's one release; maps that come out are known by the release that is there
+    let sol_ver = if sol_picked {
+        String::new()
+    } else {
+        ctx.maps.installed.clone().unwrap_or_default()
+    };
     let (sol_manifest, map_state) =
         maps::sol_context(&ctx.maps, &ctx.citadel, &ctx.addons_dir, manifest, &sol_ver);
     let color = if sol_picked && !state.sol_color.is_empty() {

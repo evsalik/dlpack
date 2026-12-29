@@ -57,7 +57,6 @@ const BARE: [Tab; 6] = [
             ("Lighting", "New", "New"),
             ("Low detail map", "New, partly outdated", "New"),
             ("Snow", "New", "New, needs Low detail map"),
-            ("Hideout fix", "New", "New, recommended on"),
         ],
     ),
     (
@@ -106,6 +105,7 @@ const BARE: [Tab; 6] = [
             ("Vindicta scope", "New", "New, recommended on"),
             ("Clean teleporter wall", "New", "New, recommended on"),
             ("Sinner's Sacrifice lights fix", "New", "New, recommended on"),
+            ("Hideout fix", "New", "New, recommended on"),
         ],
     ),
     (
@@ -120,7 +120,6 @@ const BARE: [Tab; 6] = [
             ("No air move indicator", "New", "New, recommended on"),
             ("No music, quieter guns", "New", "New"),
             ("Kill sounds", "New", "New"),
-            ("4:3 menu fixes", "New", "New"),
         ],
     ),
 ];

@@ -80,6 +80,33 @@ pub struct List {
         skip_serializing_if = "BTreeMap::is_empty"
     )]
     pub places: Places,
+    /// Where the line of a row's picture starts, in percent from the left, by folder. A folder that is not named
+    /// starts in the middle.
+    #[serde(
+        default,
+        deserialize_with = "line_starts",
+        skip_serializing_if = "BTreeMap::is_empty"
+    )]
+    pub line: Lines,
+}
+
+/// The starts of the line, by folder.
+pub type Lines = BTreeMap<String, u8>;
+
+/// No line starts nearer to an edge than this.
+const NEAREST: std::ops::RangeInclusive<u64> = 10..=90;
+
+/// A start that can't be used doesn't refuse the list: that folder's line starts in the middle. So does every one
+/// when the whole key is not what it should be.
+fn line_starts<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Lines, D::Error> {
+    let value = Value::deserialize(d)?;
+    let folders = value.as_object().into_iter().flatten();
+    Ok(folders
+        .filter_map(|(folder, at)| {
+            let at = at.as_u64().filter(|at| NEAREST.contains(at))?;
+            Some((folder.clone(), at as u8))
+        })
+        .collect())
 }
 
 /// The names of the places, by row.
@@ -154,11 +181,13 @@ impl List {
         Ok(list)
     }
 
-    /// Whether this list takes the place of `old`: its number is higher. The same number does when `old` has no
-    /// names of places and this one has: an app up to 2.2 saves a list without them.
+    /// Whether this list takes the place of `old`: its number is higher. The same number does when `old` lacks
+    /// something this one has: an app up to 2.2 saves a list without the names of places, and one up to 2.3
+    /// without the starts of the line.
     fn replaces(&self, old: &List) -> bool {
-        self.serial > old.serial
-            || self.serial == old.serial && old.places.is_empty() && !self.places.is_empty()
+        let more =
+            old.places.is_empty() && !self.places.is_empty() || old.line.is_empty() && !self.line.is_empty();
+        self.serial > old.serial || self.serial == old.serial && more
     }
 
     fn row(&self, row: &str) -> Vec<&Entry> {
@@ -209,11 +238,12 @@ pub fn may_follow(last: &Update) -> bool {
 }
 
 /// Which file each choice of a row that can be shown has. Two of these differ also when only the pictures changed.
-/// With them the names of their places.
+/// With them the names of their places and where their lines start.
 #[derive(Default, Clone, PartialEq)]
 struct Shown {
     files: BTreeMap<String, Vec<Entry>>,
     places: Places,
+    line: Lines,
 }
 
 fn pictures(shown: &Shown) -> Pictures {
@@ -282,6 +312,9 @@ impl Held {
             }
             if let Some(names) = list.places.get(row) {
                 shown.places.insert(row.to_string(), names.clone());
+            }
+            if let Some(at) = list.line.get(row) {
+                shown.line.insert(row.to_string(), *at);
             }
             shown
                 .files
@@ -400,6 +433,11 @@ impl Previews {
     /// [`Previews::pictures`], under their folders.
     pub fn places(&self) -> Places {
         self.held(|h| h.shown().places)
+    }
+
+    /// Where the lines of the rows that can show their pictures start, by folder.
+    pub fn lines(&self) -> Lines {
+        self.held(|h| h.shown().line)
     }
 
     /// The WebP of a choice, checked against its SHA256. None: there is none, or it was damaged. A damaged one is
@@ -601,7 +639,8 @@ impl Pass<'_> {
         if now != self.told {
             let other = |(row, files): (&String, &Vec<Entry>)| {
                 let same = self.told.files.get(row) == Some(files)
-                    && self.told.places.get(row) == now.places.get(row);
+                    && self.told.places.get(row) == now.places.get(row)
+                    && self.told.line.get(row) == now.line.get(row);
                 (!same).then(|| row.clone())
             };
             let rows: Vec<String> = now.files.iter().filter_map(other).collect();

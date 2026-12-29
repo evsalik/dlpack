@@ -6,13 +6,14 @@ mod gain;
 
 use super::memory;
 use super::say::{flat, js_round, low, points};
-use super::{Block, Copied, Link, Piece, Say, SayKind, State, clean, turn_to};
+use super::{Block, Copied, Link, LinkPiece, Piece, Say, SayKind, State, clean, turn_to};
 use crate::action::{Cue, Effect};
 use crate::model::Model;
 use crate::pack::{Group, Topic};
 use crate::picks::Picks;
 use crate::val::Val;
 use crate::view::Panel;
+use dlpack_words::{t, tc, tf};
 use std::collections::BTreeSet;
 
 /// Texture resolution, filtering and shader detail: one line, the preset, while a preset covers them.
@@ -25,8 +26,8 @@ pub struct Turns {
     pub from: Vec<(String, String, String, String)>,
     pub on: Vec<String>,
     pub off: Vec<String>,
-    /// What the game does not have yet.
-    pub fresh: Vec<String>,
+    /// What the game does not have yet: name, and the choice it gets ("" for a switch).
+    pub fresh: Vec<(String, String)>,
     /// Own mods that go to the backup.
     pub gone: Vec<String>,
     /// Every row and mod that is named in here: the lists of what stays leave them out.
@@ -42,6 +43,8 @@ pub struct Full {
     pub done: Vec<Block>,
     /// The last install started clean.
     pub cleaned: bool,
+    /// "Show it" was pressed: what stays is listed under its heading, until the list is left.
+    pub shown: bool,
 }
 
 impl Model {
@@ -69,11 +72,8 @@ impl Model {
             if self.is_new(id) {
                 if now != "Off" {
                     t.ids.insert(d.id.clone());
-                    t.fresh.push(if d.toggle {
-                        d.name.clone()
-                    } else {
-                        format!("{} {}", d.name, low(&now))
-                    });
+                    let choice = if d.toggle { String::new() } else { low(&now) };
+                    t.fresh.push((d.name.clone(), choice));
                 }
                 continue;
             }
@@ -97,7 +97,7 @@ impl Model {
             if self.is_new(&m.name) {
                 if on {
                     t.ids.insert(m.name.clone());
-                    t.fresh.push(m.name.clone());
+                    t.fresh.push((m.name.clone(), String::new()));
                 }
             } else if on != was.has(&m.name) {
                 t.ids.insert(m.name.clone());
@@ -221,25 +221,34 @@ pub(crate) fn tally(model: &Model) -> Vec<Piece> {
     }
     match model.change() {
         None => Vec::new(),
-        Some(x) if !flat(x) => vec![Piece::text("about "), Piece::Tick(points(x)), Piece::text(" FPS")],
-        Some(_) if model.pack.fps_now.is_some() => vec![Piece::text("same FPS as now")],
-        Some(_) => vec![Piece::text("about the same FPS")],
+        Some(x) if !flat(x) => vec![
+            Piece::text(t("about ")),
+            Piece::Tick(points(x)),
+            Piece::text(" FPS"),
+        ],
+        // that the FPS stay as they are now is not worth a word
+        Some(_) if model.pack.fps_now.is_some() => Vec::new(),
+        Some(_) => vec![Piece::text(t("about the same FPS"))],
     }
 }
 
 /// For whoever points at that number: what it counts from, and what the pack gives in all. "" without a number.
 pub(crate) fn tally_tip(model: &Model) -> String {
-    if !model.counts() {
+    // nothing to point at without a number
+    if tally(model).is_empty() {
         return String::new();
     }
     if model.pack.fps_now.is_none() {
-        return "Compared with no pack".to_string();
+        return t("Compared with no pack").to_string();
     }
     let all = model.total().filter(|x| !flat(*x));
     let all = all.map_or_else(String::new, |x| {
-        format!(". In all about {} compared with no pack", points(x))
+        tf!(
+            ". In all about {points} compared with no pack",
+            points = points(x)
+        )
     });
-    format!("Against your game as it is now{all}")
+    tf!("Against your game as it is now{all}", all = all)
 }
 
 fn lead(text: &str) -> Block {
@@ -249,16 +258,37 @@ fn lead(text: &str) -> Block {
     }
 }
 
+/// The heading over what stays as it is, with "Show it" at its right end.
+fn folded(text: &str, shown: bool) -> Block {
+    Block::Lead {
+        text: text.to_string(),
+        link: Some(LinkPiece {
+            label: t("Show it").to_string(),
+            act: Link::Rest,
+            // its arrow turns while the rest shows
+            expanded: shown.then_some(true),
+        }),
+    }
+}
+
+/// "Show it": what stays is listed.
+pub(crate) fn show(model: &mut Model) {
+    if model.ui.open == Some(Panel::Full) {
+        model.flow.full.shown = true;
+    }
+}
+
 /// A label with names behind it, nothing for none.
 fn names(out: &mut Vec<Block>, name: &str, l: &[String]) {
     if !l.is_empty() {
-        out.push(Block::Say(Say::text(name, l.join(", "))));
+        let l: Vec<&str> = l.iter().map(|n| t(n)).collect();
+        out.push(Block::Say(Say::text(t(name), l.join(", "))));
     }
 }
 
 /// What Install changes, line by line. Nothing when the game already has all of it. The mods a newer pack
 /// updates are named in `t` from here on.
-fn installs(model: &Model, t: &mut Turns) -> Vec<Block> {
+fn installs(model: &Model, turns: &mut Turns) -> Vec<Block> {
     let (s, was) = (&model.s, model.was.as_ref());
     let waits = model.first().is_none() && model.newer();
     let news: Vec<_> = model
@@ -268,26 +298,37 @@ fn installs(model: &Model, t: &mut Turns) -> Vec<Block> {
         .iter()
         .filter(|m| waits && was.is_some_and(|w| w.mods.contains_key(&m.name)) && s.has(&m.name))
         .collect();
-    t.ids.extend(news.iter().map(|m| m.name.clone()));
+    turns.ids.extend(news.iter().map(|m| m.name.clone()));
     let mut out = Vec::new();
-    let many = t.from.len() > 5;
-    let some: Vec<Piece> = t
+    let many = turns.from.len() > 5;
+    let some: Vec<Piece> = turns
         .from
         .iter()
         .map(|(name, a, b, _)| {
             Piece::Chip(super::Chip {
                 line: !many,
                 from: many,
-                pieces: vec![Piece::text(format!("{name} from {a} to ")), Piece::strong(b)],
+                pieces: vec![
+                    Piece::text(tf!("{name} from {a} to ", name = t(name), a = t(a))),
+                    Piece::strong(t(b)),
+                ],
             })
         })
         .collect();
     if !some.is_empty() {
-        out.push(Block::Say(Say::new("Settings", some)));
+        out.push(Block::Say(Say::new(t("Settings"), some)));
     }
-    names(&mut out, "New", &t.fresh);
-    names(&mut out, "On", &t.on);
-    names(&mut out, "Off", &t.off);
+    let fresh: Vec<String> = turns
+        .fresh
+        .iter()
+        .map(|(name, choice)| match choice.as_str() {
+            "" => t(name).to_string(),
+            _ => format!("{} {}", t(name), t(choice)),
+        })
+        .collect();
+    names(&mut out, "New", &fresh);
+    names(&mut out, "On", &turns.on);
+    names(&mut out, "Off", &turns.off);
     // a newer pack that changed none of the mods in this game is named itself
     // ... unless it is the pack the game has and what it changed is switched off: then nothing is updated (the
     // page named the pack all the same)
@@ -296,13 +337,13 @@ fn installs(model: &Model, t: &mut Turns) -> Vec<Block> {
         && model.flow.world.whats_new.iter().any(|m| in_game(&m.name));
     let updated = if !news.is_empty() || !waits || off {
         news.iter()
-            .map(|m| format!("{} v{}", m.name, m.version))
+            .map(|m| format!("{} v{}", t(&m.name), m.version))
             .collect()
     } else {
-        vec![format!("Pack {}", model.pack.pack)]
+        vec![tf!("Pack {pack}", pack = model.pack.pack)]
     };
     names(&mut out, "Updated", &updated);
-    names(&mut out, "To the backup", &t.gone);
+    names(&mut out, "To the backup", &turns.gone);
     out
 }
 
@@ -316,12 +357,12 @@ fn small(label: &str) -> String {
 }
 
 /// Everything an install puts into the game: first what it changes in there, then what stays, sorted like the
-/// tabs. Nothing stands in both.
+/// tabs. Nothing stands in both. With the pack in the game, what stays waits behind "Show it".
 pub(crate) fn full(model: &Model) -> Vec<Block> {
     let (p, s, was) = (&model.pack, &model.s, model.was.as_ref());
-    let mut t = model.turns();
-    let changes = t.as_mut().map(|t| installs(model, t)).unwrap_or_default();
-    let here = |id: &str| t.as_ref().is_none_or(|t| !t.ids.contains(id));
+    let mut turns = model.turns();
+    let changes = turns.as_mut().map(|x| installs(model, x)).unwrap_or_default();
+    let here = |id: &str| turns.as_ref().is_none_or(|x| !x.ids.contains(id));
     // the mods of a tab that are in: those that are a choice with what is picked, then the switches
     let mods = |tab: Topic, g: Option<Group>| -> String {
         let choices = p
@@ -334,7 +375,7 @@ pub(crate) fn full(model: &Model) -> Vec<Block> {
                     && here(&d.id)
                     && p.value(s, &d.id) != d.opts.first().map(|o| o.id.clone())
             })
-            .map(|d| format!("{} ({})", d.name, small(&p.label(s, &d.id))));
+            .map(|d| format!("{} ({})", t(&d.name), small(t(&p.label(s, &d.id)))));
         let switches = p
             .mods
             .iter()
@@ -345,8 +386,25 @@ pub(crate) fn full(model: &Model) -> Vec<Block> {
                     && s.has(&m.name)
                     && here(&m.name)
             })
-            .map(|m| m.name.clone());
-        choices.chain(switches).collect::<Vec<_>>().join(", ")
+            .map(|m| t(&m.name).to_string());
+        // the rows that are no mod and stand among a kind of them
+        let others = p
+            .settings
+            .iter()
+            .filter(|d| {
+                g.is_some()
+                    && d.mod_name.is_none()
+                    && d.topic == tab
+                    && d.group == g
+                    && here(&d.id)
+                    && p.value(s, &d.id).is_some_and(|v| v.is("on"))
+            })
+            .map(|d| t(&d.name).to_string());
+        choices
+            .chain(switches)
+            .chain(others)
+            .collect::<Vec<_>>()
+            .join(", ")
     };
     let sets = |tab: Topic| -> Vec<Piece> {
         let mix = p.preset_of(s) == "mix";
@@ -364,23 +422,28 @@ pub(crate) fn full(model: &Model) -> Vec<Block> {
             })
             .map(|d| {
                 let kept = d.id == "res" && was.is_none() && s.is("res", "keep");
-                (
-                    d.name.clone(),
-                    p.label(s, &d.id) + if kept { ", kept" } else { "" },
-                )
+                let label = t(&p.label(s, &d.id)).to_string();
+                let label = if kept {
+                    tf!("{value}, kept", value = label)
+                } else {
+                    label
+                };
+                (t(&d.name).to_string(), label)
             })
             .collect();
         if tab == Topic::Graphics && s.hz != 0 {
-            let kept = if was.is_some() { "" } else { ", kept" };
-            l.insert(
-                l.len().min(1),
-                ("Refresh rate".to_string(), format!("{} Hz{kept}", s.hz)),
-            );
+            let hz = tf!("{hz} Hz", hz = s.hz);
+            let hz = if was.is_some() {
+                hz
+            } else {
+                tf!("{value}, kept", value = hz)
+            };
+            l.insert(l.len().min(1), (t("Refresh rate").to_string(), hz));
         }
         if tab == Topic::Graphics && keeps_limit(s) {
             let limit = p.fps_limit.clone().filter(|x| !x.is_empty());
             l.push((
-                "Your FPS limit".to_string(),
+                t("Your FPS limit").to_string(),
                 limit.unwrap_or_else(|| "240".to_string()),
             ));
         }
@@ -388,7 +451,7 @@ pub(crate) fn full(model: &Model) -> Vec<Block> {
             && keeps_scale(s)
             && let Some(percent) = p.render_scale
         {
-            l.push(("Your render scale".to_string(), format!("{percent}%")));
+            l.push((t("Your render scale").to_string(), format!("{percent}%")));
         }
         let mut out: Vec<Piece> = l
             .into_iter()
@@ -409,22 +472,27 @@ pub(crate) fn full(model: &Model) -> Vec<Block> {
     let mut out = Vec::new();
     out.extend(memory::switch(model, false));
     out.extend(total_line(model));
+    let shown = model.flow.full.shown;
     if was.is_some() {
         if changes.is_empty() {
-            out.push(lead("Your game already has all of this"));
+            out.push(folded(t("Your game already has all of this"), shown));
         } else {
-            out.push(lead("This install changes"));
+            out.push(lead(t("This install changes")));
             out.extend(changes);
-            out.push(lead("The rest stays as it is"));
+            out.push(folded(t("The rest stays as it is"), shown));
+        }
+        if !shown {
+            out.push(share(model));
+            return out;
         }
     }
     for g in Group::ALL {
-        line(&mut out, g.title(), mods(Topic::Mods, Some(g)));
+        line(&mut out, t(g.title()), mods(Topic::Mods, Some(g)));
     }
     for tab in [Topic::Map, Topic::Graphics, Topic::Network, Topic::Sound] {
         let body = sets(tab);
         if !body.is_empty() {
-            out.push(Block::Say(Say::new(tab.title(), body)));
+            out.push(Block::Say(Say::new(t(p.title(tab)), body)));
         }
     }
     let kept: Vec<&String> = p
@@ -433,67 +501,78 @@ pub(crate) fn full(model: &Model) -> Vec<Block> {
         .map(|k| &k.name)
         .filter(|k| s.skins.get(*k) == Some(&true))
         .collect();
-    line(&mut out, "Your mods", model.skin_names(&kept).join(", "));
+    line(&mut out, t("Your mods"), model.skin_names(&kept).join(", "));
     if was.is_none() {
-        line(&mut out, "To the backup", model.skins_off(s).join(", "));
+        line(&mut out, t("To the backup"), model.skins_off(s).join(", "));
     }
     if s.fresh && model.flow.world.clean.is_some() {
         let said = if s.is(clean::KEY, "on") {
-            "Goes to the backup"
+            t("Goes to the backup")
         } else {
-            "Your own commands and values stay"
+            t("Your own commands and values stay")
         };
-        line(&mut out, "Old config", said.to_string());
+        line(&mut out, t("Old config"), said.to_string());
     }
-    out.extend(own_share(model));
-    let folder = (!p.backup.is_empty()).then(|| Piece::text(&p.backup));
-    out.push(Block::Say(Say::new("Backup", folder.into_iter().collect())));
+    out.push(share(model));
+    out
+}
+
+/// The last line of the list: the setup as a code, to give away or take.
+fn share(model: &Model) -> Block {
     let mut share = vec![
         Piece::link(Link::Copy, model.flow.copy_label(Copied::Setup)),
-        Piece::link(Link::Paste, "Paste setup"),
+        Piece::link(Link::Paste, t("Paste setup")),
     ];
     if model.flow.memory.swap.is_some() {
-        share.push(Piece::link(Link::Mine, "Put mine back"));
+        share.push(Piece::link(Link::Mine, t("Put mine back")));
     }
-    out.push(Block::Say(Say::new("Share", share).kind(SayKind::Pair)));
-    out
+    Block::Say(Say::new(t("Share"), share).kind(SayKind::Pair))
 }
 
 /// The first lines of "Full list": what Install changes for the FPS, then the total, quieter, then whose figures they
 /// are. With nothing of the pack in the game the two are one.
 fn total_line(model: &Model) -> Option<Block> {
     let x = model.change()?;
-    let about = |rest: [Piece; 2]| {
+    let about = |lead: &str, rest: [Piece; 2]| {
         let [a, b] = rest;
-        Piece::row(vec![Piece::text("About "), a, b])
+        Piece::row(vec![Piece::text(lead), a, b])
     };
     let now = model.pack.fps_now.is_some();
     let mut rows = Vec::new();
     if now {
         rows.push(if flat(x) {
-            about([Piece::strong("the same"), Piece::text(" as in your game now")])
+            about(
+                tc("same-now", "About "),
+                [
+                    Piece::strong(tc("same-now", "the same")),
+                    Piece::text(tc("same-now", " as in your game now")),
+                ],
+            )
         } else {
-            about([
-                Piece::Strong(points(x)),
-                Piece::text(" against your game as it is now"),
-            ])
+            about(
+                t("About "),
+                [
+                    Piece::Strong(points(x)),
+                    Piece::text(t(" against your game as it is now")),
+                ],
+            )
         });
     }
     match model.total() {
         None => {}
         Some(x) if !now && !flat(x) => {
-            rows.push(about([
-                Piece::Strong(points(x)),
-                Piece::text(" compared with no pack"),
-            ]));
+            rows.push(about(
+                t("About "),
+                [Piece::Strong(points(x)), Piece::text(t(" compared with no pack"))],
+            ));
         }
         Some(x) => {
             let text = if flat(x) {
-                "the same as without the pack".to_string()
+                t("About the same as without the pack").to_string()
             } else {
-                format!("{} compared with no pack", points(x))
+                tf!("About {points} compared with no pack", points = points(x))
             };
-            rows.push(Piece::row(vec![Piece::text(format!("About {text}"))]));
+            rows.push(Piece::row(vec![Piece::text(text)]));
         }
     }
     if !model
@@ -502,26 +581,9 @@ fn total_line(model: &Model) -> Option<Block> {
         .iter()
         .any(|name| model.goes_in(&model.s, name))
     {
-        rows.push(Piece::row(vec![Piece::text(&model.pack.source)]));
+        rows.push(Piece::row(vec![Piece::text(t(&model.pack.source))]));
     }
     Some(Block::Say(Say::new("FPS", rows)))
-}
-
-/// Further down, the part of that number no switch shows: what the config files give by themselves.
-fn own_share(model: &Model) -> Option<Block> {
-    let sum = model.pack.config_fps(&model.s, &["snow", "light"]) / 100.0;
-    let x = match model.pack.config_scale {
-        Some(scale) => (1.0 + sum) * scale - 1.0,
-        None => sum,
-    };
-    if x == 0.0 || x.is_nan() {
-        return None;
-    }
-    let text = format!("About {} FPS by themselves, part of the total above", points(x));
-    Some(Block::Say(Say::new(
-        "Config files",
-        vec![Piece::row(vec![Piece::text(text)])],
-    )))
 }
 
 /// The finished screen: what this install changed for the FPS, big, and what the pack gives in all, small. `undone` stands in
@@ -535,7 +597,7 @@ pub(crate) fn done(model: &Model) -> Vec<Block> {
         *part = if said.is_empty() {
             Vec::new()
         } else {
-            vec![Piece::text(said)]
+            vec![Piece::text(t(said))]
         };
     }
     blocks
@@ -548,17 +610,21 @@ fn done_now(model: &Model) -> Vec<Block> {
     if let Some(g) = &world.gain {
         out.push(Block::Gain(gain::gained(model, g)));
     }
-    let mut facts = vec![vec![Piece::text(format!(
-        "{} mods in place",
-        model.plan_count(s)
+    let mut facts = vec![vec![Piece::text(tf!(
+        "{n} mods in place",
+        n = model.plan_count(s)
     ))]];
     let k = s.skins.values().filter(|on| **on).count();
     if k > 0 {
-        let many = if k > 1 { "s" } else { "" };
-        facts.push(vec![Piece::text(format!("Your {k} own mod{many} kept"))]);
+        let said = if k > 1 {
+            tf!("Your {k} own mods kept", k = k)
+        } else {
+            tf!("Your {k} own mod kept", k = k)
+        };
+        facts.push(vec![Piece::text(said)]);
     }
     if model.flow.full.cleaned {
-        facts.push(vec![Piece::text("Old config taken out")]);
+        facts.push(vec![Piece::text(t("Old config taken out"))]);
     }
     let against = world.gain.as_ref().and_then(gain::against);
     facts.extend(against.map(|text| vec![Piece::text(text)]));
@@ -568,7 +634,7 @@ fn done_now(model: &Model) -> Vec<Block> {
     });
     if s.has("Flat HP bars") {
         out.push(said_once(
-            "Start Deadlock as usual. A large HP number over every hero shows that it works.".to_string(),
+            t("Start Deadlock as usual. A large HP number over every hero shows that it works.").to_string(),
         ));
     }
     let more = world.gain.as_ref().is_some_and(gain::more);
@@ -576,15 +642,17 @@ fn done_now(model: &Model) -> Vec<Block> {
     // what the install wants the player to know stands on a line of its own above the ways on
     if !world.notes.is_empty() {
         out.push(Block::Facts {
-            parts: vec![vec![Piece::text(world.notes.join(" "))]],
+            parts: vec![vec![Piece::text(
+                world.notes.iter().map(|n| t(n)).collect::<Vec<_>>().join(" "),
+            )]],
             end: false,
         });
     }
     out.push(Block::Facts {
         parts: vec![
-            vec![Piece::link(Link::Again, "Change something")],
-            vec![Piece::link(Link::Back, "Undo this install")],
-            vec![Piece::link(Link::Backup, "Open backup")],
+            vec![Piece::link(Link::Again, t("Change something"))],
+            vec![Piece::link(Link::Back, t("Undo this install"))],
+            vec![Piece::link(Link::Backup, t("Open backup"))],
         ],
         end: true,
     });
@@ -605,8 +673,9 @@ fn held_back(model: &Model) -> Option<String> {
     let kept = model.s.own.get("fps") == Some(&true);
     let limit = p.fps_limit.as_deref().filter(|l| kept && !l.is_empty());
     match (p.vsync, limit) {
-        (true, Some(limit)) => Some(format!(
-            "VSync and your FPS limit of {limit} are on, so the gain may not show."
+        (true, Some(limit)) => Some(tf!(
+            "VSync and your FPS limit of {limit} are on, so the gain may not show.",
+            limit = limit
         )),
         (true, None) => Some(
             "VSync is on, so the gain may not show. For more FPS, switch it off in the game's Video settings."
@@ -623,7 +692,12 @@ impl Model {
     /// All that an install puts into the game, as it is picked now: each row as it reads, each mod, the player's
     /// own mods and settings.
     fn in_install(&self) -> Vec<String> {
-        let (p, s) = (&self.pack, &self.s);
+        self.in_install_of(&self.s)
+    }
+
+    /// The same of any picks.
+    fn in_install_of(&self, s: &Picks) -> Vec<String> {
+        let p = &self.pack;
         let rows = p.settings.iter().filter(|d| p.usable(s, &d.id));
         let mut out: Vec<String> = rows.map(|d| format!("{} {}", d.id, p.label(s, &d.id))).collect();
         out.extend(p.mods.iter().map(|m| format!("{} {}", m.name, s.has(&m.name))));
@@ -640,6 +714,23 @@ impl Model {
             && !self.newer()
             && self.dropped().is_none()
             && self.flow.start.installed.as_ref() == Some(&self.in_install())
+    }
+
+    /// The game has the pack with all that is picked, and nothing newer waits: there is nothing to do, though
+    /// Install may still be pressed, to put it all in again.
+    pub(crate) fn idle(&self) -> bool {
+        let same = |was: &Picks| self.in_install_of(was) == self.in_install();
+        // a row or mod the game has never had is not in it, whatever it was read as
+        let brings =
+            |t: Turns| !(t.from.is_empty() && t.on.is_empty() && t.off.is_empty() && t.fresh.is_empty());
+        self.flow.state == State::Ready
+            && self.first().is_none()
+            && !self.s.fresh
+            && !self.last
+            && !self.newer()
+            && self.dropped().is_none()
+            && self.was.as_ref().is_some_and(same)
+            && !self.turns().is_some_and(brings)
     }
 }
 

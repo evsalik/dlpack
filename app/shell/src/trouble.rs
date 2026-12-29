@@ -10,6 +10,7 @@ use crate::fetch::{self, Fetch};
 use crate::setup::Session;
 use crate::update::{Store, Update};
 use dlpack_core::ps;
+use dlpack_words::{t, tf};
 use std::collections::VecDeque;
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard};
@@ -219,7 +220,7 @@ const UNKNOWN: &str = "The app does not know this problem. Try again. If it come
 fn file_text(fault: Fault, path: Option<&str>, at: &Places) -> String {
     let place = at.place(path);
     let name = path.map(leaf).filter(|n| !n.is_empty());
-    let known = name.unwrap_or("one of the files");
+    let known = name.unwrap_or_else(|| t("one of the files"));
     let dir = match place {
         Place::Backup => &at.backup,
         Place::Game => &at.game,
@@ -231,82 +232,106 @@ fn file_text(fault: Fault, path: Option<&str>, at: &Places) -> String {
     let letter = path
         .and_then(drive)
         .or_else(|| dir.as_deref().and_then(|d| drive(&ps::show(d))));
-    let whose = match place {
-        Place::Backup => " with the backup folder",
-        Place::Game => " Deadlock is on",
-        Place::Steam => " Steam is on",
-        _ => "",
+    let unnamed = || match place {
+        Place::Backup => t("The drive with the backup folder"),
+        Place::Game => t("The drive Deadlock is on"),
+        Place::Steam => t("The drive Steam is on"),
+        _ => t("The drive"),
     };
-    let disk = letter.map_or_else(|| format!("The drive{whose}"), |d| format!("Drive {d}"));
+    let disk = letter.map_or_else(|| unnamed().to_string(), |d| tf!("Drive {d}", d = d));
     // what is the matter with the drive is so for every folder on it
     match (fault, place) {
-        (Fault::Full, _) => return format!("{disk} is full. Make some room on it, then try again."),
-        (Fault::Gone, _) => return format!("{disk} is gone. Connect it again, then try again."),
+        (Fault::Full, _) => {
+            return tf!(
+                "{disk} is full. Make some room on it, then try again.",
+                disk = disk
+            );
+        }
+        (Fault::Gone, _) => {
+            return tf!("{disk} is gone. Connect it again, then try again.", disk = disk);
+        }
         (Fault::Protected, _) => {
-            return format!("{disk} is write-protected. Take the protection off, then try again.");
+            return tf!(
+                "{disk} is write-protected. Take the protection off, then try again.",
+                disk = disk
+            );
         }
         (Fault::Broken, _) => {
-            return format!(
-                "{disk} had trouble with {known}. Restart the PC, then try again. If it comes back, the drive may be failing."
+            return tf!(
+                "{disk} had trouble with {known}. Restart the PC, then try again. If it comes back, the drive may be failing.",
+                disk = disk,
+                known = known
             );
         }
         (Fault::Blocked, _) => {
-            return format!(
-                "Windows or an antivirus program blocked {known}. Allow the app there, then try again."
+            return tf!(
+                "Windows or an antivirus program blocked {known}. Allow the app there, then try again.",
+                known = known
             );
         }
         (Fault::InUse, Place::Game | Place::Steam | Place::Elsewhere) => {
-            let what = name.unwrap_or("one of the game's files");
-            return format!(
-                "Another program is using {what}. Most likely Deadlock or Steam is still closing. Wait a moment, then try again."
+            let what = name.unwrap_or_else(|| t("one of the game's files"));
+            return tf!(
+                "Another program is using {what}. Most likely Deadlock or Steam is still closing. Wait a moment, then try again.",
+                what = what
             );
         }
         (Fault::InUse, Place::Backup) => {
-            return format!(
-                "Another program is using {known} in the backup folder. It may be OneDrive. Wait a moment, then try again."
+            return tf!(
+                "Another program is using {known} in the backup folder. It may be OneDrive. Wait a moment, then try again.",
+                known = known
             );
         }
         (Fault::InUse, _) => {
-            return format!(
-                "Another program is using {known}. It may be an antivirus program. Wait a moment, then try again."
+            return tf!(
+                "Another program is using {known}. It may be an antivirus program. Wait a moment, then try again.",
+                known = known
             );
         }
         // Windows' ransomware protection says "not found" for what it doesn't let an app write
-        (_, Place::Backup) => return BACKUP.into(),
+        (_, Place::Backup) => return t(BACKUP).into(),
         _ => {}
     }
     let folder = match place {
-        Place::Game => " in the game folder",
-        Place::Steam => " in the Steam folder",
+        Place::Game => t(" in the game folder"),
+        Place::Steam => t(" in the Steam folder"),
         _ => "",
     };
     match (fault, place) {
         (Fault::Missing, Place::Pack) => pack_misses(known),
-        (_, Place::Pack) => format!(
-            "Windows did not let the app read {known}, one of its own files. An antivirus program may be blocking it. Allow the app there, then try again."
+        (_, Place::Pack) => tf!(
+            "Windows did not let the app read {known}, one of its own files. An antivirus program may be blocking it. Allow the app there, then try again.",
+            known = known
         ),
-        (_, Place::Saved) => {
-            "Windows did not let the app save its downloads. An antivirus program may be blocking it. Allow the app there, then try again."
-                .into()
-        }
-        (_, Place::Temp) => {
-            "Windows did not let the app write to the folder for temporary files. Restart the PC, then try again.".into()
-        }
-        (Fault::Missing, _) => format!(
-            "{known} was there a moment ago and is gone now. Steam may be updating Deadlock. Wait until it is done, then try again."
+        (_, Place::Saved) => t(
+            "Windows did not let the app save its downloads. An antivirus program may be blocking it. Allow the app there, then try again.",
+        )
+        .into(),
+        (_, Place::Temp) => t(
+            "Windows did not let the app write to the folder for temporary files. Restart the PC, then try again.",
+        )
+        .into(),
+        (Fault::Missing, _) => tf!(
+            "{known} was there a moment ago and is gone now. Steam may be updating Deadlock. Wait until it is done, then try again.",
+            known = known
         ),
-        (Fault::InTheWay, _) => format!(
-            "Something else named {known} is in the way{folder}. Move it out of there, then try again."
+        (Fault::InTheWay, _) => tf!(
+            "Something else named {known} is in the way{folder}. Move it out of there, then try again.",
+            known = known,
+            folder = folder
         ),
-        _ => format!(
-            "Windows did not let the app open {known}{folder}. Close Deadlock and Steam, then try again. If that does not help, restart the PC."
+        _ => tf!(
+            "Windows did not let the app open {known}{folder}. Close Deadlock and Steam, then try again. If that does not help, restart the PC.",
+            known = known,
+            folder = folder
         ),
     }
 }
 
 fn pack_misses(name: &str) -> String {
-    format!(
-        "The pack on this PC is missing {name}. Close the app and open it again. If that does not help, wait for a newer pack."
+    tf!(
+        "The pack on this PC is missing {name}. Close the app and open it again. If that does not help, wait for a newer pack.",
+        name = name
     )
 }
 
@@ -321,50 +346,69 @@ fn sol_text(raw: &str, at: &Places) -> Option<String> {
     let needs = |on: String| {
         let need = between(raw, "it needs ", " GB")?;
         let free = between(raw, " GB, ", " GB are free");
-        let free = free.map(|f| format!(", and {f} GB are free")).unwrap_or_default();
-        Some(format!(
-            "Project Sol needs {need} GB on {on}{free}. Make some room, or pick another lighting."
+        let free = free
+            .map(|f| tf!(", and {f} GB are free", f = f))
+            .unwrap_or_default();
+        Some(tf!(
+            "Project Sol needs {need} GB on {on}{free}. Make some room, or pick another lighting.",
+            need = need,
+            on = on,
+            free = free
         ))
     };
     if raw.starts_with("Not enough free space on the drive Deadlock is on for Project Sol:") {
-        return needs(game_drive.map_or("the drive Deadlock is on".into(), |d| format!("drive {d}")));
+        return needs(game_drive.map_or_else(
+            || t("the drive Deadlock is on").into(),
+            |d| tf!("drive {d}", d = d),
+        ));
     }
     if let Some(dir) = between(
         raw,
         "Not enough free space for the Project Sol download in ",
         ": it needs ",
     ) {
-        return needs(drive(dir).map_or("the drive for its download".into(), |d| format!("drive {d}")));
+        return needs(drive(dir).map_or_else(
+            || t("the drive for its download").into(),
+            |d| tf!("drive {d}", d = d),
+        ));
     }
     if let Some(rest) = raw.strip_prefix("Project Sol could not be downloaded (") {
         let inner = rest.split("). Nothing was installed.").next().unwrap_or(rest);
         if let Some(code) = server_code(inner) {
-            return Some(format!(
-                "GitHub did not hand out Project Sol (error {code}). Try again later, or pick another lighting."
+            return Some(tf!(
+                "GitHub did not hand out Project Sol (error {code}). Try again later, or pick another lighting.",
+                code = code
             ));
         }
         if inner.contains("error sending request") {
-            return Some("GitHub could not be reached for the Project Sol download. Check your connection and try again, or pick another lighting.".into());
+            return Some(
+                t("GitHub could not be reached for the Project Sol download. Check your connection and try again, or pick another lighting.")
+                    .into(),
+            );
         }
         return Some(match file_fault(inner) {
             Some((fault, Some(path))) => file_text(fault, Some(path), at),
-            _ => "The Project Sol download broke off. Try again and it carries on where it stopped, or pick another lighting.".into(),
+            _ => t("The Project Sol download broke off. Try again and it carries on where it stopped, or pick another lighting.")
+                .into(),
         });
     }
     if raw.starts_with("No folder could be written for the Project Sol download") {
         return Some(
-            "Windows did not let the app save the Project Sol download. An antivirus program may be blocking it. Allow the app there, or pick another lighting."
+            t("Windows did not let the app save the Project Sol download. An antivirus program may be blocking it. Allow the app there, or pick another lighting.")
                 .into(),
         );
     }
     if raw.starts_with("The file downloaded from GitHub is not Project Sol ") {
         return Some(
-            "Project Sol on GitHub is not what this pack was made for. Pick another lighting until there is a newer pack."
+            t("Project Sol on GitHub is not what this pack was made for. Pick another lighting until there is a newer pack.")
                 .into(),
         );
     }
     if raw.contains(" map already installed is not Sol's own file any more") {
-        return Some("Something else has changed the Project Sol map in your game. Pick another lighting and install, then pick Project Sol again.".into());
+        return Some(
+            t("Something else has changed the Project Sol map in your game. Pick another lighting and install, then pick Project Sol again.")
+                .into(),
+        );
     }
     if raw.starts_with("The Project Sol download is damaged")
         || raw.starts_with("The Project Sol download has no ")
@@ -372,7 +416,7 @@ fn sol_text(raw: &str, at: &Places) -> Option<String> {
         || raw.starts_with("The Project Sol download is missing.")
     {
         return Some(
-            "The Project Sol download was damaged, so it was thrown away. Try again and the app downloads it anew."
+            t("The Project Sol download was damaged, so it was thrown away. Try again and the app downloads it anew.")
                 .into(),
         );
     }
@@ -381,41 +425,48 @@ fn sol_text(raw: &str, at: &Places) -> Option<String> {
         " was made for Valve's ",
         " as it was before the last game update",
     ) {
-        return Some(format!(
-            "Deadlock has updated {list} since Project Sol was made. Pick another lighting until Sol is updated too."
+        return Some(tf!(
+            "Deadlock has updated {list} since Project Sol was made. Pick another lighting until Sol is updated too.",
+            list = list
         ));
     }
     let map = between(raw, "Valve's own ", " map file is missing.")?;
-    Some(format!(
-        "The game's own {map} map is missing. Have Steam verify Deadlock's files, then try again."
+    Some(tf!(
+        "The game's own {map} map is missing. Have Steam verify Deadlock's files, then try again.",
+        map = map
     ))
 }
 
 /// The downloads' reasons: see fetch.rs and update.rs.
 fn net_text(raw: &str) -> Option<String> {
     let what = if raw.starts_with("A file was not given.") {
-        "one of the files"
+        t("one of the files")
     } else if raw.starts_with("GitHub did not give the list") {
-        "the list of versions"
+        t("the list of versions")
     } else {
-        "the download"
+        t("the download")
     };
     if let Some(code) = server_code(raw) {
-        return Some(format!(
-            "GitHub did not hand out {what} (error {code}). Try again in a few minutes."
+        return Some(tf!(
+            "GitHub did not hand out {what} (error {code}). Try again in a few minutes.",
+            what = what,
+            code = code
         ));
     }
     if raw.starts_with("The download did not start.") {
-        return Some("GitHub could not be reached. Check your connection, then try again.".into());
+        return Some(t("GitHub could not be reached. Check your connection, then try again.").into());
     }
     raw.ends_with(" download was cut off.")
-        .then(|| "The download was cut off. Check your connection, then try again.".into())
+        .then(|| t("The download was cut off. Check your connection, then try again.").into())
 }
 
 /// What the library says about the pack and the player's own mods: see plan.rs, addons.rs, context.rs.
 fn pack_text(raw: &str) -> Option<String> {
     if raw.contains("manifest.json") {
-        return Some("The app can't read the pack on this PC. Close the app and open it again. If that does not help, look for a newer app.".into());
+        return Some(
+            t("The app can't read the pack on this PC. Close the app and open it again. If that does not help, look for a newer app.")
+                .into(),
+        );
     }
     if let Some((path, _)) = raw.split_once(" is missing from the bundle.") {
         let path = path.strip_prefix("The colour file ").unwrap_or(path);
@@ -423,36 +474,37 @@ fn pack_text(raw: &str) -> Option<String> {
     }
     if raw.starts_with("The pack has no ") || raw.starts_with("This pack has no ") {
         return Some(
-            "This pack has no file for one of your picks. Pick something else, or use everything recommended."
+            t("This pack has no file for one of your picks. Pick something else, or use everything recommended.")
                 .into(),
         );
     }
     if raw.starts_with("There is no free number in the addons folder ") {
         return Some(
-            "There is no room left for all of your own mods. Switch one off under Your mods, then try again."
+            t("There is no room left for all of your own mods. Switch one off under Your mods, then try again.")
                 .into(),
         );
     }
     if let Some(path) = between(raw, "The backup of ", " is incomplete. Nothing was installed.") {
-        return Some(format!(
-            "The copy of {} in the backup is not complete. Check that the drive has room, then try again.",
-            leaf(path)
+        return Some(tf!(
+            "The copy of {name} in the backup is not complete. Check that the drive has room, then try again.",
+            name = leaf(path)
         ));
     }
     if raw.starts_with("r_aspectratio: ") {
-        return Some("The field of view must be a number, for example 2.4.".into());
+        return Some(t("The field of view must be a number, for example 2.4.").into());
     }
     if let Some(path) = raw.strip_suffix(" already exists.")
         && path.contains(['\\', '/'])
     {
-        return Some(format!(
-            "Something else named {} is in the way in the game folder. Try again, and the app looks at the folder anew.",
-            leaf(path)
+        return Some(tf!(
+            "Something else named {name} is in the way in the game folder. Try again, and the app looks at the folder anew.",
+            name = leaf(path)
         ));
     }
     // a downloaded file that is gone before the set was complete
     (raw.ends_with(" is missing.") && raw.contains('/')).then(|| {
-        "One of the downloaded files is gone again. An antivirus program may have taken it. Allow the app there, then try again.".into()
+        t("One of the downloaded files is gone again. An antivirus program may have taken it. Allow the app there, then try again.")
+            .into()
     })
 }
 
@@ -464,14 +516,14 @@ fn back_text(raw: &str, at: &Places) -> Option<String> {
         "Project Sol's maps don't come back. ",
     ] {
         if let Some(why) = raw.strip_prefix(head) {
-            return Some(format!("{head}{}", translate(why, at)));
+            return Some(format!("{}{}", t(head), translate(why, at)));
         }
     }
     // these name a mod's file, and are the player's words already
     if raw.ends_with(" was changed by something else since then, so this can't be undone.")
         || raw.starts_with("The backup from then is incomplete: ")
     {
-        return Some(raw.into());
+        return Some(in_words(raw));
     }
     if raw == "There is not enough free space for the backup." {
         return Some(file_text(
@@ -481,32 +533,35 @@ fn back_text(raw: &str, at: &Places) -> Option<String> {
         ));
     }
     if raw == "A map of another mod stays in addons\\maps." {
-        return Some("A map of another mod stays in the game folder.".into());
+        return Some(t("A map of another mod stays in the game folder.").into());
     }
     if let Some(path) = between(raw, "The copy of ", " is not the same as the file.") {
-        return Some(format!(
-            "The copy of {} in the backup did not come out right. Check that the drive has room, then try again.",
-            leaf(path)
+        return Some(tf!(
+            "The copy of {name} in the backup did not come out right. Check that the drive has room, then try again.",
+            name = leaf(path)
         ));
     }
     if raw.starts_with("No new folder could be made in ") {
         return Some(
-            "The app could not make a new folder for its backup. Wait a moment, then try again.".into(),
+            t("The app could not make a new folder for its backup. Wait a moment, then try again.").into(),
         );
     }
     if raw.ends_with(" can't be reached.") {
         return Some(
-            "An install, an undo or a removal was cut off, and the game folder is out of reach now. Connect its drive, then try again."
+            t("An install, an undo or a removal was cut off, and the game folder is out of reach now. Connect its drive, then try again.")
                 .into(),
         );
     }
     // (the note about a video.txt that stays ends like this too, and is said as it is)
     if raw.ends_with(" can't be read.") && !raw.starts_with("A video.txt ") {
-        return Some("The app can't read its note about a change that was cut off. Restart the PC, then try again. If it comes back, copy the details for a friend who can help.".into());
+        return Some(
+            t("The app can't read its note about a change that was cut off. Restart the PC, then try again. If it comes back, copy the details for a friend who can help.")
+                .into(),
+        );
     }
     if raw.ends_with(" is a link.") {
         return Some(
-            "One of the old backups has a link to another folder in it. The app leaves such a backup alone."
+            t("One of the old backups has a link to another folder in it. The app leaves such a backup alone.")
                 .into(),
         );
     }
@@ -517,14 +572,17 @@ fn back_text(raw: &str, at: &Places) -> Option<String> {
         || raw.ends_with(".tail is damaged.")
         || raw.contains(".zip: ")
     {
-        return Some("What the app has saved of Project Sol's maps is damaged. A new install with another lighting still works.".into());
+        return Some(
+            t("What the app has saved of Project Sol's maps is damaged. A new install with another lighting still works.")
+                .into(),
+        );
     }
     let path = raw
         .strip_suffix(" is damaged.")
         .filter(|p| p.contains(['\\', '/']))?;
-    Some(format!(
-        "The copy of {} in the backup is damaged, so this can't be undone. A new install still works.",
-        leaf(path)
+    Some(tf!(
+        "The copy of {name} in the backup is damaged, so this can't be undone. A new install still works.",
+        name = leaf(path)
     ))
 }
 
@@ -537,6 +595,55 @@ fn plain(raw: &str) -> bool {
         && !raw.contains(" VPK")
 }
 
+/// The reasons of the library and the downloads that are the player's words already, in the window's language. In
+/// English this gives `raw` back. Those without a value in them are keys of the tables as they stand.
+pub fn in_words(raw: &str) -> String {
+    let between = |head: &'static str, tail: &str| raw.strip_prefix(head)?.strip_suffix(tail);
+    if let Some(min) = between("New mods need app ", " or newer. The mods on this PC stay.") {
+        return tf!(
+            "New mods need app {min} or newer. The mods on this PC stay.",
+            min = min
+        );
+    }
+    if let Some(why) = between("It could not be saved: ", ".") {
+        return tf!("It could not be saved: {why}.", why = why);
+    }
+    if let Some(why) = raw.strip_prefix("A file was not given. ") {
+        return tf!("A file was not given. {why}", why = why);
+    }
+    if let Some(why) = raw.strip_prefix("The new mods could not be read. ") {
+        return tf!("The new mods could not be read. {why}", why = in_words(why));
+    }
+    if let Some(why) = raw.strip_prefix("GitHub did not give the list of versions. ") {
+        return tf!("GitHub did not give the list of versions. {why}", why = why);
+    }
+    if let Some(why) = raw.strip_prefix("The app crashed: ") {
+        let why = if why == "no reason given" { t(why) } else { why };
+        return tf!("The app crashed: {why}", why = why);
+    }
+    if let Some(name) =
+        raw.strip_suffix(" was changed by something else since then, so this can't be undone.")
+    {
+        return tf!(
+            "{name} was changed by something else since then, so this can't be undone.",
+            name = name
+        );
+    }
+    if let Some(name) = between("The backup from then is incomplete: ", " is missing.") {
+        return tf!(
+            "The backup from then is incomplete: {name} is missing.",
+            name = name
+        );
+    }
+    if let Some(name) = between("The head of ", " is missing.") {
+        return tf!("The head of {name} is missing.", name = name);
+    }
+    if let Some(name) = raw.strip_suffix(" is missing.").filter(|n| !n.contains(' ')) {
+        return tf!("{name} is missing.", name = name);
+    }
+    t(raw).to_string()
+}
+
 /// The sentence for a reason. Without paths, whatever the reason is.
 fn translate(raw: &str, at: &Places) -> String {
     let raw = raw.trim();
@@ -545,7 +652,13 @@ fn translate(raw: &str, at: &Places) -> String {
         .or_else(|| file_fault(raw).map(|(fault, path)| file_text(fault, path, at)))
         .or_else(|| pack_text(raw))
         .or_else(|| back_text(raw, at))
-        .unwrap_or_else(|| if plain(raw) { raw } else { UNKNOWN }.to_string())
+        .unwrap_or_else(|| {
+            if plain(raw) {
+                in_words(raw)
+            } else {
+                t(UNKNOWN).to_string()
+            }
+        })
 }
 
 /// The newest sentences with the reasons they stand for.
@@ -590,56 +703,66 @@ pub fn refused(errors: &[String], at: &Places) -> String {
 pub fn mixed(raw: &str, folder: Option<&Path>) -> String {
     let Some(folder) = folder.map(ps::show) else {
         let text =
-            "Some of your game's files are changed now. Close Deadlock and Steam, then undo this install.";
+            t("Some of your game's files are changed now. Close Deadlock and Steam, then undo this install.");
         return keep(text.into(), raw);
     };
-    let text = format!(
-        "Some of your game's files are changed now. Close Deadlock and Steam, open the backup folder {} and follow HOW TO RESTORE.txt.",
-        leaf(&folder)
+    let text = tf!(
+        "Some of your game's files are changed now. Close Deadlock and Steam, open the backup folder {folder} and follow HOW TO RESTORE.txt.",
+        folder = leaf(&folder)
     );
     keep(text, raw)
 }
 
 /// An install that ended in a crash of the app.
 pub fn broke_off(raw: &str) -> String {
-    let text = "Some of your game's files may be changed. Close Deadlock, open the newest folder in the backup and follow HOW TO RESTORE.txt.";
+    let text = t(
+        "Some of your game's files may be changed. Close Deadlock, open the newest folder in the backup and follow HOW TO RESTORE.txt.",
+    );
     keep(text.into(), raw)
 }
 
 /// An undo or a removal that stopped with some files changed. The app finishes it before it does anything else.
 pub fn halfway(raw: &str) -> String {
-    let text = "Some of your game's files are changed now. Close Deadlock and Steam, then try again. The app puts your files back first.";
+    let text = t(
+        "Some of your game's files are changed now. Close Deadlock and Steam, then try again. The app puts your files back first.",
+    );
     keep(text.into(), raw)
 }
 
 /// An undo or a removal that ended in a crash of the app. `whole`: what it left was put right at once.
 pub fn back_broke_off(raw: &str, whole: bool) -> String {
     let text = if whole {
-        "The app had a problem of its own and stopped. None of your files is half changed. Try again."
+        t("The app had a problem of its own and stopped. None of your files is half changed. Try again.")
     } else {
-        "Some of your game's files may be changed. Close Deadlock and Steam, then start the app again. It puts your files back first."
+        t(
+            "Some of your game's files may be changed. Close Deadlock and Steam, then start the app again. It puts your files back first.",
+        )
     };
     keep(text.into(), raw)
 }
 
 /// A clean-up of the backups that ended in a crash of the app.
 pub fn clean_broke_off(raw: &str) -> String {
-    let text = "The app had a problem of its own while it deleted old backups. Your game was not changed. Try again.";
+    let text = t(
+        "The app had a problem of its own while it deleted old backups. Your game was not changed. Try again.",
+    );
     keep(text.into(), raw)
 }
 
 /// Steam could not be asked to check the game's files.
 pub fn no_steam_check(raw: &str) -> String {
-    let text = "Windows did not let the app ask Steam. In your Steam library, open the properties of Deadlock and have its files verified there.";
+    let text = t(
+        "Windows did not let the app ask Steam. In your Steam library, open the properties of Deadlock and have its files verified there.",
+    );
     keep(text.into(), raw)
 }
 
 /// The check after an install found `file` not as it was written.
 pub fn not_as_written(file: &Path, raw: &str) -> String {
     let file = ps::show(file);
-    let text = format!(
-        "{} was not right after the install, so everything was put back. An antivirus program may be in the way. Try again.",
-        leaf(&file)
+    let text = tf!(
+        "{name} was not right after the install, so everything was put back. An antivirus program may be in the way. Try again.",
+        name = leaf(&file)
     );
     keep(text, raw)
 }
@@ -650,9 +773,9 @@ pub fn fetch(event: Fetch, at: &Places) -> Fetch {
         Fetch::Failed { why } => Fetch::Failed { why: say(&why, at) },
         // there are no mods on this PC that could stay. The page has the app look for a newer one at once
         Fetch::NeedsApp { why } => Fetch::NeedsApp {
-            why: why.replace(
-                "The mods on this PC stay.",
-                "The app is looking for a new version of itself.",
+            why: in_words(&why).replace(
+                t("The mods on this PC stay."),
+                t("The app is looking for a new version of itself."),
             ),
         },
         other => other,
@@ -677,37 +800,62 @@ fn update_words(raw: &str, at: &Places) -> String {
         && let Some(old) = path_before(rest).map(leaf)
         && let Some((stem, _)) = old.strip_suffix(".old").and_then(|o| o.rsplit_once('.'))
     {
-        return format!(
-            "The update stopped halfway. Close the app, and in its folder rename {old} to {stem}.exe before you start it again."
+        return tf!(
+            "The update stopped halfway. Close the app, and in its folder rename {old} to {stem}.exe before you start it again.",
+            old = old,
+            stem = stem
         );
     }
     if let Some((head, why)) = raw.split_once(" did not start, so ")
         && let Some((back, why)) = why.split_once(" is back. ")
     {
         let why = if why.starts_with("Windows would not start it") {
-            "Windows or an antivirus program may have blocked it."
+            t("Windows or an antivirus program may have blocked it.").to_string()
         } else if why.starts_with("It calls itself ") {
-            "It was not the version it should be."
+            t("It was not the version it should be.").to_string()
         } else {
-            why
+            in_words(why)
         };
-        return format!("{head} did not start, so {back} is back. {why}");
+        return tf!(
+            "{head} did not start, so {back} is back. {why}",
+            head = head,
+            back = back,
+            why = why
+        );
     }
     if let Some(why) = raw.strip_prefix("The new version could not be put in the app's folder: ") {
         return match file_fault(why) {
             Some((Fault::Full, _)) => {
-                "The drive the app is on is full. Make some room on it, then try again.".into()
+                t("The drive the app is on is full. Make some room on it, then try again.")
+                    .into()
             }
             Some((Fault::InUse, _)) => {
-                "Another program is using the app's file. It may be an antivirus program. Wait a moment, then try again.".into()
+                t("Another program is using the app's file. It may be an antivirus program. Wait a moment, then try again.")
+                    .into()
             }
-            _ => "Windows did not let the app replace itself where it is. Move it to another folder, start it there and try again.".into(),
+            _ => t("Windows did not let the app replace itself where it is. Move it to another folder, start it there and try again.")
+                .into(),
         };
     }
     if let Some((head, why)) = raw.split_once(" not downloaded. ")
         && let Some(why) = why.strip_suffix(" Nothing changed.")
     {
-        return format!("{head} not downloaded. {} Nothing changed.", translate(why, at));
+        let why = translate(why, at);
+        // one sentence for each of the two: see update.rs
+        if head == "The new mods were" {
+            return tf!(
+                "The new mods were not downloaded. {why} Nothing changed.",
+                why = why
+            );
+        }
+        if let Some(version) = head.strip_prefix("App ").and_then(|h| h.strip_suffix(" was")) {
+            return tf!(
+                "App {version} was not downloaded. {why} Nothing changed.",
+                version = version,
+                why = why
+            );
+        }
+        return format!("{head} not downloaded. {why} Nothing changed.");
     }
     translate(raw, at)
 }
@@ -719,7 +867,7 @@ pub fn unread(mods: &Mods, raw: &str) -> String {
         .is_some_and(|dir| fetch::check_for_install(&dir) == Err(fetch::NotReady::Damaged));
     if damaged {
         let text = "The app's copy of the pack was damaged, so it was thrown away. Close the app and open it again, then it gets a new one.";
-        return keep(text.into(), raw);
+        return keep(t(text).into(), raw);
     }
     say(raw, &Places::downloads(mods.store.as_ref()))
 }

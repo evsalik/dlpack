@@ -7,7 +7,7 @@ use crate::index::{self, Index};
 use crate::pack;
 use crate::picture;
 use crate::publish::Change;
-use crate::rows::{self, Names, Rows, setting_of};
+use crate::rows::{self, Names, Rows, Starts, setting_of};
 use crate::ship::{self, Hub, What};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -57,6 +57,9 @@ pub struct List {
     /// The names of the places of the settings that are shown in more than one.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub places: Names,
+    /// Where the lines of the pictures start, in percent, by folder. Not named: in the middle.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub line: Starts,
 }
 
 /// The answer to "Does it look different now?"
@@ -72,6 +75,8 @@ pub struct Set {
     pub pictures: Vec<Picture>,
     /// The names of the places among these pictures.
     pub places: Names,
+    /// The starts of the lines of these pictures.
+    pub line: Starts,
     pub off: Off,
 }
 
@@ -431,6 +436,17 @@ fn names(dir: &Path) -> Result<Names, String> {
     })
 }
 
+/// The starts of the lines, from line.json in the folder: {"mod-hud--2": 72}.
+fn starts(dir: &Path) -> Result<Starts, String> {
+    let file = dir.join("line.json");
+    if !file.exists() {
+        return Ok(Starts::new());
+    }
+    let text = std::fs::read(&file).map_err(|e| format!("line.json: {e}"))?;
+    serde_json::from_slice(text.strip_prefix(b"\xef\xbb\xbf").unwrap_or(&text))
+        .map_err(|e| format!("line.json does not read as {{\"mod-hud--2\": 72}}: {e}"))
+}
+
 /// The choices in each folder of pictures.
 fn folders<'a>(files: impl IntoIterator<Item = (&'a str, &'a str)>) -> BTreeMap<String, BTreeSet<String>> {
     let mut out: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
@@ -441,11 +457,13 @@ fn folders<'a>(files: impl IntoIterator<Item = (&'a str, &'a str)>) -> BTreeMap<
 }
 
 /// Reads the folder and makes the pictures.
-fn make(dir: &Path, rows: &Rows) -> Result<(Vec<Picture>, Names), String> {
+fn make(dir: &Path, rows: &Rows) -> Result<(Vec<Picture>, Names, Starts), String> {
     let found = find(dir, rows)?;
     let names = names(dir)?;
     let there = folders(found.iter().map(|f| (f.0.as_str(), f.1.as_str())));
-    let wrong = rows::places_wrong(&there, &names);
+    let line = starts(dir)?;
+    let mut wrong = rows::places_wrong(&there, &names);
+    wrong.extend(rows::starts_wrong(&there, &line));
     if !wrong.is_empty() {
         return Err(wrong.join("\n"));
     }
@@ -457,7 +475,7 @@ fn make(dir: &Path, rows: &Rows) -> Result<(Vec<Picture>, Names), String> {
             .map_err(|e| format!("{row}/{choice}.png {e}"))?;
         out.push(Picture { row, choice, webp });
     }
-    Ok((out, names))
+    Ok((out, names, line))
 }
 
 /// The list's pictures after this set: the rows it brings take the place of those there, the others stay.
@@ -494,6 +512,14 @@ fn names_after(git: &Git, set: &Set, commit: &str) -> Result<Names, String> {
     Ok(names)
 }
 
+/// The starts of the lines after this set, by the same rule as the names.
+fn starts_after(git: &Git, set: &Set, commit: &str) -> Result<Starts, String> {
+    let mut starts = at(git, commit)?.map_or_else(Starts::new, |l| l.line);
+    starts.retain(|folder, _| !set.takes_off(folder));
+    starts.extend(set.line.clone());
+    Ok(starts)
+}
+
 /// Says what goes out, before anything does.
 fn show(git: &Git, set: &Set, commit: &str) -> Result<(), String> {
     let before = at(git, commit)?.map_or_else(Vec::new, |l| l.files);
@@ -504,6 +530,7 @@ fn show(git: &Git, set: &Set, commit: &str) -> Result<(), String> {
         println!("\nPictures of build {}:", set.build);
     }
     let places = names_after(git, set, commit)?;
+    let starts = starts_after(git, set, commit)?;
     for row in new
         .iter()
         .filter(|r| set.pictures.iter().any(|p| setting_of(&p.row) == r.as_str()))
@@ -529,6 +556,9 @@ fn show(git: &Git, set: &Set, commit: &str) -> Result<(), String> {
         if let Some(names) = places.get(row) {
             println!("  {:<12} places: {}", "", names.join(", "));
         }
+        for (folder, at) in starts.iter().filter(|s| setting_of(s.0) == row.as_str()) {
+            println!("  {:<12} {folder}: line starts at {at}", "");
+        }
     }
     let off: Vec<String> = old.iter().filter(|r| !new.contains(r)).cloned().collect();
     if !off.is_empty() {
@@ -553,11 +583,11 @@ pub fn mark(git: &Git, set: &Set) -> Result<Vec<u8>, String> {
         .iter()
         .filter(|f| set.pictures.iter().any(|p| p.path() == f.path))
         .collect();
-    serde_json::to_vec(&(own, &set.places, set.off.all, &set.off.rows)).map_err(|e| e.to_string())
+    serde_json::to_vec(&(own, &set.places, &set.line, set.off.all, &set.off.rows)).map_err(|e| e.to_string())
 }
 
 /// Commits what previews/ is now, then the list that names that commit. Gives the list.
-fn commit(git: &Git, title: &str, files: Vec<Shot>, places: Names) -> Result<List, String> {
+fn commit(git: &Git, title: &str, files: Vec<Shot>, places: Names, line: Starts) -> Result<List, String> {
     git.run(&["add", "-A", "--", DIR]).or_else(|e| {
         // git knows no such folder: it is gone, and was never there
         if git.repo.join(DIR).exists() || git.tree("HEAD", DIR).is_some() {
@@ -577,6 +607,7 @@ fn commit(git: &Git, title: &str, files: Vec<Shot>, places: Names) -> Result<Lis
         commit: git.pin(DIR)?,
         files,
         places,
+        line,
     };
     let mut problems = refused(&list);
     problems.extend(unlike(git, &list)?);
@@ -621,9 +652,14 @@ pub fn commit_set(git: &Git, set: &Set) -> Result<(String, String), String> {
     let before = at(git, "HEAD")?;
     let files = after(git, set, "HEAD")?;
     let places = names_after(git, set, "HEAD")?;
+    let line = starts_after(git, set, "HEAD")?;
     let same = match &before {
         Some(list) => {
-            list.files == files && list.places == places && pinned(git, list) && unlike(git, list)?.is_empty()
+            list.files == files
+                && list.places == places
+                && list.line == line
+                && pinned(git, list)
+                && unlike(git, list)?.is_empty()
         }
         None => files.is_empty(),
     };
@@ -644,7 +680,7 @@ pub fn commit_set(git: &Git, set: &Set) -> Result<(String, String), String> {
                 .and_then(|()| std::fs::write(&file, &p.webp))
                 .map_err(|e| format!("{DIR}/{}: {e}", p.path()))?;
         }
-        commit(git, &title, files, places)
+        commit(git, &title, files, places, line)
     })();
     match done {
         Ok(_) => Ok((title, body)),
@@ -684,7 +720,7 @@ pub fn publish(
     for row in off.rows.iter().filter(|r| !listed.contains(r)) {
         rows.known(row, None).map_err(nothing)?;
     }
-    let (build, (pictures, places)) = match folder {
+    let (build, (pictures, places, line)) = match folder {
         Some((dir, build)) => (build, make(dir, &rows).map_err(nothing)?),
         None => (0, Default::default()),
     };
@@ -692,6 +728,7 @@ pub fn publish(
         build,
         pictures,
         places,
+        line,
         off,
     };
     show(git, &set, base).map_err(nothing)?;
@@ -792,7 +829,15 @@ pub fn follow(git: &Git, manifest: &Value, index: &Index, looks: Option<Looks>) 
     }
     let mut places = list.places;
     places.retain(|setting, _| !off.contains(setting));
-    commit(git, &format!("{DIR}: {} off", off.join(", ")), files, places)?;
+    let mut line = list.line;
+    line.retain(|folder, _| !off.iter().any(|r| r == setting_of(folder)));
+    commit(
+        git,
+        &format!("{DIR}: {} off", off.join(", ")),
+        files,
+        places,
+        line,
+    )?;
     let said = said.join("\n");
     println!("{said}");
     Ok(said)
@@ -864,6 +909,7 @@ pub fn check(git: &Git, manifest: &Value, index: &Index) -> Result<(Option<List>
         problems.extend(known.and_then(|()| rows.complete(row, &choices)).err());
     }
     problems.extend(rows::places_wrong(&there, &list.places));
+    problems.extend(rows::starts_wrong(&there, &list.line));
     let sha = sha_in(index);
     let pack = Pack { manifest, sha: &sha };
     let (mut other, more) = pack.affected(&list.files);

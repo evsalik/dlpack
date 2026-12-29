@@ -3,6 +3,7 @@
 use crate::pack::{Pack, Setting};
 use crate::picks::Picks;
 use crate::read::percent;
+use dlpack_words::tf;
 
 /// Two percent figures as one text, "0 to +4% FPS", the smaller effect first. One where they read the same, None
 /// where that one is nothing.
@@ -14,10 +15,10 @@ pub(crate) fn span(a: f64, b: f64) -> Option<String> {
     };
     let (first, second) = (percent(a), percent(b));
     if first == second {
-        return first.map(|x| format!("{} FPS", minus(&x)));
+        return first.map(|x| tf!("{figure} FPS", figure = minus(&x)));
     }
     let word = |x: Option<String>| x.map_or_else(|| "0".to_string(), |x| minus(&x));
-    Some(format!("{} to {} FPS", word(first), word(second)))
+    Some(tf!("{from} to {to} FPS", from = word(first), to = word(second)))
 }
 
 fn minus(figure: &str) -> String {

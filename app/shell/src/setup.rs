@@ -3,6 +3,7 @@
 use crate::gain::{self, Figure, InGame, Loaded};
 use crate::keep;
 use crate::own as own_names;
+use crate::own_words;
 use crate::pack::{self, Pack};
 use crate::pc;
 use dlpack_core::addons::{Slot, SlotKind};
@@ -14,6 +15,7 @@ use dlpack_core::plan::{self, Plan};
 use dlpack_core::ps::{self, eq_ci, prop, str_of};
 use dlpack_core::state::{self, ResPick, SolOffer, Window};
 use dlpack_core::{maps, quality, variants};
+use dlpack_words::{t, tf};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
@@ -129,7 +131,7 @@ impl Session {
     /// Another game folder. A practice folder stays the only one there is.
     pub fn choose(&mut self, picked: &Path) -> Result<(), String> {
         if self.options.sandbox.is_some() {
-            return Err("This is a practice run.".into());
+            return Err(t("This is a practice run.").into());
         }
         let dir = pc::normalise(picked).ok_or_else(|| keep::why_not(picked))?;
         self.remember_folder(&dir);
@@ -525,7 +527,6 @@ impl Session {
             _ => "game",
         }
         .into();
-        p.solv = w.sol_version.clone().unwrap_or_default();
         p.solc = w.sol_color.clone().unwrap_or_else(|| "today".into());
         p.low = on_off(map_there("pak04_dir.vpk"));
         p.snow = match w.snow_mode.as_str() {
@@ -645,7 +646,6 @@ impl Session {
             render_scale: None,
             sol: false,
             sol_stale: false,
-            sol_versions: Vec::new(),
             sol_colors: maps::sol_colors(&self.pack.manifest)
                 .iter()
                 .map(|c| SolColor {
@@ -655,6 +655,7 @@ impl Session {
                 })
                 .collect(),
             sol_colors_about: str_of(maps::sol(&self.pack.manifest).and_then(|s| prop(s, "colorsAbout"))),
+            sol_snow_stays: maps::sol_snow_stays(&self.pack.manifest),
             resolutions: Vec::new(),
             choices: Value::Null,
             yours: BTreeMap::new(),
@@ -736,7 +737,6 @@ impl Session {
             .map_or_else(|| "1920×1080".into(), |(x, y)| format!("{x}×{y}"));
         setup.sol = w.sol == SolOffer::Enabled;
         setup.sol_stale = maps::installed_sol_stale(&ctx.maps);
-        setup.sol_versions = w.sol_versions.clone();
         setup.resolutions = w.res_presets.iter().map(|(x, y)| format!("{x}x{y}")).collect();
         setup.fps_limit = w
             .rows
@@ -769,8 +769,9 @@ impl Session {
             .into_iter()
             .map(|(file, mut skin)| {
                 if let Some((_, s)) = shown.iter().find(|(n, _)| eq_ci(n, &file)) {
-                    skin.title = s.title.clone();
-                    skin.about = s.about.clone();
+                    let s = own_words::shown(s.clone());
+                    skin.title = s.title;
+                    skin.about = s.about;
                     skin.source = s.source;
                 }
                 let tags = self.tags(ctx, &w);
@@ -931,7 +932,6 @@ pub struct Choices {
     pub flash: String,
     pub thick: String,
     pub light: String,
-    pub solv: String,
     pub solc: String,
     pub low: String,
     pub snow: String,
@@ -993,7 +993,7 @@ pub struct Skin {
 #[derive(Serialize, Debug, Clone)]
 pub struct ModInfo {
     pub name: String,
-    /// "fps", "fix" or "qol".
+    /// "fps", "fix", "qol" or "extras".
     pub group: &'static str,
     pub tip: String,
     pub fps: String,
@@ -1145,9 +1145,10 @@ pub struct Setup {
     pub sol_stale: bool,
     /// The Project Sol releases the pack offers, its colour choices, and what the colours are ("" when the pack
     /// doesn't say).
-    pub sol_versions: Vec<String>,
     pub sol_colors: Vec<SolColor>,
     pub sol_colors_about: String,
+    /// The pack never puts Project Sol in without snow on the ground.
+    pub sol_snow_stays: bool,
     /// The pack's resolution presets, "WIDTHxHEIGHT".
     pub resolutions: Vec<String>,
     /// The page's setup as found, or null without a game folder.
@@ -1270,6 +1271,7 @@ fn group_of(m: &ModEntry) -> &'static str {
     match category.as_str() {
         "fps" => "fps",
         "fixes" | "fix" => "fix",
+        "extras" => "extras",
         _ => "qol",
     }
 }
@@ -1655,21 +1657,29 @@ fn why_off(s: &Slot, installed: bool) -> String {
             .any(|p| p.split_once('/').is_some_and(|(first, _)| eq_ci(first, folder)))
     };
     if !s.readable {
-        "This file can't be read. It may be damaged.".into()
+        t("This file can't be read. It may be damaged.").into()
     } else if installed {
         String::new()
     } else if under("scripts") {
-        "Off because it changes game data, which doesn't work on servers.".into()
+        t("Off because it changes game data, which doesn't work on servers.").into()
     } else if under("maps") {
-        "Off because it changes the map.".into()
+        t("Off because it changes the map.").into()
     } else if under("panorama") && !s.pack_overlap.is_empty() {
-        let same = match s.pack_overlap.as_slice() {
-            [a] => format!("{a} changes"),
-            [a, b] => format!("{a} and {b} change"),
-            [a, b, ..] => format!("{a}, {b} and more change"),
+        // the pack's mods by the names the window gives them
+        match s.pack_overlap.as_slice() {
+            [a] => tf!("Off because {a} changes the same files.", a = t(a)),
+            [a, b] => tf!(
+                "Off because {a} and {b} change the same files.",
+                a = t(a),
+                b = t(b)
+            ),
+            [a, b, ..] => tf!(
+                "Off because {a}, {b} and more change the same files.",
+                a = t(a),
+                b = t(b)
+            ),
             [] => unreachable!(),
-        };
-        format!("Off because {same} the same files.")
+        }
     } else {
         String::new()
     }
@@ -1777,9 +1787,6 @@ pub fn apply(ctx: &Context, pack: &Pack, env: &Env, c: &Choices) -> Window {
     }
     if c.light != "sol" || w.sol == SolOffer::Enabled {
         set(&mut w.lighting, &c.light, &["game", "brighter", "sol"]);
-    }
-    if w.sol_versions.contains(&c.solv) {
-        w.sol_version = Some(c.solv.clone());
     }
     if maps::sol_colors(manifest)
         .iter()

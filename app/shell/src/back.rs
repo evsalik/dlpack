@@ -11,6 +11,7 @@ use crate::wait;
 use dlpack_core::install::back::{self, Went};
 use dlpack_core::install::journal;
 use dlpack_core::ps::{self, prop, str_of};
+use dlpack_words::t;
 use serde::Serialize;
 use serde_json::{Value, json};
 use std::fs::File;
@@ -104,14 +105,14 @@ fn not_finished(session: &Session, why: &str) {
 fn game_runs() -> Reply {
     Reply {
         running: true,
-        ..refuse("Deadlock is running", "Close the game, then try again.")
+        ..refuse(t("Deadlock is running"), t("Close the game, then try again."))
     }
 }
 
 /// The guards before anything in the game changes. The lock is held as long as the answer lives.
 pub(crate) fn ready(session: &Session, running: &dyn Fn() -> bool) -> Result<File, Reply> {
     if run::PRACTICE_ONLY && session.options.sandbox.is_none() {
-        return Err(refuse("Nothing was changed", run::PRACTICE_WORDS));
+        return Err(refuse(t("Nothing was changed"), t(run::PRACTICE_WORDS)));
     }
     let lock = run::lock()?;
     if back::unfinished(&session.env) {
@@ -123,7 +124,7 @@ pub(crate) fn ready(session: &Session, running: &dyn Fn() -> bool) -> Result<Fil
             let why = words::refused(&reasons, &Places::of(session));
             Reply {
                 mixed: true,
-                ..trouble("Not all files are back yet", why)
+                ..trouble(t("Not all files are back yet"), why)
             }
         })?;
     }
@@ -224,7 +225,7 @@ type Work<'a> = dyn FnOnce(&Session, &mut dyn FnMut(Step)) -> Went + 'a;
 pub fn broke_off(raw: &str) -> Reply {
     Reply {
         mixed: true,
-        ..trouble("This stopped early", words::back_broke_off(raw, false))
+        ..trouble(t("This stopped early"), words::back_broke_off(raw, false))
     }
 }
 
@@ -244,7 +245,7 @@ fn go(
     };
     session.reload();
     if session.ctx.is_none() {
-        return refuse("Nothing was changed", "Deadlock was not found.");
+        return refuse(t("Nothing was changed"), t("Deadlock was not found."));
     }
     run::note_start(session, what);
     let at = Places::of(session);
@@ -255,7 +256,7 @@ fn go(
         Err(cause) => {
             let raw = run::crash(&session.env.backup_root.join(LOG_NAME), cause);
             match finish(session) {
-                Ok(_) => trouble("This stopped early", words::back_broke_off(&raw, true)),
+                Ok(_) => trouble(t("This stopped early"), words::back_broke_off(&raw, true)),
                 Err(_) => broke_off(&raw),
             }
         }
@@ -271,11 +272,11 @@ fn go(
         Ok(w) if w.running => game_runs(),
         // (without a list of what is left to do only files beside the game's own are left over)
         Ok(w) if w.untouched || !back::unfinished(&session.env) => {
-            trouble("Nothing was changed", words::say(&w.why, &at))
+            trouble(t("Nothing was changed"), words::say(&w.why, &at))
         }
         Ok(w) => Reply {
             mixed: true,
-            ..trouble("Not all files were put back", words::halfway(&w.why))
+            ..trouble(t("Not all files were put back"), words::halfway(&w.why))
         },
     };
     session.reload();
@@ -329,12 +330,14 @@ pub fn remove_with(
     match fetch::check_for_install(&session.pack.dir) {
         Ok(()) => {}
         Err(NotReady::Downloading) => {
-            let reply = refuse("Nothing was changed", "The mods are still downloading.");
+            let reply = refuse(t("Nothing was changed"), t("The mods are still downloading."));
             return told(session, reply);
         }
         Err(NotReady::Damaged) => {
-            let why = "The pack saved on this PC was damaged. Close the app and open it again, then it gets a new one. Then try again.";
-            return told(session, trouble("Nothing was changed", why.into()));
+            let why = t(
+                "The pack saved on this PC was damaged. Close the app and open it again, then it gets a new one. Then try again.",
+            );
+            return told(session, trouble(t("Nothing was changed"), why.into()));
         }
     }
     let state = session.state();
@@ -372,7 +375,7 @@ pub fn clean(session: &Session, names: &[String]) -> Cleaned {
         Err(reply) if reply.running => {
             return not_cleaned(
                 names.len(),
-                "Deadlock is running. Close the game, then try again.".into(),
+                t("Deadlock is running. Close the game, then try again.").into(),
             );
         }
         Err(reply) => return not_cleaned(names.len(), reply.why),
@@ -394,10 +397,10 @@ pub fn clean(session: &Session, names: &[String]) -> Cleaned {
 /// file that is not Valve's.
 pub fn steam_check(session: &Session) -> Result<(), String> {
     if session.options.sandbox.is_some() {
-        return Err("Not in a practice run.".into());
+        return Err(t("Not in a practice run.").into());
     }
     if session.env.steam_path.is_none() {
-        return Err("Steam was not found.".into());
+        return Err(t("Steam was not found.").into());
     }
     #[cfg(windows)]
     {
@@ -409,7 +412,7 @@ pub fn steam_check(session: &Session) -> Result<(), String> {
             .map_err(|e| words::no_steam_check(&e.to_string()))
     }
     #[cfg(not(windows))]
-    Err("Only on Windows.".into())
+    Err(t("Only on Windows.").into())
 }
 
 #[cfg(test)]

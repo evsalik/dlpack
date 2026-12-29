@@ -82,7 +82,7 @@ fn this_pc_is_read() {
     let setup = engine(&root, &server, start(&root, None)).setup();
     let setup = json!(setup.unwrap().unwrap());
     for (key, value) in expect["undone"]["setup"].as_object().unwrap() {
-        assert_eq!(as_said(key, &setup[key]), *value, "{key}");
+        assert_eq!(as_said(key, &setup[key]), as_said(key, value), "{key}");
     }
     let mut now = BTreeMap::new();
     for dir in ["game", "steam"] {

@@ -1208,3 +1208,71 @@ fn a_place_half_here_is_not_offered() {
     assert!(matches!(pass(&previews, &server), Outcome::NotComplete(_)));
     assert_eq!(shown(&previews), "light: game");
 }
+
+// ---- where the line starts ----
+
+#[test]
+fn where_the_line_starts_is_read_saved_and_never_refuses_a_list() {
+    let (server, store, previews) = setup("line");
+    let (a, b) = (picture(1, 900), picture(2, 800));
+    let files: [(&str, &[u8]); 2] = [("light/game.webp", &a), ("light--2/game.webp", &b)];
+    let mut list: Value = serde_json::from_str(&server.publish_preview_files(&files, 1)).unwrap();
+    list["line"] = json!({"light--2": 72});
+    server.put("raw/previews.json", list.to_string());
+    assert_eq!(pass(&previews, &server), Outcome::Complete);
+    assert_eq!(previews.lines(), [("light--2".to_string(), 72)].into());
+    // and from the saved list at the next start
+    assert_eq!(Previews::new(&store).lines()["light--2"], 72);
+}
+
+#[test]
+fn a_bad_start_of_the_line_is_left_out_alone() {
+    let lines = |l: Value| {
+        let mut v = list();
+        v["line"] = l;
+        parse(&v).unwrap().line
+    };
+    let read = lines(json!({"light": 10, "low": 90}));
+    assert_eq!((read["light"], read["low"]), (10, 90));
+    for bad in [
+        json!(9),
+        json!(91),
+        json!(-30),
+        json!(57.5),
+        json!("57"),
+        json!(null),
+        json!(328),
+        json!([57]),
+    ] {
+        let read = lines(json!({"light": bad.clone(), "low": 57}));
+        assert_eq!(read.keys().collect::<Vec<_>>(), ["low"], "{bad}");
+    }
+    for bad in [json!(null), json!(57), json!([57]), json!("light")] {
+        assert!(lines(bad.clone()).is_empty(), "{bad}");
+    }
+}
+
+#[test]
+fn starts_of_the_line_come_to_a_list_that_an_older_app_saved_without_them() {
+    let (server, store, previews) = setup("line-older");
+    let (a, b) = (picture(1, 900), picture(2, 800));
+    let files: [(&str, &[u8]); 2] = [("light/game.webp", &a), ("light--2/game.webp", &b)];
+    // what 2.3 leaves behind: the list of this number with its places, without the key it does not know
+    let mut list = with_places(&server, &files, 4, json!({"light": ["Street", "Avenue"]}));
+    server.put("raw/previews.json", list.to_string());
+    assert_eq!(pass(&previews, &server), Outcome::Complete);
+    assert!(previews.lines().is_empty());
+    list["line"] = json!({"light": 57});
+    server.put("raw/previews.json", list.to_string());
+    let next = Previews::new(&store);
+    let mut told = Vec::new();
+    let end = next.run(&server.net(), &go(), &mut |_, rows| told.extend_from_slice(rows));
+    assert_eq!(end, Outcome::Complete);
+    assert_eq!(told, ["light", "light--2", "light"]);
+    assert_eq!(Previews::new(&store).lines()["light"], 57);
+    // the same number with another start is not taken
+    list["line"] = json!({"light": 30});
+    server.put("raw/previews.json", list.to_string());
+    assert_eq!(pass(&next, &server), Outcome::Complete);
+    assert_eq!(next.lines()["light"], 57);
+}

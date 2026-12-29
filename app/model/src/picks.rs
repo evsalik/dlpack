@@ -39,7 +39,7 @@ pub struct Picks {
     /// The mods that go with the picture's shape and were switched by hand.
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub touched: BTreeMap<String, bool>,
-    /// Every other key, by the id of its row: flash, thick, light, solv, solc, low, snow, hide, res, fov, textures,
+    /// Every other key, by the id of its row: flash, thick, light, solc, low, snow, hide, res, fov, textures,
     /// filter, shader, cpu, farz, voice, bind, and the custom size cw and ch.
     #[serde(flatten)]
     pub values: BTreeMap<String, Val>,

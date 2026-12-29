@@ -15,11 +15,10 @@ const FOV: std::ops::RangeInclusive<f64> = 1.6..=3.0;
 
 /// The rows in the order the app fetches them: id, the plain game's own choice, all choices. The mods that are
 /// switches come after them, and what the pack hides and a switch shows again comes before BEHIND_SWITCHES.
-const ROWS: [(&str, &str, &[&str]); 12] = [
+const ROWS: [(&str, &str, &[&str]); 11] = [
     ("light", "game", &["game", "brighter", "sol"]),
     ("low", "off", &["off", "on"]),
     ("fov", WIDEST, &[]),
-    ("solv", "1.3", &["1.3"]),
     ("solc", "today", &["today", "richer", "vibrant"]),
     ("snow", "falling", &["off", "ground", "falling"]),
     ("thick", "off", &["off", "1", "1.5", "2"]),
@@ -68,6 +67,27 @@ pub fn setting_of(row: &str) -> &str {
 
 /// The names of each setting's places, as places.json and previews.json have them.
 pub type Names = BTreeMap<String, Vec<String>>;
+
+/// Where the line of each folder's picture starts, in percent, as line.json and previews.json have it.
+pub type Starts = BTreeMap<String, u8>;
+
+/// What is wrong between the folders of pictures and the starts of their lines.
+pub fn starts_wrong(folders: &BTreeMap<String, BTreeSet<String>>, starts: &Starts) -> Vec<String> {
+    let mut out = Vec::new();
+    for (folder, at) in starts {
+        if !(10..=90).contains(at) {
+            out.push(format!(
+                "{folder}: the line starts at a whole number from 10 to 90, not {at}."
+            ));
+        }
+        if !folders.contains_key(folder) {
+            out.push(format!(
+                "{folder}: there is a start for its line, but no such folder of pictures."
+            ));
+        }
+    }
+    out
+}
 
 /// Why the app would not show these names.
 fn bad_names(names: &[String]) -> Option<&'static str> {
@@ -272,11 +292,6 @@ impl<'a> Rows<'a> {
             ("light", "sol") => vec![colour("today")?, path(sol?, "lowDetail")?],
             ("solc", id) => vec![colour(id)?],
             // Sol's own download, so there is no file of the pack
-            ("solv", id) => {
-                let others = pack::list(sol?, "otherVersions");
-                let known = text(sol?, "version") == id || others.iter().any(|v| text(v, "version") == id);
-                known.then(Vec::new)?
-            }
             ("low", "on") => vec![addon(map()?)?, path(map()?, "groundSnow")?],
             ("snow", "off") => vec![addon(map()?)?],
             ("snow", _) => vec![path(map()?, "groundSnow")?],
@@ -318,7 +333,6 @@ mod tests {
             ("light", "game", &[][..]),
             ("light", "brighter", &["addons/pak05_dir.vpk"]),
             ("light", "sol", &["maps/sol_own.vpk", "maps/sol_lowdetail.vpk"]),
-            ("solv", "1.3", &[]),
             ("solc", "today", &["maps/sol_own.vpk"]),
             ("solc", "richer", &["maps/sol_richer.vpk"]),
             ("solc", "vibrant", &["maps/sol_vibrant.vpk"]),
@@ -351,7 +365,7 @@ mod tests {
         let switches = pack::list(&manifest["quality"], "controls");
         let switches = switches.iter().filter(|c| c["switch"] == true).count();
         assert!(switches >= 4);
-        assert_eq!(rows.ids().count(), 12 + switches + mods);
+        assert_eq!(rows.ids().count(), 11 + switches + mods);
         for row in rows.ids().filter(|r| *r != "fov") {
             for choice in rows.row(row).unwrap().1 {
                 assert!(rows.own_files(row, choice).is_some(), "{row}/{choice}");
@@ -365,7 +379,7 @@ mod tests {
         let rows = Rows::new(&manifest);
         let said = rows.known("lite", None).unwrap_err();
         assert!(
-            said.contains("light, low, fov, solv") && said.contains("mod-hud"),
+            said.contains("light, low, fov, solc") && said.contains("mod-hud"),
             "{said}"
         );
         let said = rows.known("light", Some("bright")).unwrap_err();

@@ -230,10 +230,6 @@ fn the_full_list_has_them_once() {
     for name in NAMES {
         assert_eq!(all.matches(name).count(), 1, "{name}");
     }
-    assert_eq!(
-        p.says("Config files").as_deref(),
-        Some("About +8.4% FPS by themselves, part of the total above")
-    );
 }
 
 /// switches.js 2: "Use everything recommended" switches them off, "Put mine back" on again. One that is off

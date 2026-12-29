@@ -44,7 +44,7 @@ fn is(word: &str) -> Rec {
 fn full() -> Value {
     json!({
         "found": true, "sol": true, "pack": "6.6.1", "now": "1920×1080",
-        "solVersions": ["1.3", "1.2"], "resolutions": ["2560x1440"],
+        "resolutions": ["2560x1440"],
         "solColors": [{"id": "deep", "name": "Deep", "tip": ""}], "solColorsAbout": "How much colour.",
         "old": ["Snowy map"],
         "mods": [{"name": "HUD++", "group": "fps", "tip": "Faster.", "fps": "+8%", "tab": "mods", "start": true}],
@@ -551,26 +551,6 @@ fn an_estimate_counts_nothing_where_it_has_no_number() {
 }
 
 #[test]
-fn the_sol_versions_are_the_packs() {
-    let own = Pack::built_in();
-    let (pack, _) = read(json!({ "solVersions": ["1.3", "1.2", "<1.4>"] }));
-    let solv = row(&pack, "solv");
-    assert_eq!(
-        solv.opts,
-        [
-            opt("1.3", "1.3", "Project Sol 1.3."),
-            row(&own, "solv").opts[0].clone(),
-            opt("<1.4>", "<1.4>", "Project Sol <1.4>.")
-        ]
-    );
-    // what is recommended stays the window's
-    assert_eq!((&solv.start, &solv.rec), (&Val::text("1.2"), &is("1.2")));
-
-    let (pack, _) = read(json!({ "solVersions": [] }));
-    assert_eq!(row(&pack, "solv"), row(&own, "solv"));
-}
-
-#[test]
 fn the_sol_colours_have_the_windows_words_until_the_pack_explains_the_row() {
     let own = Pack::built_in();
     let colours = json!([
@@ -638,7 +618,7 @@ fn without_sol_the_lighting_has_two_choices() {
     let (pack, _) = read(json!({ "sol": false, "solVersions": ["1.2"] }));
     assert_eq!(ids(row(&pack, "light")), ["game", "brighter"]);
     // the two rows of Sol stay: they are only shown while Sol is picked
-    assert!(pack.by("solv").is_some() && pack.by("solc").is_some());
+    assert!(pack.by("solc").is_some());
     let (pack, _) = read(json!({ "sol": true }));
     assert_eq!(ids(row(&pack, "light")), ["game", "brighter", "sol"]);
 }

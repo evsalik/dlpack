@@ -937,3 +937,38 @@ fn pictures_of_places_go_out_with_their_names() {
     assert_eq!(repo.previews().get("places"), None);
     repo.ok(&["--check"]);
 }
+
+#[test]
+fn where_the_line_starts_goes_out_from_line_json() {
+    let repo = Repo::new("line-start");
+    let shots = repo.shots("shots", SIZE, &["thick/off", "thick/2"]);
+    let say = |text: &str| std::fs::write(repo.root.join("shots").join("line.json"), text).unwrap();
+    let refused = |why: &str| repo.refused(&["previews", &shots, "--build", "6956"], why);
+    for bad in [r#"{"thick": 9}"#, r#"{"thick": 91}"#] {
+        say(bad);
+        refused("a whole number from 10 to 90");
+    }
+    say(r#"{"thick": 57.5}"#);
+    refused("line.json does not read");
+    say(r#"{"snow": 57}"#);
+    refused("no such folder of pictures");
+
+    say(r#"{"thick": 72}"#);
+    let said = repo.ok(&["previews", &shots, "--build", "6956"]);
+    assert!(said.contains("line starts at 72"), "{said}");
+    assert_eq!(repo.previews()["line"], json!({"thick": 72}));
+    repo.ok(&["--check"]);
+    // another start alone is a change
+    say(r#"{"thick": 14}"#);
+    repo.ok(&["previews", &shots, "--build", "6956"]);
+    assert_eq!(repo.previews()["line"]["thick"], 14);
+    // pictures that come without one take the old one with them
+    std::fs::remove_file(repo.root.join("shots").join("line.json")).unwrap();
+    repo.ok(&["previews", &shots, "--build", "6956"]);
+    assert_eq!(repo.previews().get("line"), None);
+    say(r#"{"thick": 72}"#);
+    repo.ok(&["previews", &shots, "--build", "6956"]);
+    repo.ok(&["previews", "--drop", "thick"]);
+    assert_eq!(repo.previews().get("line"), None);
+    repo.ok(&["--check"]);
+}

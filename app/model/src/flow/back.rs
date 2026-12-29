@@ -15,6 +15,7 @@ use crate::action::{Cue, Effect, Focus};
 use crate::model::Model;
 use crate::setup::Setup;
 use crate::view::Panel;
+use dlpack_words::{t, tf};
 
 /// What a question is about.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -177,7 +178,10 @@ fn put(model: &mut Model, Asking { what, from, at }: Asking, fx: &mut Vec<Effect
                 let why = blocked.unwrap_or_else(|| "This install can't be undone.".to_string());
                 let broke = &mut model.flow.start.broke;
                 broke.undo = false;
-                broke.why = format!("{why} Follow HOW TO RESTORE.txt in the backup folder.");
+                broke.why = tf!(
+                    "{why} Follow HOW TO RESTORE.txt in the backup folder.",
+                    why = t(&why)
+                );
             }
             _ if matches!(model.ui.open, Some(Panel::Done | Panel::Went)) => {
                 let why = blocked.unwrap_or_else(|| "This can't be undone.".to_string());
@@ -277,9 +281,9 @@ pub(crate) fn go_back(model: &mut Model, fx: &mut Vec<Effect>) {
 /// The line while something is written to the game.
 fn quiet(model: &Model) -> Vec<Piece> {
     vec![Piece::text(if model.pack.practice {
-        "A practice copy. Your game is not touched."
+        t("A practice copy. Your game is not touched.")
     } else {
-        "Keep Deadlock closed."
+        t("Keep Deadlock closed.")
     })]
 }
 
@@ -300,8 +304,8 @@ pub(crate) fn closed(model: &mut Model, run: u64, closed: bool, fx: &mut Vec<Eff
         return true;
     }
     let (heading, effect) = match what {
-        What::Remove => ("Removing the pack", Effect::Remove { run, own }),
-        _ => ("Undoing", Effect::Undo { run }),
+        What::Remove => (t("Removing the pack"), Effect::Remove { run, own }),
+        _ => (t("Undoing"), Effect::Undo { run }),
     };
     model.flow.start.bar = Bar {
         heading: heading.to_string(),
@@ -323,8 +327,9 @@ pub(crate) fn step(model: &mut Model, run: u64, step: Step, fx: &mut Vec<Effect>
         return true;
     }
     let bar = &mut model.flow.start.bar;
-    if bar.heading != step.name {
-        bar.heading = step.name;
+    let name = t(&step.name);
+    if bar.heading != name {
+        bar.heading = name.to_string();
         fx.push(Effect::Cue(Cue::Heading));
     }
     // the bar never goes back
@@ -409,14 +414,14 @@ pub(crate) fn cleaned(model: &mut Model, cleaned: Cleaned, fx: &mut Vec<Effect>)
     back.cleaning = false;
     back.known = Known::Unasked;
     let mut said = if cleaned.freed > 0 {
-        format!("{} freed", room(cleaned.freed))
+        tf!("{room} freed", room = room(cleaned.freed))
     } else {
         // a sentence of its own behind the count of backups (the page wrote it small)
-        "Nothing freed".to_string()
+        t("Nothing freed").to_string()
     };
     if !cleaned.why.is_empty() {
         said.push_str(". ");
-        said.push_str(&cleaned.why);
+        said.push_str(t(&cleaned.why));
     }
     turn_to(model, State::Ready, Some(Panel::About), fx);
     model.flow.back.tidied = said;

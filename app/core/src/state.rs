@@ -76,8 +76,6 @@ pub struct Window {
     pub low_detail: bool,
     pub lighting: String,
     pub sol: SolOffer,
-    pub sol_versions: Vec<String>,
-    pub sol_version: Option<String>,
     pub sol_color: Option<String>,
     pub hideout_fix: bool,
     /// "none", "ground" or "all".
@@ -191,18 +189,12 @@ impl Window {
         };
 
         let sol = maps::sol(manifest);
-        let sol_versions = if sol.is_some() {
-            maps::sol_version_ids(manifest)
-        } else {
-            Vec::new()
-        };
         let mut version = ctx.maps.installed.clone().unwrap_or_default();
         if version.is_empty()
             && let Some(sol) = sol
         {
             version = str_of(prop(sol, "version"));
         }
-        let sol_version = sol_versions.iter().find(|v| eq_ci(v, &version)).cloned();
         let map_state = maps::sol_context(&ctx.maps, &ctx.citadel, &ctx.addons_dir, manifest, &version).1;
         let colour = maps::installed_sol_color(map_state.as_ref(), manifest, pack_dir);
         let sol_color = maps::sol_colors(manifest)
@@ -284,8 +276,6 @@ impl Window {
             low_detail: true,
             lighting: lighting.into(),
             sol: offer,
-            sol_versions,
-            sol_version,
             sol_color,
             hideout_fix: quality::hideout_fix_pick(Some(ctx)),
             snow_mode: if ctx.first_install {
@@ -365,7 +355,6 @@ impl Window {
             farz_own: self.farz_own.clone(),
             mapext_mode: self.mapext_mode.clone(),
             lighting: self.lighting.clone(),
-            sol_version: self.sol_version.clone(),
             sol_color: self.sol_color.clone().unwrap_or_else(|| "today".into()),
             quality: self.quality.clone(),
             hideout_fix: self.hideout_fix,
