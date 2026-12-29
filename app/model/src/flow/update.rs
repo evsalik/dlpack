@@ -112,7 +112,9 @@ pub(crate) fn report(model: &mut Model, update: Update, setup: Option<Box<Setup>
     }
 
     let state = model.flow.state;
-    let waiting = state == State::Ready || model.first().is_some() && state != State::Installing;
+    // (also with no game found: what a new version mends may be just that)
+    let waiting =
+        matches!(state, State::Ready | State::Lost) || model.first().is_some() && state != State::Installing;
     let alone = update.state == "restart" && model.flow.update.idle && model.ui.open.is_none() && waiting;
     if alone {
         model.flow.update.line = vec![Piece::text(t("Restarting"))];
