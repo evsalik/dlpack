@@ -1,5 +1,5 @@
 use crate::common::{self, need_pack};
-use crate::pc::{Pc, pack_dir, put};
+use crate::pc::{Pc, pack_dir, put, soon, turn};
 use dlpack_engine::{Engine, Start, VERSION};
 use dlpack_shell::Mods;
 use dlpack_shell::back;
@@ -140,10 +140,16 @@ fn reading_ahead_leaves_a_change_that_was_cut_off() {
     put(&list, json!({ "done": false, "files": files }).to_string());
 
     let half = pc.files();
-    let mods = Mods::new(pc.start().options, Some(pack_dir()));
-    mods.read_ahead();
-    assert!(list.is_file() && pc.files() == half);
-    // the first real question puts it right, as ever
-    mods.with(|_| ()).unwrap().unwrap();
-    assert!(!list.is_file() && pc.files() == was);
+    // Putting it right takes the install lock, one for all tests here. While another one holds it, the app leaves the
+    // files for that other copy: then it is started again.
+    let _turn = turn();
+    soon("the cut off change is put right", || {
+        let mods = Mods::new(pc.start().options, Some(pack_dir()));
+        mods.read_ahead();
+        assert!(list.is_file() && pc.files() == half);
+        // the first real question puts it right, as ever
+        mods.with(|_| ()).unwrap().unwrap();
+        !list.is_file()
+    });
+    assert!(pc.files() == was);
 }
