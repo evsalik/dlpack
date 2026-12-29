@@ -417,8 +417,6 @@ fn a_dropped_pack_leaves_the_picks_and_no_marks() {
             for r in p.panel().rows {
                 let marked = match &r.control {
                     Control::Choice(c) => c.options.iter().any(|o| o.in_game),
-                    Control::Slider(s) => s.marks.ring.is_some(),
-                    Control::Fov(f) => f.marks.ring.is_some(),
                     _ => false,
                 };
                 assert!(!marked, "{why}: {}", r.name);

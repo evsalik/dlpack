@@ -102,7 +102,10 @@ fn walk(what: &str, cx: &mut VisualTestContext) -> Vec<(Role, String)> {
         );
         // one of several choices has the keyboard by its group
         assert!(
-            node.supports_action(Does::Focus) || node.role() == Role::RadioButton,
+            // and so has the picked one that opens a drawer
+            node.supports_action(Does::Focus)
+                || node.role() == Role::RadioButton
+                || node.is_expanded().is_some(),
             "{what}: {node:?}"
         );
         stops.push((node.role(), name(node).to_string()));

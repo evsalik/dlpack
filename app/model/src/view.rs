@@ -287,10 +287,6 @@ pub enum Control {
     Switch(SwitchView),
     /// Words on a sliding plate.
     Choice(ChoiceView),
-    /// A slider with steps and its value beside it.
-    Slider(SliderView),
-    /// The field of view: a slider and a box to type in.
-    Fov(FovView),
     /// A note between rows.
     Aside(String),
 }
@@ -418,44 +414,6 @@ pub struct SizeView {
     pub refused: Option<String>,
 }
 
-#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
-pub struct SliderView {
-    /// How many steps there are, and the one it stands on, from 0.
-    pub steps: usize,
-    pub at: usize,
-    /// The value beside it, "75%".
-    pub text: String,
-    pub marks: Marks,
-    /// The value beside it is a box to type in: only with a pack that has finer steps than the four.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub entry: Option<EntryView>,
-}
-
-/// The number box of a slider with steps. What is typed goes in as `Action::ExactTyped`.
-#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
-pub struct EntryView {
-    /// "25 to 100 only", after a typed number was refused.
-    pub refused: Option<String>,
-    pub min: f64,
-    pub max: f64,
-}
-
-#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
-pub struct FovView {
-    pub value: f64,
-    pub min: f64,
-    pub max: f64,
-    pub step: f64,
-    /// Where the knob stands, 0 to 1.
-    pub share: f64,
-    /// What stands in the box while nobody types in it.
-    pub text: String,
-    /// For a screen reader: "recommended 1.9 to 2.5".
-    pub described: Option<String>,
-    pub marks: Marks,
-}
-
-/// The two marks of a slider.
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Default)]
 pub struct Marks {
     /// What is recommended.

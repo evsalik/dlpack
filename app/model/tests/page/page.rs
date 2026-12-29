@@ -14,12 +14,42 @@ use crate::pc::{self, Who};
 use dlpack_model::action::Place;
 use dlpack_model::flow::{self, Act, Block, Copied, Folder, GainView, Link, LinkPiece, Piece, Trend, text};
 use dlpack_model::view::{
-    Best, ChoiceView, Control, EntryView, FovView, GroupTab, GroupsBar, Mark, Marks, Note, NoteKind,
-    OptionView, RowKey, RowView, RowsPanel, SliderView, SwitchView, TabView,
+    Best, ChoiceView, Control, GroupTab, GroupsBar, Mark, Marks, Note, NoteKind, OptionView, RowKey, RowView,
+    RowsPanel, SwitchView, TabView,
 };
 use dlpack_model::{Action, Effect, Group, Model, Pack, Panel, Picks, Side, State, Val, View};
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
+
+/// The voices' knob, as the tests read it off the drawer or the plates.
+#[derive(Debug, PartialEq)]
+pub struct SliderView {
+    pub steps: usize,
+    pub at: usize,
+    pub text: String,
+    pub marks: Marks,
+    pub entry: Option<EntryView>,
+}
+
+#[derive(Debug, PartialEq)]
+pub struct EntryView {
+    pub refused: Option<String>,
+    pub min: f64,
+    pub max: f64,
+}
+
+/// The field of view's knob and box.
+#[derive(Debug, PartialEq)]
+pub struct FovView {
+    pub value: f64,
+    pub min: f64,
+    pub max: f64,
+    pub step: f64,
+    pub share: f64,
+    pub text: String,
+    pub described: Option<String>,
+    pub marks: Marks,
+}
 
 /// The model, and what a window keeps beside it: the time, the timers, and the numbers of the questions it asked.
 pub struct Page {

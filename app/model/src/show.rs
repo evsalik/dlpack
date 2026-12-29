@@ -1112,36 +1112,24 @@ fn plain_row(key: RowKey, name: &str, control: Control) -> RowView {
 
 /// What the marks on the screen mean. Only the marks that are there.
 fn legend(rows: &[RowView]) -> Vec<LegendKey> {
-    let (mut bar, mut dot, mut boxed, mut ball) = (false, false, false, false);
+    let (mut bar, mut boxed, mut ball) = (false, false, false);
     for row in rows.iter().filter(|r| r.shown) {
-        let marks = match &row.control {
-            Control::Choice(c) => {
-                bar |= c.options.iter().any(|o| o.recommended);
-                boxed |= c.options.iter().any(|o| o.in_game);
-                ball |= c.tune.as_ref().is_some_and(|t| t.open && t.marks.ring.is_some());
-                continue;
-            }
-            Control::Slider(v) => &v.marks,
-            Control::Fov(v) => &v.marks,
-            _ => continue,
-        };
-        match &marks.best {
-            Some(best) if best.to.is_some() => bar = true,
-            Some(best) if !best.off => dot = true,
-            _ => {}
+        if let Control::Choice(c) = &row.control {
+            bar |= c.options.iter().any(|o| o.recommended);
+            boxed |= c.options.iter().any(|o| o.in_game);
+            ball |= c.tune.as_ref().is_some_and(|t| t.open && t.marks.ring.is_some());
         }
-        ball |= marks.ring.is_some();
     }
-    let key = |marks: [(bool, Mark); 2], text: &str| {
-        let marks: Vec<Mark> = marks.into_iter().filter(|m| m.0).map(|m| m.1).collect();
+    let key = |marks: &[(bool, Mark)], text: &str| {
+        let marks: Vec<Mark> = marks.iter().filter(|m| m.0).map(|m| m.1).collect();
         (!marks.is_empty()).then(|| LegendKey {
             marks,
             text: text.to_string(),
         })
     };
     [
-        key([(bar, Mark::Bar), (dot, Mark::Dot)], t("Recommended")),
-        key([(boxed, Mark::Box), (ball, Mark::Ball)], t("In your game now")),
+        key(&[(bar, Mark::Bar)], t("Recommended")),
+        key(&[(boxed, Mark::Box), (ball, Mark::Ball)], t("In your game now")),
     ]
     .into_iter()
     .flatten()
