@@ -144,7 +144,10 @@ impl Model {
         match to {
             Some(Panel::Mods) if !self.ui.led => {
                 self.ui.led = true;
-                if let Some(new) = self.pack.mods.iter().find(|m| self.is_new(&m.name)) {
+                let new = self.pack.mods.iter().find(|m| {
+                    m.tab == crate::pack::Topic::Mods && self.pack.listed(&self.s, m) && self.is_new(&m.name)
+                });
+                if let Some(new) = new {
                     self.ui.group = new.group;
                 }
             }
@@ -210,14 +213,6 @@ pub(crate) fn apply(model: &mut Model, action: Action) -> Vec<Effect> {
             model.ui.part = part;
         }
         Action::What => model.ui.telling = !model.ui.telling,
-        Action::GroupAll => {
-            let to = !model.group_on();
-            let names: Vec<String> = model.in_group().iter().map(|m| m.name.clone()).collect();
-            for name in names {
-                model.s.mods.insert(name.clone(), to);
-                model.s.touched.insert(name, true);
-            }
-        }
         Action::Pick { id, value } => {
             // a row that waits for another switch takes no click
             let Some(d) = model.pack.by(&id).filter(|_| model.pack.usable(&model.s, &id)) else {
@@ -323,6 +318,7 @@ pub(crate) fn apply(model: &mut Model, action: Action) -> Vec<Effect> {
         Action::ExactTyped { id, text } => model.typed(&id, &text),
         Action::Pictures(pictures) => model.ui.pictures = pictures,
         Action::PlaceNames(names) => model.ui.place_names = names,
+        Action::LineStarts(starts) => model.ui.line_starts = starts,
         Action::Place(key, place) => model.place(&key, place),
         Action::Flow(_) => {}
     }

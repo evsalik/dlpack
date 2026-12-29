@@ -10,6 +10,7 @@ use crate::flow::engine::{Gain, GainRow};
 use crate::flow::say::{FLAT, flat, pct, points};
 use crate::flow::{BarView, GainView, Piece, Trend};
 use crate::model::Model;
+use dlpack_words::{t, tf};
 
 /// A line under the figure: a name, the word behind it, and its own part of the change.
 struct Row {
@@ -54,25 +55,26 @@ pub(super) fn gained(model: &Model, g: &Gain) -> GainView {
     // what the install changed as the full list named it: the name, the word behind it, and for a setting the mod
     // it belongs to
     let mut more: Vec<(String, String, Option<&str>)> = Vec::new();
-    if let Some(t) = &model.flow.full.turned {
+    if let Some(turns) = &model.flow.full.turned {
         let from = |(n, a, b, id): &(String, String, String, String)| {
-            (n.clone(), format!("from {a} to {b}"), row_mod(model, id))
+            let said = tf!("from {a} to {b}", a = t(a), b = t(b));
+            (n.clone(), said, row_mod(model, id))
         };
-        more.extend(t.from.iter().map(from));
-        for (l, word) in [
-            (&t.on, "on"),
-            (&t.off, "off"),
-            (&t.fresh, "new"),
-            (&t.gone, "in the backup"),
-        ] {
-            more.extend(l.iter().map(|n| (n.clone(), word.to_string(), None)));
-        }
+        more.extend(turns.from.iter().map(from));
+        let named = |l: &[String], word: &str| -> Vec<(String, String, Option<&str>)> {
+            l.iter().map(|n| (n.clone(), word.to_string(), None)).collect()
+        };
+        more.extend(named(&turns.on, t("on")));
+        more.extend(named(&turns.off, t("off")));
+        more.extend(turns.fresh.iter().map(|(name, choice)| {
+            let name = match choice.as_str() {
+                "" => name.clone(),
+                _ => format!("{name} {choice}"),
+            };
+            (name, t("new").to_string(), None)
+        }));
+        more.extend(named(&turns.gone, t("in the backup")));
     }
-    let what = if model.flow.start.brought.is_empty() {
-        "install"
-    } else {
-        "update"
-    };
 
     // the lines with a figure. A changed setting whose figure is too small to show says what it changed to
     let list = parts(model, g);
@@ -82,12 +84,12 @@ pub(super) fn gained(model: &Model, g: &Gain) -> GainView {
         .map(|r| {
             let settings = r.how == "settings";
             let word = if !settings {
-                r.how.clone()
+                t(&r.how).to_string()
             } else if r.avg.unwrap_or(0.0).abs() >= FLAT {
                 String::new()
             } else {
                 let said = more.iter().find(|x| x.0 == r.name);
-                said.map_or_else(|| "changed".to_string(), |x| x.1.clone())
+                said.map_or_else(|| t("changed").to_string(), |x| x.1.clone())
             };
             Row {
                 name: r.name.clone(),
@@ -125,28 +127,30 @@ pub(super) fn gained(model: &Model, g: &Gain) -> GainView {
     let mut words = Vec::new();
     let mut beside = Vec::new();
     if same {
-        beside.push(Piece::strong("FPS is as before"));
+        beside.push(Piece::strong(t("FPS is as before")));
     } else {
         words.push(Piece::text(if g.first {
-            "About this much more FPS than without the pack".to_string()
+            t("About this much more FPS than without the pack")
+        } else if model.flow.start.brought.is_empty() {
+            t("FPS from this install")
         } else {
-            format!("FPS from this {what}")
+            t("FPS from this update")
         }));
         if let Some(low) = some(if g.first { g.total_low } else { g.change_low }) {
             words.push(Piece::Break);
-            words.push(Piece::text(format!("Slowest moments {}", points(low))));
+            words.push(Piece::text(tf!("Slowest moments {points}", points = points(low))));
         }
     }
-    let left = (all > rows.len()).then(|| format!("and {} more", all - rows.len()));
+    let left = (all > rows.len()).then(|| tf!("and {n} more", n = all - rows.len()));
     let bars = rows
         .into_iter()
         .map(|r| {
             let avg = r.avg.filter(|a| a.abs() >= FLAT);
             BarView {
-                name: r.name,
+                name: t(&r.name).to_string(),
                 word: Some(r.word).filter(|w| !g.first && !w.is_empty()),
                 share: avg.map(|a| a.abs() / most),
-                figure: avg.map(|a| format!("{}{}", if r.settings { "about " } else { "" }, points(a))),
+                figure: avg.map(|a| format!("{}{}", if r.settings { t("about ") } else { "" }, points(a))),
                 less: r.avg.is_some_and(|a| a < 0.0),
             }
         })
@@ -168,7 +172,7 @@ pub(super) fn gained(model: &Model, g: &Gain) -> GainView {
         source: if other {
             String::new()
         } else {
-            model.pack.source.clone()
+            t(&model.pack.source).to_string()
         },
     }
 }
@@ -184,11 +188,16 @@ pub(super) fn against(g: &Gain) -> Option<String> {
     if g.first && !still || still && none {
         return None;
     }
-    let fps = if none {
-        "the same FPS".to_string()
+    let said = if none {
+        t("About the same FPS compared with no pack").to_string()
     } else {
-        format!("{} FPS", points(g.total))
+        tf!(
+            "About {points} FPS compared with no pack",
+            points = points(g.total)
+        )
     };
-    let low = some(g.total_low).map_or_else(String::new, |low| format!(", slowest moments {}", points(low)));
-    Some(format!("About {fps} compared with no pack{low}"))
+    let low = some(g.total_low).map_or_else(String::new, |low| {
+        tf!(", slowest moments {points}", points = points(low))
+    });
+    Some(said + &low)
 }

@@ -131,7 +131,7 @@ pub(crate) fn plate(
     let mut group = div()
         .id(("places", 0usize))
         .role(Role::RadioGroup)
-        .aria_label("Where")
+        .aria_label(dlpack_words::t("Where"))
         .aria_size_of_set(count)
         .absolute()
         .left(z(0.0))

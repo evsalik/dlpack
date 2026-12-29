@@ -23,6 +23,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 
 use dlpack_engine::{Engine, VERSION};
+use dlpack_words::{t, tf};
 
 /// What the program ends with when no window opened. 2 is a `--view` file that cannot be read.
 pub const EXIT: i32 = 3;
@@ -99,19 +100,23 @@ fn message(cause: &str, old_waits: bool, logged: bool) -> Option<String> {
         .iter()
         .any(|word| cause.contains(word));
     let what = if graphics {
-        "Deadlock Pack could not open its window, because Windows could not start Direct3D 11 on this PC.\n\n\
-         Update the graphics driver, restart the PC and start the app again."
+        t(
+            "Deadlock Pack could not open its window, because Windows could not start Direct3D 11 on this PC.\n\n\
+             Update the graphics driver, restart the PC and start the app again.",
+        )
     } else {
-        "Deadlock Pack could not open its window.\n\nRestart the PC and start the app again."
+        t("Deadlock Pack could not open its window.\n\nRestart the PC and start the app again.")
     };
     let log = if logged {
-        "\n\nThe reason is in install-log.txt, in the folder \"DeadlockPack backup\" in Documents."
+        t("\n\nThe reason is in install-log.txt, in the folder \"DeadlockPack backup\" in Documents.")
     } else {
         ""
     };
-    Some(format!(
+    Some(tf!(
         "{what}\n\nIf that does not help, the releases page has app 1.3, which draws its window in another way, \
-         and the pack as a zip for installing by hand.{log}\n\nOpen the releases page?"
+         and the pack as a zip for installing by hand.{log}\n\nOpen the releases page?",
+        what = what,
+        log = log
     ))
 }
 

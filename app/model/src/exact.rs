@@ -145,7 +145,7 @@ impl Exact {
         let ten = 10f64.powi(self.decimals() as i32);
         let off = ((n - best).abs() * ten).round() / ten;
         text.as_ref()
-            .map(|t| t.replace("{ms}", &Val::Num(off).to_string()))
+            .map(|t| dlpack_words::t(t).replace("{ms}", &Val::Num(off).to_string()))
     }
 
     /// One entry of the manifest for the row `d`. None where it is malformed or does not fit the row.

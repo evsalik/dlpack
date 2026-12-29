@@ -4,6 +4,7 @@ use dlpack_kit::{ARCHIVO_500, ARCHIVO_600, Type};
 use dlpack_model::flow::{
     Block, Chip, Link, LinkPiece, Look as Looks, MineBar, NewsView, Piece, Say, SayKind,
 };
+use dlpack_words::t;
 
 use crate::flow::{Flow, open_lines};
 use crate::look::kit_look;
@@ -46,6 +47,8 @@ const BESIDE_ARROW: f32 = 16.0;
 const DETAILS_WIDTH: f32 = 6.9 * 13.0;
 /// "Change" stands behind the path when both fit, this far off.
 const BEHIND_PATH: f32 = 14.0;
+/// Over "Share" when a shut heading stands right above it: with that heading's 3 px, as far as a new block.
+const BEFORE_SHARE: f32 = 14.0;
 /// The versions keep at least this height.
 const LOG_LEAST: f32 = 140.0;
 /// How far the list of all versions reaches past the first earlier one when it opens.
@@ -127,7 +130,12 @@ pub fn lay_out(measure: &dyn Measure, blocks: &[Block]) -> Laid {
                 let status = matches!(blocks.get(n + 1), Some(Block::Log { .. }));
                 let tight = led || !(status || say.kind == SayKind::Ways || any_link(&say.body, &|_| true));
                 let room = if tight { 4.0 } else { 5.0 };
-                room + out.say(top + room, say, status) + room
+                // "Share" right under a heading, with the rest folded away: it gets the room of a new block
+                let closed = say.kind == SayKind::Pair
+                    && n > 0
+                    && matches!(blocks[n - 1], Block::Lead { link: Some(_), .. });
+                let above = if closed { BEFORE_SHARE } else { room };
+                above + out.say(top + above, say, status) + room
             }
             Block::Item(words) => 4.0 + out.item(top + 4.0, words) + 4.0,
             Block::Log { scrolls, rows, more } if *scrolls => out.all_versions(n, top, rows, more.as_ref()),
@@ -262,7 +270,7 @@ impl Setter<'_> {
         name.whole(|flow| flow.words(&news.version, plain(LIST, Ink::Mid)));
         if news.new {
             name.margin(12.0);
-            name.whole(|flow| flow.words("New", plain(NEW, Ink::Gold)));
+            name.whole(|flow| flow.words(t("New"), plain(NEW, Ink::Gold)));
         }
         let mut height = name.lay(0.0, top, Type::NAME, &mut self.laid.runs) as f32 * NAME_HEIGHT;
         let words = Style {
@@ -325,7 +333,7 @@ impl Setter<'_> {
         let first = self.laid.runs.len();
         let lines = flow.lay(BODY_LEFT, top, LIST, &mut self.laid.runs);
         let opened = open_lines(&mut self.laid.runs[first..], top, LIST.line);
-        let least = if say.kind == SayKind::Ways && say.name == "Go back" {
+        let least = if say.kind == SayKind::Ways && say.name == t("Go back") {
             WAYS_HEIGHT
         } else {
             LIST.line
@@ -423,7 +431,7 @@ impl Setter<'_> {
                     let style = self.link_style(l, LIST, ink);
                     let least = match l.act {
                         // its answer, "Copied", takes no less room
-                        Link::Copy => self.measure.width("Copy setup", LIST),
+                        Link::Copy => self.measure.width(t("Copy setup"), LIST),
                         Link::Details | Link::UpdateDetails => DETAILS_WIDTH,
                         _ => 0.0,
                     };

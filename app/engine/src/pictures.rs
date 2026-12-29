@@ -21,6 +21,12 @@ impl Engine {
         here.and_then(Result::ok).unwrap_or_default()
     }
 
+    /// Where the line of a picture starts, for the folders that say so.
+    pub fn picture_lines(&self) -> BTreeMap<String, u8> {
+        let here = self.previews.as_ref().map(|p| caught(|| p.lines()));
+        here.and_then(Result::ok).unwrap_or_default()
+    }
+
     /// The WebP of one choice, checked. None: there is none, or it was damaged; then its row is out of
     /// [`Engine::pictures`] until it has been fetched again.
     pub fn picture(&self, row: &str, choice: &str) -> Option<Vec<u8>> {

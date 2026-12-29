@@ -4,8 +4,10 @@
 use crate::exact::{Exact, own_number};
 use crate::model::Model;
 use crate::pack::{Rec, Setting};
+use crate::show::said;
 use crate::val::Val;
 use crate::view::{Best, Control, EntryView, Hint, Marks, OptionView, RowKey, StopView, TuneView};
+use dlpack_words::{t, tf};
 
 /// The voices' row had these four values only, from a pack without the finer files: it then has no box.
 const VOICES: usize = 4;
@@ -107,7 +109,7 @@ impl Model {
         let (min, max) = Model::voices(d)?;
         let refused = self.ui.refused.as_deref() == Some(d.id.as_str());
         Some(EntryView {
-            refused: refused.then(|| format!("{} to {} only", Val::Num(min), Val::Num(max))),
+            refused: refused.then(|| tf!("{from} to {to} only", from = Val::Num(min), to = Val::Num(max))),
             min,
             max,
         })
@@ -115,7 +117,7 @@ impl Model {
 
     fn box_text(exact: &Exact, v: &Val) -> String {
         let number = own_number(v).or_else(|| exact.named(&v.to_string()));
-        number.map_or_else(|| "Own".to_string(), |n| exact.show(n))
+        number.map_or_else(|| t("Own").to_string(), |n| exact.show(n))
     }
 
     /// The drawer of a row that stands at `v`, with `here` in the game. None for a row without a stretch, and
@@ -138,11 +140,11 @@ impl Model {
             stops: Vec::new(),
             text: Model::box_text(exact, &picked),
             refused: (self.ui.refused.as_deref() == Some(d.id.as_str())).then(|| {
-                format!(
-                    "{} to {}{} only",
-                    Val::Num(exact.from),
-                    Val::Num(exact.to),
-                    exact.unit
+                tf!(
+                    "{from} to {to}{unit} only",
+                    from = Val::Num(exact.from),
+                    to = Val::Num(exact.to),
+                    unit = exact.unit
                 )
             }),
             marks: Marks::default(),
@@ -156,7 +158,7 @@ impl Model {
         };
         let label = |id: &str| {
             let option = d.opts.iter().find(|o| o.id.to_string() == id);
-            option.map_or_else(|| id.to_string(), |o| o.label.clone())
+            option.map_or_else(|| id.to_string(), |o| said(&o.label))
         };
         let stop = |view: &TuneView, place: usize, label: String, named: bool| StopView {
             place,
@@ -208,9 +210,9 @@ impl Model {
         let spoken = spoken.unwrap_or_else(|| view.text.clone());
         let recommended = match d.rec {
             Rec::None => String::new(),
-            _ => format!(", recommended {}", self.pack.rec_label(&d.id)),
+            _ => tf!(", recommended {label}", label = said(&self.pack.rec_label(&d.id))),
         };
-        view.said = format!("{}, {spoken}{recommended}", d.name);
+        view.said = format!("{}, {spoken}{recommended}", t(&d.name));
         Some(view)
     }
 
@@ -253,7 +255,7 @@ impl Model {
             };
             let at = options.iter().position(larger).unwrap_or_else(behind);
             let now = if in_game && !picked {
-                " In your game now."
+                t(" In your game now.")
             } else {
                 ""
             };
@@ -268,11 +270,11 @@ impl Model {
                     recommended: false,
                     in_game: in_game && !picked,
                     stock: false,
-                    described: if in_game { "in your game now" } else { "" }.to_string(),
+                    described: if in_game { t("in your game now") } else { "" }.to_string(),
                     hint: Hint {
                         text: exact.sentence(n, &d.rec).unwrap_or_default(),
                         now: now.to_string(),
-                        may: vec![" In your game now.".to_string()],
+                        may: vec![t(" In your game now.").to_string()],
                     },
                 },
             );

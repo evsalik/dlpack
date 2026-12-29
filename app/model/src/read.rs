@@ -6,6 +6,7 @@ use crate::pack::{Estimate, Group, Mod, Opt, PRESETS, Pack, Rec, Setting, Topic}
 use crate::picks::{Picks, YOURS_MIP};
 use crate::setup::{ChoiceMod, ModInfo, Setup, SolColor, Steps, Switch};
 use crate::val::Val;
+use dlpack_words::tf;
 use serde_json::Value;
 use std::collections::BTreeMap;
 
@@ -20,7 +21,7 @@ impl Pack {
         pack.skins = setup.skins.clone();
         pack.renamed = setup.renamed.clone();
         pack.version = if setup.practice {
-            format!("{version} · Practice")
+            tf!("{version} · Practice", version = version)
         } else {
             version.to_string()
         };
@@ -30,6 +31,7 @@ impl Pack {
         pack.fps_now = setup.fps_now;
         pack.newer = setup.newer;
         pack.sol_stale = setup.sol_stale;
+        pack.sol_snow_stays = setup.sol_snow_stays;
         pack.path = setup.path.clone();
         pack.backup = setup.backup.clone();
         pack.fps_limit = setup.fps_limit.clone();
@@ -41,9 +43,6 @@ impl Pack {
         pack.render_scale = scale.map(|v| (v * 100.0).round() as u32);
         pack.sol_colors = setup.sol_colors.clone();
 
-        pack.offered(&design, "solv", &setup.sol_versions, |v| {
-            made(v, v, &format!("Project Sol {v}."))
-        });
         let colours = &setup.sol_colors;
         if !setup.sol_colors_about.is_empty() {
             // a pack that explains the row has words for players in it, before that the window's are better
@@ -182,12 +181,6 @@ impl Pack {
             farz: figure("farz"),
             ext: figure("ext"),
         };
-        let e = &self.estimate;
-        let sum = (1.0 + e.base / 100.0) * (1.0 + (e.farz + e.ext) / 100.0);
-        self.config_scale = r
-            .config
-            .filter(|v| v.is_finite() && *v > -100.0)
-            .map(|config| (1.0 + config / 100.0) / sum);
         self.figures = r.figures.clone();
         self.elsewhere = r.elsewhere.clone();
         self.measured = r.measured.is_some();
@@ -257,6 +250,13 @@ impl Pack {
             && let Some(at) = self.at("solc")
         {
             self.settings[at].about = r.sol_colors_about.clone();
+        }
+        // the keybind goes with the extras, where the pack has that kind
+        if self.has_extras()
+            && let Some(at) = self.at("bind")
+        {
+            self.settings[at].topic = Topic::Mods;
+            self.settings[at].group = Some(Group::Extras);
         }
     }
 

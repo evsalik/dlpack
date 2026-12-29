@@ -4,6 +4,7 @@ use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::sync::Arc;
 
+use dlpack_words::tf;
 use gpui::{
     AnyElement, App, Bounds, ContentMask, CursorStyle, DispatchPhase, Div, ElementId, FocusHandle,
     IntoElement, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels, RenderImage, RenderOnce,
@@ -23,6 +24,7 @@ use crate::theme::{BASE, INK, WELL, col, col_a, thinned};
 const LEFT: u64 = 0x91c1;
 const RIGHT: u64 = 0x91c2;
 const PAIR: u64 = 0x91c3;
+const START: u64 = 0x91c4;
 
 const RADIUS: f32 = 9.0;
 /// The line and the ring round its handle.
@@ -30,6 +32,8 @@ const LINE: u32 = 0xe8e8e8;
 const LINE_WIDE: f32 = 2.0;
 /// Half the handle, without its ring.
 const HANDLE: f32 = 18.0;
+/// Where the line starts when nothing else is said.
+const MIDDLE: f32 = 0.5;
 /// What an arrow key moves the line by.
 const STEP: f32 = 0.05;
 /// A label: how far from the edges, and how strong the black behind it is.
@@ -64,8 +68,9 @@ impl Side {
 /// setting's row.
 ///
 /// With [`GamePicture::against`] it has two sides and a line between them that follows the pointer
-/// and the arrow keys: it stands in the middle until it is moved. Without, it is one picture that
-/// answers nothing. Another picture on a side fades in over the one before; the line stays.
+/// and the arrow keys: until it is moved it stands where [`GamePicture::start`] says, else in the
+/// middle. Without, it is one picture that answers nothing. Another picture on a side fades in over
+/// the one before; a line that was moved stays.
 #[derive(IntoElement)]
 pub struct GamePicture {
     id: ElementId,
@@ -76,6 +81,7 @@ pub struct GamePicture {
     closer: f32,
     alpha: f32,
     places: Option<Places>,
+    start: f32,
 }
 
 impl GamePicture {
@@ -92,7 +98,14 @@ impl GamePicture {
             closer: 1.0,
             alpha: 1.0,
             places: None,
+            start: MIDDLE,
         }
+    }
+    /// Where the line stands as long as nobody has moved it, in percent from the left. None: in the
+    /// middle. When this changes, such a line glides there as the places' plate does.
+    pub fn start(mut self, percent: Option<u8>) -> Self {
+        self.start = percent.map_or(MIDDLE, |p| tidy(f32::from(p) / 100.0));
+        self
     }
     /// The places the same setting can be seen at, as words in the upper left corner: `open` is the one
     /// shown, `on_pick` is told the number of another one. Give every place the same `id`: the line stays
@@ -144,11 +157,20 @@ impl GamePicture {
 
 /// What it remembers while it is drawn.
 struct Memory {
-    /// Where the line is, 0 at the left edge and 1 at the right one.
-    line: Cell<f32>,
+    /// Where the player has put the line, 0 at the left edge and 1 at the right one.
+    moved: Cell<Option<f32>>,
+    /// Where it belongs while that is nowhere.
+    start: Cell<f32>,
     halves: RefCell<[Half; 2]>,
     /// Where a press is the plate of places' and not the line's.
     plate: Rc<Cell<Option<Bounds<Pixels>>>>,
+}
+
+impl Memory {
+    /// Where the line is, or is on its way to.
+    fn line(&self) -> f32 {
+        self.moved.get().unwrap_or(self.start.get())
+    }
 }
 
 /// One side's pictures, the newest on top, with how much each is there.
@@ -324,7 +346,8 @@ impl RenderOnce for GamePicture {
         let key = Key::new(&self.id);
         let memory = window.use_keyed_state(self.id.clone(), cx, |_, _| {
             Rc::new(Memory {
-                line: Cell::new(0.5),
+                moved: Cell::default(),
+                start: Cell::new(MIDDLE),
                 halves: RefCell::default(),
                 plate: Rc::default(),
             })
@@ -332,7 +355,11 @@ impl RenderOnce for GamePicture {
         let memory = memory.read(cx).clone();
         let height = GamePicture::height(window);
         let alpha = self.alpha;
-        let share = memory.line.get();
+        memory.start.set(self.start);
+        // the start follows as the places' plate does; asked in px, which its bounce is measured in
+        let at = self.start * Self::WIDTH;
+        let (l, r) = kit.strip(key.part(START), at, at);
+        let share = memory.moved.get().unwrap_or((l + r) / 2.0 / Self::WIDTH);
 
         let pair = if self.right.is_some() { 1.0 } else { 0.0 };
         let pair = kit.fade_keys(key.part(PAIR), pair);
@@ -434,32 +461,36 @@ fn slider(
     if focus.ring {
         on = on.child(ring(RADIUS, -2.0));
     }
-    let share = memory.line.get();
+    let share = memory.line();
     let by_reader = memory.clone();
     on.role(Role::Slider)
         .reached(&focus.handle)
         .moved_by_reader(move |to, _, _| {
             let share = match to {
-                Move::By(steps) => by_reader.line.get() + steps as f32 * STEP,
+                Move::By(steps) => by_reader.line() + steps as f32 * STEP,
                 Move::To(value) => value as f32 / 100.0,
             };
-            by_reader.line.set(tidy(share));
+            by_reader.moved.set(Some(tidy(share)));
         })
         .aria_label(name)
         .aria_min_numeric_value(0.0)
         .aria_max_numeric_value(100.0)
         .aria_numeric_value_step(f64::from(STEP * 100.0))
         .aria_numeric_value(f64::from((share * 100.0).round()))
-        .aria_value(SharedString::from(format!("{left} left, {right} right")))
+        .aria_value(SharedString::from(tf!(
+            "{left} left, {right} right",
+            left = left,
+            right = right
+        )))
         .track_focus(&focus.handle)
         .child(pointer(key, memory.clone(), focus.handle))
         .on_key_down(move |ev, window, cx| {
             if ev.keystroke.modifiers.modified() {
                 return;
             }
-            if let Some(to) = share_after(&ev.keystroke.key, memory.line.get()) {
+            if let Some(to) = share_after(&ev.keystroke.key, memory.line()) {
                 cx.stop_propagation();
-                memory.line.set(to);
+                memory.moved.set(Some(to));
                 window.refresh();
             }
         })
@@ -481,7 +512,7 @@ fn pointer(key: Key, memory: Rc<Memory>, focus: FocusHandle) -> impl IntoElement
                     f32::from(bounds.left()),
                     f32::from(bounds.size.width),
                 );
-                if to != line.line.replace(to) {
+                if line.moved.replace(Some(to)) != Some(to) {
                     window.refresh();
                 }
             };

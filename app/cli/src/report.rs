@@ -68,7 +68,6 @@ pub fn defaults(w: &Window, manifest: &Value) -> Value {
         "voice": w.voice_pct,
         "lowDetail": w.low_detail,
         "lighting": w.lighting,
-        "solVersion": w.sol_version,
         "solColor": w.sol_color.clone().unwrap_or_else(|| "today".into()),
         "snow": w.snow_mode,
         "flash": w.flash_mode,

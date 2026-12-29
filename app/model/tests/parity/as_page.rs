@@ -13,6 +13,13 @@ pub fn stood_empty(main: &Value) -> bool {
     main["panel"]["panel"] == "plan" && main["panel"]["blocks"].as_array().is_some_and(Vec::is_empty)
 }
 
+/// The window keeps what stays of "Full list" behind "Show it". The page did not: the runs look at it shown.
+pub fn shown(model: &Model) -> Model {
+    let mut model = model.clone();
+    model.flow.full.shown = true;
+    model
+}
+
 /// `about`: where a name stands in the pack, and what is recommended for one that is a row of settings.
 /// Everything else is a mod, switched on or off.
 pub type About<'a> = &'a dyn Fn(&str) -> (usize, Option<String>);
@@ -30,6 +37,12 @@ pub fn about(model: &Model, name: &str) -> (usize, Option<String>) {
 }
 
 pub fn as_page(main: &mut Value, about: About) {
+    // the page offered Install all the same where there was nothing to do
+    if let Some(button) = main.get_mut("button").and_then(Value::as_object_mut)
+        && button.remove("again").is_some()
+    {
+        button["label"] = json!("Install");
+    }
     let plan = main["panel"]["panel"] == "plan";
     if let Some(tabs) = main.get_mut("tabs").and_then(Value::as_array_mut)
         && plan
@@ -43,6 +56,13 @@ pub fn as_page(main: &mut Value, about: About) {
         return;
     };
     blocks.retain(|b| b.get("mine").is_none() && !newer_line(b));
+    // the page had what stays out in the open: the runs look with it shown
+    for lead in blocks.iter_mut().filter_map(|b| b.get_mut("lead")) {
+        if lead.pointer("/link/act").is_some_and(|act| act == "rest") {
+            lead.as_object_mut().expect("a heading").remove("link");
+        }
+    }
+    hideout_on_the_map(blocks);
     if plan {
         *blocks = lists(blocks, about);
     }
@@ -57,6 +77,49 @@ fn newer_line(block: &Value) -> bool {
             .iter()
             .any(|start| t.starts_with(start))
     })
+}
+
+/// The page had the Hideout fix among the map's rows, the window lists it with the must-have fixes.
+/// `tests/kinds.rs` has that.
+fn hideout_on_the_map(blocks: &mut Vec<Value>) {
+    const NAME: &str = "Hideout fix";
+    let named = |name: &str, b: &Value| b["say"]["name"] == name;
+    let Some(at) = blocks.iter().position(|b| named("Must-have fixes", b)) else {
+        return;
+    };
+    let Some(line) = blocks[at]["say"]["body"][0]["text"].as_str() else {
+        return;
+    };
+    let mut names: Vec<&str> = line.split(", ").collect();
+    let Some(n) = names.iter().position(|n| *n == NAME) else {
+        return;
+    };
+    names.remove(n);
+    let rest = names.join(", ");
+    if rest.is_empty() {
+        blocks.remove(at);
+    } else {
+        blocks[at]["say"]["body"][0]["text"] = json!(rest);
+    }
+    // where nothing else of the map stays, the page still had its line, behind those of the mods
+    if !blocks.iter().any(|b| named("Map", b)) {
+        let kinds = ["More FPS", "Must-have fixes", "Quality of life"];
+        let after = blocks.iter().rposition(|b| kinds.iter().any(|k| named(k, b)));
+        let empty = json!({ "say": { "name": "Map", "body": [], "kind": "plain" } });
+        blocks.insert(after.map_or(at, |n| n + 1), empty);
+    }
+    let map = blocks.iter_mut().find(|b| named("Map", b));
+    let body = map
+        .and_then(|b| b["say"]["body"].as_array_mut())
+        .expect("the map's line");
+    // the chips of the rows stand before the line of the tab's mods
+    let end = body
+        .iter()
+        .position(|x| x["chip"]["line"] == true)
+        .unwrap_or(body.len());
+    let chip = json!({ "chip": { "line": false, "from": false,
+        "pieces": [{ "text": format!("{NAME} ") }, { "strong": "On" }] } });
+    body.insert(end, chip);
 }
 
 fn lists(blocks: &[Value], about: About) -> Vec<Value> {

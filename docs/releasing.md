@@ -107,7 +107,6 @@ A run on `main` saves what it built, and a run every three days fills that again
 | Lighting | `light` | `game`, `brighter`, `sol` |
 | Low detail map | `low` | `off`, `on` |
 | Field of view | `fov` | `3`. The app cuts all smaller numbers out of it |
-| Sol version | `solv` | `1.2`, `1.1` |
 | Sol colours | `solc` | `today`, `richer`, `vibrant` |
 | Snow | `snow` | `off`, `ground`, `falling` |
 | Outline width | `thick` | `off`, `1`, `1.5`, `2` |
@@ -125,8 +124,25 @@ A run on `main` saves what it built, and a run every three days fills that again
 - Take them with the pack as it is on `main`: the list notes the files `main` has at that moment.
 - `dlp-ship previews --drop snow` takes a setting's pictures off, `--drop all` every one.
 - Only pictures from the game. A folder or file called "stand-in" is refused.
+- The line over a picture opens in the middle. Where the thing to see is near an edge, `line.json` beside the folders says where it starts instead, in percent from the left, a whole number from 10 to 90, by folder: `{"mod-hud--2": 72, "mod-souls-missing-for-quickbuy": 57}`. It goes with the pictures: new pictures of a setting without it start in the middle again. Apps up to 2.3 read past it. This needs a `dlp-ship.exe` built from the source that knows it, as an older one drops it from the list.
 
 The pictures go to `main` through a pull request like everything else, and the pack's number does not change.
+
+### More than one place
+
+A setting can be shown in two or three places of the game, and the words in the picture's corner switch between them. The first place's pictures are in the setting's own folder, the others' in `<folder>--2` and `<folder>--3`, and `places.json` beside the folders names them:
+
+    {"light": ["Street", "Dark corner"]}
+
+    light/game.png       light/brighter.png
+    light--2/game.png    light--2/brighter.png
+
+- Two or three names, different, 20 letters at most, in English.
+- Every further place has every choice the first one has.
+- The field of view is shown in one place.
+- The places come and go together: new pictures of a setting replace all of them, and `--drop light` takes all of them off.
+
+Apps up to 2.2 show the first place only. Publish places only once the app that reads them is released, with a `dlp-ship` built from that source.
 
 ## Pack version numbers
 

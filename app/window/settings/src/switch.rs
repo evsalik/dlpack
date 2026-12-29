@@ -6,6 +6,7 @@ use dlpack_kit::gpui::{AnyElement, SharedString, prelude::*};
 use dlpack_kit::{Key, Link, NameBox, Switch, SwitchRow, Type, coming};
 use dlpack_model::Action;
 use dlpack_model::view::{Control, RowKey, RowView, SwitchView};
+use dlpack_words::{t, tf};
 
 use crate::picture::{behind_width, drawn_eye};
 use crate::row::{Draw, Measure, id, name_room, notes, part, shown_room};
@@ -75,7 +76,7 @@ impl Draw<'_> {
             return Link::new(part(&row.key, "name"), name)
                 .ty(Type::NAME)
                 .name_of_row(on)
-                .called(format!("{}, rename", row.name))
+                .called(tf!("{name}, rename", name = row.name))
                 .fade(self.fade)
                 .on_click(move |_, window, cx| send(Action::Rename(key.clone()), window, cx))
                 .into_any_element();
@@ -83,7 +84,7 @@ impl Draw<'_> {
         let (typing, done, left) = (self.send.clone(), self.send.clone(), self.send.clone());
         let key = key.clone();
         NameBox::new(part(&row.key, "box"), row.name.clone(), room)
-            .hint("Enter keeps it. Leave it empty for the name that was found.")
+            .hint(t("Enter keeps it. Leave it empty for the name that was found."))
             .fade(self.fade)
             .on_type(move |text, window, cx| typing(Action::Typing(text.to_string()), window, cx))
             .on_done(move |text, window, cx| {

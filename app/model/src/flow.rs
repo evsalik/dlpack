@@ -44,6 +44,7 @@ use crate::pack::Pack;
 use crate::picks::Picks;
 use crate::setup::{Entry, News, Setup};
 use crate::view::Panel;
+use dlpack_words::{fill, t, tc, tf};
 pub use engine::{
     About, Backups, Cleaned, Fetch, Gain, GainRow, GoingBack, Old, Remove, Reply, Step, Undo, Update,
 };
@@ -154,6 +155,8 @@ pub enum Link {
     Shut,
     /// "Earlier versions".
     Older,
+    /// "Show it" of "Full list": what stays as it is.
+    Rest,
     /// "Try again" in the versions panel: checks for updates.
     Check,
     /// "Restart to update the app", "Restart now".
@@ -198,6 +201,8 @@ pub enum Link {
     Folder,
     /// The switch "Start clean" of the first start.
     Clean,
+    /// "Русский", "English" in the versions panel: the other language.
+    Language,
 }
 
 /// What a link looks like in the window. **A plate does something. Words with an arrow lead somewhere or
@@ -228,7 +233,7 @@ impl Link {
         use Look::{Does, Goes, Unfolds};
         match self {
             Link::Plan | Link::Changes | Link::About | Link::Go(_) => Goes,
-            Link::Older => Unfolds,
+            Link::Older | Link::Rest => Unfolds,
             Link::Copy | Link::Details | Link::UpdateDetails => Does(Some(Sign::Copy)),
             Link::Paste => Does(Some(Sign::Paste)),
             Link::Backup => Does(Some(Sign::Folder)),
@@ -250,7 +255,8 @@ impl Link {
             | Link::Steam
             | Link::Menu
             | Link::Log
-            | Link::Folder => Does(None),
+            | Link::Folder
+            | Link::Language => Does(None),
         }
     }
 }
@@ -391,7 +397,7 @@ pub enum Act {
 /// The big button.
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Default)]
 pub struct ButtonView {
-    /// "Install", "Try again", "42%", "Waiting", "Close".
+    /// "Install", "Install again", "Try again", "42%", "Waiting", "Close".
     pub label: String,
     /// While it is the progress bar: how far, 0 to 1.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -403,6 +409,9 @@ pub struct ButtonView {
     /// Greyed out: the last install has put all that is picked into the game. `inert` with it.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub spent: bool,
+    /// "Install again": grey, as there is nothing to do, and to be pressed all the same.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub again: bool,
     /// Not there at all: the setup could not be read.
     pub hidden: bool,
 }
@@ -559,6 +568,7 @@ fn link(model: &mut Model, link: Link, fx: &mut Vec<Effect>) {
             }
         }
         Link::Older => update::older(model, fx),
+        Link::Rest => full::show(model),
         Link::Check => fx.push(Effect::Check { asked: true }),
         Link::Restart => update::restart(model, fx),
         Link::Reset => memory::use_recommended(model, fx),
@@ -581,6 +591,7 @@ fn link(model: &mut Model, link: Link, fx: &mut Vec<Effect>) {
         Link::Log => fx.push(Effect::Open(crate::action::Place::Log)),
         Link::Folder => fx.push(Effect::ChooseFolder),
         Link::Clean => clean::flip(model, fx),
+        Link::Language => update::language(model, fx),
     }
 }
 
@@ -643,6 +654,7 @@ pub(crate) fn toggle(model: &mut Model, t: Panel, fx: &mut Vec<Effect>) {
 /// a result gives way to the settings.
 fn before_build(model: &mut Model) {
     model.flow.update.older = false;
+    model.flow.full.shown = false;
     if !matches!(model.flow.state, State::Lost | State::Getting | State::Nonet) {
         model.flow.state = State::Ready;
     }
@@ -651,6 +663,7 @@ fn before_build(model: &mut Model) {
 /// Another state (the page's `become`). `to`: the panel that is open in it.
 pub(crate) fn turn_to(model: &mut Model, state: State, to: Option<Panel>, fx: &mut Vec<Effect>) {
     model.flow.state = state;
+    model.flow.full.shown = false;
     if state == State::Installing {
         // a look that is still under way saw the files from before
         model.flow.back.known = back::Known::Unasked;
@@ -869,23 +882,91 @@ impl Model {
         self.flow.start.first.as_ref()
     }
 
-    /// What is waiting for Install, by name, and "is" or "are" for the sentence around it. The version of the
-    /// pack stays the same when only mods changed; a name that is too long for one line is counted instead.
-    pub fn arrival(&self) -> (String, &'static str) {
+    /// What is waiting for Install. The version of the pack stays the same when only mods changed; a name that is
+    /// too long for one line is counted instead.
+    pub(crate) fn arrives(&self) -> Arrival<'_> {
         let l = &self.flow.world.whats_new;
         if self.pack.pack != self.pack.pack_in_game {
-            return (format!("Pack {}", self.pack.pack), "is");
+            return Arrival::Pack(&self.pack.pack);
         }
-        if let [one] = l.as_slice() {
-            let name = format!("{} v{}", one.name, one.version);
-            if say::length(&name) < 21 {
-                return (name, "is");
-            }
+        if let [one] = l.as_slice()
+            && say::length(&format!("{} v{}", t(&one.name), one.version)) < 21
+        {
+            return Arrival::Mod(&one.name, &one.version);
         }
         match l.len() {
-            0 => ("An update".into(), "is"),
-            1 => ("1 mod update".into(), "is"),
-            n => (format!("{n} mod updates"), "are"),
+            0 => Arrival::Update,
+            1 => Arrival::OneMod,
+            n => Arrival::Mods(n),
         }
+    }
+
+    /// [`Model::arrives`] by name, and "is" or "are" for the sentence around it.
+    pub fn arrival(&self) -> (String, &'static str) {
+        let coming = self.arrives();
+        let is = if matches!(coming, Arrival::Mods(_)) {
+            "are"
+        } else {
+            "is"
+        };
+        (coming.name(), is)
+    }
+}
+
+/// What is waiting for Install. Every sentence about it is a whole one for each kind, for a language in which the
+/// words around a name change with it.
+pub(crate) enum Arrival<'a> {
+    /// A pack of this version.
+    Pack(&'a str),
+    /// One mod, by name and version.
+    Mod(&'a str, &'a str),
+    /// Nothing is listed.
+    Update,
+    OneMod,
+    Mods(usize),
+}
+
+impl Arrival<'_> {
+    pub(crate) fn name(&self) -> String {
+        match *self {
+            Arrival::Pack(v) => tf!("Pack {v}", v = v),
+            Arrival::Mod(name, version) => format!("{} v{version}", t(name)),
+            Arrival::Update => t("An update").to_string(),
+            Arrival::OneMod => t("1 mod update").to_string(),
+            Arrival::Mods(n) => tf!("{n} mod updates", n = n),
+        }
+    }
+
+    /// "Pack 6.7.0 downloaded".
+    pub(crate) fn downloaded(&self) -> String {
+        match *self {
+            Arrival::Pack(v) => tf!("Pack {v} downloaded", v = v),
+            Arrival::Mod(..) => tf!("{name} downloaded", name = self.name()),
+            Arrival::Update => t("An update downloaded").to_string(),
+            Arrival::OneMod => t("1 mod update downloaded").to_string(),
+            Arrival::Mods(n) => tf!("{n} mod updates downloaded", n = n),
+        }
+    }
+
+    /// "Pack 6.7.0 is ready".
+    pub(crate) fn ready(&self) -> String {
+        match *self {
+            Arrival::Pack(v) => tf!("Pack {v} is ready", v = v),
+            Arrival::Mod(..) => tf!("{name} is ready", name = self.name()),
+            Arrival::Update => t("An update is ready").to_string(),
+            Arrival::OneMod => t("1 mod update is ready").to_string(),
+            Arrival::Mods(n) => tf!("{n} mod updates are ready", n = n),
+        }
+    }
+
+    /// What stands behind the name in "Pack 6.7.0 downloaded at 12:00.", where the name is a piece of its own.
+    pub(crate) fn downloaded_at(&self, at: &str) -> String {
+        let tail = match self {
+            Arrival::Pack(_) => tc("pack", " downloaded at {at}."),
+            Arrival::Mod(..) => tc("mod", " downloaded at {at}."),
+            Arrival::Update | Arrival::OneMod => tc("update", " downloaded at {at}."),
+            Arrival::Mods(_) => tc("mods", " downloaded at {at}."),
+        };
+        fill(tail, &[("at", at.to_string())])
     }
 }

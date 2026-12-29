@@ -8,8 +8,10 @@ pub mod details;
 pub mod fetch;
 pub mod gain;
 pub mod keep;
+pub mod language;
 pub mod modnames;
 pub mod own;
+pub mod own_words;
 pub mod pack;
 #[allow(dead_code)]
 mod pc;

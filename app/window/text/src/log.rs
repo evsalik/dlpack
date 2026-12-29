@@ -109,7 +109,7 @@ pub fn log_list(
     let list = div()
         .id(id)
         .role(Role::Region)
-        .aria_label("All versions")
+        .aria_label(dlpack_words::t("All versions"))
         .absolute()
         .size_full()
         .overflow_hidden()
