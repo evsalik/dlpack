@@ -267,6 +267,15 @@ fn the_hero_voices_have_a_box_beside_their_slider(cx: &mut TestAppContext) {
         cx.notify();
     });
     frames(cx);
+    // the rows of a panel come in one after another. A box of a row that is still on its way forgets what was
+    // typed when the row arrives: they are all let in first
+    cx.update(|_, cx| {
+        let kit = Kit::of(cx);
+        kit.stop();
+        kit.advance(2000.0);
+        kit.run();
+    });
+    frames(cx);
     focus("settings-set-voice-slide", cx);
     press("left tab", cx);
     let number = focused(cx);
