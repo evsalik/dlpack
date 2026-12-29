@@ -2,7 +2,7 @@
 //! install belong to other parts of the crate: here they are done by hand, in the few lines a run needs, so that the full list, the FPS total and the finished screen are held against the
 //! page word for word whatever those parts do. `tests/runs.rs` replays the same runs through the whole model.
 
-use crate::flow::as_page::{about, as_page};
+use crate::flow::as_page::{about, as_page, shown};
 
 use super::*;
 use crate::action::Action;
@@ -63,7 +63,7 @@ fn installed(model: &mut Model, reply: Reply, setup: Option<Setup>) {
 
 /// What this area shows, as JSON.
 fn seen(model: &Model) -> Value {
-    let main = serde_json::to_value(crate::flow::view(model)).expect("a view");
+    let main = serde_json::to_value(crate::flow::view(&shown(model))).expect("a view");
     let mut seen = json!({ "state": main["state"], "total": main["total"], "tabs": main["tabs"], "panel": main["panel"] });
     as_page(&mut seen, &|name| about(model, name));
     seen
@@ -257,9 +257,8 @@ fn choice_in_the_game() {
     assert_eq!(of("textures").as_deref(), Some("4"));
     assert_eq!(of("fov").as_deref(), Some("2.4"));
     assert_eq!(of("preset").as_deref(), Some("comp"));
-    assert_eq!(of("solv"), None);
     assert_eq!((of("hide"), m.is_new("hide")), (None, true));
-    assert!(m.is_new("HUD++") && !m.is_new("Particle Pruning") && !m.is_new("solv") && !m.is_new("preset"));
+    assert!(m.is_new("HUD++") && !m.is_new("Particle Pruning") && !m.is_new("preset"));
 }
 
 /// The finished screen's figure and bars after an install that changed so much.

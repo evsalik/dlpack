@@ -43,7 +43,7 @@ enum Scheme {
     Writing,
     /// Files are still on their way to this PC, something waits, or an undo or a removal runs.
     Quiet,
-    /// "Close", and every question before something is taken back.
+    /// "Close", "Install again", and every question before something is taken back.
     Grey,
     /// Install with nothing to install: the game holds all that is picked.
     Spent,
@@ -57,6 +57,7 @@ impl Scheme {
             State::Installing => Scheme::Writing,
             State::Done | State::Ask | State::Went | State::Nope => Scheme::Grey,
             State::Ready if main.button.spent => Scheme::Spent,
+            State::Ready if main.button.again => Scheme::Grey,
             State::Ready | State::Nonet | State::Lost | State::Failed => Scheme::Gold,
         }
     }
@@ -288,6 +289,15 @@ mod tests {
         assert_eq!(Scheme::of(&spent), Scheme::Spent);
         let (rest, _, word, _) = Scheme::Spent.colours();
         assert_eq!((rest, word), (FILL, GREY));
+    }
+
+    #[test]
+    fn install_again_is_grey_and_answers_the_pointer() {
+        let mut again = main(State::Ready);
+        again.button.again = true;
+        assert_eq!(Scheme::of(&again), Scheme::Grey);
+        let (rest, up, word, _) = Scheme::of(&again).colours();
+        assert_eq!((rest, up, word), (FILL, FILL_UP, INK));
     }
 
     #[test]

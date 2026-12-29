@@ -833,7 +833,7 @@ impl Frame {
         let send = self.send.clone();
         div().absolute().left(z(PAD)).top(z(0.0)).child(
             Tabs::thick(TABS_ID)
-                .called("Settings")
+                .called(dlpack_words::t("Settings"))
                 .tabs(tabs)
                 .open(shown.iter().position(|tab| tab.open))
                 .spread(WIDTH - 2.0 * PAD)

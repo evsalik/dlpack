@@ -1,4 +1,5 @@
-//! Right after an install the game holds what is picked: Install rests until something changes.
+//! The game holds what is picked: right after an install Install rests until something changes, and found like
+//! that it is offered again, quietly.
 
 use dlpack_model::action::Effect;
 use dlpack_model::flow::{Act, Folder, Link, Reply};
@@ -15,13 +16,17 @@ fn setup(change: impl Fn(&mut serde_json::Value)) -> Box<Setup> {
     Box::new(serde_json::from_value(s).unwrap())
 }
 
-fn open() -> Model {
+fn with(change: impl Fn(&mut serde_json::Value)) -> Model {
     let mut m = Model::new();
     m.apply(Action::Load {
-        setup: setup(|_| {}),
+        setup: setup(change),
         picks: None,
     });
     m
+}
+
+fn open() -> Model {
+    with(|_| {})
 }
 
 /// Install, the finished screen, "Change something".
@@ -99,16 +104,61 @@ fn every_kind_of_pick_wakes_it() {
     }
 }
 
-/// The app knows only of its own install: opened anew, Install can put the pack in again.
+/// Grey, and to be pressed all the same.
+fn again() -> (String, bool, bool) {
+    ("Install again".into(), false, true)
+}
+
+fn quiet(model: &Model) -> bool {
+    model.view().main.button.again
+}
+
+/// Opened on a game that holds all that is picked, there is nothing to do: the button is quiet and still works.
 #[test]
-fn opened_anew_it_can_be_pressed() {
-    assert_eq!(button(&open()), there());
+fn opened_anew_it_offers_to_install_again() {
+    let mut m = open();
+    assert_eq!(button(&m), again());
+    assert!(quiet(&m));
+    assert!(!act(&mut m, Act::Go).is_empty(), "a repair stays possible");
+    assert_eq!(m.flow.state, State::Installing);
+
     let mut m = installed();
     m.apply(Action::Load {
         setup: setup(|_| {}),
         picks: None,
     });
+    assert_eq!(button(&m), again());
+}
+
+#[test]
+fn the_first_change_brings_install_back() {
+    let mut m = open();
+    m.apply(Action::Mod("HUD++".into()));
     assert_eq!(button(&m), there());
+    assert!(!quiet(&m));
+    m.apply(Action::Mod("HUD++".into()));
+    assert_eq!(button(&m), again(), "changed back");
+}
+
+/// What Install would bring keeps it mustard: nothing in the game, the pack switched off, a newer pack, the picks
+/// of last time.
+#[test]
+fn with_something_to_do_it_says_install() {
+    for (what, m) in [
+        ("first install", with(|s| s["choices"]["fresh"] = true.into())),
+        (
+            "switched off",
+            with(|s| s["choices"]["dropped"] = "gameinfo".into()),
+        ),
+        ("newer pack", with(|s| s["newer"] = true.into())),
+        (
+            "last picks",
+            with(|s| s["lastPicks"] = serde_json::json!({ "fov": 2.9 })),
+        ),
+    ] {
+        assert_eq!(button(&m), there(), "{what}");
+        assert!(!quiet(&m), "{what}");
+    }
 }
 
 /// Undo, "Remove everything" and another game folder leave a game that the last install is not in.
@@ -143,12 +193,12 @@ fn a_game_that_changed_since_can_be_installed_into() {
     );
     assert_eq!(m.flow.state, State::Went);
     act(&mut m, Act::Link(Link::Again));
-    assert_eq!(button(&m), there(), "after an undo");
+    assert_eq!(button(&m), again(), "after an undo");
 
     let mut m = installed();
     let other = setup(|s| s["path"] = "B:\\Games\\Other".into());
     act(&mut m, Act::Folder(Folder::Read(other)));
-    assert_eq!(button(&m), there(), "another folder");
+    assert_eq!(button(&m), again(), "another folder");
 }
 
 /// The finished screen, reached at this time.

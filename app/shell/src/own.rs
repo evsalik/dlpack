@@ -6,6 +6,7 @@
 //! own-mods.json, beside last-picks.json, keeps the typed names by the CRC32 and size of the whole mod file, so a
 //! name stays with its mod when an install moves it to another number. `seen` saves reading a file twice.
 use crate::modnames::ModNames;
+use crate::own_words;
 use crate::setup::Session;
 use dlpack_core::addons::{Slot, SlotKind};
 use dlpack_core::context::Context;
@@ -278,11 +279,11 @@ impl Session {
                 let (_, skin) = names.iter().find(|(file, _)| eq_ci(file, &slot.name))?;
                 Some(Named {
                     key: skin.name.clone(),
-                    shown: shown(
+                    shown: own_words::shown(shown(
                         slot,
                         kept.typed_for(slot),
                         listed.get(&slot.name).map(String::as_str),
-                    ),
+                    )),
                 })
             })
             .collect()
@@ -306,7 +307,9 @@ impl Session {
         let text = own::clean(text, TYPED);
         let listed = self.listed(ctx, &kept);
         let title = listed.get(&slot.name).map(String::as_str);
-        if text.is_empty() || text == found(slot, title).title {
+        let found = found(slot, title);
+        // as the library has it or as the window says it
+        if text.is_empty() || text == found.title || text == own_words::shown(found).title {
             kept.typed.remove(&key);
         } else {
             kept.typed.insert(key, text);

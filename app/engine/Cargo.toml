@@ -10,6 +10,7 @@ name = "dlpack_engine"
 path = "src/lib.rs"
 
 [dependencies]
+dlpack-words = { path = "../words" }
 dlpack-core = { path = "../core", features = ["http"] }
 dlpack-model = { path = "../model" }
 dlpack-shell = { path = "../shell" }

@@ -16,8 +16,9 @@ pub fn folder(
     from: Option<PathBuf>,
     _cx: &App,
 ) -> impl Future<Output = Option<PathBuf>> + use<> {
-    let mut dialog = rfd::AsyncFileDialog::new()
-        .set_title("Pick the Deadlock folder (the one that contains the \"game\" folder)");
+    let mut dialog = rfd::AsyncFileDialog::new().set_title(dlpack_words::t(
+        "Pick the Deadlock folder (the one that contains the \"game\" folder)",
+    ));
     if let Some(over) = over::Over::new(hwnd) {
         dialog = dialog.set_parent(&over);
     }

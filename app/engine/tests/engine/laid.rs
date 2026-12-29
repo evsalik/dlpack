@@ -125,6 +125,10 @@ pub fn as_said(key: &str, value: &Value) -> Value {
             }
         }
     }
+    // the row for Sol's version is gone: what an old app kept or said of it is passed over
+    if key == "choices" || key == "lastPicks" {
+        said.as_object_mut().map(|said| said.remove("solv"));
+    }
     said
 }
 
@@ -155,7 +159,11 @@ pub fn same_answers(app: &Engine, expect: &Value) {
         "whatsNew",
         "sol",
     ] {
-        assert_eq!(as_said(key, &setup[key]), expect["setup"][key], "{key}");
+        assert_eq!(
+            as_said(key, &setup[key]),
+            as_said(key, &expect["setup"][key]),
+            "{key}"
+        );
     }
     let mut back = json!(app.going_back().unwrap().expect("what can be undone"));
     // the backups name the place they are in, and here it is longer
@@ -168,6 +176,9 @@ pub fn same_picks(window: &Window, page: &Value) {
     let model = window.desk.model();
     let (pack, picks) = (&model.pack, &model.s);
     for (id, row) in page["rows"].as_object().unwrap() {
+        if id == "solv" {
+            continue;
+        }
         let value = pack.value(picks, id).map(|v| json!(v));
         assert_eq!(value.as_ref(), Some(&row["pick"]), "{id}");
         assert_eq!(pack.label(picks, id), row["label"], "{id}");

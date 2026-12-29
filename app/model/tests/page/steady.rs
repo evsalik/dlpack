@@ -278,9 +278,15 @@ fn an_install_can_fail_from_every_kind_of_setup() {
         ),
     ] {
         let mut p = Page::with(pc);
+        // a game that holds all that is picked is offered it again; the others have rows it has never had
+        let button = if t == "as recommended" {
+            "Install again"
+        } else {
+            "Install"
+        };
         assert_eq!(
             (p.heading().as_str(), p.button().as_str()),
-            (heading, "Install"),
+            (heading, button),
             "{t}"
         );
         install_fails(&mut p, &SAID[4], t);

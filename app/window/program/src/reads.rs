@@ -179,7 +179,7 @@ fn every_panel_of_settings_is_read_and_walked(cx: &mut TestAppContext) {
             continue;
         }
         model.apply(Action::What);
-        for group in [Group::Fps, Group::Fix, Group::Qol] {
+        for group in Group::ALL {
             model.apply(Action::Group(group));
             check(&format!("{group:?}"), &frame.clone(), &model.view(), cx);
         }

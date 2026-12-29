@@ -92,7 +92,10 @@ fn install_later_leads_back() {
         // (the page's `meet`). The word "New" stays in the row
         for tab in before.tabs.iter_mut().filter(|t| t.open) {
             tab.fresh = false;
-            tab.tip.retain(|line| !line.starts_with("New: "));
+            // the Hideout fix is new in another kind of mod than the one open
+            let unseen = |line: &str| group.is_some() && line == "New: Hideout fix";
+            tab.tip.retain(|line| !line.starts_with("New: ") || unseen(line));
+            tab.fresh = tab.tip.iter().any(|line| line.starts_with("New: "));
         }
         assert!(p.asked().contains(&Ask::StopWaiting));
         assert_eq!(p.state(), State::Ready);

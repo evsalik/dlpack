@@ -5,14 +5,16 @@ use std::hash::{DefaultHasher, Hash, Hasher};
 use dlpack_kit::motion::{WORD_MS, arrived};
 use dlpack_kit::{Key, Kit};
 use dlpack_model::flow::{Block, Piece};
+use dlpack_words::t;
 use gpui::ElementId;
 
 /// What has to change for the list of this label to fade in. `None` for a list that never does.
 fn answer(block: &Block) -> Option<u64> {
     let Block::Say(say) = block else { return None };
+    // the labels as the model says them
     match say.name.as_str() {
         // what Windows answered after "Add it" or "Remove"
-        "Start menu" => {
+        name if name == t("Start menu") => {
             let mut said = DefaultHasher::new();
             for piece in &say.body {
                 if let Piece::Text(words) = piece {
@@ -22,7 +24,7 @@ fn answer(block: &Block) -> Option<u64> {
             Some(said.finish())
         }
         // what is possible is asked when the panel opens; a second answer takes the first one's place at once
-        "Backups" | "Go back" => Some(u64::from(!say.body.is_empty())),
+        name if name == t("Backups") || name == t("Go back") => Some(u64::from(!say.body.is_empty())),
         _ => None,
     }
 }

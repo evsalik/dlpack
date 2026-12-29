@@ -393,7 +393,7 @@ pub mod lnk {
                 link.SetPath(&exe_text)?;
                 link.SetWorkingDirectory(&HSTRING::from(exe.parent().unwrap_or(exe)))?;
                 link.SetIconLocation(&exe_text, 0)?;
-                link.SetDescription(&HSTRING::from(ABOUT))?;
+                link.SetDescription(&HSTRING::from(dlpack_words::t(ABOUT)))?;
                 saved.Save(&file, true)
             }
         }

@@ -82,7 +82,7 @@ pub fn panel_coming(view: &RowsPanel, send: Send, at: Arrive, window: &mut Windo
     picture::one_for_another(&view.rows, &kit, draw.window, draw.cx);
     tune::one_for_another(&view.rows, &kit, draw.window, draw.cx);
     let bar = match (&view.groups, &view.parts) {
-        (Some(groups), _) => Some(mods::bar(groups, &send, &kit, draw.window)),
+        (Some(groups), _) => Some(mods::bar(groups, &send)),
         (None, Some(parts)) => Some(parts::bar(parts, &send)),
         (None, None) => None,
     };

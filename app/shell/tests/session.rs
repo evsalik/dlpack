@@ -286,9 +286,8 @@ fn first_install_setup() {
         (100, "off", "auto", "6000")
     );
     assert!(
-        s.skins.is_empty() && !s.sol_versions.is_empty() && !s.resolutions.is_empty(),
-        "{:?} {:?}",
-        s.sol_versions,
+        s.skins.is_empty() && !s.sol_colors.is_empty() && !s.resolutions.is_empty(),
+        "{:?}",
         s.resolutions
     );
 }
@@ -1332,7 +1331,7 @@ fn newer_pack(tag: &str) -> Set {
             "fpsKind": "measured", "version": 1,
             "changes": [{"version": 1, "lines": ["First version."]}]}));
         mods.push(json!({"file": "pak31_dir.vpk", "name": "Dot", "description": "A dot.", "default": true,
-            "category": "qol", "tab": "graphics", "version": 1,
+            "category": "qol", "section": "extras", "tab": "graphics", "version": 1,
             "choiceVariants": {"red": "opt/pak31_red.vpk"},
             "choice": {"name": "Dot colour", "about": "The dot.", "rec": "white", "base": "white", "off": true,
                 "options": [{"id": "off", "label": "Off", "tip": "No dot."},
@@ -1371,6 +1370,8 @@ fn new_mods_and_choices_come_from_the_manifest() {
         (new.tab, new.group, new.start, new.fps.as_str(), new.tip.as_str()),
         ("map", "fps", false, "+3%", "A new thing.")
     );
+    // `section` says where it is listed, over its category
+    assert_eq!(s.mods.iter().find(|m| m.name == "Dot").unwrap().group, "extras");
     for (id, wanted) in [
         ("thick", json!(["off", "1", "1.5", "2", "3"])),
         ("flash", json!(["off", "full", "classic", "soft"])),

@@ -1,8 +1,10 @@
 //! The versions panel, "What's new", and the news after an update.
 
+use crate::flow::engine::why_shown;
 use crate::flow::{Block, Copied, Link, LinkPiece, NewsView, Piece, Say, back, say};
 use crate::model::Model;
 use crate::setup::Entry;
+use dlpack_words::{t, tf};
 
 /// Pieces in a row, neighbouring words as one.
 fn joined(pieces: Vec<Piece>) -> Vec<Piece> {
@@ -28,49 +30,59 @@ pub(super) fn status(model: &Model) -> Vec<Piece> {
     let (pack, at) = (&model.pack, &up.at);
     let version = one(up.version.as_deref().unwrap_or(""));
     let share = say::percent(up.share.unwrap_or(0.0));
-    let t = |t: &str| Piece::text(t);
     let mut line = match up.state.as_str() {
-        "checking" => vec![t("Checking now.")],
+        "checking" => vec![Piece::text(t("Checking now."))],
         "current" if up.stale == Some(true) => vec![Piece::Text(if seen.is_empty() {
-            "GitHub gave an older answer. Try again in five minutes.".to_string()
+            t("GitHub gave an older answer. Try again in five minutes.").to_string()
         } else {
-            format!("GitHub gave an older answer. Last checked at {seen}.")
+            tf!(
+                "GitHub gave an older answer. Last checked at {seen}.",
+                seen = seen
+            )
         })],
         "current" if pack.pack.is_empty() => {
-            vec![Piece::Text(format!("No pack for this app yet, checked at {at}."))]
+            vec![Piece::Text(tf!(
+                "No pack for this app yet, checked at {at}.",
+                at = at
+            ))]
         }
         "current" => vec![
-            t("Nothing newer than pack "),
+            Piece::text(t("Nothing newer than pack ")),
             one(&pack.pack),
-            Piece::Text(format!(", checked at {at}.")),
+            Piece::Text(tf!(", checked at {at}.", at = at)),
         ],
         "downloading" => match up.what.as_deref() {
-            Some("mods") => vec![Piece::Text(format!("Downloading mods, {share}."))],
+            Some("mods") => vec![Piece::Text(tf!("Downloading mods, {share}.", share = share))],
             what => vec![
-                Piece::Text(format!("Downloading {} ", what.unwrap_or("pack"))),
+                Piece::Text(match what.unwrap_or("pack") {
+                    "pack" => t("Downloading pack ").to_string(),
+                    "app" => t("Downloading app ").to_string(),
+                    other => format!("Downloading {other} "),
+                }),
                 version,
                 Piece::Text(format!(", {share}.")),
             ],
         },
-        "offline" => vec![Piece::Text(format!(
-            "No connection at {at}. The app works with the pack it has."
+        "offline" => vec![Piece::Text(tf!(
+            "No connection at {at}. The app works with the pack it has.",
+            at = at
         ))],
-        "closed" => vec![t(
+        "closed" => vec![Piece::text(t(
             "The pack's page on GitHub is still private, so the app can't check yet. It works with the pack it has.",
-        )],
+        ))],
         "restart" => vec![
-            t("App "),
+            Piece::text(t("App ")),
             version,
-            t(" is downloaded and starts the next time you open the app. "),
-            Piece::link(Link::Restart, "Restart now"),
+            Piece::text(t(" is downloaded and starts the next time you open the app. ")),
+            Piece::link(Link::Restart, t("Restart now")),
         ],
         "pack" => vec![
-            one(&model.arrival().0),
-            Piece::Text(format!(" downloaded at {at}.")),
+            one(&model.arrives().name()),
+            Piece::Text(model.arrives().downloaded_at(at)),
         ],
         "failed" => {
             // an engine's reason may hold line breaks; here it is one line
-            let why = up.why.as_deref().unwrap_or("");
+            let why = why_shown(up.why.as_deref().unwrap_or(""));
             let mut why = why.split_whitespace().collect::<Vec<_>>().join(" ");
             if !why.is_empty() {
                 why.push(' ');
@@ -78,28 +90,28 @@ pub(super) fn status(model: &Model) -> Vec<Piece> {
             vec![
                 Piece::Text(why),
                 Piece::One(vec![
-                    Piece::link(Link::Check, "Try again"),
-                    Piece::link(Link::UpdateDetails, "Copy details"),
+                    Piece::link(Link::Check, t("Try again")),
+                    Piece::link(Link::UpdateDetails, t("Copy details")),
                 ]),
             ]
         }
         _ => match model.first().filter(|_| model.flow.start.fetching) {
-            Some(first) => vec![Piece::Text(format!(
-                "Getting the mods, {}.",
-                say::percent(first.share)
+            Some(first) => vec![Piece::Text(tf!(
+                "Getting the mods, {share}.",
+                share = say::percent(first.share)
             ))],
-            None => vec![t("Not checked yet.")],
+            None => vec![Piece::text(t("Not checked yet."))],
         },
     };
     if model.newer() {
         if pack.pack != pack.pack_in_game {
             line.extend([
-                t(" Your game has pack "),
+                Piece::text(t(" Your game has pack ")),
                 one(&pack.pack_in_game),
-                t(" until you press Install."),
+                Piece::text(t(" until you press Install.")),
             ]);
         } else {
-            line.push(t(" Not in your game until you press Install."));
+            line.push(Piece::text(t(" Not in your game until you press Install.")));
         }
     }
     joined(line)
@@ -166,7 +178,7 @@ fn version((name, Entry(version, lines, _)): (&str, &Entry)) -> Say {
     Say {
         mark: Some(version.clone()),
         ..Say::new(
-            name,
+            t(name),
             lines
                 .iter()
                 .map(|t| Piece::row(vec![Piece::strong(t.as_str())]))
@@ -212,14 +224,14 @@ fn link(act: Link, label: &str) -> LinkPiece {
 pub(crate) fn about(model: &Model) -> Vec<Block> {
     let (update, world) = (&model.flow.update, &model.flow.world);
     let mut out = vec![
-        Block::Say(Say::new("Updates", said(model))),
+        Block::Say(Say::new(t("Updates"), said(model))),
         Block::Log {
             scrolls: update.older,
             rows: update.log.clone(),
             more: update.more.then(|| LinkPiece {
                 // its arrow turns while the older versions show
                 expanded: update.older.then_some(true),
-                ..link(Link::Older, "Earlier versions")
+                ..link(Link::Older, t("Earlier versions"))
             }),
         },
     ];
@@ -227,25 +239,36 @@ pub(crate) fn about(model: &Model) -> Vec<Block> {
         let mut body = vec![Piece::text(model.pack.path.as_str())];
         let wrong = &model.flow.start.wrong;
         if !wrong.is_empty() {
-            body.push(Piece::row(vec![Piece::text(wrong.as_str())]));
+            body.push(Piece::row(vec![Piece::text(t(wrong))]));
         }
-        body.push(Piece::link(Link::Folder, "Change"));
-        out.push(Block::Say(Say::new("Game folder", body)));
+        body.push(Piece::link(Link::Folder, t("Change")));
+        out.push(Block::Say(Say::new(t("Game folder"), body)));
     }
     if let Some(menu) = &world.start_menu {
         let (words, act) = if menu == "in" {
-            ("Deadlock Pack is in there.", "Remove")
+            (t("Deadlock Pack is in there."), t("Remove"))
         } else {
-            ("Deadlock Pack is not in there.", "Add it")
+            (t("Deadlock Pack is not in there."), t("Add it"))
         };
         let words = update.menu_said.as_deref().unwrap_or(words);
         out.push(Block::Say(Say::new(
-            "Start menu",
+            t("Start menu"),
             vec![Piece::text(words), Piece::link(Link::Menu, act)],
         )));
     }
     // the way back stands first, above what is new
     let mut top = back::ways(model);
+    if world.about.language {
+        // each language is named in its own words
+        let (now, other) = match dlpack_words::lang() {
+            dlpack_words::Lang::En => ("English", "Русский"),
+            dlpack_words::Lang::Ru => ("Русский", "English"),
+        };
+        top.push(Block::Say(Say::new(
+            t("Language"),
+            vec![Piece::text(now), Piece::link(Link::Language, other)],
+        )));
+    }
     top.append(&mut out);
     top
 }
@@ -254,8 +277,8 @@ pub(crate) fn about(model: &Model) -> Vec<Block> {
 pub(crate) fn news(model: &Model) -> Vec<Block> {
     let about = &model.flow.world.about;
     let lead = Block::Lead {
-        text: format!("The app is now {}", model.pack.version),
-        link: Some(link(Link::Shut, "Close")),
+        text: tf!("The app is now {version}", version = model.pack.version),
+        link: Some(link(Link::Shut, t("Close"))),
     };
     let lines = since(&about.app_news, &about.updated_from)
         .iter()
@@ -273,7 +296,7 @@ pub(crate) fn changes(model: &Model) -> Vec<Block> {
         .iter()
         .map(|m| {
             Block::News(NewsView {
-                name: m.name.clone(),
+                name: t(&m.name).to_string(),
                 version: format!("v{}", m.version),
                 new: !in_game(&m.name) && pack.mods.iter().any(|x| x.name == m.name),
                 lines: m.lines.clone(),
@@ -286,7 +309,7 @@ pub(crate) fn changes(model: &Model) -> Vec<Block> {
                 .iter()
                 .map(|Entry(version, lines, _)| {
                     Block::News(NewsView {
-                        name: "Pack".to_string(),
+                        name: t("Pack").to_string(),
                         version: version.clone(),
                         new: false,
                         lines: lines.clone(),

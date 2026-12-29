@@ -74,7 +74,9 @@ everything", the clean-up of old backups. `smoke`: the window as it comes up.
   11. After an install, Install is greyed out until something is picked that the game does not have. The page
      offered it again at once (the step after "Change something" in `back`, `full` and `start`;
      `tests/installed.rs`). `back-done` installs the same picks again twice to get on with what it is about: it
-     says "reinstall" before each, which forgets the install before.
+     says "reinstall" before each, which forgets the install before. Where the window finds a game that holds
+      all that is picked, the button is a grey "Install again" that works (`parity/as_page.rs`), and "same FPS as
+      now" is not said (`parity/trace.rs`).
   12. The line under the heading counts the player's own mods where it said "recommended settings": "17 mods,
       and 2 of your own stay" (runs in `full` and `memory`; `tests/changes.rs`).
   13. "Your old files are in the backup" is "Open backup", a plate with the folder's sign. On the finished screen
@@ -85,6 +87,15 @@ everything", the clean-up of old backups. `smoke`: the window as it comes up.
      on counts as a change from recommended, and "Put everything back" (the page's "Use everything recommended")
      takes it out. The page did neither
      (runs in `full` and `memory`; `tests/changes.rs`).
+  15. "Full list" has no lines "Config files" and "Backup" any more (taken out of the runs in `full`, `memory` and
+      `start`). With the pack in the game it keeps what stays behind "Show it"; the runs look at it shown
+      (`parity/as_page.rs`, `tests/fold.rs`).
+  15. The Hideout fix is listed with the must-have fixes, not with the map (`tests/kinds.rs`;
+     `tests/parity/as_page.rs` puts it back for the runs).
+  16. "All on" and "All off" are gone. The runs' `"groupall"` is a click on every mod of the open kind that stands
+     otherwise (`tests/parity/replay.rs`).
+  17. There is no row for Project Sol's version: the pack offers the newest release only. Its chips and its pick were
+     taken out of the runs in `memory` by hand, with one change less to count where the run had picked the old one.
 
 "Only my changes" is newer than the page: its panel of the changes from recommended is "Full list" with that
 switch on. `tests/parity/as_page.rs` says what the window shows the page's way before the two are compared (two

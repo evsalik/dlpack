@@ -1,8 +1,8 @@
 //! The pack folder as the window needs it: the manifest (read by the library), the changelog and the short
 //! texts of the mod rows.
+use dlpack_core::context;
 use dlpack_core::model::ModEntry;
 use dlpack_core::ps::{self, prop, str_of};
-use dlpack_core::{context, maps};
 use serde_json::Value;
 use std::path::{Path, PathBuf};
 
@@ -105,15 +105,6 @@ impl Pack {
         tries
             .into_iter()
             .find(|d| d.join("manifest.json").is_file() && unpacked(d))
-    }
-
-    /// The download size of one Project Sol version, in bytes.
-    pub fn sol_bytes(&self, version: &str) -> u64 {
-        let m = maps::select_sol_version(&self.manifest, version);
-        maps::sol(&m)
-            .and_then(|s| prop(s, "zipBytes"))
-            .and_then(Value::as_u64)
-            .unwrap_or(0)
     }
 }
 

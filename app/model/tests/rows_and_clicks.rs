@@ -178,11 +178,9 @@ fn the_map_tab_of_an_installed_pack() {
         keys,
         [
             "Setting(\"light\")",
-            "Setting(\"solv\") hidden",
             "Setting(\"solc\") hidden",
             "Setting(\"low\")",
             "Setting(\"snow\")",
-            "Setting(\"hide\")",
         ]
     );
     // no Sol maps on this PC: two choices, the one in the game picked, none outlined.
@@ -243,6 +241,33 @@ fn a_row_that_needs_another_waits_and_takes_no_click() {
     m.apply(Action::Flip("low".into()));
     m.apply(pick("snow", "off"));
     assert!(m.s.is("snow", "off"));
+}
+
+#[test]
+fn with_project_sol_there_is_no_choice_without_snow() {
+    let mut m = model(true, |s| s["solSnowStays"] = json!(true));
+    m.apply(Action::Toggle(Panel::Map));
+    m.apply(pick("snow", "off"));
+    let offered = |m: &Model| match row(m, "snow").control {
+        Control::Choice(c) => c
+            .options
+            .iter()
+            .map(|o| (o.value.to_string(), o.picked))
+            .collect::<Vec<_>>(),
+        _ => panic!("snow is a choice"),
+    };
+    m.apply(pick("light", "sol"));
+    assert_eq!(
+        offered(&m),
+        [("ground".to_string(), true), ("falling".to_string(), false)]
+    );
+    assert_eq!(
+        row(&m, "snow").hint.text,
+        "With Project Sol the snow stays on the ground."
+    );
+    // the pick for the other lightings is still there
+    m.apply(pick("light", "brighter"));
+    assert_eq!(offered(&m)[0], ("off".to_string(), true));
 }
 
 #[test]
@@ -428,7 +453,7 @@ fn the_mods_tab() {
             ("Quality of life", false)
         ]
     );
-    assert_eq!((bar.all.label.as_str(), bar.telling), ("All off", false));
+    assert!(!bar.telling);
     let hud = a_mod(&m, "HUD++");
     assert!(
         hud.shown
@@ -439,9 +464,8 @@ fn the_mods_tab() {
 
     m.apply(Action::Mod("HUD++".into()));
     assert_eq!(notes(&a_mod(&m, "HUD++")), ["recommended on"]);
-    assert_eq!(rows(&m).groups.unwrap().all.label, "All on");
-    m.apply(Action::GroupAll);
-    assert!(m.s.has("HUD++") && m.in_group().iter().all(|x| m.s.has(&x.name)));
+    m.apply(Action::Mod("HUD++".into()));
+    assert!(m.s.has("HUD++"));
 
     // the foot does not repeat what "What they do" puts under the name
     let before = a_mod(&m, "Flat HP bars").hint.line();
@@ -473,8 +497,8 @@ fn what_a_newer_pack_brings_is_marked_new_until_it_was_seen() {
     assert!(m.is_new("Flat HP bars") && m.is_new("hide") && !m.is_new("HUD++"));
     assert_eq!(m.in_game("hide"), None);
     let tabs = m.view().tabs;
-    assert!(tabs[0].fresh && tabs[3].fresh && !tabs[1].fresh);
-    assert_eq!(tabs[3].tip, ["New: Flat HP bars"]);
+    assert!(tabs[3].fresh && !tabs[0].fresh && !tabs[1].fresh);
+    assert_eq!(tabs[3].tip, ["New: Hideout fix", "New: Flat HP bars"]);
     m.apply(Action::Toggle(Panel::Mods));
     assert_eq!(notes(&a_mod(&m, "Flat HP bars")), ["New"]);
     assert_eq!(a_mod(&m, "Flat HP bars").notes[0].kind, NoteKind::New);
@@ -486,9 +510,13 @@ fn what_a_newer_pack_brings_is_marked_new_until_it_was_seen() {
     );
     // the dot goes when the tab is left; the word stays
     m.apply(Action::Toggle(Panel::Map));
-    assert!(!m.view().tabs[3].fresh && m.view().tabs[0].fresh);
+    assert!(m.view().tabs[3].fresh, "the Hideout fix was not on the screen");
     m.apply(Action::Toggle(Panel::Mods));
-    assert!(!m.view().tabs[0].fresh);
+    m.apply(Action::Group(Group::Fix));
+    m.apply(Action::Toggle(Panel::Map));
+    assert!(!m.view().tabs[3].fresh);
+    m.apply(Action::Toggle(Panel::Mods));
+    m.apply(Action::Group(Group::Fps));
     assert_eq!(notes(&a_mod(&m, "Flat HP bars")), ["New"]);
 }
 

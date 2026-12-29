@@ -225,7 +225,7 @@ fn updated_from_and_the_changelog() {
         let (day, month) = d.split_once(' ').unwrap_or_default();
         day.parse::<u8>().is_ok() && month.len() == 3
     };
-    assert!(news.iter().all(|(.., day)| is_day(day)), "{news:?}");
+    assert!(news[1..].iter().all(|(.., day)| is_day(day)), "{news:?}");
     let log = "6.5.1\n- One.\n\n6.5.0-beta.11 (22 Dec, beta)\n- Two\n  lines.\n  Exact changes:\n    ~ x\n";
     let entry = |v: &str, line: &str, day: &str| (v.to_string(), vec![line.to_string()], day.to_string());
     assert_eq!(

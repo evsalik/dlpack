@@ -18,7 +18,7 @@ mod trace;
 
 #[path = "as_page.rs"]
 mod as_page;
-use as_page::{about, as_page, stood_empty};
+use as_page::{about, as_page, shown, stood_empty};
 
 use dlpack_model::action::Place;
 use dlpack_model::flow::{Act, Link};
@@ -72,6 +72,22 @@ impl Replay {
         out
     }
 
+    /// The page's "All on" and "All off", which the window no longer has: every mod of the open kind that stands
+    /// otherwise is clicked, and what the last click asks for is what the page asked for at once.
+    fn whole_kind(&mut self) -> Vec<Effect> {
+        let m = &self.model;
+        let mods = m.pack.mods.iter().filter(|x| x.group == m.ui.group);
+        let names: Vec<String> = mods.map(|x| x.name.clone()).collect();
+        let to = !names.iter().all(|n| m.s.has(n));
+        let mut last = Vec::new();
+        for name in names {
+            if self.model.s.has(&name) != to {
+                last = self.apply(Action::Mod(name));
+            }
+        }
+        last
+    }
+
     /// Moves the clock to `t`: what is due until then happens first.
     pub fn at(&mut self, t: u64) -> Vec<Effect> {
         let mut out = Vec::new();
@@ -108,9 +124,6 @@ impl Replay {
         self.fill(&mut v);
         let panel = |x: &Value| -> Panel { serde_json::from_value(x.clone()).expect("a panel") };
         let text = |x: &Value| x.as_str().expect("a name").to_string();
-        if v == json!("groupall") {
-            return Action::GroupAll;
-        }
         if let Some(o) = v.as_object().filter(|o| o.len() == 1) {
             let (k, x) = o.iter().next().expect("one key");
             match k.as_str() {
@@ -227,7 +240,7 @@ fn asked(fx: &Value) -> Vec<Value> {
 
 /// What of the view the page can show: how long the bar takes is not on the page.
 fn seen(model: &Model) -> Value {
-    let mut main = serde_json::to_value(model.view().main).expect("a view");
+    let mut main = serde_json::to_value(shown(model).view().main).expect("a view");
     main["button"].as_object_mut().expect("a button").remove("ms");
     as_page(&mut main, &|name| about(model, name));
     main
@@ -297,6 +310,10 @@ pub fn replay(name: &str) -> Replay {
             // the page offered the same picks again after an install; the window greys Install out then
             if act == "reinstall" {
                 r.model.flow.start.installed = None;
+                continue;
+            }
+            if act == "groupall" {
+                fx.extend(r.whole_kind());
                 continue;
             }
             let action = r.action(act.clone());

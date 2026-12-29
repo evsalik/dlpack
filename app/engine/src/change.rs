@@ -4,6 +4,7 @@ use crate::{Engine, marks, same::same};
 use dlpack_model::flow::{Cleaned, Reply, Step};
 use dlpack_shell::setup::{Choices, Session};
 use dlpack_shell::{back, run, trouble};
+use dlpack_words::t;
 use serde::Deserialize;
 use serde_json::Value;
 use std::sync::atomic::Ordering;
@@ -36,12 +37,12 @@ impl Engine {
         crashed: impl FnOnce(&str) -> T,
     ) -> Result<T, String> {
         if self.changing.swap(true, Ordering::SeqCst) {
-            return Err("An install is already running.".into());
+            return Err(t("An install is already running.").into());
         }
         let done = self.session(work);
         self.changing.store(false, Ordering::SeqCst);
         match done {
-            Ok(done) => done.ok_or_else(|| "The mods are not here yet.".to_string()),
+            Ok(done) => done.ok_or_else(|| t("The mods are not here yet.").to_string()),
             Err(e) => Ok(crashed(&e)),
         }
     }

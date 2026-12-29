@@ -3,15 +3,15 @@
 
 use crate::model::Model;
 use crate::pack::{Rec, Setting};
+use crate::show::said;
 use crate::val::Val;
 use crate::view::{Places, RowKey, Sides};
+use dlpack_words::{t, tf};
 
 /// What the plain game has in a row, where that is one of the row's choices. A fact about the game, not about any
 /// pack. A row that is not named here and is no switch starts from its last choice.
-const PLAIN: [(&str, &str); 10] = [
+const PLAIN: [(&str, &str); 9] = [
     ("light", "game"),
-    // no plain game here: the older release
-    ("solv", "1.1"),
     ("solc", "today"),
     ("snow", "falling"),
     ("thick", "off"),
@@ -175,6 +175,7 @@ impl Model {
         let mut sides = self.sides_of_the_first(key)?;
         let right = sides.right.as_ref().map(ToString::to_string);
         sides.folder = self.folder_shown(key, &sides.left.to_string(), right.as_deref());
+        sides.line = right.and_then(|_| self.ui.line_starts.get(&sides.folder).copied());
         Some(sides)
     }
 
@@ -184,7 +185,7 @@ impl Model {
         let have = self.pictured(key);
         let has = |v: &str| have.iter().any(|h| h == v);
         let now = |here: Option<&str>, v: &str, label: String| match here {
-            Some(h) if h == v => format!("Now: {label}"),
+            Some(h) if h == v => tf!("Now: {label}", label = label),
             _ => label,
         };
         let (p, s) = (&self.pack, &self.s);
@@ -198,9 +199,10 @@ impl Model {
                 Some(Sides {
                     left: "off".into(),
                     right: Some("on".into()),
-                    left_words: now(here, "off", "Off".to_string()),
-                    right_words: now(here, "on", "On".to_string()),
+                    left_words: now(here, "off", t("Off").to_string()),
+                    right_words: now(here, "on", t("On").to_string()),
                     folder: String::new(),
+                    line: None,
                 })
             }
             RowKey::Setting(id) if id == "fov" => {
@@ -214,6 +216,7 @@ impl Model {
                     left_words: now(here.as_deref(), &label, label.clone()),
                     right_words: String::new(),
                     folder: String::new(),
+                    line: None,
                 })
             }
             RowKey::Setting(id) => {
@@ -232,7 +235,7 @@ impl Model {
                         .iter()
                         .find(|o| o.id.to_string() == v)
                         .map(|o| o.label.clone());
-                    label.filter(|l| !l.is_empty()).unwrap_or(v.to_string())
+                    said(&label.filter(|l| !l.is_empty()).unwrap_or(v.to_string()))
                 };
                 let pick = p.value(s, id).map_or(String::new(), |v| v.to_string());
                 if d.toggle {
@@ -242,6 +245,7 @@ impl Model {
                         left_words: now(here, "off", label("off")),
                         right_words: now(here, "on", label("on")),
                         folder: String::new(),
+                        line: None,
                     });
                 }
                 let plain = Model::plain(d);
@@ -254,8 +258,9 @@ impl Model {
                         left: typed(&left),
                         right: None,
                         left_words,
-                        right_words: format!("No picture of {}", p.label(s, id)),
+                        right_words: tf!("No picture of {name}", name = said(&p.label(s, id))),
                         folder: String::new(),
+                        line: None,
                     });
                 }
                 let rec = match &d.rec {
@@ -274,6 +279,7 @@ impl Model {
                     right: right.map(|r| typed(&r)),
                     left_words,
                     folder: String::new(),
+                    line: None,
                 })
             }
             _ => None,

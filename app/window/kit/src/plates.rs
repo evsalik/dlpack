@@ -1,5 +1,6 @@
 //! One of a few: plain words in a row, and the pick sits on a lighter plate that slides.
 
+use dlpack_words::t;
 use std::rc::Rc;
 
 use gpui::{
@@ -268,7 +269,7 @@ fn choice_width(c: &Choice, width: &dyn Fn(&str, Type) -> f32) -> f32 {
     let (label, small_ty) = c.types();
     let small = c.small.as_ref().map_or(0.0, |s| 5.0 + width(s, small_ty));
     let mark = if c.stock {
-        5.0 + width(STOCK, Type::SMALL)
+        5.0 + width(t(STOCK), Type::SMALL)
     } else {
         0.0
     };
@@ -472,7 +473,7 @@ impl RenderOnce for Plates {
                 let words = Pressed::new(Type::SMALL, lw + 5.0, widths[i] - 24.0, down, scale);
                 let top = label_top(choice, tall) + Type::BODY.beside(Type::SMALL, scale);
                 one = one.child(
-                    text(STOCK, words.ty, fade.ink(col(GREY)))
+                    text(t(STOCK), words.ty, fade.ink(col(GREY)))
                         .absolute()
                         .left(z(12.0 + words.left))
                         .at(top + words.down),
