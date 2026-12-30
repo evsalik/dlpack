@@ -936,4 +936,75 @@ mod tests {
         assert!(check_stale(&root, &root).1.is_some());
         std::fs::remove_dir_all(root).unwrap();
     }
+
+    #[test]
+    fn a_name_that_is_nearly_a_mod_number_is_not_one() {
+        for name in [
+            "pak07-dir.vpk",
+            "lak07_dir.vpk",
+            "pak07_dir.txt",
+            "pak0a_dir.vpk",
+            "pak07_abc.vpk",
+        ] {
+            assert_eq!(slot_number(name), -1, "{name}");
+        }
+    }
+
+    #[test]
+    fn a_mod_moves_below_its_number_when_that_is_the_nearest_free_one() {
+        let pack = std::collections::HashSet::from([6]);
+        let taken: std::collections::HashSet<i32> = (40..=49).collect();
+        assert_eq!(free_slot(5, &pack, &taken), Some(4));
+    }
+
+    #[test]
+    fn nothing_is_outdated_without_the_list_or_without_the_games_file() {
+        let root = std::env::temp_dir().join(format!("dlpack-no-base-{}", std::process::id()));
+        std::fs::create_dir_all(&root).unwrap();
+        // a list, no game file
+        std::fs::write(root.join("basecrc.txt"), "m.vpk\td/a.txt\t1\n").unwrap();
+        let (stale, error) = check_stale(&root, &root);
+        assert_eq!((stale.iter().count(), error), (0, None));
+        // a game file that cannot be read, no list: it is not even opened
+        std::fs::write(root.join("pak01_dir.vpk"), b"not a vpk").unwrap();
+        std::fs::write(root.join("basecrc.txt"), "").unwrap();
+        let (stale, error) = check_stale(&root, &root);
+        assert_eq!((stale.iter().count(), error), (0, None));
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn a_players_mod_on_a_lower_number_than_the_packs_wins() {
+        let root = std::env::temp_dir().join(format!("dlpack-wins-{}", std::process::id()));
+        let (pack, addons) = (root.join("pack"), root.join("addons"));
+        std::fs::create_dir_all(pack.join("addons")).unwrap();
+        std::fs::create_dir_all(&addons).unwrap();
+        let vpk = |names: &[&str]| {
+            let entries: Vec<_> = names
+                .iter()
+                .map(|n| ("vmat_c", "materials", *n, &b""[..], &b"x"[..]))
+                .collect();
+            make(2, false, &entries)
+        };
+        std::fs::write(pack.join("addons/pak07_dir.vpk"), vpk(&["a", "b", "c"])).unwrap();
+        std::fs::write(addons.join("pak05_dir.vpk"), vpk(&["a", "p", "q", "r"])).unwrap();
+        let manifest = json!({"mods": [{"file": "pak07_dir.vpk", "name": "Seven", "default": true}]});
+        let paths = pack_mod_paths(&manifest, &pack);
+        let scan = scan_addons(&addons, &manifest, &pack, &paths).unwrap();
+        let mods = ModEntry::all(&manifest);
+        let plan = plan_addons(&scan, &manifest, &mods, &CiMap::new(), &addons, &paths);
+        assert_eq!(plan.foreign[0].new_slot, 5);
+        assert!(plan.foreign[0].conflicts[0].yours_wins);
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn a_mods_label_and_kind_say_what_it_changes() {
+        assert_eq!(mod_label(["scripts/abilities.vdata_c"]), "game data, 1 file");
+        assert_eq!(
+            mod_label(["models/heroes_wip/_prefabs/a.vmdl_c"]),
+            "models, 1 file"
+        );
+        assert_eq!(mod_kind(["materials/a", "sounds/b"]).mod_type, "Skin + sound");
+    }
 }
