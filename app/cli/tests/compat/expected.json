@@ -1,0 +1,29 @@
+{
+  "about": "What is meant to meet. same_file: two mods hold one path, the lower number wins. reaches: a file of one mod points at a file another mod replaces; needs=true: it is broken without it. options: two controls that are meant to change each other. look=true: only the game can show that it looks right. An entry that stops happening fails the test.",
+  "same_file": [
+    {"first": "pak01", "second": "pak02", "path": "panorama/styles/hud_event_indicator.vcss_c", "why": "Bigger damage numbers is built on HUD++'s stylesheet and wins", "look": true},
+    {"first": "pak05", "second": "pak13", "path": "particles/environmental/street_light_glow_", "why": "Brighter lighting keeps its two street light glows", "look": true},
+    {"first": "pak06", "second": "pak13", "path": "particles/", "why": "No camera shake empties shake effects that Particle Pruning also carries", "look": true},
+    {"first": "pak09", "second": "pak13", "path": "particles/generic/spirit_orb_ambient_model.vpcf_c", "why": "The smooth soul orb glow goes before Particle Pruning's copy", "look": true}
+  ],
+  "reaches": [
+    {"from": "map:sol_lowdetail", "to": "pak04", "path": "", "needs": true, "why": "Sol's low detail materials use the low detail map's textures"},
+    {"from": "pak01", "to": "pak97", "path": "panorama/styles/citadel_base_styles.vcss_c", "why": "Valve's base styles, with the blur taken out"},
+    {"from": "pak02", "to": "pak97", "path": "panorama/styles/citadel_base_styles.vcss_c", "why": "Valve's base styles, with the blur taken out"},
+    {"from": "pak10", "to": "pak97", "path": "panorama/styles/citadel_base_styles.vcss_c", "why": "Valve's base styles, with the blur taken out"},
+    {"from": "pak10", "to": "pak02", "path": "panorama/styles/unit_status_icons.vcss_c", "why": "HUD++'s unit status icons under the flat bars", "look": true},
+    {"from": "pak13", "to": "pak06", "path": "particles/abilities/shieldguy/", "why": "An effect starts a shake that No camera shake empties"},
+    {"from": "pak26", "to": "pak04", "path": "models/props_gameplay/sinners_sacrifice_vault/materials/", "why": "The Sinner's Sacrifice model takes the low detail materials", "look": true},
+    {"from": "pak26", "to": "pak13", "path": "particles/environment/spirit_orb_vault_", "why": "The Sinner's Sacrifice model takes the pruned effects"},
+    {"from": "pak27", "to": "pak04", "path": "models/props_structures/materials/teleporter_box", "why": "The teleporter model takes the low detail materials", "look": true}
+  ],
+  "options": [
+    {"a": "lighting", "b": "hideoutFix", "line": "video setting.lb_enable_", "why": "Project Sol needs the live lights on either way"},
+    {"a": "lighting", "b": "lowDetail=off", "line": "map ", "why": "The low detail materials go into Sol's maps only with the low detail map"},
+    {"a": "lighting", "b": "lowDetail=off", "line": "mod pak04", "why": "No low detail map to take Sol's shared files out of"},
+    {"a": "lighting", "b": "snow", "line": "mod pak04", "why": "Under Sol the ground keeps its snow"},
+    {"a": "lowDetail=off", "b": "snow", "line": "mod pak04", "why": "No low detail map, so no snow choice"},
+    {"a": "pak03=off", "b": "width", "line": "mod pak03", "why": "No outline mod, so no width"},
+    {"a": "pak08=off", "b": "flash", "line": "mod pak08", "why": "No flash mod, so no flash choice"}
+  ]
+}
