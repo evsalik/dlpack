@@ -1,4 +1,7 @@
-2.5.0 (new)
+2.6.0 (new)
+- draft
+
+2.5.0 (29 Dec)
 - Installing, updating, undoing and removing are faster
 - "Remove everything" brings back mods of your own that an install switched off, if "Keep your own mods" is on
 - New on the Mods tab: "Hero icons on the minimap", smaller or larger
