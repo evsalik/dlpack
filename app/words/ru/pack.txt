@@ -5,6 +5,9 @@
 QoL	Удобство
 Must-have fixes	Фиксы
 FPS	FPS
+# Places on the Street steam pictures
+Hero behind	За паром
+Close up	Крупный план
 
 # 4:3 menu fixes
 4:3 menu fixes	Фиксы меню для 4:3
@@ -107,7 +110,7 @@ Only restyles the damage numbers.	Меняется только вид цифр 
 # Smooth soul orb glow
 Smooth soul orb glow	Плавные сферы душ
 The glow stays visible at high FPS.	Свечение видно и при высоком FPS.
-Above 60 FPS the game fades out the glow around soul orbs. This keeps it visible at any frame rate and updates it every frame, so orbs stay easy to spot. It is laund_'s Highfps Souls Outline fix, made to work with Particle Pruning.	Выше 60 FPS игра гасит свечение вокруг сфер душ. С модом оно видно при любой частоте кадров и обновляется каждый кадр, так что сферы легко заметить. Это фикс Highfps Souls Outline от laund_, доработанный для Particle Pruning.
+Above 60 FPS the game fades out the glow around soul orbs. This keeps it visible at any frame rate and updates it every frame, so orbs stay easy to spot. It is laund_'s Highfps Souls Outline fix, made to work with Particle Pruning.	Выше 60 FPS игра гасит свечение вокруг сфер душ. Здесь оно видно при любой частоте кадров и обновляется каждый кадр, так что сферы легко заметить. Это фикс Highfps Souls Outline от laund_, доработанный для Particle Pruning.
 Updates the orb glow every frame instead of 60 times a second: a tiny extra cost, too small to measure (estimate).	Свечение сфер обновляется каждый кадр, а не 60 раз в секунду: крошечная лишняя нагрузка, слишком малая для замера (оценка).
 
 # Vindicta scope
@@ -132,13 +135,14 @@ Lights only; no FPS change (checked by the pack author).	Затронут тол
 Particle Pruning	Урезанные частицы
 Warnings stay; glow, smoke and sparks go.	Предупреждения остаются; свечение, дым и искры убраны.
 CompLock's lighter effects: abilities, items and explosions keep their shapes and warnings, but lose glow, smoke, sparks and flashes. The map loses fog, steam and street light glow. Tracers and hits are the game's own, without blood and debris on heroes.	Облегчённые эффекты от CompLock: у способностей, предметов и взрывов остаются формы и предупреждения, но убраны свечение, дым, искры и вспышки. На карте убраны туман, пар и свечение фонарей. Трассеры и попадания как в игре, без крови и обломков на героях.
+CompLock's lighter effects: abilities, items and explosions keep their shapes and warnings, but lose glow, smoke, sparks and flashes. The map loses fog and street light glow. Tracers and hits are the game's own, without blood and debris on heroes.	Облегчённые эффекты от CompLock: у способностей, предметов и взрывов остаются формы и предупреждения, но убраны свечение, дым, искры и вспышки. На карте убраны туман и свечение фонарей. Трассеры и попадания как в игре, без крови и обломков на героях.
 CompLock benchmark (build 6861, Ryzen 7 9800X3D, 1440p low, CPU-bound): +7.7% average, +5.1% 1% lows (stock tracers version, as in this pack).	Замер CompLock (сборка 6861, Ryzen 7 9800X3D, 1440p, низкие настройки, упор в процессор): +7,7% в среднем, +5,1% по 1% low (версия с обычными трассерами, как в этом паке).
 DeadlockPack test, build 6959: +11.4% average (margin 1.1), +11.2% 1% lows (margin 4.5).	Замер DeadlockPack, сборка 6959: +11,4% в среднем (погрешность 1,1), +11,2% по 1% low (погрешность 4,5).
 
 # Sound update cap
 Sound update cap	Реже обновлять звук
 Updates positional sound less often. Not audible.	Позиционный звук обновляется реже. На слух не заметно.
-The game works out where every playing sound comes from on every frame, around 80 at once in a team fight. This does it about 60 times a second for each sound, which saves processor time. New sounds still start at once.	Каждый кадр игра вычисляет, откуда идёт каждый играющий звук, а в командном бою их около 80 сразу. С модом это делается для каждого звука около 60 раз в секунду, что экономит время процессора. Новые звуки по-прежнему начинаются сразу.
+The game works out where every playing sound comes from on every frame, around 80 at once in a team fight. This does it about 60 times a second for each sound, which saves processor time. New sounds still start at once.	Каждый кадр игра вычисляет, откуда идёт каждый играющий звук, а в командном бою их около 80 сразу. Здесь это делается для каждого звука около 60 раз в секунду, что экономит время процессора. Новые звуки по-прежнему начинаются сразу.
 CompLock benchmark (build 6861, Ryzen 7 9800X3D, 1440p low, CPU-bound): +9.7% average, +11.1% 1% lows.	Замер CompLock (сборка 6861, Ryzen 7 9800X3D, 1440p, низкие настройки, упор в процессор): +9,7% в среднем, +11,1% по 1% low.
 DeadlockPack test, build 6959: +12.2% average (margin 1.1), +7.9% 1% lows (margin 4.3).	Замер DeadlockPack, сборка 6959: +12,2% в среднем (погрешность 1,1), +7,9% по 1% low (погрешность 4,3).
 
