@@ -124,7 +124,8 @@ pub(crate) fn keep(model: &mut Model, fx: &mut Vec<Effect>) {
         model.flow.memory.labels.setup = None;
     }
     model.pack.follow(&mut model.s);
-    if !matches!(model.flow.state, State::Ready | State::Failed | State::Done) {
+    let asking = model.flow.risk.is_some();
+    if !asking && !matches!(model.flow.state, State::Ready | State::Failed | State::Done) {
         return;
     }
     let x = model.unsaved();
@@ -373,7 +374,7 @@ pub(crate) fn plan(model: &Model) -> Vec<Block> {
     let link = |act, label: &str| Block::Say(Say::new("", vec![Piece::Link(piece(act, label))]));
     for (n, place) in (0u16..).zip(PLACES) {
         let values: Vec<Piece> = here(model, &now, place)
-            .map(|c| c.chip(cost(model, &c.target)))
+            .map(|c| c.chip(cost(model, &c.target), mark(model, &c.target)))
             .collect();
         if !values.is_empty() {
             let way = piece(Link::Go(n), t("Take me there"));
@@ -390,7 +391,9 @@ pub(crate) fn plan(model: &Model) -> Vec<Block> {
         });
         let old = changed(model, &aside.mine);
         for place in PLACES {
-            let values: Vec<Piece> = here(model, &old, place).map(|c| c.chip(String::new())).collect();
+            let values: Vec<Piece> = here(model, &old, place)
+                .map(|c| c.chip(String::new(), None))
+                .collect();
             if !values.is_empty() {
                 out.push(Block::Say(
                     Say::new(t(place.title(&model.pack)), values).kind(SayKind::Past),
@@ -546,7 +549,7 @@ struct Change {
 
 impl Change {
     /// A value of the list: the name, what is picked, and what that costs.
-    fn chip(&self, fps: String) -> Piece {
+    fn chip(&self, fps: String, warn: Option<String>) -> Piece {
         let name = match self.target {
             // an own mod may have no name but what is in it
             Target::Skins(_) => say::file_name(&self.name),
@@ -556,8 +559,49 @@ impl Change {
         if !fps.is_empty() {
             pieces.push(Piece::Soft(fps));
         }
+        pieces.extend(warn.map(Piece::Warn));
         Piece::chip(pieces)
     }
+}
+
+/// The gold word behind a change, where the pack marks its value.
+fn mark(model: &Model, target: &Target) -> Option<String> {
+    let id = match target {
+        Target::Row(id) => id,
+        Target::Mod(name, _) => name,
+        Target::Skins(_) => return None,
+    };
+    model.gold(&model.s, id)
+}
+
+/// The values that are other than recommended, category by category, but for the rows and mods in `skip`.
+pub(crate) fn others(model: &Model, skip: &[&str]) -> Vec<Block> {
+    let now = changed(model, &model.s);
+    let kept = |c: &&Change| match &c.target {
+        Target::Row(id) => !skip.contains(&id.as_str()),
+        Target::Mod(name, _) => !skip.contains(&name.as_str()),
+        Target::Skins(_) => true,
+    };
+    let mut out = Vec::new();
+    for place in PLACES {
+        let values: Vec<Piece> = here(model, &now, place)
+            .filter(kept)
+            .map(|c| c.chip(cost(model, &c.target), mark(model, &c.target)))
+            .collect();
+        if !values.is_empty() {
+            out.push(Block::Say(Say::new(t(place.title(&model.pack)), values)));
+        }
+    }
+    out
+}
+
+/// What the value picked in a row or for a mod costs or gives against the recommended one, "+6% FPS".
+pub(crate) fn figure(model: &Model, id: &str) -> String {
+    let target = match model.pack.by(id) {
+        Some(_) => Target::Row(id.to_string()),
+        None => Target::Mod(id.to_string(), false),
+    };
+    cost(model, &target)
 }
 
 /// What `x` has other than recommended, one by one: the rows, the mods that are off, the own mods that go, the

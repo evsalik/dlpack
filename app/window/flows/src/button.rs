@@ -55,6 +55,8 @@ impl Scheme {
             State::Getting => Scheme::Quiet,
             State::Installing if main.waits || main.back => Scheme::Quiet,
             State::Installing => Scheme::Writing,
+            // the question before an install, once nothing risky is left in it
+            State::Ask if main.button.gold => Scheme::Gold,
             State::Done | State::Ask | State::Went | State::Nope => Scheme::Grey,
             State::Ready if main.button.spent => Scheme::Spent,
             State::Ready if main.button.again => Scheme::Grey,
@@ -268,6 +270,10 @@ mod tests {
         for state in [State::Done, State::Ask, State::Went, State::Nope] {
             assert_eq!(Scheme::of(&main(state)), Scheme::Grey, "{state:?}");
         }
+        // what the question before an install does goes into the game
+        let mut asked = main(State::Ask);
+        asked.button.gold = true;
+        assert_eq!(Scheme::of(&asked), Scheme::Gold);
         assert_eq!(Scheme::of(&main(State::Installing)), Scheme::Writing);
         assert_eq!(Scheme::of(&main(State::Getting)), Scheme::Quiet);
         let waits = MainView {

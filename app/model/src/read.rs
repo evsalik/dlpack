@@ -171,6 +171,7 @@ impl Pack {
         self.settings.extend(other);
         self.overlap = r.overlap.filter(|x| x.is_finite()).unwrap_or(0.0).clamp(0.0, 1.0);
         self.named_distances(r);
+        self.risky = crate::risk::read(&r.risky);
 
         self.mods = r.mods.iter().map(|m| listed(m, design, &r.old)).collect();
 

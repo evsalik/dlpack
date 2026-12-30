@@ -389,6 +389,14 @@ impl Setter<'_> {
                     };
                     flow.whole(|flow| flow.words(t, grey));
                 }
+                Piece::Warn(t) => {
+                    flow.margin(8.0);
+                    let gold = Style {
+                        ink: Ink::Gold,
+                        ..words
+                    };
+                    flow.whole(|flow| flow.words(t, gold));
+                }
                 Piece::Day(t) => {
                     flow.whole(|flow| flow.piece(t, words, 96.0));
                     flow.gap(APART);

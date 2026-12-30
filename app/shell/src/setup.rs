@@ -697,6 +697,10 @@ impl Session {
                 .filter(|r| r.is_object())
                 .cloned()
                 .unwrap_or_default(),
+            risky: prop(&self.pack.manifest, "risky")
+                .filter(|r| r.is_array())
+                .cloned()
+                .unwrap_or_default(),
             estimate: prop(&self.pack.manifest, "estimate")
                 .filter(|e| e.is_object())
                 .cloned()
@@ -1203,6 +1207,9 @@ pub struct Setup {
     /// The manifest's `rows`: what the pack recommends in the rows that are no mod, or null. The page takes what it
     /// knows of it.
     pub rows: Value,
+    /// The manifest's `risky`: the values the window asks about before they go in. Left out without any.
+    #[serde(skip_serializing_if = "Value::is_null")]
+    pub risky: Value,
     /// The manifest's FPS estimate of the settings, or null.
     pub estimate: Value,
     /// How much of every further gain of the rows of values in "Detail" counts, 0 to 1.

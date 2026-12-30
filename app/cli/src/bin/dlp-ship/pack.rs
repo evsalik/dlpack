@@ -708,6 +708,7 @@ fn check_in(dir: &Path, pack: &Pack) -> Result<Value, String> {
     let gameinfo = gameinfo.unwrap_or_default();
     check_config_gains(&manifest, &gameinfo, &mut problems);
     check_exact(&manifest, &gameinfo, &mut problems);
+    check_risky(&manifest, &mut problems);
     if let Some(sol) = manifest.get("sol") {
         if let Some(path) = sol.get("lowDetail").and_then(Value::as_str) {
             need(path.to_string(), "Project Sol", &mut problems);
@@ -725,6 +726,77 @@ fn check_in(dir: &Path, pack: &Pack) -> Result<Value, String> {
         Ok(manifest)
     } else {
         Err(problems.join("\n"))
+    }
+}
+
+/// The app's own rows that can carry a mark and are no control of the manifest.
+const OWN_ROWS: [&str; 7] = ["farz", "snow", "hide", "flash", "thick", "low", "light"];
+/// Rows whose larger values show more of the game: nothing high is ever marked there.
+const MORE_IS_SEEN: [&str; 4] = ["farz", "far", "smooth", "fxfar"];
+
+/// `risky`: the values the app marks with a gold word and asks about.
+fn check_risky(manifest: &Value, problems: &mut Vec<String>) {
+    let Some(entries) = manifest.get("risky") else {
+        return;
+    };
+    let Some(entries) = entries.as_array() else {
+        problems.push("manifest.json: \"risky\" is a list.".into());
+        return;
+    };
+    for entry in entries {
+        let id = text(entry, "id");
+        let mut wrong = |what: &str| problems.push(format!("risky, {id}: {what}"));
+        let control = quality::controls(manifest)
+            .into_iter()
+            .find(|c| text(c, "id") == id);
+        let module = list(manifest, "mods").into_iter().find(|m| text(m, "name") == id);
+        if control.is_none() && module.is_none() && !OWN_ROWS.contains(&id) {
+            wrong("there is no row or mod of that id.");
+            continue;
+        }
+        let below = entry.get("below").and_then(Value::as_f64);
+        let above = entry.get("above").and_then(Value::as_f64);
+        let is: Vec<&str> = list(entry, "is").iter().filter_map(|v| v.as_str()).collect();
+        let kinds = [below.is_some(), above.is_some(), !is.is_empty()];
+        if kinds.iter().filter(|k| **k).count() != 1 {
+            wrong("one of \"below\", \"above\" (a number) or \"is\" (a list of choices).");
+            continue;
+        }
+        let slider = list(manifest, "exact").into_iter().find(|e| text(e, "id") == id);
+        if (below.is_some() || above.is_some()) && slider.is_none() {
+            wrong("\"below\" and \"above\" need a slider in \"exact\".");
+        }
+        if above.is_some() && MORE_IS_SEEN.contains(&id) {
+            wrong("a larger value shows more there, it is never marked.");
+        }
+        // the recommended value: the draw distance's 6000, a control's default, what a mod is recommended as
+        let recommended = match (control, module) {
+            _ if id == "farz" => Some("6000".to_string()),
+            (Some(c), _) => Some(text(c, "default").to_string()),
+            (None, Some(m)) => m
+                .get("recommended")
+                .and_then(Value::as_bool)
+                .map(|on| if on { "on" } else { "off" }.to_string()),
+            _ => None,
+        };
+        if let Some(r) = recommended {
+            let number = slider
+                .and_then(|s| s.get("at"))
+                .and_then(|at| at.get(&r))
+                .and_then(Value::as_f64);
+            let marked = is.contains(&r.as_str())
+                || number.is_some_and(|n| below.is_some_and(|x| n < x) || above.is_some_and(|x| n > x));
+            if marked {
+                wrong("the recommended value is marked.");
+            }
+        }
+        let fits = |key: &str, most: usize| {
+            let t = text(entry, key);
+            !t.trim().is_empty() && t.chars().count() <= most
+        };
+        if !fits("word", 20) || !fits("tip", 120) {
+            wrong("it needs a \"word\" (at most 20 letters) and a \"tip\" (at most 120).");
+        }
     }
 }
 
@@ -1085,6 +1157,47 @@ mod tests {
         assert_eq!(wrong(json!({"overlap": 0.5})), 0);
         assert_eq!(wrong(json!({"overlap": 1.5})), 1);
         assert_eq!(wrong(json!({"overlap": "0.5"})), 1);
+    }
+
+    #[test]
+    fn a_mark_has_a_shape_the_app_asks_about() {
+        use serde_json::json;
+        let wrong = |mark: Value| {
+            let manifest = json!({
+                "risky": [mark],
+                "mods": [{"name": "Kill sounds", "recommended": false}],
+                "quality": {"controls": [{"id": "far", "default": "off"}]},
+                "exact": [
+                    {"id": "farz", "at": {"6000": 6000}},
+                    {"id": "far", "at": {"half": 0.5, "off": 1}},
+                ],
+            });
+            let mut problems = Vec::new();
+            check_risky(&manifest, &mut problems);
+            problems.len()
+        };
+        let mark = |id: &str, key: &str, v: Value| {
+            let mut m = json!({"id": id, "word": "Barely playable", "tip": "Streets go missing."});
+            m[key] = v;
+            m
+        };
+        assert_eq!(wrong(mark("farz", "below", json!(4500))), 0);
+        assert_eq!(wrong(mark("far", "below", json!(0.8))), 0);
+        assert_eq!(wrong(mark("far", "is", json!(["half"]))), 0);
+        assert_eq!(wrong(mark("Kill sounds", "is", json!(["on"]))), 0);
+        // no such row, no slider, both kinds, a high value, the recommended one
+        assert_eq!(wrong(mark("nothing", "is", json!(["on"]))), 1);
+        assert_eq!(wrong(mark("snow", "below", json!(1))), 1);
+        let mut both = mark("farz", "below", json!(4500));
+        both["is"] = json!(["default"]);
+        assert_eq!(wrong(both), 1);
+        assert_eq!(wrong(mark("farz", "above", json!(9000))), 1);
+        assert_eq!(wrong(mark("farz", "below", json!(6500))), 1);
+        assert_eq!(wrong(mark("far", "is", json!(["off"]))), 1);
+        assert_eq!(wrong(mark("Kill sounds", "is", json!(["off"]))), 1);
+        let mut long = mark("farz", "below", json!(4500));
+        long["word"] = json!("Much too long a word for it");
+        assert_eq!(wrong(long), 1);
     }
 
     #[test]

@@ -340,6 +340,10 @@ impl Model {
                 .find(|o| v.as_ref().is_some_and(|v| o.id.same(v)))
                 .map(told)
                 .or_else(|| self.own_line(d).map(|line| format!(" {line}")));
+            let now = match p.mark(s, &d.id) {
+                Some(mark) => Some(format!(" {}", crate::risk::foot(mark))),
+                None => now,
+            };
             return Hint {
                 text: t(&d.about).to_string(),
                 now: now.unwrap_or_default(),
@@ -371,7 +375,8 @@ impl Model {
         } else {
             t(&d.about).to_string()
         };
-        let text = self.at_knob(d).unwrap_or(text);
+        let marked = p.mark(s, &d.id).map(crate::risk::foot);
+        let text = self.at_knob(d).or(marked).unwrap_or(text);
         let needs = d.needs.as_deref().filter(|_| !p.usable(s, &d.id));
         let now = if let Some(needs) = needs {
             tf!(
@@ -406,6 +411,7 @@ impl Model {
         } else {
             t(&o.tip).to_string()
         };
+        let text = self.pack.mark_of(&d.id, &o.id).map_or(text, crate::risk::foot);
         // a tip that says it itself is not said twice
         let own = if is_stock(d, &o.id) && !says_own(&o.tip) {
             format!(" {}", t(STOCK))

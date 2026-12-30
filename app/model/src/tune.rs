@@ -257,6 +257,9 @@ impl Model {
     /// The sentence of the number of one's own that a row stands at, "24 ms: More in reserve than Normal. ...".
     pub(crate) fn own_line(&self, d: &Setting) -> Option<String> {
         let (exact, n) = self.pack.own_at(&self.s, &d.id)?;
+        if let Some(mark) = self.pack.mark(&self.s, &d.id) {
+            return Some(crate::risk::foot(mark));
+        }
         let sentence = Model::sentence(d, exact, n)?;
         Some(format!("{}: {sentence}", exact.show(n)))
     }

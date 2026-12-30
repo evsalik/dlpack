@@ -40,6 +40,9 @@ fn shown(manifest: &Value) -> BTreeSet<&str> {
     }
     take(&mut out, &manifest["hideoutFix"], &["text", "tip"]);
     take(&mut out, &manifest["bind"], &["label"]);
+    for r in list(&manifest["risky"]) {
+        take(&mut out, r, &["word", "tip"]);
+    }
     for g in list(&manifest["configGains"]) {
         take(&mut out, g, &["name"]);
     }

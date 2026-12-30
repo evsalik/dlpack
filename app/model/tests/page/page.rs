@@ -743,7 +743,7 @@ impl Page {
                 Block::Facts { parts, .. } => out.extend(parts.iter().map(|p| words_of(p))),
                 Block::Gain(gain) => out.extend(gain_lines(&gain)),
                 Block::Switch(row) => out.push(format!("{} {}", row.label, row.note)),
-                Block::Mine(_) => unreachable!("not in the page's form"),
+                Block::Mine(_) | Block::Risk(_) => unreachable!("not in the page's form"),
                 Block::Log { rows, .. } => {
                     let name = |r: &flow::Say| format!("{} {}", r.name, r.mark.as_deref().unwrap_or(""));
                     out.extend(rows.iter().map(|r| line(name(r).trim(), words_of(&r.body))));

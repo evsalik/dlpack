@@ -13,6 +13,7 @@ mod intro;
 pub mod lines;
 mod panel;
 mod para;
+mod risk;
 
 pub use bar::slice;
 pub use button::{BUTTON_HEIGHT, BUTTON_WIDTH, GO, Go, OnAction};

@@ -18,7 +18,7 @@ use crate::state::{Key, Kit};
 use crate::text::{Type, text};
 use crate::theme::{
     ARROW_HOVER, ARROW_PRESSED, ARROW_WORDS, FILL, Fade, INK, MID, OFF_INK, PLATE, PLATE_DOWN, PLATE_OFF,
-    PLATE_OFF_ON_BASE, PLATE_ON_BASE, WHITE, col, col_a, mix, thinned,
+    PLATE_OFF_ON_BASE, PLATE_ON_BASE, PLATE_ON_LIGHT, PRESSED, WHITE, col, col_a, mix, thinned,
 };
 
 const LIT: u64 = 0x1101;
@@ -112,6 +112,7 @@ pub struct Link {
     look: Look,
     off: bool,
     on_base: bool,
+    on_light: bool,
     middle: bool,
     posed: Option<Posed>,
     name: Option<bool>,
@@ -143,6 +144,7 @@ impl Link {
             look: Look::Does(None),
             off: false,
             on_base: false,
+            on_light: false,
             middle: false,
             posed: None,
             name: None,
@@ -183,6 +185,11 @@ impl Link {
     /// It stands on [`crate::BASE`], under the heading or in the title bar: a plate is lower and darker.
     pub fn on_base(mut self) -> Self {
         self.on_base = true;
+        self
+    }
+    /// It stands on a lit row, where the usual plate can't be seen.
+    pub fn on_light(mut self) -> Self {
+        self.on_light = true;
         self
     }
     /// On a plate wider than its words (`min_width`), the words stand in the middle. Without it they start at
@@ -429,8 +436,14 @@ impl RenderOnce for Link {
                 (fade.solid(col(off)), col(OFF_INK), col(OFF_INK))
             }
             Look::Does(_) => {
-                let rest = if self.on_base { PLATE_ON_BASE } else { PLATE };
-                let over = mix(col(rest), col(FILL), hover);
+                let (rest, up) = if self.on_base {
+                    (PLATE_ON_BASE, FILL)
+                } else if self.on_light {
+                    (PLATE_ON_LIGHT, PRESSED)
+                } else {
+                    (PLATE, FILL)
+                };
+                let over = mix(col(rest), col(up), hover);
                 let plate = mix(over, col(PLATE_DOWN), press);
                 let words = mix(col(INK), col(WHITE), hover.max(press));
                 let sign = mix(col(MID), col(INK), hover.max(press));

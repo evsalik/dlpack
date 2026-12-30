@@ -6,7 +6,9 @@ mod install;
 mod words;
 
 pub(crate) use first::{fetch_mods, fetched};
-pub(crate) use install::{full_due, game_closed, game_runs, hold, installed, step, still, title_due};
+pub(crate) use install::{
+    full_due, game_closed, game_runs, hold, install, installed, step, still, title_due,
+};
 pub(crate) use words::{changes, words};
 
 use super::engine::Reply;
@@ -200,13 +202,18 @@ pub(crate) fn go(model: &mut Model, fx: &mut Vec<Effect>) {
     let problem = start.first.as_ref().is_some_and(|f| f.problem.is_some());
     match model.flow.state {
         State::Ready if problem => fetch_mods(model, fx),
-        State::Ready | State::Failed => install::install(model, fx),
+        State::Ready | State::Failed => {
+            if !super::risk::ask(model, fx) {
+                install::install(model, fx);
+            }
+        }
         State::Nonet => fetch_mods(model, fx),
         State::Lost => fx.push(Effect::ChooseFolder),
         State::Done | State::Went if model.flow.now < model.flow.start.close_from => {
             model.flow.start.close_from = model.flow.now + CLOSE_QUIET;
         }
         State::Done | State::Went => fx.push(Effect::Close),
+        State::Ask if model.flow.risk.is_some() => super::risk::go(model, fx),
         State::Ask => back::go_back(model, fx),
         State::Nope => {
             if let Some(what) = model.flow.back.ask.as_ref().map(|a| a.what) {

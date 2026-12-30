@@ -47,6 +47,8 @@ pub enum Piece {
     Line(Vec<Piece>),
     /// A day and time in a list of backups ("24 Dec, 03:12").
     Day(String),
+    /// Mustard words behind a value that is highly not recommended ("Barely playable").
+    Warn(String),
     /// The line ends here.
     Break,
 }
@@ -111,6 +113,13 @@ fn put(pieces: &[Piece], out: &mut String) {
         let from = out.len();
         match p {
             Piece::Text(t) | Piece::Strong(t) | Piece::Soft(t) | Piece::Tick(t) | Piece::Day(t) => {
+                out.push_str(t)
+            }
+            Piece::Warn(t) => {
+                // it stands apart on the screen
+                if out.chars().next_back().is_some_and(|c| !c.is_whitespace()) {
+                    out.push(' ');
+                }
                 out.push_str(t)
             }
             Piece::Link(l) => out.push_str(&l.label),
@@ -196,6 +205,8 @@ pub enum Block {
         link: Option<LinkPiece>,
     },
     Say(Say),
+    /// A value that is highly not recommended, in the question before an install.
+    Risk(RiskRow),
     /// One line of a changelog, as the news after an update lists them.
     Item(String),
     /// The switch "Only my changes" over "Full list", with the words on its left.
@@ -220,6 +231,25 @@ pub enum Block {
         #[serde(skip_serializing_if = "Option::is_none")]
         more: Option<LinkPiece>,
     },
+}
+
+/// The lit row of the question before an install.
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Default)]
+pub struct RiskRow {
+    /// Which row of the question: `Link::Rec` of it takes the recommended value, or the marked one again.
+    pub n: u16,
+    pub name: String,
+    pub value: String,
+    /// "+6% FPS", "" for none.
+    pub fps: String,
+    /// The mustard word, "As recommended" once the recommended value is picked.
+    pub word: String,
+    /// The sentence under it.
+    pub text: String,
+    /// "Use 6000", "Back to 3500". "" where the pack recommends nothing there.
+    pub plate: String,
+    /// The recommended value is picked: the row is not lit.
+    pub calm: bool,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]

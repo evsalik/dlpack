@@ -306,11 +306,7 @@ fn settings() -> Vec<Setting> {
                 opt(3, "3", "A bit sharper, still below the game's Low."),
                 opt(2, "2", "The game's Low. Skins and signs clearly sharper."),
                 opt(1, "1", "The game's Medium. Much more video memory."),
-                opt(
-                    0,
-                    "0 highest",
-                    "Sharpest. Some 8 GB cards lose FPS after about 20 minutes.",
-                ),
+                opt(0, "0 highest", "Sharpest. Skins, props and signs at full detail."),
             ],
         )
         .rec(4)
@@ -628,6 +624,7 @@ impl Pack {
                 farz: 2.0,
                 ext: 1.0,
             },
+            risky: Vec::new(),
             overlap: 0.0,
             figures: Vec::new(),
             elsewhere: Vec::new(),

@@ -83,7 +83,7 @@ pub(crate) fn installing(model: &mut Model, fx: &mut Vec<Effect>) {
 }
 
 /// The big button says "Install", or "Try again" after an install that failed.
-pub(super) fn install(model: &mut Model, fx: &mut Vec<Effect>) {
+pub(crate) fn install(model: &mut Model, fx: &mut Vec<Effect>) {
     let from = model.ui.open;
     installing(model, fx);
     let start = &mut model.flow.start;

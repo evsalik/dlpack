@@ -136,7 +136,12 @@ fn put_words(pieces: &[Piece], apart: bool, together: bool, parts: &mut Vec<Part
         let part = parts.len();
         let glued = together && i > 0;
         match piece {
-            Piece::Text(t) | Piece::Strong(t) | Piece::Soft(t) | Piece::Day(t) | Piece::Tick(t) => {
+            Piece::Text(t)
+            | Piece::Strong(t)
+            | Piece::Soft(t)
+            | Piece::Day(t)
+            | Piece::Warn(t)
+            | Piece::Tick(t) => {
                 let tick = matches!(piece, Piece::Tick(_));
                 parts.push(if tick { Part::Tick } else { Part::Words });
                 space |= t.starts_with(char::is_whitespace);

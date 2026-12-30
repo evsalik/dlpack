@@ -163,7 +163,7 @@ A bit sharper, still below the game's Low.	Чуть чётче, но всё ещ
 The game's Low. Skins and signs clearly sharper.	Игровое «Низкое». Скины и вывески заметно чётче.
 The game's Medium. Much more video memory.	Игровое «Среднее». Видеопамяти нужно намного больше.
 0 highest	0, максимум
-Sharpest. Some 8 GB cards lose FPS after about 20 minutes.	Самые чёткие. Некоторые карты на 8 ГБ теряют FPS минут через 20.
+Sharpest. Skins, props and signs at full detail.	Самые чёткие. Облики, предметы и вывески в полной детализации.
 Filtering	Фильтрация
 How sharp floors and walls stay at a distance.	Насколько чёткими остаются полы и стены вдали.
 Bilinear	Билинейная
@@ -313,3 +313,14 @@ Install again	Установить снова
 Extras	Дополнения
 # Project Sol keeps the snow
 With Project Sol the snow stays on the ground.	С Project Sol снег остаётся лежать.
+# the question before a marked value goes in
+Install it like this?	Установить так?
+Highly not recommended	Крайне не рекомендуем
+{word}: {tip} Highly not recommended.	{word}: {tip} Крайне не рекомендуем.
+Install anyway	Всё равно установить
+Use {value}	Вернуть {value}
+Back to {value}	Снова {value}
+As recommended	Как рекомендуем
+Nothing risky left	Риска больше нет
+This install also changes	Эта установка также изменит
+Also other than recommended	Ещё отличается от рекомендуемого
