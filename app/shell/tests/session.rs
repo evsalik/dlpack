@@ -4086,6 +4086,24 @@ mod hero_icons {
     }
 }
 
+#[test]
+fn a_field_of_view_picked_over_the_players_own_is_written() {
+    need_pack!();
+    let _turn = turn();
+    let pc = Pc::new("picked-ratio");
+    let own = STOCK_GI.replace("\t\t\"fps_max\"", "\t\tr_aspectratio \"1.9\"\r\n\t\t\"fps_max\"");
+    put(&pc.citadel().join("gameinfo.gi"), own);
+    let mut session = pc.session();
+    let mut c = choices(&kept(session.setup("test")));
+    assert_eq!(c.fov, 1.9);
+    c.fov = 2.2;
+    installed(&mut session, &c);
+    let text = std::fs::read_to_string(pc.citadel().join("gameinfo.gi")).unwrap();
+    let ratio = "r_aspectratio".to_string();
+    let got = gameinfo::values(Some(&text), std::slice::from_ref(&ratio));
+    assert_eq!(got.get(&ratio).map(String::as_str), Some("2.2"));
+}
+
 #[cfg(not(feature = "practice-only"))]
 #[path = "session/less.rs"]
 mod less;

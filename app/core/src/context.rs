@@ -482,3 +482,50 @@ mod held_tests {
         std::fs::remove_dir_all(root).unwrap();
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::time::Duration;
+
+    #[test]
+    fn only_settings_newer_than_the_steam_folders_copy_are_carried_over() {
+        let root = std::env::temp_dir().join(format!("dlpack-carry-{}", std::process::id()));
+        let (citadel, user) = (root.join("citadel"), root.join("userdata"));
+        std::fs::create_dir_all(citadel.join("cfg")).unwrap();
+        std::fs::create_dir_all(&user).unwrap();
+        let at = |p: PathBuf, seconds: u64| {
+            std::fs::write(&p, "x").unwrap();
+            let time = SystemTime::UNIX_EPOCH + Duration::from_secs(1_000_000 + seconds);
+            std::fs::File::options()
+                .write(true)
+                .open(&p)
+                .unwrap()
+                .set_modified(time)
+                .unwrap();
+        };
+        // newer in the game folder, older there, of the same age, only there, and no settings file
+        for (name, there, here) in [
+            ("machine_convars.vcfg", 20, Some(10)),
+            ("user_keys_1_slot0.vcfg", 10, Some(20)),
+            ("user_keys_2_slot0.vcfg", 10, Some(10)),
+            ("user_convars_1_slot0.vcfg", 10, None),
+            ("video.txt", 20, None),
+        ] {
+            at(citadel.join("cfg").join(name), there);
+            if let Some(here) = here {
+                at(user.join(name), here);
+            }
+        }
+        let videos = [user.join("video.txt")];
+        let mut names: Vec<String> = settings_carry("UserSettingsPathID USRLOCAL", &citadel, &videos)
+            .into_iter()
+            .map(|c| c.name)
+            .collect();
+        names.sort();
+        assert_eq!(names, ["machine_convars.vcfg", "user_convars_1_slot0.vcfg"]);
+        // a game that keeps its settings in the game folder takes nothing across
+        assert!(settings_carry("", &citadel, &videos).is_empty());
+        std::fs::remove_dir_all(root).unwrap();
+    }
+}
