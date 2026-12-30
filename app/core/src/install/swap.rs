@@ -73,6 +73,27 @@ fn rename(from: &Path, to: &Path) -> Result<(), String> {
     std::fs::rename(from, to).map_err(|e| fsops::explain(from, e))
 }
 
+/// Written before the first new file is: should the run be cut off before the list of the change is there, `recover`
+/// knows which files it made. An app that does not know this list takes it for a change that had not begun.
+fn note_staging(root: &Path, changes: &[Change]) -> Result<(), String> {
+    let files: Vec<_> = changes
+        .iter()
+        .filter(|c| !matches!(c.want, Want::Gone))
+        .map(|c| json!({ "path": ps::show(&c.path) }))
+        .collect();
+    fsops::step("staging", root)?;
+    write_list(root, &json!({ "staging": true, "files": files }))
+}
+
+fn write_list(root: &Path, note: &Value) -> Result<(), String> {
+    let list = list_in(root);
+    let temp = beside(&list, NEW);
+    fsops::make_dir(root)?;
+    std::fs::write(&temp, note.to_string()).map_err(|e| fsops::explain(&temp, e))?;
+    settle(&temp)?;
+    std::fs::rename(&temp, &list).map_err(|e| fsops::explain(&list, e))
+}
+
 /// The inner error: the list is there, but nobody knows whether it is on the disk already.
 /// `marks`: of the new files that wait beside their places, while there are any.
 fn note(
@@ -93,13 +114,11 @@ fn note(
         })
         .collect();
     let list = list_in(root);
-    let temp = beside(&list, NEW);
-    fsops::make_dir(root)?;
     fsops::step("list", &list)?;
-    std::fs::write(&temp, json!({ "done": done, "files": files, "backup": run.map(|r| r.0), "undoes": run.is_some_and(|r| r.1) }).to_string())
-        .map_err(|e| fsops::explain(&temp, e))?;
-    settle(&temp)?;
-    std::fs::rename(&temp, &list).map_err(|e| fsops::explain(&list, e))?;
+    write_list(
+        root,
+        &json!({ "done": done, "files": files, "backup": run.map(|r| r.0), "undoes": run.is_some_and(|r| r.1) }),
+    )?;
     Ok(fsops::step("listed", &list).and_then(|()| settle(&list)))
 }
 
@@ -173,6 +192,7 @@ pub fn apply(
     // of the files that have changed places, or were about to: whether nothing was there before
     let mut fresh = Vec::new();
     let result = (|| {
+        note_staging(root, changes)?;
         for c in changes {
             // (also without one in its place: it would go at the end, as if this run had put it there)
             if c.path.parent().is_some_and(|d| d.ends_with("maps")) {
@@ -336,7 +356,7 @@ pub fn below(path: &Path, dir: &Path) -> bool {
 }
 
 /// Finishes a run of `apply` that was cut off: back to how everything was, or, when all files had changed places
-/// already, forward. True when there was one. Never while an install or another run is under way. `game` is the game
+/// already, forward. True when there was one (one that had not moved anything yet is only cleared away: false). Never while an install or another run is under way. `game` is the game
 /// folder, once it is known: when files are out of reach the list waits for them, unless the game is elsewhere now.
 pub fn recover(root: &Path, game: Option<&Path>) -> Result<bool, String> {
     let list = list_in(root);
@@ -347,6 +367,19 @@ pub fn recover(root: &Path, game: Option<&Path>) -> Result<bool, String> {
     let damaged = || format!("{} can't be read.", list.display());
     let text = ps::read_text(&list).ok_or_else(damaged)?;
     let note: Value = serde_json::from_str(&text).map_err(|_| damaged())?;
+    // cut off while the new files were being written: nothing had moved, they only have to go
+    if ps::truthy(ps::prop(&note, "staging")) {
+        let mut all = true;
+        for f in ps::list(ps::prop(&note, "files")) {
+            let path = PathBuf::from(ps::str_of(ps::prop(f, "path")));
+            all &= delete(&beside(&path, NEW)).is_ok();
+        }
+        // (one that is held stays on the list, and nobody is kept from anything by it)
+        if all {
+            delete(&list)?;
+        }
+        return Ok(false);
+    }
     let done = ps::truthy(ps::prop(&note, "done"));
     let files: Vec<(PathBuf, &Value)> = ps::list(ps::prop(&note, "files"))
         .into_iter()
@@ -541,6 +574,23 @@ mod tests {
         assert!(failures > 8, "{failures}");
     }
 
+    /// A full disk or a held file: the writing itself fails, with a part of the new file already there.
+    #[test]
+    fn a_write_that_fails_half_way_leaves_no_new_file_and_no_list() {
+        let t = Try::new("half");
+        let before = files(&t.game());
+        let mut changes = t.changes();
+        // the last one, so that the others are all written already
+        changes[3].want = Want::Make(Box::new(|to, _| {
+            std::fs::write(to, "half").map_err(|e| e.to_string())?;
+            Err("There is not enough space on the disk.".into())
+        }));
+        let broken = apply(&t.root.join("backup"), &changes, &mut |_, _| {}, &|| Ok(()), None).unwrap_err();
+        assert_eq!(broken.problems, Vec::<String>::new(), "{}", broken.why);
+        assert_eq!(files(&t.game()), before);
+        assert!(files(&t.root.join("backup")).is_empty());
+    }
+
     #[test]
     fn a_program_that_ends_at_any_step_is_put_right_at_the_next_start() {
         let (mut back, mut forward) = (0, 0);
@@ -554,12 +604,9 @@ mod tests {
                 break;
             }
             assert!(run.is_err());
-            let finished = recover(&t.root.join("backup"), None).unwrap();
-            let mut now = files(&t.game());
-            if !finished {
-                // it had only written beside the files so far
-                now.retain(|p, _| !ps::show(p).ends_with(NEW));
-            }
+            // (also when it had only written beside the files so far: nothing of that stays)
+            recover(&t.root.join("backup"), None).unwrap();
+            let now = files(&t.game());
             if now == before {
                 back += 1;
             } else {
@@ -747,5 +794,38 @@ mod tests {
             assert_eq!(std::fs::read_to_string(&c.path).unwrap(), format!("new {i}"));
             assert_eq!(fsops::read_only(&c.path), i % 3 == 0);
         }
+    }
+
+    /// Ends the program while the new files are being written beside their places: before the list of the change.
+    fn cut_while_writing(t: &Try) {
+        hooks::set(|what, _| {
+            assert!(what != "list", "the program ends");
+            Ok(())
+        });
+        let cut = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| t.run()));
+        hooks::clear();
+        assert!(cut.is_err());
+    }
+
+    #[test]
+    fn what_was_written_before_the_first_move_is_cleared_away_and_nothing_else() {
+        let t = Try::new("staged");
+        let before = files(&t.game());
+        // somebody's own files with names like the app's
+        let own = ["b.dlp_new", "a.dlp_new.txt", "e.dlp_new"].map(|n| t.game().join(n));
+        for path in &own {
+            std::fs::write(path, "mine").unwrap();
+        }
+        cut_while_writing(&t);
+        assert!(unfinished(&t.root.join("backup")));
+        // nothing had moved: there is no run to finish
+        assert!(!recover(&t.root.join("backup"), None).unwrap());
+        assert!(!recover(&t.root.join("backup"), None).unwrap());
+        assert!(!unfinished(&t.root.join("backup")));
+        let mut now = files(&t.game());
+        for path in &own {
+            assert_eq!(now.remove(path).as_deref(), Some(&b"mine"[..]), "{path:?}");
+        }
+        assert_eq!(now, before);
     }
 }

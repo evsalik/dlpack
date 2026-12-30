@@ -534,6 +534,34 @@ mod tests {
         std::fs::remove_dir_all(root).unwrap();
     }
 
+    /// While one window writes the new files beside their places, another one that opens leaves them alone.
+    #[test]
+    fn what_another_window_is_writing_is_left_alone() {
+        let _turn = turn();
+        let (root, s) = session("two-windows");
+        let gameinfo = s.ctx.as_ref().unwrap().gameinfo_path.clone();
+        let temp = gameinfo.with_file_name("gameinfo.gi.dlp_new");
+        std::fs::write(&temp, "new").unwrap();
+        let name = match journal::this_pc().as_str() {
+            "" => "unfinished.json".into(),
+            pc => format!("unfinished {pc}.json"),
+        };
+        std::fs::create_dir_all(&s.env.backup_root).unwrap();
+        let text = json!({ "staging": true, "files": [{ "path": gameinfo }] });
+        std::fs::write(s.env.backup_root.join(name), text.to_string()).unwrap();
+        let Ok(other) = run::lock() else {
+            panic!("the lock");
+        };
+        at_start(&s, &|| false);
+        assert!(temp.is_file());
+        drop(other);
+        at_start(&s, &|| false);
+        assert!(!temp.exists() && gameinfo.is_file() && !back::unfinished(&s.env));
+        let log = std::fs::read_to_string(root.join("backup").join(LOG_NAME)).unwrap_or_default();
+        assert!(!log.contains("had been cut off"), "{log}");
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
     fn run(s: &mut Session, work: impl FnOnce(&Session) -> Went) -> Reply {
         let work = Box::new(|s: &Session, _: &mut dyn FnMut(Step)| work(s));
         go(s, UNDO, &|| false, &mut |_| {}, work, &|_, _| {})
