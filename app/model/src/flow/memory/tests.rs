@@ -39,6 +39,7 @@ fn own_rows(pack: &mut Pack, setup: &Setup) -> Option<Picks> {
         fps: None,
         cost: None,
         measured: false,
+        end: false,
     };
     let mut c = setup.choices.clone()?;
     let mut switches = Vec::new();

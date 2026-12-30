@@ -39,18 +39,6 @@ impl Figure {
     }
 }
 
-/// The figure of a value between named choices, percent: the smaller of its two neighbours' figures, so that it never
-/// promises too much. A neighbour without one counts as nothing. None where neither has one. The window's model keeps
-/// the same rule: the two must agree to the last digit.
-pub fn between_neighbours(neighbours: &[Option<f64>]) -> Option<f64> {
-    neighbours.iter().any(Option::is_some).then(|| {
-        neighbours
-            .iter()
-            .map(|f| f.unwrap_or(0.0))
-            .fold(f64::INFINITY, f64::min)
-    })
-}
-
 /// Every mod with a figure and its average, percent, in the pack's order. The page makes the same sum of the ones
 /// that are picked as `InGame::factor` makes of the ones in the game.
 pub fn averages(manifest: &Value) -> Vec<(String, f64)> {
@@ -82,6 +70,10 @@ pub struct InGame {
     /// What the pack's settings give the 1% lows, percent. None as well when a setting is not as the pack has it:
     /// that has only a figure for the average.
     pub settings_low: Option<f64>,
+    /// What each row of values in "Detail" gains against the pack's value, percent. Their gains overlap.
+    pub overlapping: Vec<f64>,
+    /// How much of every further such gain counts, 0 to 1: the pack's `overlap`.
+    pub overlap: f64,
     pub mods: Vec<Loaded>,
 }
 
@@ -89,7 +81,8 @@ impl InGame {
     /// What the settings gain together, percent.
     fn settings_total(&self) -> f64 {
         let known = self.settings.iter().filter_map(|s| s.1);
-        100.0 * (known.fold(1.0, |f, x| f * (1.0 + x / 100.0)) - 1.0)
+        let product = known.fold(1.0, |f, x| f * (1.0 + x / 100.0));
+        100.0 * (product * overlap_correction(&self.overlapping, self.overlap) - 1.0)
     }
 
     /// The same as the one row "Settings" shows it.
@@ -126,6 +119,20 @@ impl InGame {
             f * (1.0 + x.low.unwrap_or(x.average) / 100.0)
         }))
     }
+}
+
+/// What to multiply the plain product with, where `gains` overlap: the largest counts in full, every further one by
+/// the share `overlap`. Costs stay as they are. The window's model keeps the same rule.
+pub fn overlap_correction(gains: &[f64], overlap: f64) -> f64 {
+    let mut up: Vec<f64> = gains
+        .iter()
+        .filter(|g| **g > 0.0)
+        .map(|g| 1.0 + g / 100.0)
+        .collect();
+    up.sort_by(f64::total_cmp);
+    let Some(largest) = up.pop() else { return 1.0 };
+    let all: f64 = up.iter().product::<f64>();
+    largest * all.powf(overlap.clamp(0.0, 1.0)) / (largest * all)
 }
 
 /// What the finished screen reads.

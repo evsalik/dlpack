@@ -138,11 +138,23 @@ impl Draw<'_> {
                         if stop.named { label } else { label.unnamed() }
                     }))
                     .labels_hidden(refused.is_some())
+                    // the number of a name is caught when the drag comes near it
+                    .catching(
+                        tune.stops
+                            .iter()
+                            .filter(|stop| stop.named && stop.place < tune.places)
+                            .map(|stop| stop.place),
+                    )
                     .fade(fade);
                 if tune.last {
                     slider = slider.apart(tune.span as f32);
                 }
-                let best = tune.marks.best.as_ref().map(|best| Best::At(best.from as f32));
+                // a recommended range is a stretch under the track
+                let best = tune.marks.best.as_ref().map(|best| match best.to {
+                    Some(to) => Best::Range(best.from as f32, to as f32),
+                    // the slider itself hides the dot under its knob
+                    None => Best::At(best.from as f32),
+                });
                 slider = slider.best(best).in_game(tune.marks.ring.map(|at| at as f32));
                 if let Some(said) = said {
                     slider = slider.described(said);

@@ -7,7 +7,7 @@ use crate::pc::{Pc, turn};
 use crate::update::app;
 use dlpack_engine::{Ask, Desk};
 use dlpack_model::flow::{Act, Link};
-use dlpack_model::view::{Control, Panel, RowKey, SliderView};
+use dlpack_model::view::{Control, Panel, RowKey, TuneView};
 use dlpack_model::{Action, State};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
@@ -192,12 +192,13 @@ fn a_pack_that_comes_during_an_install_is_taken_into_use_after_it() {
     assert!(packs == ("1.1.0", "1.0.0"), "{packs:?}");
 }
 
-fn voices(window: &Window) -> SliderView {
+/// The drawer of the hero voices.
+fn voices(window: &Window) -> TuneView {
     let rows = window.desk.view().rows.expect("a tab is open").rows;
     let key = RowKey::Setting("voice".into());
     match rows.into_iter().find(|r| r.key == key).expect("the row").control {
-        Control::Slider(view) => view,
-        _ => panic!("no slider"),
+        Control::Choice(view) => *view.tune.expect("a drawer"),
+        _ => panic!("no row of choices"),
     }
 }
 
@@ -211,9 +212,9 @@ fn the_packs_finer_voices_and_stretch_reach_the_window() {
     let mut window = Window::started(pc.with_pack());
     assert!(window.desk.model().pack.by("farz").unwrap().exact.is_some());
     window.desk.act(Action::Toggle(Panel::Sound));
-    let entry = voices(&window).entry.expect("a box");
-    assert_eq!((entry.min, entry.max), (25.0, 100.0));
-    assert_eq!(voices(&window).steps, 16);
+    let drawer = voices(&window);
+    assert_eq!((drawer.min, drawer.max), (25.0, 100.0));
+    assert_eq!(drawer.places, 16);
     let mut shown = Vec::new();
     for step in 0..16 {
         let id = "voice".into();

@@ -256,16 +256,11 @@ fn a_dropped_pack_leaves_no_marks() {
             let name = &row.name;
             assert!(!row.notes.iter().any(|n| n.kind == NoteKind::New), "{name}");
             assert!(!hint(row).contains("In your game"), "{name}: {}", hint(row));
-            match &row.control {
-                Control::Choice(c) => {
-                    for o in &c.options {
-                        assert!(!o.in_game, "{name}: {}", o.label);
-                        assert!(!o.hint.line().contains("In your game"), "{name}: {}", o.label);
-                    }
+            if let Control::Choice(c) = &row.control {
+                for o in &c.options {
+                    assert!(!o.in_game, "{name}: {}", o.label);
+                    assert!(!o.hint.line().contains("In your game"), "{name}: {}", o.label);
                 }
-                Control::Slider(s) => assert_eq!(s.marks.ring, None, "{name}"),
-                Control::Fov(f) => assert_eq!(f.marks.ring, None, "{name}"),
-                _ => {}
             }
         }
     }

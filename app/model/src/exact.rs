@@ -22,6 +22,12 @@ pub struct Exact {
     pub at: Vec<(String, f64)>,
     /// A choice with no number: one more stop at the right end.
     pub last: Option<String>,
+    /// Measured values that have no name: the number as shown, and the percent against the recommended value.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub gains: Vec<(f64, f64)>,
+    /// A share code counts the places from this number on, those below it behind the end.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub code_from: Option<f64>,
     /// The sentence for a value below the recommended one, `{ms}` for the distance.
     pub less: Option<String>,
     /// The same above it.
@@ -137,6 +143,39 @@ impl Exact {
         (below, above.or(self.last.as_deref()))
     }
 
+    /// The place a share code names for a place of the track.
+    pub fn coded(&self, place: usize) -> usize {
+        match self.code_from.and_then(|n| self.place(n)) {
+            Some(first) if place < first => self.places() - 1 - place,
+            Some(first) => place - first,
+            None => place,
+        }
+    }
+
+    /// The place of the track that a share code names.
+    pub fn decoded(&self, code: usize) -> Option<usize> {
+        let places = self.places();
+        let first = self.code_from.and_then(|n| self.place(n)).unwrap_or(0);
+        (code < places).then(|| match code < places - first {
+            true => code + first,
+            false => places - 1 - code,
+        })
+    }
+
+    /// The named choice that says what a number on neither side of which the row has a sentence of its own is
+    /// like: of the two around it the one further from the recommended value, if that one has a number.
+    pub(crate) fn like(&self, n: f64, recommended: &Rec) -> Option<&str> {
+        let Rec::Is(r) = recommended else { return None };
+        let best = self.named(&r.to_string()).unwrap_or(f64::INFINITY);
+        let (below, above) = self.around(n);
+        let side = match n < best {
+            true => below.or(above),
+            false => above.or(below),
+        };
+        // what a choice without a number says ("Everything is drawn") is not so for any number
+        side.filter(|id| self.last.as_deref() != Some(id))
+    }
+
     /// The sentence that explains a number of one's own: how it differs from the recommended one.
     pub fn sentence(&self, n: f64, recommended: &Rec) -> Option<String> {
         let Rec::Is(r) = recommended else { return None };
@@ -175,6 +214,8 @@ impl Exact {
             unit: text("unit").unwrap_or("").to_string(),
             at: Vec::new(),
             last,
+            gains: Vec::new(),
+            code_from: None,
             less: text("less").map(str::to_string),
             more: text("more").map(str::to_string),
         };
@@ -188,6 +229,15 @@ impl Exact {
             exact.at.push((id.clone(), n));
         }
         exact.at.sort_by(|a, b| a.1.total_cmp(&b.1));
+        for (n, fps) in x.get("gains").and_then(Value::as_object).into_iter().flatten() {
+            if let (Ok(n), Some(fps)) = (n.parse::<f64>(), fps.as_f64())
+                && n >= exact.from
+                && n <= exact.to
+            {
+                exact.gains.push((n, fps));
+            }
+        }
+        exact.code_from = number("codeFrom").filter(|n| exact.place(*n).is_some());
         // what is recommended has to have its place
         let placed = match &d.rec {
             Rec::None => true,

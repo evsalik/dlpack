@@ -240,9 +240,9 @@ fn a_row_without_a_stretch_has_no_arrow(cx: &mut TestAppContext) {
     assert_eq!(names.len(), 1, "{names:?}");
 }
 
-/// With finer steps the hero voices keep their slider and get a box.
+/// With finer steps the hero voices have their plates and the drawer, with a box.
 #[gpui::test]
-fn the_hero_voices_have_a_box_beside_their_slider(cx: &mut TestAppContext) {
+fn the_hero_voices_have_the_drawer_with_its_box(cx: &mut TestAppContext) {
     let (frame, cx) = &mut open(cx);
     let setup = include_str!("../../../model/tests/setups/measured-1080.json");
     let mut setup: serde_json::Value = serde_json::from_str(setup).expect("a setup");
@@ -276,7 +276,8 @@ fn the_hero_voices_have_a_box_beside_their_slider(cx: &mut TestAppContext) {
         kit.run();
     });
     frames(cx);
-    focus("settings-set-voice-slide", cx);
+    focus("settings-set-voice-pick", cx);
+    press("enter", cx);
     press("left tab", cx);
     let number = focused(cx);
     assert_eq!((number.role(), label(&number)), (Role::TextInput, "Hero voices"));

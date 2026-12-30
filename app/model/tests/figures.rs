@@ -81,29 +81,30 @@ fn every_figure_is_the_packs() {
     });
     let graphics = [
         // its three parts together, and one of them is an estimate
-        ("preset qual", "about −9% FPS"),
-        ("textures 0", "−2% FPS"),
-        ("filter a16", "−1.2% FPS"),
+        ("preset qual", "about −9%"),
+        ("textures 0", "−2%"),
+        ("filter a16", "−1%"),
         // the pack says nothing of the middle one, so the window's own stands
-        ("shader med", "about −2% FPS"),
-        ("shader high", "about −6% FPS"),
-        ("farz 6000", "about +4.5% FPS"),
+        ("shader med", "about −2%"),
+        ("shader high", "about −6%"),
+        // the draw distance is shown against the pack's 6000: the game's own costs
+        ("farz default", "−4%"),
         // switches the pack hides something with say a cost and nothing else: not heroes, effects and glow
         ("see-far", "−6% FPS"),
     ];
     assert_eq!(labels(&mut m, Panel::Graphics), those(&graphics));
     let map = [
-        ("light game", "−2% FPS"),
-        ("light brighter", "+2.1% FPS"),
-        ("low", "+1.4% FPS"),
-        ("snow off", "+1.5% FPS"),
+        ("light game", "−2%"),
+        ("light brighter", "+2% FPS"),
+        ("low", "+1% FPS"),
+        ("snow off", "+2%"),
     ];
     assert_eq!(labels(&mut m, Panel::Map), those(&map));
     // the Hideout fix stands with the must-have fixes
     m.apply(Action::Group(Group::Fix));
     let mut fixes = labels(&mut m, Panel::Mods);
     fixes.retain(|(name, _)| name == "hide");
-    assert_eq!(fixes, those(&[("hide", "−1.1% FPS")]));
+    assert_eq!(fixes, those(&[("hide", "−1% FPS")]));
     // the words for a missing figure go where there is one
     let tip = |row: &str, v: &str| {
         let row = m.pack.by(row).unwrap();
@@ -116,13 +117,12 @@ fn every_figure_is_the_packs() {
 fn a_pack_without_figures_leaves_the_windows_own() {
     let mut m = model(bare);
     let graphics = [
-        ("filter a16", "about −1% FPS"),
-        ("shader med", "about −2% FPS"),
-        ("shader high", "about −4% FPS"),
-        ("farz 6000", "about +3% FPS"),
+        ("filter a16", "about −1%"),
+        ("shader med", "about −2%"),
+        ("shader high", "about −4%"),
     ];
     assert_eq!(labels(&mut m, Panel::Graphics), those(&graphics));
-    let map = [("light brighter", "+2.1% FPS"), ("low", "+1.4% FPS")];
+    let map = [("light brighter", "+2% FPS"), ("low", "+1% FPS")];
     assert_eq!(labels(&mut m, Panel::Map), those(&map));
     assert_eq!(heading(&mut m), "Show more (costs FPS)");
 }
@@ -252,10 +252,7 @@ fn a_row_of_three_counts_what_is_picked() {
         .collect();
     assert_eq!(
         far,
-        those(&[
-            ("see-far fewer", "about +3% FPS"),
-            ("see-far on", "about −6% FPS")
-        ])
+        those(&[("see-far fewer", "about +3%"), ("see-far on", "about −6%")])
     );
     assert_eq!(percent(&m), Some(76.18));
     pick(&mut m, "see-far", "fewer");

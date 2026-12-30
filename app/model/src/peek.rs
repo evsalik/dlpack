@@ -148,7 +148,8 @@ impl Model {
         if d.toggle {
             return "off".to_string();
         }
-        if d.see.is_some() {
+        // the game's own stands last among a row of values
+        if d.see.is_some() && !d.detail {
             // a switch with lines of the player's own: the game's own is what "on" shows again
             return "on".to_string();
         }

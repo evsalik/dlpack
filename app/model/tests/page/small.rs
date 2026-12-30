@@ -4,9 +4,8 @@
 //! their place, colours, a click on the slider and the click that leaves a box, the focus (2 and 3), what is
 //! typed into the box of the field of view before it is left.
 
-use crate::page::{Ask, Hear, Page, note, words};
+use crate::page::{Ask, Hear, Page, words};
 use crate::pc::{Who, setup, with};
-use dlpack_model::view::NoteKind;
 use dlpack_model::{Action, Group, Panel, Picks, Side, State};
 use serde_json::{Value, json};
 
@@ -17,7 +16,11 @@ const SIZE: &str = "480 to 16384 only";
 
 /// The notes about a refused number that are on the screen: the row and the words.
 fn refused(p: &Page) -> Vec<(&'static str, String)> {
-    let fov = note(&p.row("fov"), NoteKind::Limits).map(|n| ("fov", n.text));
+    let fov = p
+        .choices("fov")
+        .tune
+        .and_then(|t| t.refused)
+        .map(|text| ("fov", text));
     let size = p.choices("res").size.and_then(|s| s.refused);
     fov.into_iter().chain(size.map(|text| ("res", text))).collect()
 }
@@ -53,7 +56,8 @@ fn a_refused_field_of_view_says_what_is_allowed() {
     }
 }
 
-/// small.js 1 ("with New"): the note stands beside "New" in a row the player's pack did not have.
+/// small.js 1 ("with New"): in a row the player's pack did not have, the note stands in the drawer and "New"
+/// beside the name.
 #[test]
 fn the_note_stands_beside_new() {
     let mut s = setup(Who::Yours);
@@ -63,7 +67,8 @@ fn the_note_stands_beside_new() {
     p.tab(Panel::Graphics);
     assert_eq!(words(&p.row("fov")), "New");
     p.type_fov("103");
-    assert_eq!(words(&p.row("fov")), format!("New, {FOV}"));
+    assert_eq!(words(&p.row("fov")), "New");
+    assert_eq!(refused(&p), [("fov", FOV.to_string())]);
     assert_eq!(p.val("fov"), "2.4", "where a new row starts");
 }
 

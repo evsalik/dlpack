@@ -40,6 +40,7 @@ Deadlock has updated a few of these files since. It still works.	С тех по�
 {from} to {to} only	только с {from} по {to}
 range::{from} to {to}	от {from} до {to}
 about {fps} FPS	≈{fps} FPS
+about {fps}	≈{fps}
 no FPS cost	FPS не стоит
 no FPS gain	FPS не даёт
 # the foot line
@@ -296,8 +297,6 @@ VSync and your FPS limit of {limit} are on, so the gain may not show.	Включ
 {from} to {to}{unit} only	только от {from} до {to}{unit}
 Own	Своё
 , recommended {label}	, рекомендуем: {label}
-{figure} FPS	{figure} FPS
-{from} to {to} FPS	от {from} до {to} FPS
 Where	Где
 How sharp the game looks. Too soft for you? Try Balanced.	Насколько чёткой выглядит игра. Слишком мыльно? Попробуйте «Баланс».
 Leave it on Auto. No effect has been proven.	Оставьте «Авто». Эффект не доказан.

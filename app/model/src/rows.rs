@@ -12,6 +12,7 @@ fn opt(id: impl Into<Val>, label: &str, tip: &str) -> Opt {
         fps: None,
         cost: None,
         measured: false,
+        end: false,
     }
 }
 
@@ -46,6 +47,7 @@ fn row(id: &str, topic: Topic, name: &str, about: &str, opts: Vec<Opt>) -> Setti
         see: None,
         cost: 0.0,
         fps: None,
+        detail: false,
         exact: None,
     }
 }
@@ -376,7 +378,7 @@ fn settings() -> Vec<Setting> {
             "Draw distance",
             "How far away the game still draws.",
             vec![
-                gain("6000", "6000", "The far skyline is not drawn.", "~+3%"),
+                gain("6000", "6000", "The far skyline is not drawn.", ""),
                 opt("default", "Game's own", "Everything is drawn, however far."),
             ],
         )
@@ -626,6 +628,7 @@ impl Pack {
                 farz: 2.0,
                 ext: 1.0,
             },
+            overlap: 0.0,
             figures: Vec::new(),
             elsewhere: Vec::new(),
             source: SOURCE.to_string(),

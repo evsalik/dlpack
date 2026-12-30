@@ -81,14 +81,19 @@ fn the_mark_stays_on_its_choice_when_another_is_picked() {
 }
 
 #[test]
-fn a_slider_says_it_only_on_the_games_own_value() {
+fn the_voices_say_it_on_their_plate() {
     let mut model = model(Panel::Sound, json!([]));
-    assert_eq!(stock_note(&row(&model, "voice")), Some("Deadlock's own value."));
+    let marked = |m: &Model| {
+        let plates = choices(&row(m, "voice"));
+        plates.iter().map(|c| c.0).collect::<Vec<_>>()
+    };
+    assert_eq!(marked(&model), [false, false, false, true]);
+    assert_eq!(stock_note(&row(&model, "voice")), None);
     model.apply(Action::Slide {
         id: "voice".into(),
         step: 1,
     });
-    assert_eq!(stock_note(&row(&model, "voice")), None);
+    assert_eq!(marked(&model), [false, false, false, true]);
 }
 
 /// The values the marked choices stand for in the pack that is here, against Deadlock's: a pack that changes

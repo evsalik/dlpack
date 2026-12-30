@@ -221,6 +221,19 @@ Adds area lights and reflections on rough surfaces. Sol's warm reflections show 
 On	Вкл.
 Small things far away	Мелочи вдали
 Crates, golden statues, troopers and their health bars stay visible about twice as far away.	Ящики, золотые статуи, крипы и их полоски здоровья видны примерно вдвое дальше.
+Effect smoothness	Плавность эффектов
+Effects far away	Эффекты вдали
+Every frame	Каждый кадр
+All	Все
+What looks small on the screen isn't drawn.	Мелкое на экране не рисуется.
+Crates and troopers vanish sooner. Far enemies can vanish too.	Ящики и крипы пропадают раньше. Дальние враги тоже могут пропадать.
+Crates, statues and troopers stay visible farther away.	Ящики, статуи и крипы видны дальше.
+Far buildings are cut off, and enemies behind that line.	Дальние здания обрезаются, враги за этой чертой тоже.
+Effects move with every frame.	Эффекты двигаются каждый кадр.
+Steps a second. Effects can lag behind a fast hero.	Шагов в секунду. Эффекты могут отставать от быстрого героя.
+Steps a second. No difference seen in pictures.	Шагов в секунду. На снимках разницы не видно.
+Every effect is drawn.	Рисуется каждый эффект.
+Effects farther away aren't drawn, an enemy's ability too.	Дальние эффекты не рисуются, способности врагов тоже.
 what looks small on the screen is not drawn. More FPS.	мелкое на экране не рисуется. Больше FPS.
 drawn as far away as in the game itself.	рисуется так же далеко, как в самой игре.
 Full hero models	Полные модели героев

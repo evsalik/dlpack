@@ -6,7 +6,7 @@ use crate::model::Model;
 use crate::pack::Pack;
 use crate::picks::Picks;
 use crate::rules::{number, two_decimals};
-use crate::show::{FOV, SIZE};
+use crate::show::SIZE;
 use crate::val::Val;
 use crate::view::Panel;
 
@@ -282,15 +282,7 @@ pub(crate) fn apply(model: &mut Model, action: Action) -> Vec<Effect> {
             model.s.set("fov", number(&two_decimals(v)));
         }
         Action::FovTyping => model.ui.refused = None,
-        Action::FovTyped(text) => {
-            let v = leading_number(&text.replacen(',', ".", 1));
-            let ok = v >= FOV.0 && v <= FOV.1;
-            // an emptied box just gets its number back
-            model.ui.refused = (!ok && !text.trim().is_empty()).then(|| "fov".to_string());
-            if ok {
-                model.s.set("fov", v);
-            }
-        }
+        Action::FovTyped(text) => model.fov_typed(&text),
         Action::Size { side, text } => {
             model.ui.refused = None;
             let digits: String = text.chars().filter(char::is_ascii_digit).take(5).collect();

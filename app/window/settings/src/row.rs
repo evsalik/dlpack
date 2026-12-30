@@ -142,8 +142,6 @@ impl<'a> Draw<'a> {
                 Some(size) => self.choice_and_size(row, view, size),
                 None => self.choice(row, view),
             },
-            Control::Slider(view) => self.slider(row, view),
-            Control::Fov(view) => self.fov(row, view),
             Control::Aside(words) => self.aside(words),
         }
     }
