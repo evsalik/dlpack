@@ -3496,4 +3496,7 @@ fn another_pcs_graphics_card_in_the_settings_file_is_noticed() {
     assert!(!pc.ctx().card_mismatch);
     pc.env.gpu_ids = vec!["4098:29772".into()];
     assert!(pc.ctx().card_mismatch);
+    // a laptop has two cards: the file may name either
+    pc.env.gpu_ids = vec!["32902:18086".into(), "4318:9860".into()];
+    assert!(!pc.ctx().card_mismatch);
 }
