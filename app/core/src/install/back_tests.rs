@@ -3466,3 +3466,34 @@ fn a_removal_cut_off_half_way_takes_it_back_out_and_brings_it_the_next_time() {
     ok(pc.remove(true));
     off_is_back(&pc);
 }
+
+#[test]
+fn a_gameinfo_of_their_own_without_the_steam_line_keeps_settings_in_the_game_folder() {
+    let pc = Pc::new("in-game-folder");
+    assert!(!pc.ctx().settings_in_game_folder);
+    put(
+        &pc.citadel("gameinfo.gi"),
+        "\"GameInfo\"\n{\n\tGame citadel/addons\n}\n",
+    );
+    assert!(pc.ctx().settings_in_game_folder);
+    put(
+        &pc.citadel("gameinfo.gi"),
+        "\"GameInfo\"\n{\n\tGame citadel/addons\n\t\"UserSettingsPathID\" \"USRLOCAL\"\n}\n",
+    );
+    assert!(!pc.ctx().settings_in_game_folder);
+}
+
+#[test]
+fn another_pcs_graphics_card_in_the_settings_file_is_noticed() {
+    let mut pc = Pc::new("card");
+    put(
+        &pc.video(),
+        "\"video.cfg\"\n{\n\t\"VendorID\"\t\t\"4318\"\n\t\"DeviceID\"\t\t\"9860\"\n}\n",
+    );
+    // the cards of this PC are not known: nothing is held against the file
+    assert!(!pc.ctx().card_mismatch);
+    pc.env.gpu_ids = vec!["4318:9860".into()];
+    assert!(!pc.ctx().card_mismatch);
+    pc.env.gpu_ids = vec!["4098:29772".into()];
+    assert!(pc.ctx().card_mismatch);
+}
