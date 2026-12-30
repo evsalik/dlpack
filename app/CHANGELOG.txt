@@ -1,5 +1,8 @@
 2.6.0 (new)
-- draft
+- Field of view and Hero voices have buttons for common values, and the picked one opens a slider
+- The FPS figure of a setting's value is now the difference from the recommended one, which shows none
+- A number you type while its panel is still opening is no longer lost
+- An undo or a removal that was ended halfway leaves no temporary files behind
 
 2.5.0 (29 Dec)
 - Installing, updating, undoing and removing are faster
