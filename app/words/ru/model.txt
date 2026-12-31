@@ -30,6 +30,7 @@ New: {name}	Новое: {name}
 {name} off	выкл.: {name}
 {name} on	вкл.: {name}
 needs {name}	нужно: {name}
+needs::Low detail map	Упрощённая
 recommended {label}	рекомендуем: {label}
 recommended on	советуем вкл.
 recommended off	советуем выкл.
