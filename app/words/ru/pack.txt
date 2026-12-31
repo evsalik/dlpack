@@ -171,6 +171,21 @@ Bhop timing and strafe guide	Тайминг банни-хопа
 Hop timing sounds and an air strafe needle.	Звуки тайминга прыжков и стрелка для стрейфа в воздухе.
 Grades your bunny hops, short hops and air dashes with a sound and text, and shows a needle for how to steer an air strafe, in matches too. Needs the game's speedometer switched on; the needle also needs a minimap. Options: BHOP TIMING in the Esc menu. No hop sound for scroll wheel jumps. By wouwei (CC BY-NC-ND 4.0).	Оценивает звуком и текстом банни-хопы, короткие прыжки и дэши в воздухе и показывает стрелкой, куда вести стрейф в воздухе, в матчах тоже. Нужен включённый спидометр игры, для стрелки ещё и миникарта. Настройки: BHOP TIMING в меню по Esc. Для прыжков колесом мыши звука нет. Автор: wouwei (CC BY-NC-ND 4.0).
 
+# Release notes of each mod's newest version
+Updated for the new Deadlock build (6956): the Christmas Broker's description shows in Street Brawl's own draft again, as in the game.	Обновлено под новую сборку Deadlock (6956): описание рождественского брокера снова видно в драфте Street Brawl, как в игре.
+Mirage's ultimate: the map opens in the middle of the screen again, as in the game without HUD++.	Ульта Миража: карта снова открывается посередине экрана, как в игре без HUD++.
+Updated for the new Deadlock build (6965): it takes over what the game added when the Christmas Broker closed.	Обновлено под новую сборку Deadlock (6965): перенесено то, что игра добавила после закрытия рождественского брокера.
+Updated for the new Deadlock build (6965): the game's message that the Christmas Broker's stall is closed shows with it on.	Обновлено под новую сборку Deadlock (6965): при включённом моде видно сообщение игры о том, что лавка рождественского брокера закрыта.
+At 4:3 the number stands clear of the charge bar beside it.	На 4:3 число больше не налезает на полоску заряда рядом.
+Rebuilt for the new Deadlock build (6938): the Christmas Broker's shop and messages show correctly with it on.	Пересобрано под новую сборку Deadlock (6938): при включённом моде лавка и сообщения рождественского брокера показываются правильно.
+Brought up to date with Valve's change of 22 December: in very busy fights the quietest sound is the one cut again, as in the game's own file.	Приведено в соответствие с изменением Valve от 22 декабря: в очень плотных боях снова отсекается самый тихий звук, как в самой игре.
+CompLock's lower-detail map: flat, simpler textures and materials for more FPS. Picked with Low detail on the Map card; works with Project Sol.	Упрощённая карта от CompLock: плоские и простые текстуры и материалы ради FPS. Выбирается пунктом «Упрощённая карта» на карточке «Карта»; работает вместе с Project Sol.
+Brighter, clearer map lighting (CompLock). Picked with Lighting on the Map card; not used with Project Sol (both change the same 7 files).	Более яркое и чистое освещение карты (CompLock). Выбирается пунктом «Освещение» на карточке «Карта»; не используется с Project Sol (оба меняют одни и те же 7 файлов).
+Hero voice lines quieter: voice lines, pain and effort sounds and hero pick lines. Pings and the announcer stay as they are. Picked with the Voice lines buttons.	Реплики героев тише: фразы, звуки боли и усилий, реплики при выборе героя. Пинги и диктор остаются как есть. Выбирается кнопками «Войслайны героев».
+Hop timing sounds and an air strafe needle, by wouwei.	Звуки тайминга прыжков и стрелка для стрейфа в воздухе, автор wouwei.
+# 6.12.2, the parry patch
+With Rebuttal the number is right from the start, also on your first parry	С Rebuttal число верное с самого начала, в том числе при первом парри
+
 # Project Sol
 Project Sol	Project Sol
 Sol's current release: a flat blue-white overcast sky on Midtown.	Текущий выпуск Sol: ровное бело-голубое пасмурное небо в центре города.

@@ -3,7 +3,6 @@
 - The FPS figure of a setting's value is now the difference from the recommended one, which shows none
 - A number you type while its panel is still opening is no longer lost
 - An undo or a removal that was ended halfway leaves no temporary files behind
-- In Russian, the notes on a pack update are shown in Russian
 
 2.5.0 (29 Dec)
 - Installing, updating, undoing and removing are faster

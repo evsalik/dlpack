@@ -11,7 +11,7 @@ fn take<'a>(out: &mut BTreeSet<&'a str>, from: &'a Value, keys: &[&str]) {
     out.extend(keys.iter().filter_map(|k| from[*k].as_str()));
 }
 
-/// What the window shows of the manifest. Release notes (`changes`) are left in English.
+/// What the window shows of the manifest. Release notes (`changes`) have a test of their own.
 fn shown(manifest: &Value) -> BTreeSet<&str> {
     let mut out = BTreeSet::new();
     for c in list(&manifest["categories"]) {
@@ -73,6 +73,27 @@ fn every_shown_text_of_the_pack_has_a_russian_line() {
     let missing: Vec<&str> = shown(&manifest)
         .into_iter()
         .filter(|s| !table.contains_key(*s))
+        .collect();
+    assert!(missing.is_empty(), "no Russian line for:\n{}", missing.join("\n"));
+}
+
+/// The release note a player gets with a mod's update is the one of its current version. Older entries stay as
+/// they were written.
+#[test]
+fn every_mod_s_newest_change_line_has_a_russian_line() {
+    let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../pack/manifest.json");
+    let text = std::fs::read_to_string(path).unwrap();
+    let manifest: Value = serde_json::from_str(text.trim_start_matches('\u{feff}')).unwrap();
+    let table: BTreeMap<String, String> = dlpack_words::lines().collect();
+    let missing: Vec<String> = list(&manifest["mods"])
+        .flat_map(|m| {
+            list(&m["changes"])
+                .filter(|c| c["version"] == m["version"])
+                .flat_map(|c| list(&c["lines"]))
+                .filter_map(Value::as_str)
+                .filter(|line| !table.contains_key(*line))
+                .map(|line| format!("{}: {line}", m["name"].as_str().unwrap_or("?")))
+        })
         .collect();
     assert!(missing.is_empty(), "no Russian line for:\n{}", missing.join("\n"));
 }
