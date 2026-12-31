@@ -449,16 +449,22 @@ impl Run<'_> {
 
         // keybinds and settings carried over to the Steam folder
         for c in &plan.carry {
+            // the same bytes: there is nothing to carry, and a copy would only bring the other file's marks with it
+            if backup::same_file(&c.source, &c.target)? {
+                continue;
+            }
             if let Some(dir) = c.target.parent() {
                 fsops::make_dir(dir)?;
             }
-            // the file keeps its own write protection: the copy would give it the one of the file in the game's folder
+            // the file keeps its own write protection, whether the copy goes or not: the copy would give it the one of
+            // the file in the game's folder
             let locked = c.target.is_file().then(|| fsops::read_only(&c.target));
             fsops::clear_read_only(&c.target)?;
-            fsops::copy(&c.source, &c.target)?;
-            if let Some(locked) = locked {
-                fsops::set_read_only(&c.target, locked).map_err(|e| fsops::explain(&c.target, e))?;
-            }
+            let copied = fsops::copy(&c.source, &c.target);
+            let marked = locked.map_or(Ok(()), |locked| {
+                fsops::set_read_only(&c.target, locked).map_err(|e| fsops::explain(&c.target, e))
+            });
+            copied.and(marked)?;
         }
         self.advance(100.0);
 

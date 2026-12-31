@@ -330,10 +330,11 @@ fn put_file_back(target: &Path, copy: Option<&Path>) -> Result<Option<String>, S
     {
         return keep_mark(target, copy).map(|()| None);
     }
-    fsops::clear_read_only(target)?;
     match copy {
         Some(copy) => {
-            fsops::copy(copy, target)?;
+            let locked = target.is_file() && fsops::read_only(target);
+            fsops::clear_read_only(target)?;
+            fsops::copy(copy, target).inspect_err(|_| fsops::relock(target, locked))?;
             keep_mark(target, copy)?;
             Ok((!same_file(copy, target)?)
                 .then(|| format!("{} is not the same as its backup", target.display())))

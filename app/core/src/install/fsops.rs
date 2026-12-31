@@ -38,6 +38,13 @@ pub fn read_only(path: &Path) -> bool {
 }
 
 pub fn set_read_only(path: &Path, on: bool) -> io::Result<()> {
+    // (a step of its own: the program can end while a file's write protection is off)
+    step(if on { "lock" } else { "unlock" }, path).map_err(io::Error::other)?;
+    mark(path, on)
+}
+
+/// `set_read_only` without a step: for `settle`, which runs on several threads.
+fn mark(path: &Path, on: bool) -> io::Result<()> {
     let mut p = fs::metadata(path)?.permissions();
     #[cfg(unix)]
     {
@@ -81,6 +88,23 @@ fn unhide(path: &Path) {
 #[cfg(not(windows))]
 fn unhide(_: &Path) {}
 
+/// A second try on a file that refused a change, with its write protection and its hiding off. The protection is
+/// back on when the change is refused once more.
+fn unprotected<T>(path: &Path, change: impl FnOnce() -> io::Result<T>) -> io::Result<T> {
+    // (asked first: taking the hiding off takes the write protection with it)
+    let locked = read_only(path);
+    unhide(path);
+    let _ = set_read_only(path, false);
+    change().inspect_err(|_| relock(path, locked))
+}
+
+/// The write protection back on a file it was taken off for a change that then did not go.
+pub fn relock(path: &Path, locked: bool) {
+    if locked {
+        let _ = set_read_only(path, true);
+    }
+}
+
 /// `Clear-ReadOnly` (L3808).
 pub fn clear_read_only(path: &Path) -> Result<(), String> {
     if path.is_file() && read_only(path) {
@@ -98,9 +122,7 @@ pub fn remove(path: &Path) -> Result<(), String> {
     }
     fs::remove_file(path).map_err(|e| {
         // (a file that stays keeps its write protection)
-        if locked {
-            let _ = set_read_only(path, true);
-        }
+        relock(path, locked);
         explain(path, e)
     })
 }
@@ -158,15 +180,7 @@ pub fn copy(from: &Path, to: &Path) -> Result<(), String> {
     match fs::copy(from, &to) {
         Ok(_) => {}
         Err(e) if e.kind() == io::ErrorKind::PermissionDenied && to.is_file() => {
-            unhide(&to);
-            let locked = read_only(&to);
-            let _ = set_read_only(&to, false);
-            fs::copy(from, &to).map_err(|e| {
-                if locked {
-                    let _ = set_read_only(&to, true);
-                }
-                failed(e)
-            })?;
+            unprotected(&to, || fs::copy(from, &to)).map_err(failed)?;
         }
         Err(e) => return Err(failed(e)),
     }
@@ -212,14 +226,14 @@ pub fn write(path: &Path, bytes: &[u8]) -> Result<(), String> {
 pub fn settle(path: &Path) -> Result<(), String> {
     let locked = read_only(path);
     if locked {
-        set_read_only(path, false).map_err(|e| explain(path, e))?;
+        mark(path, false).map_err(|e| explain(path, e))?;
     }
     let done = match fs::File::options().write(true).open(path) {
         Ok(f) => f.sync_all().map_err(|e| explain(path, e)),
         Err(_) => Ok(()),
     };
     if locked {
-        set_read_only(path, true).map_err(|e| explain(path, e))?;
+        mark(path, true).map_err(|e| explain(path, e))?;
     }
     done
 }
@@ -268,6 +282,24 @@ mod tests {
         assert_eq!(copy(&a, &root.join("c.txt")).unwrap_err(), says(&a));
         drop(held);
         fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn a_second_try_that_is_refused_leaves_the_write_protection_on() {
+        let file = std::env::temp_dir().join(format!("dlp-again-{}", std::process::id()));
+        fs::write(&file, "a").unwrap();
+        set_read_only(&file, true).unwrap();
+        let refused = unprotected(&file, || -> io::Result<()> {
+            assert!(
+                !read_only(&file),
+                "the second try is made with the protection off"
+            );
+            Err(io::ErrorKind::PermissionDenied.into())
+        });
+        assert!(refused.is_err());
+        assert!(read_only(&file), "after a refused second try");
+        set_read_only(&file, false).unwrap();
+        fs::remove_file(file).unwrap();
     }
 
     #[test]

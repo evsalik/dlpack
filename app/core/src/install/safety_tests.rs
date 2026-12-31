@@ -738,8 +738,14 @@ impl Machine {
             let err = || Err(format!("{what} {} failed", path.display()));
             match how {
                 How::Fail if n == at => err(),
-                // (renaming and deleting need no room, and a full disk can still be read)
-                How::Full if n >= at && !matches!(what, "remove" | "move" | "rmdir" | "close" | "verify") => {
+                // (renaming, deleting and write protection need no room, and a full disk can still be read)
+                How::Full
+                    if n >= at
+                        && !matches!(
+                            what,
+                            "remove" | "move" | "rmdir" | "close" | "verify" | "lock" | "unlock"
+                        ) =>
+                {
                     err()
                 }
                 How::Kill if n == at => panic!("{ENDS}"),
@@ -798,9 +804,9 @@ impl Machine {
 }
 
 fn step_name(what: &str) -> &'static str {
-    const NAMES: [&str; 17] = [
+    const NAMES: [&str; 19] = [
         "begin", "mkdir", "remove", "move", "write", "copy", "verify", "list", "listed", "staging", "settle",
-        "close", "rmdir", "download", "patch", "start", "other",
+        "close", "rmdir", "download", "patch", "start", "lock", "unlock", "other",
     ];
     NAMES.iter().find(|n| **n == what).copied().unwrap_or("other")
 }
@@ -1639,10 +1645,15 @@ fn all_of_it() -> Vec<Mine> {
 
 /// Stops the last run of `ops` at every step in turn, in every way of `ways`, after the runs before it.
 fn every_step(sol: bool, ops: &[Op], ways: &[How]) {
+    every_step_of(all_of_it(), sol, ops, ways);
+}
+
+/// `every_step` on a PC with these files of the player's.
+fn every_step_of(files: Vec<Mine>, sol: bool, ops: &[Op], ways: &[How]) {
     let case = Case {
         sol,
         snow: false,
-        files: all_of_it(),
+        files,
         ops: Vec::new(),
     };
     let m = Machine::new(&case);
@@ -1767,4 +1778,153 @@ fn every_step_of_a_removal_of_all_with_sols_maps() {
         stop: None,
     };
     every_step(true, &[with_sol(FIRST), remove], &EVERY_WAY);
+}
+
+/// The write-protected files of a made-up PC, by their names.
+fn protected(m: &Machine) -> Vec<String> {
+    let locked = m.tree().into_iter().filter(|(_, f)| f.locked);
+    locked.map(|(name, _)| name).collect()
+}
+
+/// The install is taken back and a file can't be written over (another program holds it): it stays write-protected.
+#[test]
+fn a_file_that_cannot_be_put_back_stays_write_protected() {
+    let case = Case {
+        sol: false,
+        snow: false,
+        files: all_of_it(),
+        ops: Vec::new(),
+    };
+    let m = Machine::new(&case);
+    let kept = m.keep();
+    let mut refused = 0;
+    for name in protected(&m) {
+        m.rewind(&kept);
+        let file = m.root.join(&name);
+        let tried = Rc::new(Cell::new(false));
+        let (target, seen, undoing) = (file.clone(), tried.clone(), Cell::new(false));
+        hooks::set(move |what, path| match what {
+            // (what was written can't be checked, so the install is taken back)
+            "verify" => {
+                undoing.set(true);
+                Err("cannot be read".into())
+            }
+            "copy" if undoing.get() && path == target => {
+                seen.set(true);
+                Err("held".into())
+            }
+            _ => Ok(()),
+        });
+        let ran = m.run(FIRST);
+        hooks::clear();
+        if tried.get() {
+            refused += 1;
+            assert!(read_only(&file), "{name} after {ran:?}");
+        }
+    }
+    assert!(refused >= 4, "only {refused} of the files were put back");
+}
+
+/// The same at the next start, after the app was ended: the way back is refused, and the file stays write-protected.
+#[test]
+fn a_way_back_refused_at_the_next_start_leaves_the_write_protection_on() {
+    quiet_planned_ends();
+    let case = Case {
+        sol: false,
+        snow: false,
+        files: all_of_it(),
+        ops: Vec::new(),
+    };
+    let m = Machine::new(&case);
+    let kept = m.keep();
+    let before = m.tree();
+    let mut refused = 0;
+    for name in protected(&m) {
+        m.rewind(&kept);
+        // ended once everything is written
+        hooks::set(|what, _| {
+            if what == "verify" {
+                panic!("{ENDS}");
+            }
+            Ok(())
+        });
+        let ended = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| m.run(FIRST)));
+        hooks::clear();
+        assert!(ended.is_err());
+        // (a mod of the player's that had to move has left its number to one of the pack's, which is writable)
+        if !read_only(&m.root.join(&name)) {
+            continue;
+        }
+        let tried = Rc::new(Cell::new(false));
+        let (new, seen) = (format!("{name}.dlp_new"), tried.clone());
+        hooks::set(move |what, path| {
+            if what == "move" && path.to_string_lossy().replace('\\', "/").ends_with(&new) {
+                seen.set(true);
+                return Err("held".into());
+            }
+            Ok(())
+        });
+        let back = m.start_again();
+        hooks::clear();
+        if tried.get() {
+            refused += 1;
+            assert!(back.is_err(), "{name}");
+            assert!(read_only(&m.root.join(&name)), "{name} after {back:?}");
+            m.start_again().unwrap();
+            same("after the start that can", &m.tree(), &before).unwrap();
+        }
+    }
+    assert!(refused >= 4, "only {refused} of the files were put back");
+}
+
+/// Nothing to carry over, but the file in the game's folder is the newer one and write-protected: the player's copy in
+/// Steam's folder does not become protected with it, wherever the install is ended.
+#[test]
+fn a_protected_file_in_the_game_folder_does_not_protect_the_steam_copy() {
+    let mut files = all_of_it();
+    let steam = format!("{}/user_keys_0_slot0.vcfg", account(1001));
+    let game = format!("{CITADEL}/cfg/user_keys_0_slot0.vcfg");
+    for f in &mut files {
+        if f.path == game {
+            (f.what, f.locked) = (What::Text(4), true);
+        }
+        if f.path == steam {
+            f.locked = false;
+        }
+    }
+    every_step_of(files, false, &[FIRST], &[How::Kill]);
+}
+
+/// A program holds a keybind file in Steam's folder only while it is written over and looked at again: the file stays
+/// write-protected.
+#[cfg(windows)]
+#[test]
+fn a_file_held_for_a_moment_while_carried_over_stays_write_protected() {
+    use std::os::windows::fs::OpenOptionsExt;
+    let case = Case {
+        sol: false,
+        snow: false,
+        files: all_of_it(),
+        ops: Vec::new(),
+    };
+    let m = Machine::new(&case);
+    let target = m.root.join(account(1001)).join("user_keys_0_slot0.vcfg");
+    assert!(read_only(&target));
+    let held: Rc<RefCell<Option<std::fs::File>>> = Default::default();
+    let (hold, file) = (held.clone(), target.clone());
+    hooks::set(move |what, path| {
+        if what == "copy" && path == file {
+            let mut nobody = std::fs::File::options();
+            *hold.borrow_mut() = Some(nobody.read(true).share_mode(0).open(&file).unwrap());
+        }
+        // (the first step after the way back: the other program lets go)
+        if what == "settle" {
+            hold.borrow_mut().take();
+        }
+        Ok(())
+    });
+    let ran = m.run(FIRST);
+    hooks::clear();
+    held.borrow_mut().take();
+    assert!(read_only(&target), "after {ran:?}");
 }
