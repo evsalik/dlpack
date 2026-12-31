@@ -142,8 +142,6 @@ impl<'a> Draw<'a> {
                 Some(size) => self.choice_and_size(row, view, size),
                 None => self.choice(row, view),
             },
-            Control::Slider(view) => self.slider(row, view),
-            Control::Fov(view) => self.fov(row, view),
             Control::Aside(words) => self.aside(words),
         }
     }
@@ -184,22 +182,12 @@ impl<'a> Draw<'a> {
         come: f32,
         what: impl FnOnce(&mut Self) -> (f32, AnyElement),
     ) -> (f32, AnyElement) {
-        if come >= 1.0 {
-            return what(self);
-        }
         let fade = self.fade;
         self.fade.share *= come;
         let (height, element) = what(self);
         self.fade = fade;
         let drop = (1.0 - come) * ARRIVE_DROP as f32;
-        let moved = div()
-            .absolute()
-            .left(z(0.0))
-            .w_full()
-            .h(tall(height))
-            .child(element)
-            .at(-drop);
-        (height, moved.into_any_element())
+        (height, beside(element, 0.0, -drop, height))
     }
 }
 
@@ -240,10 +228,10 @@ pub(crate) fn shown_room(row: &RowView, behind: f32, room: f32, width: Measure) 
 }
 
 /// Something `height` high, drawn this far to the right and down of its place.
+///
+/// The frame around it stays when it has arrived: what is typed into a box is remembered by where the box
+/// stands among the elements, and without the frame it would be a new box.
 pub fn beside(element: AnyElement, right: f32, down: f32, height: f32) -> AnyElement {
-    if right == 0.0 && down == 0.0 {
-        return element;
-    }
     div()
         .absolute()
         .left(z(right))

@@ -17,7 +17,7 @@ const PACK_VIDEO: &str = "\"video.cfg\"\r\n{\r\n\t\"Version\"\t\t\"15\"\r\n\t\"V
 const AUTOEXEC: &str = "// mine\nfps_max 0\n\n\n\tmine 1";
 
 /// A version 1 VPK with its data in the file itself, as the game's maps are.
-fn vpk(files: &[(&str, &[u8])]) -> Vec<u8> {
+pub(super) fn vpk(files: &[(&str, &[u8])]) -> Vec<u8> {
     let (mut tree, mut data) = (Vec::new(), Vec::new());
     for (path, body) in files {
         let (dir, file) = path.rsplit_once('/').unwrap();
@@ -43,12 +43,12 @@ fn vpk(files: &[(&str, &[u8])]) -> Vec<u8> {
     [out, tree, data].concat()
 }
 
-fn put(path: &Path, bytes: impl AsRef<[u8]>) {
+pub(super) fn put(path: &Path, bytes: impl AsRef<[u8]>) {
     std::fs::create_dir_all(path.parent().unwrap()).unwrap();
     std::fs::write(path, bytes).unwrap();
 }
 
-struct Nowhere;
+pub(super) struct Nowhere;
 
 impl Downloader for Nowhere {
     fn get(&self, _: &str, _: u64) -> Result<Response<'_>, String> {
@@ -260,6 +260,13 @@ impl Pc {
     /// What the app does first at its next start.
     fn start_again(&self) {
         back::recover_install(&self.env, Some(&self.root.join("game"))).unwrap();
+    }
+    /// The mods made for this PC that still wait in the temp folder.
+    fn built(&self) -> Vec<String> {
+        let dir = self.env.temp_dir.join("DeadlockPack-snow");
+        let all = std::fs::read_dir(dir).into_iter().flatten().flatten();
+        all.map(|e| e.file_name().to_string_lossy().into_owned())
+            .collect()
     }
     fn log(&self) -> String {
         std::fs::read_to_string(self.env.backup_root.join(LOG_NAME)).unwrap_or_default()
@@ -721,6 +728,7 @@ fn cut_at_every_step(tag: &str, prepare: impl Fn(&Pc), pick: impl Fn(&mut Window
         }
         assert!(run.is_err(), "step {n}");
         pc.start_again();
+        assert_eq!(pc.built(), Vec::<String>::new(), "made for this PC, step {n}");
         let mut now = pc.files();
         let differ = |a: &Files, b: &Files| {
             let mut names = differ(a, b);
@@ -764,6 +772,71 @@ fn an_install_over_another_that_is_cut_off_anywhere_is_put_back() {
 fn an_install_of_sols_maps_that_is_cut_off_anywhere_is_put_back() {
     cut_at_every_step("cut-sol", |_| {}, sol("today"));
     cut_at_every_step("cut-unsol", |pc| pc.install(sol("today")), |_| {});
+}
+
+/// The mod that is made for this PC waits in the temp folder while it is copied.
+#[test]
+fn an_install_with_a_built_mod_that_is_cut_off_anywhere_leaves_nothing_in_temp() {
+    for n in 1.. {
+        let mut pc = Pc::new("cut-built");
+        put(
+            &pc.env.pack_dir.join("snow/g.vpk"),
+            vpk(&[("materials/ground.vmat_c", b"plain snow")]),
+        );
+        pc.manifest["mods"][1]["snowFiles"] = json!(["particles/two.vpcf_c"]);
+        pc.manifest["mods"][1]["groundSnow"] = json!("snow/g.vpk");
+        // somebody's file in the same folder
+        let theirs = pc.env.temp_dir.join("DeadlockPack-snow/notes.txt");
+        put(&theirs, "mine");
+        let steps = Rc::new(Cell::new(0));
+        let count = steps.clone();
+        hooks::set(move |_, _| {
+            count.set(count.get() + 1);
+            assert!(count.get() != n, "the program ends");
+            Ok(())
+        });
+        let run = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            pc.try_install(|w| w.snow_mode = "all".into())
+        }));
+        hooks::clear();
+        if steps.get() < n {
+            break;
+        }
+        assert!(run.is_err(), "step {n}");
+        pc.start_again();
+        pc.start_again();
+        assert_eq!(pc.built(), ["notes.txt"], "step {n}");
+    }
+}
+
+/// The mods made for this PC are what a half-written one is known by: they stay while putting back has to wait.
+#[test]
+fn a_built_mod_stays_in_temp_while_putting_back_waits() {
+    let mut pc = Pc::new("cut-waits");
+    put(
+        &pc.env.pack_dir.join("snow/g.vpk"),
+        vpk(&[("materials/ground.vmat_c", b"plain snow")]),
+    );
+    pc.manifest["mods"][1]["snowFiles"] = json!(["particles/two.vpcf_c"]);
+    pc.manifest["mods"][1]["groundSnow"] = json!("snow/g.vpk");
+    hooks::set(|what, _| {
+        assert!(what != "verify", "the program ends");
+        Ok(())
+    });
+    let run = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        pc.try_install(|w| w.snow_mode = "all".into())
+    }));
+    hooks::clear();
+    assert!(run.is_err());
+    let built = pc.built();
+    assert!(!built.is_empty(), "the snow mod is made for this PC");
+    // the game's folder can't be reached
+    std::fs::rename(pc.root.join("game"), pc.root.join("away")).unwrap();
+    assert!(back::recover_install(&pc.env, Some(&pc.root.join("game"))).is_err());
+    assert_eq!(pc.built(), built);
+    std::fs::rename(pc.root.join("away"), pc.root.join("game")).unwrap();
+    pc.start_again();
+    assert!(pc.built().is_empty());
 }
 
 /// Ends the program at the check, after every file is written.
@@ -989,10 +1062,8 @@ fn at_every_step(tag: &str, prepare: impl Fn(&Pc), run: impl Fn(&Pc) -> back::We
             }
             assert_eq!(went.is_err(), end);
             back::recover(&pc.env, None).unwrap();
-            let mut now = pc.files();
-            // what was written beside the files before anything changed is no trouble: the next run replaces it
-            // An empty folder may be left too.
-            now.retain(|p, _| !p.ends_with(".dlp_new"));
+            let now = pc.files();
+            // nothing that was written beside the files is left over. An empty folder may be.
             let differ = |a: &Files, b: &Files| {
                 let mut names = differ(a, b);
                 names.retain(|p| !p.ends_with('/'));
@@ -1967,8 +2038,7 @@ fn nothing_of_the_players_is_ever_lost() {
                     hooks::clear();
                     let whole = back::recover(&pc.env, None).unwrap();
                     let name = if undo { "undo" } else { "remove" };
-                    let mut now = pc.files();
-                    now.retain(|p, _| !p.ends_with(".dlp_new"));
+                    let now = pc.files();
                     let strip = |f: &Files| {
                         let mut f = f.clone();
                         f.retain(|p, _| !p.ends_with('/') && !p.contains(".dlp_"));
@@ -2078,8 +2148,7 @@ fn a_removal_that_was_rolled_back_does_not_come_alive_later() {
     let cut = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| pc.remove(true)));
     hooks::clear();
     assert!(cut.is_err() && back::recover(&pc.env, None).unwrap());
-    let mut now = pc.files();
-    now.retain(|p, _| !p.ends_with(".dlp_new"));
+    let now = pc.files();
     same(&now, &second);
     ok(pc.undo());
     same(&pc.files(), &first);
@@ -2589,6 +2658,34 @@ fn a_mod_that_was_built_for_this_pc_is_taken_out_again() {
         assert!(!pc.log().contains("stays"), "{}", pc.log());
         assert!(kept(&pc).is_empty(), "half of it is nobody's either");
     }
+}
+
+/// With Project Sol, the low detail map goes in without the materials Sol's maps hold themselves. No other mod
+/// loses anything.
+#[test]
+fn sols_materials_are_left_out_of_the_low_detail_map_only() {
+    let mut pc = Pc::new("sol-drop");
+    let low = vpk(&[
+        ("a/s.vmat_c", b"snow"),
+        ("a/b.vmat_c", b"floor"),
+        ("a/c.vmat_c", b"wall"),
+    ]);
+    put(&pc.env.pack_dir.join("addons/pak04_dir.vpk"), &low);
+    put(
+        &pc.env.pack_dir.join("snow.vpk"),
+        vpk(&[("a/g.vmat_c", b"white")]),
+    );
+    let other = vpk(&[("a/b.vmat_c", b"their floor"), ("a/d.vmat_c", b"their door")]);
+    put(&pc.env.pack_dir.join("addons/pak05_dir.vpk"), &other);
+    let mods = pc.manifest["mods"].as_array_mut().unwrap();
+    mods.push(json!({"file": "pak04_dir.vpk", "name": "Low", "default": true,
+        "snowFiles": ["a/s.vmat_c"], "groundSnow": "snow.vpk"}));
+    mods.push(json!({"file": "pak05_dir.vpk", "name": "Other", "default": true}));
+    pc.manifest["sol"]["sharedFiles"] = json!(["a/b.vmat_c"]);
+    pc.install(sol("today"));
+    let built = crate::vpk::read(&pc.citadel("addons/pak04_dir.vpk"), None).unwrap();
+    assert!(!built.contains("a/b.vmat_c") && built.contains("a/c.vmat_c"));
+    assert_eq!(std::fs::read(pc.citadel("addons/pak05_dir.vpk")).unwrap(), other);
 }
 
 /// The pack was updated since, so nobody knows any more what half a mod was: it goes, and is kept.

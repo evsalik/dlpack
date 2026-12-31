@@ -406,7 +406,6 @@ impl Run<'_> {
         }
         for p in &plan.addons.remove {
             if p.is_file() {
-                fsops::clear_read_only(p)?;
                 fsops::remove(p)?;
             }
         }
@@ -419,7 +418,7 @@ impl Run<'_> {
         }
         for (i, m) in plan.mods.iter().enumerate() {
             let source = if let Some(data) = made.get_mut(i).and_then(Option::take) {
-                let dir = pj(&self.env.temp_dir, "DeadlockPack-snow");
+                let dir = pj(&self.env.temp_dir, cut::BUILT);
                 fsops::make_dir(&dir)?;
                 let out = pj(&dir, &m.file);
                 let data = data?;
@@ -450,11 +449,22 @@ impl Run<'_> {
 
         // keybinds and settings carried over to the Steam folder
         for c in &plan.carry {
+            // the same bytes: there is nothing to carry, and a copy would only bring the other file's marks with it
+            if backup::same_file(&c.source, &c.target)? {
+                continue;
+            }
             if let Some(dir) = c.target.parent() {
                 fsops::make_dir(dir)?;
             }
+            // the file keeps its own write protection, whether the copy goes or not: the copy would give it the one of
+            // the file in the game's folder
+            let locked = c.target.is_file().then(|| fsops::read_only(&c.target));
             fsops::clear_read_only(&c.target)?;
-            fsops::copy(&c.source, &c.target)?;
+            let copied = fsops::copy(&c.source, &c.target);
+            let marked = locked.map_or(Ok(()), |locked| {
+                fsops::set_read_only(&c.target, locked).map_err(|e| fsops::explain(&c.target, e))
+            });
+            copied.and(marked)?;
         }
         self.advance(100.0);
 
@@ -655,7 +665,9 @@ impl Run<'_> {
         }
     }
 
-    fn end_cut_list(&self) {
+    /// `built`: what was made for this PC goes first. Once the list is gone, nobody knows of it any more.
+    fn end_cut_list(&self, built: &[Option<PathBuf>]) {
+        remove_built(built);
         if let Err(e) = cut::end(&self.env.backup_root) {
             self.log_error("Closing the list of this install", &e);
         }
@@ -728,7 +740,7 @@ impl Run<'_> {
                 backup::close_failed(self, &record);
             }
             if restored || noted {
-                self.end_cut_list();
+                self.end_cut_list(&built);
             }
         } else {
             self.progress("Cleaning up...", 70.0);
@@ -740,18 +752,16 @@ impl Run<'_> {
             // the install is good without its note too: the next start must not take it for one that was cut off
             if let Err(e) = self.note_undo(&record, maps, false) {
                 self.log_error("Noting how to undo this install", &e);
-                self.end_cut_list();
+                self.end_cut_list(&built);
             }
             // (only now: until the note is written, a cut off install goes back, and needs the old maps. With the note
             // there, a list that stays has the next start delete the ones that can't be deleted now)
             if sol::complete_maps(self, &record) {
-                self.end_cut_list();
+                self.end_cut_list(&built);
             }
         }
         // (not before the files are on the disk: what the power leaves of a copy is known by it)
-        for path in built.iter().flatten() {
-            let _ = fsops::remove(path);
-        }
+        remove_built(&built);
         self.advance(100.0);
         Ok(Finished {
             failed,
@@ -909,6 +919,12 @@ impl Run<'_> {
     }
 }
 
+fn remove_built(built: &[Option<PathBuf>]) {
+    for path in built.iter().flatten().filter(|p| p.is_file()) {
+        let _ = fsops::remove(path);
+    }
+}
+
 /// The Install button. `plan` must come from `ctx`, `manifest` and `env`, and be fresh.
 ///
 /// Backups go to a dated folder in `env.backup_root`; a rebuilt map mod is written below `env.temp_dir`; a Project
@@ -1004,3 +1020,5 @@ mod tests {
 
 #[cfg(test)]
 mod back_tests;
+#[cfg(test)]
+mod safety_tests;

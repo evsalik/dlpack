@@ -60,6 +60,12 @@ pub struct Setup {
     pub steps: Vec<Steps>,
     /// The manifest's `rows`: what the pack recommends in the rows that are no mod, or null.
     pub rows: Value,
+    /// The manifest's `risky`: the values that are highly not recommended. Left out without any.
+    #[serde(skip_serializing_if = "Value::is_null")]
+    pub risky: Value,
+    /// How much of every further gain of the rows of values in "Detail" counts, 0 to 1. None: none of it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub overlap: Option<f64>,
     /// The manifest's `exact`, as it is: the rows on which a value of one's own can be picked. Null without one.
     #[serde(skip_serializing_if = "Value::is_null")]
     pub exact: Value,
@@ -274,6 +280,9 @@ pub struct Step {
     pub id: String,
     pub label: String,
     pub tip: String,
+    /// Not in the row at rest, only the slider's right end.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub end: bool,
 }
 
 /// What a choice does to the FPS, percent.

@@ -204,6 +204,30 @@ fn a_row_that_waits_for_another_switch_has_its_whole_name() {
     }
 }
 
+/// In Russian "needs Low detail map" was longer than Snow's row has room for, and the name read "…". The language is
+/// one for the whole program, so this test starts its own program once more and sets it there.
+#[test]
+fn a_row_has_its_whole_name_in_russian_too() {
+    const AGAIN: &str = "DLPACK_TEST_IN_RUSSIAN";
+    if std::env::var_os(AGAIN).is_none() {
+        let run = std::process::Command::new(std::env::current_exe().expect("this program"))
+            .args(["--exact", "whole_names::a_row_has_its_whole_name_in_russian_too"])
+            .env(AGAIN, "1")
+            .output()
+            .expect("a second run");
+        let said = String::from_utf8_lossy(&run.stdout);
+        assert!(run.status.success() && said.contains("1 passed"), "{said}");
+        return;
+    }
+    dlpack_words::set(dlpack_words::Lang::Ru);
+    for installed in [true, false] {
+        let mut m = model(installed);
+        check(&mut m, "with the Low detail map");
+        m.apply(Action::Flip("low".into()));
+        check(&mut m, "without the Low detail map");
+    }
+}
+
 /// The main tabs are 26 apart where there is room, and "Full list" ends where the rows end.
 #[test]
 fn the_line_of_tabs_has_room_for_network_beside_the_players_own_mods() {

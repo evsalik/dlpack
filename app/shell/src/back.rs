@@ -141,11 +141,15 @@ pub(crate) fn ready(session: &Session, running: &dyn Fn() -> bool) -> Result<Fil
 /// At the start: the same, before the game is read. Another copy of the app may be at it right now, and while the
 /// game runs its files are left alone.
 pub fn at_start(session: &Session, running: &dyn Fn() -> bool) {
-    if back::unfinished(&session.env)
+    let cut = back::unfinished(&session.env);
+    if (cut || back::untidy(&session.env))
         && !running()
         && let Ok(_lock) = run::lock()
     {
-        let _ = finish(session);
+        if cut {
+            let _ = finish(session);
+        }
+        back::tidy(&session.env);
     }
 }
 
@@ -531,6 +535,61 @@ mod tests {
         assert!(back::unfinished(&s.env));
         assert!(!run::crashed(&s, "The app crashed: x", &|| false).mixed);
         assert_eq!(std::fs::read(&gameinfo).unwrap(), before);
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    /// Power can go between a list being written and getting its name. Nothing is cut off then, and the file goes.
+    #[test]
+    fn a_half_written_list_is_cleared_away_at_the_next_start() {
+        let _turn = turn();
+        let (root, s) = session("half-written");
+        std::fs::create_dir_all(&s.env.backup_root).unwrap();
+        let pc = match journal::this_pc().as_str() {
+            "" => String::new(),
+            pc => format!(" {pc}"),
+        };
+        let left =
+            ["installing", "unfinished"].map(|n| s.env.backup_root.join(format!("{n}{pc}.json.dlp_new")));
+        for file in &left {
+            std::fs::write(file, "{").unwrap();
+        }
+        // another window may be writing one of them right now
+        let Ok(other) = run::lock() else {
+            panic!("the lock");
+        };
+        at_start(&s, &|| false);
+        assert!(left.iter().all(|f| f.is_file()));
+        drop(other);
+        at_start(&s, &|| false);
+        assert!(left.iter().all(|f| !f.exists()) && !back::unfinished(&s.env));
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    /// While one window writes the new files beside their places, another one that opens leaves them alone.
+    #[test]
+    fn what_another_window_is_writing_is_left_alone() {
+        let _turn = turn();
+        let (root, s) = session("two-windows");
+        let gameinfo = s.ctx.as_ref().unwrap().gameinfo_path.clone();
+        let temp = gameinfo.with_file_name("gameinfo.gi.dlp_new");
+        std::fs::write(&temp, "new").unwrap();
+        let name = match journal::this_pc().as_str() {
+            "" => "unfinished.json".into(),
+            pc => format!("unfinished {pc}.json"),
+        };
+        std::fs::create_dir_all(&s.env.backup_root).unwrap();
+        let text = json!({ "staging": true, "files": [{ "path": gameinfo }] });
+        std::fs::write(s.env.backup_root.join(name), text.to_string()).unwrap();
+        let Ok(other) = run::lock() else {
+            panic!("the lock");
+        };
+        at_start(&s, &|| false);
+        assert!(temp.is_file());
+        drop(other);
+        at_start(&s, &|| false);
+        assert!(!temp.exists() && gameinfo.is_file() && !back::unfinished(&s.env));
+        let log = std::fs::read_to_string(root.join("backup").join(LOG_NAME)).unwrap_or_default();
+        assert!(!log.contains("had been cut off"), "{log}");
         std::fs::remove_dir_all(root).unwrap();
     }
 

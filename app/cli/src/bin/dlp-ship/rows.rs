@@ -555,6 +555,8 @@ mod tests {
             ("mod-hud", "on"),
             ("snow", "off"),
             ("fov", "1.78"),
+            ("fov", "2.2"),
+            ("fov", "2.4"),
             ("fov", "3"),
             ("low", "on"),
             ("light", "sol"),
@@ -569,11 +571,34 @@ mod tests {
                 ("light", "sol"),
                 ("low", "on"),
                 ("fov", "3"),
+                ("fov", "2.4"),
+                ("fov", "2.2"),
                 ("fov", "1.78"),
                 ("solc", "today"),
                 ("snow", "off"),
                 ("mod-hud", "on"),
             ]
+        );
+    }
+
+    #[test]
+    fn a_places_name_has_twenty_letters_at_most() {
+        let names = |long: usize| vec!["a".repeat(long), "Right".to_string()];
+        assert_eq!(bad_names(&names(20)), None);
+        assert_eq!(
+            bad_names(&names(21)),
+            Some("a place's name has 20 letters at most.")
+        );
+    }
+
+    /// A file the mod has for a choice its row does not name yet is still offered, after the named ones.
+    #[test]
+    fn a_row_offers_every_choice_the_mod_has_a_file_for() {
+        let outline = serde_json::json!({"choice": {"off": true, "base": "1.5", "options": [{"id": "off"}, {"id": "1.5"}, {"id": "3"}]},
+            "widthVariants": {"1": "w/1.vpk", "2": "w/2.vpk", "4": ""}});
+        assert_eq!(
+            choices_of(&outline, "widthVariants"),
+            ("off", vec!["off", "1.5", "1", "2"])
         );
     }
 }

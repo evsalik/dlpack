@@ -440,3 +440,42 @@ fn main() -> ExitCode {
         ExitCode::FAILURE
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A command that says what to do is done without a question: each of these says it on its own.
+    #[test]
+    fn each_job_named_on_its_own_is_a_job() {
+        let jobs: [fn(&mut Args); 9] = [
+            |a| a.mod_ = Some("Orbs".into()),
+            |a| a.new = Some("Big".into()),
+            |a| a.file = Some("a.vpk".into()),
+            |a| a.config = true,
+            |a| a.check = true,
+            |a| a.reindex = true,
+            |a| a.compress = true,
+            |a| a.release = Some("DeadlockPack.exe".into()),
+            |a| a.previews = true,
+        ];
+        for (n, job) in jobs.iter().enumerate() {
+            let mut args = Args::default();
+            job(&mut args);
+            assert!(args.has_job(), "job {n}");
+        }
+        assert!(!Args::default().has_job());
+    }
+
+    /// A mistyped word is said, never taken for a folder of pictures.
+    #[test]
+    fn a_word_it_does_not_know_is_refused() {
+        let said = |words: &[&str]| {
+            let words = words.iter().map(std::ffi::OsString::from);
+            parse(words).err().unwrap_or_default()
+        };
+        assert!(said(&["chek"]).starts_with("Unknown: chek"));
+        assert!(said(&["previews", "shots", "more", "--build", "6956"]).starts_with("Unknown: more"));
+        assert!(said(&["previews", "--bild", "6956"]).starts_with("Unknown: --bild"));
+    }
+}

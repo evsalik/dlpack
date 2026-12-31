@@ -12,6 +12,7 @@ fn opt(id: impl Into<Val>, label: &str, tip: &str) -> Opt {
         fps: None,
         cost: None,
         measured: false,
+        end: false,
     }
 }
 
@@ -46,6 +47,7 @@ fn row(id: &str, topic: Topic, name: &str, about: &str, opts: Vec<Opt>) -> Setti
         see: None,
         cost: 0.0,
         fps: None,
+        detail: false,
         exact: None,
     }
 }
@@ -304,11 +306,7 @@ fn settings() -> Vec<Setting> {
                 opt(3, "3", "A bit sharper, still below the game's Low."),
                 opt(2, "2", "The game's Low. Skins and signs clearly sharper."),
                 opt(1, "1", "The game's Medium. Much more video memory."),
-                opt(
-                    0,
-                    "0 highest",
-                    "Sharpest. Some 8 GB cards lose FPS after about 20 minutes.",
-                ),
+                opt(0, "0 highest", "Sharpest. Skins, props and signs at full detail."),
             ],
         )
         .rec(4)
@@ -376,7 +374,7 @@ fn settings() -> Vec<Setting> {
             "Draw distance",
             "How far away the game still draws.",
             vec![
-                gain("6000", "6000", "The far skyline is not drawn.", "~+3%"),
+                gain("6000", "6000", "The far skyline is not drawn.", ""),
                 opt("default", "Game's own", "Everything is drawn, however far."),
             ],
         )
@@ -626,6 +624,8 @@ impl Pack {
                 farz: 2.0,
                 ext: 1.0,
             },
+            risky: Vec::new(),
+            overlap: 0.0,
             figures: Vec::new(),
             elsewhere: Vec::new(),
             source: SOURCE.to_string(),

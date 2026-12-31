@@ -12,8 +12,6 @@ use crate::action::{Cue, Effect, Focus};
 use crate::model::Model;
 use crate::pack::{Group, Pack, Setting, Topic};
 use crate::picks::Picks;
-use crate::range::span;
-use crate::rules::Neighbour;
 use crate::val::Val;
 use crate::view::{GraphicsPart, Panel};
 use dlpack_words::{t, tf};
@@ -126,7 +124,8 @@ pub(crate) fn keep(model: &mut Model, fx: &mut Vec<Effect>) {
         model.flow.memory.labels.setup = None;
     }
     model.pack.follow(&mut model.s);
-    if !matches!(model.flow.state, State::Ready | State::Failed | State::Done) {
+    let asking = model.flow.risk.is_some();
+    if !asking && !matches!(model.flow.state, State::Ready | State::Failed | State::Done) {
         return;
     }
     let x = model.unsaved();
@@ -375,7 +374,7 @@ pub(crate) fn plan(model: &Model) -> Vec<Block> {
     let link = |act, label: &str| Block::Say(Say::new("", vec![Piece::Link(piece(act, label))]));
     for (n, place) in (0u16..).zip(PLACES) {
         let values: Vec<Piece> = here(model, &now, place)
-            .map(|c| c.chip(cost(model, &c.target)))
+            .map(|c| c.chip(cost(model, &c.target), mark(model, &c.target)))
             .collect();
         if !values.is_empty() {
             let way = piece(Link::Go(n), t("Take me there"));
@@ -392,7 +391,9 @@ pub(crate) fn plan(model: &Model) -> Vec<Block> {
         });
         let old = changed(model, &aside.mine);
         for place in PLACES {
-            let values: Vec<Piece> = here(model, &old, place).map(|c| c.chip(String::new())).collect();
+            let values: Vec<Piece> = here(model, &old, place)
+                .map(|c| c.chip(String::new(), None))
+                .collect();
             if !values.is_empty() {
                 out.push(Block::Say(
                     Say::new(t(place.title(&model.pack)), values).kind(SayKind::Past),
@@ -548,7 +549,7 @@ struct Change {
 
 impl Change {
     /// A value of the list: the name, what is picked, and what that costs.
-    fn chip(&self, fps: String) -> Piece {
+    fn chip(&self, fps: String, warn: Option<String>) -> Piece {
         let name = match self.target {
             // an own mod may have no name but what is in it
             Target::Skins(_) => say::file_name(&self.name),
@@ -558,8 +559,49 @@ impl Change {
         if !fps.is_empty() {
             pieces.push(Piece::Soft(fps));
         }
+        pieces.extend(warn.map(Piece::Warn));
         Piece::chip(pieces)
     }
+}
+
+/// The gold word behind a change, where the pack marks its value.
+fn mark(model: &Model, target: &Target) -> Option<String> {
+    let id = match target {
+        Target::Row(id) => id,
+        Target::Mod(name, _) => name,
+        Target::Skins(_) => return None,
+    };
+    model.gold(&model.s, id)
+}
+
+/// The values that are other than recommended, category by category, but for the rows and mods in `skip`.
+pub(crate) fn others(model: &Model, skip: &[&str]) -> Vec<Block> {
+    let now = changed(model, &model.s);
+    let kept = |c: &&Change| match &c.target {
+        Target::Row(id) => !skip.contains(&id.as_str()),
+        Target::Mod(name, _) => !skip.contains(&name.as_str()),
+        Target::Skins(_) => true,
+    };
+    let mut out = Vec::new();
+    for place in PLACES {
+        let values: Vec<Piece> = here(model, &now, place)
+            .filter(kept)
+            .map(|c| c.chip(cost(model, &c.target), mark(model, &c.target)))
+            .collect();
+        if !values.is_empty() {
+            out.push(Block::Say(Say::new(t(place.title(&model.pack)), values)));
+        }
+    }
+    out
+}
+
+/// What the value picked in a row or for a mod costs or gives against the recommended one, "+6% FPS".
+pub(crate) fn figure(model: &Model, id: &str) -> String {
+    let target = match model.pack.by(id) {
+        Some(_) => Target::Row(id.to_string()),
+        None => Target::Mod(id.to_string(), false),
+    };
+    cost(model, &target)
 }
 
 /// What `x` has other than recommended, one by one: the rows, the mods that are off, the own mods that go, the
@@ -654,9 +696,6 @@ fn cost(model: &Model, target: &Target) -> String {
     let mut back = model.s.clone();
     revert(model, &mut back, target);
     let of = |s: &Picks| 1.0 + model.sum_of(s).unwrap_or(0.0);
-    if let Some(text) = own_cost(model, target, &back) {
-        return text;
-    }
     let x = of(&model.s) / of(&back) - 1.0;
     if say::flat(x) || !x.is_finite() {
         return own_figure(model, target);
@@ -667,6 +706,9 @@ fn cost(model: &Model, target: &Target) -> String {
     let about = match target {
         Target::Row(id) => {
             id == "preset"
+                || pack
+                    .own_at(&model.s, id)
+                    .is_some_and(|(_, n)| pack.by(id).and_then(|d| pack.line(d, n)).is_some_and(|l| !l.1))
                 || pack.by(id).is_some_and(|d| {
                     estimate(d.fps.as_deref())
                         || d.opts.iter().any(|o| estimate(o.fps.as_deref()))
@@ -681,27 +723,6 @@ fn cost(model: &Model, target: &Target) -> String {
     } else {
         format!("{} FPS", say::points(x))
     }
-}
-
-/// The same of a number of one's own, from both its neighbours: "0 to −4% FPS". None for any other change.
-fn own_cost(model: &Model, target: &Target, back: &Picks) -> Option<String> {
-    let Target::Row(id) = target else { return None };
-    let (pack, of) = (&model.pack, |s: &Picks| 1.0 + model.sum_of(s).unwrap_or(0.0));
-    pack.own_at(&model.s, id)?;
-    let (low, high) = pack.neighbours(&model.s, pack.by(id)?);
-    let against = |n: Neighbour| {
-        let mut with = model.s.clone();
-        pack.put(&mut with, id, Val::text(&n.id));
-        let x = of(&with) / of(back) - 1.0;
-        if say::flat(x) || !x.is_finite() {
-            0.0
-        } else {
-            100.0 * x
-        }
-    };
-    let (low, high) = (low.map(against), high.map(against));
-    let text = low.or(high).and_then(|a| span(a, high.unwrap_or(a)));
-    Some(text.unwrap_or_default())
 }
 
 /// An estimate the total does not count ("~+1%"): the mod's own figure, as its row shows it, the other way round

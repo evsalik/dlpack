@@ -12,7 +12,6 @@ mod parts;
 mod picture;
 mod row;
 mod size;
-mod slide;
 mod switch;
 mod tune;
 mod words;

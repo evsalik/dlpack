@@ -292,7 +292,7 @@ impl Pack {
 
     /// A mod the pack marks neither way and leaves out of a first install. Its row says nothing about it, yet the
     /// recommended setup does not have it.
-    fn optional(m: &Mod) -> bool {
+    pub(crate) fn optional(m: &Mod) -> bool {
         m.rec.is_none() && !m.start
     }
 
@@ -437,53 +437,39 @@ impl Pack {
     }
 
     /// What the settings give together, percent: the pack's own lines, the draw distance (two lines in the game),
-    /// and every switch and choice with a figure. They multiply, as in the engine's gain.rs. `but`: rows to leave
-    /// out. A number of one's own counts as the smaller of its two neighbours, which never promises too much.
+    /// and every switch and choice with a figure. They multiply, as in the engine's gain.rs, but the gains of the
+    /// draw distance and the rows of values count in full only for the largest: they overlap. `but`: rows to leave
+    /// out.
     pub fn config_fps(&self, s: &Picks, but: &[&str]) -> f64 {
         let far = if s.is("farz", "6000") { self.far() } else { 1.0 };
-        let own = (1.0 + self.estimate.base / 100.0) * far;
-        let rows = self.settings.iter().filter(|d| !but.contains(&d.id.as_str()));
-        100.0 * (rows.fold(own, |f, d| f * self.row_factor(s, d)) - 1.0)
+        let mut total = (1.0 + self.estimate.base / 100.0) * far;
+        let mut gains = Vec::new();
+        for d in self.settings.iter().filter(|d| !but.contains(&d.id.as_str())) {
+            let factor = self.row_factor(s, d);
+            total *= factor;
+            if d.detail || d.id == "farz" {
+                // against the recommended value
+                let on = if d.id == "farz" { factor * far } else { factor };
+                let against = on / self.rec_factor(d);
+                if against > 1.0 {
+                    gains.push(against);
+                }
+            }
+        }
+        100.0 * (total * overlap_correction(&gains, self.overlap) - 1.0)
     }
 
     /// What the two lines of the draw distance give, as a factor.
-    fn far(&self) -> f64 {
+    pub(crate) fn far(&self) -> f64 {
         1.0 + (self.estimate.farz + self.estimate.ext) / 100.0
     }
 
     fn row_factor(&self, s: &Picks, d: &Setting) -> f64 {
-        if self.own_at(s, &d.id).is_some() {
-            let (low, high) = self.neighbours(s, d);
-            let known = [low, high].into_iter().flatten();
-            return known
-                .map(|x| x.factor)
-                .reduce(f64::min)
-                .filter(|_| self.usable(s, &d.id))
-                .unwrap_or(1.0);
+        if let Some((_, n)) = self.own_at(s, &d.id) {
+            let line = self.line(d, n).filter(|_| self.usable(s, &d.id));
+            return line.map_or(1.0, |(fps, _)| self.rec_factor(d) * (1.0 + fps / 100.0));
         }
         1.0 + self.cost(s, d, self.value(s, &d.id)) / 100.0
-    }
-
-    /// The named choices on both sides of the number of one's own that the row stands at.
-    pub(crate) fn neighbours(&self, s: &Picks, d: &Setting) -> (Option<Neighbour>, Option<Neighbour>) {
-        let Some((exact, n)) = self.own_at(s, &d.id) else {
-            return (None, None);
-        };
-        let of = |id: &str| {
-            let v = Val::text(id);
-            let far = d.id == "farz" && id == "6000";
-            let figure = d.opts.iter().find(|o| o.id == v).and_then(|o| o.cost).is_some()
-                || far && self.far() != 1.0
-                || d.see.is_some() && id == "on" && d.cost != 0.0;
-            let lines = if far { self.far() } else { 1.0 };
-            Neighbour {
-                id: id.to_string(),
-                factor: lines * (1.0 + self.cost(s, d, Some(v)) / 100.0),
-                figure,
-            }
-        };
-        let (low, high) = exact.around(n);
-        (low.map(of), high.map(of))
     }
 
     /// The figure of a row's choice `value`, percent. 0 without one.
@@ -506,12 +492,12 @@ impl Pack {
     }
 }
 
-/// A named choice next to a number of one's own.
-#[derive(Debug, Clone)]
-pub(crate) struct Neighbour {
-    pub id: String,
-    /// What the row multiplies the FPS with when it stands on that choice.
-    pub factor: f64,
-    /// The pack gives a figure for it.
-    pub figure: bool,
+/// What turns the plain product of these gains (as factors) into "the largest in full, each further one in part".
+/// The same steps as `overlap_correction` of the engine's gain.rs: the two must agree.
+fn overlap_correction(gains: &[f64], overlap: f64) -> f64 {
+    let mut up = gains.to_vec();
+    up.sort_by(f64::total_cmp);
+    let Some(largest) = up.pop() else { return 1.0 };
+    let all: f64 = up.iter().product::<f64>();
+    largest * all.powf(overlap.clamp(0.0, 1.0)) / (largest * all)
 }

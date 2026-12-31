@@ -162,9 +162,16 @@ impl Pack {
         // what the pack hides for FPS, a switch each, behind the draw distance
         let behind = self.settings.iter().position(|d| d.id == "farz");
         let behind = behind.map_or(0, |at| at + 1);
+        let rows: Vec<Setting> = r.steps.iter().filter_map(steps).collect();
+        let (detail, other): (Vec<Setting>, Vec<Setting>) = rows.into_iter().partition(|d| d.detail);
+        // the rows of values stand behind the draw distance, the switches behind them
+        let switches = r.switches.iter().map(switch);
         self.settings
-            .splice(behind..behind, r.switches.iter().map(switch));
-        self.settings.extend(r.steps.iter().filter_map(steps));
+            .splice(behind..behind, detail.into_iter().chain(switches));
+        self.settings.extend(other);
+        self.overlap = r.overlap.filter(|x| x.is_finite()).unwrap_or(0.0).clamp(0.0, 1.0);
+        self.named_distances(r);
+        self.risky = crate::risk::read(&r.risky);
 
         self.mods = r.mods.iter().map(|m| listed(m, design, &r.old)).collect();
 
@@ -263,16 +270,43 @@ impl Pack {
         }
     }
 
+    /// The draw distances the pack names beside 6000 (`rows.farz.named`), and whether the game's own is only the
+    /// slider's right end (`rows.farz.end`).
+    fn named_distances(&mut self, r: &Setup) {
+        let Some(farz) = r.rows.get("farz") else { return };
+        let Some(at) = self.at("farz") else { return };
+        let d = &mut self.settings[at];
+        let named: Vec<Opt> = farz
+            .get("named")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+            .filter_map(|x| {
+                let id = x.get("id").and_then(Value::as_str)?;
+                let tip = x.get("tip").and_then(Value::as_str).unwrap_or("");
+                Some(made(id, id, &plain(tip)))
+            })
+            .collect();
+        // the most FPS first
+        d.opts.splice(0..0, named);
+        let end = farz.get("end").and_then(Value::as_bool) == Some(true);
+        for o in d.opts.iter_mut().filter(|o| o.id.is("default")) {
+            o.end = end;
+        }
+    }
+
     /// The figures of the choices in a row, all from the pack: what was measured as nothing has no label. The
     /// window's own stand only where the pack says nothing at all.
     fn row_figures(&mut self, r: &Setup) {
         let has = |k: &str| usable(r.estimate.get(k)).is_some();
+        // the draw distance is shown against 6000, which the pack sets: the game's own costs
+        let far = self.far();
         if (has("farz") || has("ext"))
             && let Some(at) = self.at("farz")
         {
-            let far = label(self.estimate.farz + self.estimate.ext, false);
-            for o in self.settings[at].opts.iter_mut().filter(|o| o.id.is("6000")) {
-                o.fps = far.clone();
+            for o in self.settings[at].opts.iter_mut().filter(|o| o.id.is("default")) {
+                // an estimate, and reads as one
+                o.fps = label(100.0 * (1.0 / far - 1.0), false);
             }
         }
         for (id, figures) in &r.row_figures {
@@ -281,7 +315,12 @@ impl Pack {
                 let Some(f) = figures.get(&o.id.to_string()) else {
                     continue;
                 };
-                o.fps = label(f.fps, f.measured);
+                // a named distance comes with what it gives over the game's own
+                let shown = match id.as_str() {
+                    "farz" => 100.0 * ((1.0 + f.fps / 100.0) / far - 1.0),
+                    _ => f.fps,
+                };
+                o.fps = label(shown, f.measured);
                 o.cost = Some(f.fps);
                 o.measured = f.measured;
                 // a text that says it in words is for a pack without a number
@@ -377,6 +416,7 @@ impl Pack {
                     .map(|f| plain(&f)),
                 cost: None,
                 measured: false,
+                end: false,
             })
             .collect();
         let at = self.at(&c.id).unwrap_or_else(|| {
@@ -434,6 +474,7 @@ fn blank(id: String, topic: Topic) -> Setting {
         see: None,
         cost: 0.0,
         fps: None,
+        detail: false,
         exact: None,
     }
 }
@@ -447,6 +488,7 @@ fn made(id: &str, label: &str, tip: &str) -> Opt {
         fps: None,
         cost: None,
         measured: false,
+        end: false,
     }
 }
 
@@ -486,9 +528,17 @@ fn switch(x: &Switch) -> Setting {
     }
 }
 
-/// A row of choices the pack puts on a tab. None for a tab this window doesn't have.
+/// A row of choices the pack puts on a tab, or a row of values in "Detail". None for a tab this window doesn't have.
 fn steps(x: &Steps) -> Option<Setting> {
-    let topic = Topic::of(&x.tab).filter(|t| *t == Topic::Network)?;
+    let detail = x.tab == "detail";
+    let topic = match detail {
+        true => Topic::Graphics,
+        false => Topic::of(&x.tab).filter(|t| *t == Topic::Network)?,
+    };
+    let stock = match detail {
+        true => None,
+        false => crate::rows::stock(&x.id),
+    };
     Some(Setting {
         name: x.name.clone(),
         about: x.tip.clone(),
@@ -497,11 +547,15 @@ fn steps(x: &Steps) -> Option<Setting> {
         opts: x
             .positions
             .iter()
-            .map(|p| made(&p.id, &p.label, &p.tip))
+            .map(|p| Opt {
+                end: p.end,
+                ..made(&p.id, &p.label, &p.tip)
+            })
             .collect(),
-        explained: true,
+        explained: !detail,
+        detail,
         see: Some(x.id.clone()),
-        stock: crate::rows::stock(&x.id),
+        stock,
         ..blank(format!("see-{}", x.id), topic)
     })
 }
@@ -537,7 +591,7 @@ pub(crate) fn percent(n: f64) -> Option<String> {
 }
 
 /// The same with "~" in front of an estimate.
-fn label(n: f64, measured: bool) -> Option<String> {
+pub(crate) fn label(n: f64, measured: bool) -> Option<String> {
     percent(n).map(|t| if measured { t } else { format!("~{t}") })
 }
 

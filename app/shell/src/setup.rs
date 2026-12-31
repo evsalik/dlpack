@@ -283,24 +283,34 @@ impl Session {
                 }
             }
             out.settings.push(("Settings".into(), own));
+            out.overlap = prop(&self.pack.manifest, "overlap")
+                .and_then(Value::as_f64)
+                .unwrap_or(0.0);
+            // the draw distance is a number of the player's own: the 1% lows were not measured so
+            let mut stepped = false;
             if ctx.user_gi.get("r_farz").is_some_and(|v| v == FAR) {
                 // one row moves both lines, so it has both figures
                 let both = [share("farz"), share("ext")];
                 let known = both.iter().any(Option::is_some);
                 let sum = both.into_iter().flatten().sum();
                 out.settings.push((DISTANCE.into(), known.then_some(sum)));
-            } else if let Some((s, n)) = own_distance(&self.pack.manifest, ctx) {
-                // between 6000 and the game's own, which has no figure: the smaller one, nothing as a rule
-                let both = [share("farz"), share("ext")];
-                let known = both.iter().any(Option::is_some);
-                let at_named = known.then(|| both.into_iter().flatten().sum());
-                let figures: Vec<_> = s
-                    .neighbours(n)
-                    .into_iter()
-                    .map(|choice| at_named.filter(|_| choice == FAR))
-                    .collect();
-                if let Some(figure) = gain::between_neighbours(&figures).filter(|f| *f != 0.0) {
-                    out.settings.push((DISTANCE.into(), Some(figure)));
+            } else if let Some(there) = ctx
+                .user_gi
+                .get("r_farz")
+                .and_then(|v| v.trim().parse::<f64>().ok())
+                && let Some(stretch) = exact::of(&self.pack.manifest, "farz")
+                && stretch.on_step(there)
+            {
+                // measured against the pack's 6000, so it comes on top of that one's figure
+                let far = far_share(&self.pack.manifest);
+                if let Some(rel) = exact::on_line(&distance_points(&self.pack.manifest), there) {
+                    let figure = over(far, rel);
+                    if figure.abs() > 1e-9 {
+                        out.settings.push((DISTANCE.into(), Some(figure)));
+                    }
+                    out.overlapping.push(rel);
+                    // the 1% lows were measured at the pack's distance only
+                    stepped = there != 6000.0;
                 }
             }
             let picks = keep::noted(ctx, self.found(ctx, false).1.picks);
@@ -323,6 +333,18 @@ impl Session {
                     out.settings
                         .push((quality::text(control, "name"), figure_of(there)));
                 }
+            }
+            for control in detail(&self.pack.manifest) {
+                let id = quality::text(control, "id");
+                let there = picks.see.get(&id).map_or("", String::as_str);
+                if there == quality::text(control, "default") {
+                    continue;
+                }
+                let figure = own_figure(&self.pack.manifest, control, there)
+                    .unwrap_or_else(|| position(control, there).and_then(figure_of));
+                unknown |= figure.is_none();
+                out.overlapping.extend(figure);
+                out.settings.push((quality::text(control, "name"), figure));
             }
             let figures = row_figures(&self.pack.manifest);
             for (row, name, pick) in with_figures(&picks) {
@@ -348,7 +370,7 @@ impl Session {
             // measured with the draw distance, and with nothing on that costs FPS
             let distance = !behind && out.settings.iter().any(|s| s.0 == DISTANCE);
             let rest = out.settings.iter().filter(|s| s.0 != DISTANCE).skip(1);
-            if distance && !unknown && rest.into_iter().all(|s| s.1 == Some(0.0)) {
+            if distance && !stepped && !unknown && rest.into_iter().all(|s| s.1 == Some(0.0)) {
                 out.settings_low = share("low");
             }
             out.settings.extend(parts);
@@ -577,8 +599,9 @@ impl Session {
             // enough to make the file theirs. After the pack, a line that is gone can be their pick.
             None if ctx.first_install && !ctx.user_gi.contains("r_mapextents") => FAR.into(),
             None => "default".into(),
-            Some(_) => own_distance(manifest, ctx)
-                .map_or_else(|| "keep".into(), |(_, n)| format!("={}", exact::text(n))),
+            Some(there) => named_distance(manifest, there)
+                .or_else(|| own_distance(manifest, ctx).map(|(_, n)| format!("={}", exact::text(n))))
+                .unwrap_or_else(|| "keep".into()),
         };
         for control in switches(manifest).into_iter().chain(steps(manifest)) {
             let id = quality::text(control, "id");
@@ -674,6 +697,10 @@ impl Session {
                 .filter(|r| r.is_object())
                 .cloned()
                 .unwrap_or_default(),
+            risky: prop(&self.pack.manifest, "risky")
+                .filter(|r| r.is_array())
+                .cloned()
+                .unwrap_or_default(),
             estimate: prop(&self.pack.manifest, "estimate")
                 .filter(|e| e.is_object())
                 .cloned()
@@ -683,6 +710,7 @@ impl Session {
                 .cloned()
                 .unwrap_or_default(),
             row_figures: row_figures(&self.pack.manifest),
+            overlap: prop(&self.pack.manifest, "overlap").and_then(Value::as_f64),
             config: config_figure(&self.pack.manifest),
             measured: prop(&self.pack.manifest, "measured")
                 .map(|m| quality::text(m, "about"))
@@ -1096,6 +1124,9 @@ pub struct Step {
     pub id: String,
     pub label: String,
     pub tip: String,
+    /// Not in the row at rest, only the slider's right end (`end` in the manifest).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub end: bool,
 }
 
 /// What a choice does to the FPS, percent.
@@ -1176,8 +1207,14 @@ pub struct Setup {
     /// The manifest's `rows`: what the pack recommends in the rows that are no mod, or null. The page takes what it
     /// knows of it.
     pub rows: Value,
+    /// The manifest's `risky`: the values the window asks about before they go in. Left out without any.
+    #[serde(skip_serializing_if = "Value::is_null")]
+    pub risky: Value,
     /// The manifest's FPS estimate of the settings, or null.
     pub estimate: Value,
+    /// How much of every further gain of the rows of values in "Detail" counts, 0 to 1.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub overlap: Option<f64>,
     /// The manifest's `exact`: the rows that can be set to a number. Left out without any.
     #[serde(skip_serializing_if = "Value::is_null")]
     pub exact: Value,
@@ -1445,7 +1482,10 @@ fn choices_of(control: &Value) -> Vec<&Value> {
 fn steps(manifest: &Value) -> Vec<&Value> {
     quality::controls(manifest)
         .into_iter()
-        .filter(|c| !quality::text(c, "tab").is_empty() && prop(c, "switch").is_none())
+        .filter(|c| {
+            let placed = !quality::text(c, "tab").is_empty() || quality::is_detail(c);
+            placed && prop(c, "switch").is_none()
+        })
         .collect()
 }
 
@@ -1454,6 +1494,7 @@ fn step_rows(manifest: &Value) -> Vec<Steps> {
         id: quality::text(p, "id"),
         label: quality::text(p, "label"),
         tip: quality::text(p, "tip"),
+        end: prop(p, "end").and_then(Value::as_bool) == Some(true),
     };
     steps(manifest)
         .into_iter()
@@ -1461,7 +1502,10 @@ fn step_rows(manifest: &Value) -> Vec<Steps> {
             id: quality::text(c, "id"),
             name: quality::text(c, "name"),
             tip: quality::text(c, "tip"),
-            tab: quality::text(c, "tab"),
+            tab: match quality::is_detail(c) {
+                true => "detail".into(),
+                false => quality::text(c, "tab"),
+            },
             start: quality::text(c, "default"),
             positions: quality::positions(c).into_iter().map(step).collect(),
         })
@@ -1484,14 +1528,77 @@ fn own_distance(manifest: &Value, ctx: &Context) -> Option<(Stretch, f64)> {
 
 /// The figure of a control that stands on an exact number, "=n". None: it doesn't. `Some(None)`: no figure.
 fn own_figure(manifest: &Value, control: &Value, pick: &str) -> Option<Option<f64>> {
-    let s = exact::of(manifest, &quality::text(control, "id"))?;
-    let n = s.picked(pick)?;
-    let figures: Vec<_> = s
-        .neighbours(n)
+    let id = quality::text(control, "id");
+    let n = exact::of(manifest, &id)?.picked(pick)?;
+    let default = quality::text(control, "default");
+    let points = exact::measured(manifest, &id, &|choice| {
+        if choice == default {
+            Some(0.0)
+        } else {
+            position(control, choice).and_then(figure_of)
+        }
+    });
+    Some(exact::on_line(&points, n))
+}
+
+/// The named choices of the draw distance that the pack adds beside 6000 (`rows.farz.named`).
+fn named_distances(manifest: &Value) -> Vec<&Value> {
+    let named = prop(manifest, "rows")
+        .and_then(|r| prop(r, "farz"))
+        .and_then(|f| prop(f, "named"));
+    ps::list(named)
+}
+
+/// The number of such a choice.
+fn distance_of(manifest: &Value, id: &str) -> Option<f64> {
+    named_distances(manifest)
         .into_iter()
-        .map(|choice| position(control, choice).and_then(figure_of))
-        .collect();
-    Some(gain::between_neighbours(&figures))
+        .any(|p| quality::text(p, "id") == id)
+        .then_some(())?;
+    let s = exact::of(manifest, "farz")?;
+    s.at.iter().find(|a| a.0 == id).map(|a| a.1)
+}
+
+/// The such choice that the line `value` is.
+fn named_distance(manifest: &Value, value: &str) -> Option<String> {
+    let ids = named_distances(manifest)
+        .into_iter()
+        .map(|p| quality::text(p, "id"));
+    ids.into_iter()
+        .find(|id| distance_of(manifest, id).is_some_and(|n| ps::same_value(&exact::text(n), value)))
+}
+
+/// What the two lines of the draw distance give at 6000, percent over the game's own.
+fn far_share(manifest: &Value) -> f64 {
+    let estimate = prop(manifest, "estimate");
+    let share = |key: &str| estimate.and_then(|e| prop(e, key)).and_then(percent);
+    [share("farz"), share("ext")].into_iter().flatten().sum()
+}
+
+/// What was measured for the draw distance, against 6000. The game's own is the figure of 6000 turned round.
+fn distance_points(manifest: &Value) -> Vec<(f64, f64)> {
+    let far = far_share(manifest);
+    exact::measured(manifest, "farz", &|choice| match choice {
+        FAR => Some(0.0),
+        "default" => Some(100.0 * (100.0 / (100.0 + far) - 1.0)),
+        _ => named_distances(manifest)
+            .into_iter()
+            .find(|p| quality::text(p, "id") == choice)
+            .and_then(figure_of),
+    })
+}
+
+/// The two percentages one after the other.
+fn over(a: f64, b: f64) -> f64 {
+    100.0 * ((1.0 + a / 100.0) * (1.0 + b / 100.0) - 1.0)
+}
+
+/// The rows of values in "Detail".
+fn detail(manifest: &Value) -> Vec<&Value> {
+    steps(manifest)
+        .into_iter()
+        .filter(|c| quality::is_detail(c))
+        .collect()
 }
 
 /// A percentage that can be multiplied with.
@@ -1566,6 +1673,20 @@ fn row_figures(manifest: &Value) -> BTreeMap<String, BTreeMap<String, RowFigure>
         for p in choices_of(control) {
             put(&row, quality::text(p, "id"), figure_of(p), is_measured(p));
         }
+    }
+    for control in detail(manifest) {
+        let row = format!("see-{}", quality::text(control, "id"));
+        for p in quality::positions(control) {
+            put(&row, quality::text(p, "id"), figure_of(p), is_measured(p));
+        }
+    }
+    // the row's figures are against the plain game: a step's comes on top of 6000's
+    let estimate = prop(manifest, "estimate");
+    let share = |key: &str| estimate.and_then(|e| prop(e, key)).and_then(percent);
+    let far = [share("farz"), share("ext")].into_iter().flatten().sum::<f64>();
+    for p in named_distances(manifest) {
+        let figure = figure_of(p).map(|f| over(far, f));
+        put("farz", quality::text(p, "id"), figure, is_measured(p));
     }
     let rows = prop(manifest, "measured").and_then(|m| prop(m, "rows"));
     for (row, choices) in quality::MEASURED_ROWS {
@@ -1885,6 +2006,10 @@ pub fn apply(ctx: &Context, pack: &Pack, env: &Env, c: &Choices) -> Window {
             Some(("keep", if same { "rec" } else { "keep" }))
         }
         FAR => Some(("rec", "rec")),
+        named if distance_of(manifest, named).is_some() => {
+            w.farz_own = distance_of(manifest, named).map(exact::text);
+            Some(("own", "rec"))
+        }
         // with r_farz set the game doesn't use the map's extents: they are as with 6000
         own if own.starts_with('=') => {
             w.farz_own = Some(own[1..].to_string());

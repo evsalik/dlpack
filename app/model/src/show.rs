@@ -5,13 +5,12 @@ use crate::flow::say::kinds;
 use crate::model::Model;
 use crate::pack::{Group, Mod, Opt, Pack, Rec, Setting, Topic};
 use crate::picks::Picks;
-use crate::rules::number;
 use crate::setup::Skin;
 use crate::val::Val;
 use crate::view::{
-    Best, ChoiceView, Control, Foot, FovView, GraphicsPart, GroupTab, GroupsBar, Hint, LegendKey, LinkView,
-    Mark, Marks, Note, NoteKind, OptionView, Panel, PartTab, PartsBar, RowKey, RowView, RowsPanel, SizeView,
-    SliderView, SwitchView, TabView, View, What,
+    ChoiceView, Control, Foot, GraphicsPart, GroupTab, GroupsBar, Hint, LegendKey, LinkView, Mark, Note,
+    NoteKind, OptionView, Panel, PartTab, PartsBar, RowKey, RowView, RowsPanel, SizeView, SwitchView,
+    TabView, View, What,
 };
 use dlpack_words::{fill, t, tc, tf};
 
@@ -27,7 +26,7 @@ const LATE: &str = " Still downloading.";
 pub(crate) const FOV: (f64, f64) = (1.6, 3.0);
 pub(crate) const SIZE: (f64, f64) = (480.0, 16384.0);
 
-fn limits((from, to): (f64, f64)) -> String {
+pub(crate) fn limits((from, to): (f64, f64)) -> String {
     tf!("{from} to {to} only", from = Val::Num(from), to = Val::Num(to))
 }
 
@@ -49,7 +48,7 @@ fn low(word: &str) -> String {
 }
 
 /// What the row recommends, as it stands in a sentence: "bilinear" keeps its capital, a range gets its words.
-fn rec_said(p: &Pack, id: &str) -> String {
+pub(crate) fn rec_said(p: &Pack, id: &str) -> String {
     match p.by(id).map(|d| &d.rec) {
         Some(Rec::Range(from, to)) => fill(
             tc("range", "{from} to {to}"),
@@ -70,22 +69,52 @@ fn capital(text: &str) -> String {
     }
 }
 
-/// "+2.1% FPS", "about −1% FPS" with a real minus sign. `none`: what the row says when the figure was measured as
-/// nothing, only where one expects FPS from it.
-fn gain(fps: Option<&str>, none: Option<&str>) -> Option<String> {
+/// A figure in whole per cent; one that would then read as nothing keeps its decimal.
+fn whole(fps: &str) -> String {
+    let (about, figure) = fps.strip_prefix('~').map_or(("", fps), |f| ("~", f));
+    let n = figure.strip_suffix('%').and_then(|n| n.parse::<f64>().ok());
+    match n.map(crate::flow::say::js_round) {
+        Some(n) if n != 0.0 => format!("{about}{}{n}%", if n > 0.0 { "+" } else { "" }),
+        _ => fps.to_string(),
+    }
+}
+
+/// The figure with a real minus sign and the language's comma, and whether it is an estimate.
+fn figure(fps: &str) -> (bool, String) {
+    let mut f = fps.replacen('-', "\u{2212}", 1);
+    if dlpack_words::lang() == dlpack_words::Lang::Ru {
+        f = f.replace('.', ",");
+    }
+    match f.strip_prefix('~') {
+        Some(estimate) => (true, estimate.to_string()),
+        None => (false, f),
+    }
+}
+
+/// "+2% FPS", "about −1% FPS". `none`: what the row says when the figure was measured as nothing, only where one
+/// expects FPS from it.
+pub(crate) fn gain(fps: Option<&str>, none: Option<&str>) -> Option<String> {
+    mod_gain(fps.map(whole).as_deref(), none)
+}
+
+/// The same of a mod: its figure as the pack has it.
+fn mod_gain(fps: Option<&str>, none: Option<&str>) -> Option<String> {
     match fps {
         Some("0") => none.map(str::to_string),
-        fps => fps.filter(|f| !f.is_empty()).map(|f| {
-            let mut f = f.replacen('-', "\u{2212}", 1);
-            if dlpack_words::lang() == dlpack_words::Lang::Ru {
-                f = f.replace('.', ",");
-            }
-            match f.strip_prefix('~') {
-                Some(estimate) => tf!("about {fps} FPS", fps = estimate),
-                None => format!("{f} FPS"),
-            }
+        fps => fps.filter(|f| !f.is_empty()).map(|f| match figure(f) {
+            (true, f) => tf!("about {fps} FPS", fps = f),
+            (false, f) => format!("{f} FPS"),
         }),
     }
+}
+
+/// The figure as a plate that is not picked has it: "−4%".
+fn short(fps: Option<&str>) -> Option<String> {
+    fps.filter(|f| !f.is_empty() && *f != "0")
+        .map(|f| match figure(&whole(f)) {
+            (true, f) => tf!("about {fps}", fps = f),
+            (false, f) => f,
+        })
 }
 
 /// "4 lowest" is the choice "4" with the small word "lowest".
@@ -139,7 +168,7 @@ impl Model {
     pub(crate) fn part_of(&self, id: &str) -> GraphicsPart {
         if self.pack.by(id).is_some_and(Setting::hides) {
             GraphicsPart::More
-        } else if DETAIL.contains(&id) {
+        } else if DETAIL.contains(&id) || self.pack.by(id).is_some_and(|d| d.detail) {
             GraphicsPart::Detail
         } else {
             GraphicsPart::Main
@@ -311,6 +340,10 @@ impl Model {
                 .find(|o| v.as_ref().is_some_and(|v| o.id.same(v)))
                 .map(told)
                 .or_else(|| self.own_line(d).map(|line| format!(" {line}")));
+            let now = match p.mark(s, &d.id) {
+                Some(mark) => Some(format!(" {}", crate::risk::foot(mark))),
+                None => now,
+            };
             return Hint {
                 text: t(&d.about).to_string(),
                 now: now.unwrap_or_default(),
@@ -342,6 +375,8 @@ impl Model {
         } else {
             t(&d.about).to_string()
         };
+        let marked = p.mark(s, &d.id).map(crate::risk::foot);
+        let text = self.at_knob(d).or(marked).unwrap_or(text);
         let needs = d.needs.as_deref().filter(|_| !p.usable(s, &d.id));
         let now = if let Some(needs) = needs {
             tf!(
@@ -376,6 +411,7 @@ impl Model {
         } else {
             t(&o.tip).to_string()
         };
+        let text = self.pack.mark_of(&d.id, &o.id).map_or(text, crate::risk::foot);
         // a tip that says it itself is not said twice
         let own = if is_stock(d, &o.id) && !says_own(&o.tip) {
             format!(" {}", t(STOCK))
@@ -453,7 +489,10 @@ impl Model {
                         said(&label)
                     },
                     note: small.map(|word| t(&word).to_string()),
-                    gain: gain(o.fps.as_deref(), None),
+                    gain: match picked {
+                        true => gain(o.fps.as_deref(), None),
+                        false => short(o.fps.as_deref()),
+                    },
                     picked,
                     recommended,
                     stock,
@@ -463,27 +502,6 @@ impl Model {
                 }
             })
             .collect()
-    }
-
-    /// The two marks of a slider. `at` says where a value stands on it, 0 to 1.
-    fn marks(d: &Setting, v: &str, here: Option<&str>, at: impl Fn(&str) -> f64) -> Marks {
-        let best = match &d.rec {
-            Rec::None => None,
-            Rec::Is(r) => Some(Best {
-                from: at(&r.to_string()),
-                to: None,
-                off: v == r.to_string(),
-            }),
-            Rec::Range(from, to) => Some(Best {
-                from: at(&Val::Num(*from).to_string()),
-                to: Some(at(&Val::Num(*to).to_string())),
-                off: false,
-            }),
-        };
-        Marks {
-            best,
-            ring: here.filter(|h| *h != v).map(at),
-        }
     }
 
     /// A row of [`Setting`] as it stands in its tab. `kind`: how the page drew it there.
@@ -507,11 +525,10 @@ impl Model {
         if self.is_new(id) {
             notes.push(note(NoteKind::New, t("New")));
         }
-        if id == "fov" && ui.refused.as_deref() == Some("fov") {
-            notes.push(note(NoteKind::Limits, limits(FOV)));
-        }
         if !can && let Some(needs) = d.needs.as_deref().and_then(|n| p.by(n)) {
-            notes.push(note(NoteKind::Needs, tf!("needs {name}", name = t(&needs.name))));
+            // some names are said shorter here: beside a row's own name there is not much room
+            let name = tc("needs", &needs.name);
+            notes.push(note(NoteKind::Needs, tf!("needs {name}", name = name)));
         }
         if switch {
             if p.changed(s, id) {
@@ -527,7 +544,7 @@ impl Model {
         }
 
         // a row of choices marks the choice itself, a switch or a slider has only its row to say it on
-        if matches!(kind, Kind::Switch | Kind::Slider) && value.as_ref().is_some_and(|v| is_stock(d, v)) {
+        if kind == Kind::Switch && value.as_ref().is_some_and(|v| is_stock(d, v)) {
             notes.push(Note {
                 hint: Some(t(STOCK).to_string()),
                 ..note(NoteKind::Stock, t("stock"))
@@ -571,38 +588,8 @@ impl Model {
                     refused: (ui.refused.as_deref() == Some("res")).then(|| limits(SIZE)),
                 }),
             }),
-            Kind::Fov => {
-                let at = |x: &str| ((number(x) - FOV.0) / (FOV.1 - FOV.0)).clamp(0.0, 1.0);
-                Control::Fov(FovView {
-                    value: s.fov(),
-                    min: FOV.0,
-                    max: FOV.1,
-                    step: 0.05,
-                    share: (s.fov() - FOV.0) / (FOV.1 - FOV.0),
-                    text: p.label(s, "fov"),
-                    described: (d.rec != Rec::None)
-                        .then(|| tf!("recommended {label}", label = rec_said(p, id))),
-                    marks: Model::marks(d, &v, here, at),
-                })
-            }
-            Kind::Slider => {
-                let last = d.opts.len() as f64 - 1.0;
-                let at = |x: &str| {
-                    d.opts
-                        .iter()
-                        .position(|o| o.id.to_string() == x)
-                        .map_or(-1.0, |n| n as f64)
-                        / last
-                };
-                let step = d.opts.iter().position(|o| Some(&o.id) == s.get(id));
-                Control::Slider(SliderView {
-                    entry: self.entry(d),
-                    steps: d.opts.len(),
-                    at: step.unwrap_or(0),
-                    text: step.map_or(String::new(), |n| said(&d.opts[n].label)),
-                    marks: Model::marks(d, &v, here, at),
-                })
-            }
+            Kind::Fov => Control::Choice(self.fov_choices(d, here)),
+            Kind::Slider => Control::Choice(self.voice_choices(d, here, self.options(d, &v, here))),
         };
 
         let mut control = control;
@@ -708,7 +695,7 @@ impl Model {
             .filter(|w| listed && !w.text.is_empty()),
             control: Control::Switch(SwitchView {
                 on,
-                gain: gain(Some(&m.fps), (m.group == Group::Fps).then_some(t("no FPS gain"))),
+                gain: mod_gain(Some(&m.fps), (m.group == Group::Fps).then_some(t("no FPS gain"))),
             }),
             hint,
             eye: self.eye(&RowKey::Mod(m.name.clone())),
@@ -857,6 +844,9 @@ impl Model {
                 add("preset", Kind::Choice, &mut rows, &mut told);
                 for id in DETAIL {
                     add(id, Kind::Choice, &mut rows, &mut told);
+                }
+                for d in p.settings.iter().filter(|d| d.detail) {
+                    rows.push(self.setting_row(d, Kind::Choice, &mut told));
                 }
                 for d in p.settings.iter().filter(|d| d.hides()) {
                     let d = p.by(&d.id).unwrap_or(d);
@@ -1130,36 +1120,24 @@ fn plain_row(key: RowKey, name: &str, control: Control) -> RowView {
 
 /// What the marks on the screen mean. Only the marks that are there.
 fn legend(rows: &[RowView]) -> Vec<LegendKey> {
-    let (mut bar, mut dot, mut boxed, mut ball) = (false, false, false, false);
+    let (mut bar, mut boxed, mut ball) = (false, false, false);
     for row in rows.iter().filter(|r| r.shown) {
-        let marks = match &row.control {
-            Control::Choice(c) => {
-                bar |= c.options.iter().any(|o| o.recommended);
-                boxed |= c.options.iter().any(|o| o.in_game);
-                ball |= c.tune.as_ref().is_some_and(|t| t.open && t.marks.ring.is_some());
-                continue;
-            }
-            Control::Slider(v) => &v.marks,
-            Control::Fov(v) => &v.marks,
-            _ => continue,
-        };
-        match &marks.best {
-            Some(best) if best.to.is_some() => bar = true,
-            Some(best) if !best.off => dot = true,
-            _ => {}
+        if let Control::Choice(c) = &row.control {
+            bar |= c.options.iter().any(|o| o.recommended);
+            boxed |= c.options.iter().any(|o| o.in_game);
+            ball |= c.tune.as_ref().is_some_and(|t| t.open && t.marks.ring.is_some());
         }
-        ball |= marks.ring.is_some();
     }
-    let key = |marks: [(bool, Mark); 2], text: &str| {
-        let marks: Vec<Mark> = marks.into_iter().filter(|m| m.0).map(|m| m.1).collect();
+    let key = |marks: &[(bool, Mark)], text: &str| {
+        let marks: Vec<Mark> = marks.iter().filter(|m| m.0).map(|m| m.1).collect();
         (!marks.is_empty()).then(|| LegendKey {
             marks,
             text: text.to_string(),
         })
     };
     [
-        key([(bar, Mark::Bar), (dot, Mark::Dot)], t("Recommended")),
-        key([(boxed, Mark::Box), (ball, Mark::Ball)], t("In your game now")),
+        key(&[(bar, Mark::Bar)], t("Recommended")),
+        key(&[(boxed, Mark::Box), (ball, Mark::Ball)], t("In your game now")),
     ]
     .into_iter()
     .flatten()

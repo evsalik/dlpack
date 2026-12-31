@@ -30,6 +30,7 @@ New: {name}	Новое: {name}
 {name} off	выкл.: {name}
 {name} on	вкл.: {name}
 needs {name}	нужно: {name}
+needs::Low detail map	Упрощённая
 recommended {label}	рекомендуем: {label}
 recommended on	советуем вкл.
 recommended off	советуем выкл.
@@ -40,6 +41,7 @@ Deadlock has updated a few of these files since. It still works.	С тех по�
 {from} to {to} only	только с {from} по {to}
 range::{from} to {to}	от {from} до {to}
 about {fps} FPS	≈{fps} FPS
+about {fps}	≈{fps}
 no FPS cost	FPS не стоит
 no FPS gain	FPS не даёт
 # the foot line
@@ -162,7 +164,7 @@ A bit sharper, still below the game's Low.	Чуть чётче, но всё ещ
 The game's Low. Skins and signs clearly sharper.	Игровое «Низкое». Скины и вывески заметно чётче.
 The game's Medium. Much more video memory.	Игровое «Среднее». Видеопамяти нужно намного больше.
 0 highest	0, максимум
-Sharpest. Some 8 GB cards lose FPS after about 20 minutes.	Самые чёткие. Некоторые карты на 8 ГБ теряют FPS минут через 20.
+Sharpest. Skins, props and signs at full detail.	Самые чёткие. Облики, предметы и вывески в полной детализации.
 Filtering	Фильтрация
 How sharp floors and walls stay at a distance.	Насколько чёткими остаются полы и стены вдали.
 Bilinear	Билинейная
@@ -291,13 +293,11 @@ Your render scale	Ваш масштаб рендера
 render scale	масштаб рендера
 Keep your render scale of {percent}%	Оставить ваш масштаб рендера: {percent}%
 Off draws every pixel: sharper, but slower on a weak graphics card.	Выкл.: рисуется каждый пиксель. Чётче, но на слабой видеокарте медленнее.
-Start Deadlock as usual. A large HP number over every hero shows that it works.	Запустите Deadlock как обычно. Крупное число HP над каждым героем значит, что всё работает.
+Start Deadlock as usual. An HP number over every enemy hero shows that it works.	Запустите Deadlock как обычно. Число HP над каждым вражеским героем значит, что всё работает.
 VSync and your FPS limit of {limit} are on, so the gain may not show.	Включены VSync и ваш лимит FPS {limit}, поэтому прирост может быть не виден.
 {from} to {to}{unit} only	только от {from} до {to}{unit}
 Own	Своё
 , recommended {label}	, рекомендуем: {label}
-{figure} FPS	{figure} FPS
-{from} to {to} FPS	от {from} до {to} FPS
 Where	Где
 How sharp the game looks. Too soft for you? Try Balanced.	Насколько чёткой выглядит игра. Слишком мыльно? Попробуйте «Баланс».
 Leave it on Auto. No effect has been proven.	Оставьте «Авто». Эффект не доказан.
@@ -314,3 +314,14 @@ Install again	Установить снова
 Extras	Дополнения
 # Project Sol keeps the snow
 With Project Sol the snow stays on the ground.	С Project Sol снег остаётся лежать.
+# the question before a marked value goes in
+Install it like this?	Установить так?
+Highly not recommended	Крайне не рекомендуем
+{word}: {tip} Highly not recommended.	{word}: {tip} Крайне не рекомендуем.
+Install anyway	Всё равно установить
+Use {value}	Вернуть {value}
+Back to {value}	Снова {value}
+As recommended	Как рекомендуем
+Nothing risky left	Риска больше нет
+This install also changes	Эта установка также изменит
+Also other than recommended	Ещё отличается от рекомендуемого

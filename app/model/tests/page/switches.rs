@@ -122,8 +122,8 @@ fn one_row_for_the_draw_distance() {
     assert_eq!(
         options,
         [
-            ("6000".into(), Some("about +3% FPS".into())),
-            ("Game's own".into(), None)
+            ("6000".into(), None),
+            ("Game's own".into(), Some("about \u{2212}3%".into()))
         ]
     );
 }

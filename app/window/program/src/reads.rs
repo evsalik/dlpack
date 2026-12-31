@@ -6,7 +6,7 @@ use dlpack_kit::gpui::{self, Entity, TestAppContext, VisualTestContext};
 use dlpack_kit::{Kit, KitOptions};
 use dlpack_model::flow::{Act, Link, MainView, Piece};
 use dlpack_model::view::Control;
-use dlpack_model::{Action, GraphicsPart, Group, Model, Panel, View};
+use dlpack_model::{Action, GraphicsPart, Group, Model, Panel, State, View};
 
 use crate::{Args, Frame};
 
@@ -102,7 +102,10 @@ fn walk(what: &str, cx: &mut VisualTestContext) -> Vec<(Role, String)> {
         );
         // one of several choices has the keyboard by its group
         assert!(
-            node.supports_action(Does::Focus) || node.role() == Role::RadioButton,
+            // and so has the picked one that opens a drawer
+            node.supports_action(Does::Focus)
+                || node.role() == Role::RadioButton
+                || node.is_expanded().is_some(),
             "{what}: {node:?}"
         );
         stops.push((node.role(), name(node).to_string()));
@@ -141,6 +144,16 @@ fn shown(view: &View) -> Vec<String> {
             }
         }
     }
+    // the line under the heading, and at its right end what an install would change for the FPS
+    all.extend(view.main.sub.iter().filter_map(|piece| match piece {
+        Piece::Text(words) => Some(words.trim().to_string()),
+        _ => None,
+    }));
+    let total = view.main.total.iter().filter_map(|piece| match piece {
+        Piece::Tick(words) | Piece::Text(words) => Some(words.as_str()),
+        _ => None,
+    });
+    all.push(total.collect::<String>().trim().to_string());
     all.retain(|words| !words.is_empty());
     all
 }
@@ -232,6 +245,26 @@ fn news_in_the_title_bar_are_read_out_without_the_share(cx: &mut TestAppContext)
     let said = live(cx);
     assert!(said.contains(&"New mods".to_string()), "{said:?}");
     assert!(!said.iter().any(|words| words.contains("47")), "{said:?}");
+}
+
+#[gpui::test]
+fn the_arrow_that_checks_goes_during_an_install_and_stays_without_a_connection(cx: &mut TestAppContext) {
+    let (frame, cx) = &mut open(cx);
+    for (state, hidden, there) in [
+        (State::Ready, false, true),
+        (State::Installing, true, false),
+        // where the line goes, the arrow stays: it tries again
+        (State::Nonet, true, true),
+    ] {
+        let mut view = model().view();
+        view.main.state = state;
+        view.main.title.hidden = hidden;
+        view.main.title.line = vec![Piece::text("New app version")];
+        show(frame, &view, cx);
+        let said = said(&tree(cx));
+        assert_eq!(said.contains("Button: Check for updates"), there, "{state:?}");
+        assert_eq!(said.contains("New app version"), !hidden, "{state:?}: {said}");
+    }
 }
 
 #[gpui::test]

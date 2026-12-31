@@ -128,3 +128,31 @@ fn picks_from_before_a_restart_follow_the_rename() {
     assert!(!p.s().has(NEW));
     assert!(!p.s().mods.contains_key(OLD));
 }
+
+/// The setup with HUD++ as a row of choices, as a pack has it that made its switch one.
+fn as_a_row(mut setup: Value) -> Value {
+    setup["mods"]
+        .as_array_mut()
+        .expect("mods")
+        .retain(|m| m["name"] != OLD);
+    let row = json!({"mod": OLD, "id": format!("opt:{OLD}"), "name": OLD, "tab": "mods", "group": "qol",
+        "rec": "big", "recommended": true, "off": true, "options": [
+            {"id": "off", "label": "Off"}, {"id": "slim", "label": "Slim"}, {"id": "big", "label": "Big"}]});
+    setup["choiceMods"].as_array_mut().expect("rows").push(row);
+    setup["choices"]["options"][OLD] = "slim".into();
+    setup
+}
+
+/// A code from when the mod was a switch: on is the recommended choice, off is "off", and nothing counts as left out.
+#[test]
+fn a_code_from_when_the_row_was_a_switch_still_says_it() {
+    let on = copy_setup(&mut Page::open(Who::Yours));
+    for (code, says) in [(on, "big"), (code_without_the_mod(), "off")] {
+        let mut p = Page::with(as_a_row(setup(Who::Yours)));
+        assert_eq!(p.val(&format!("opt:{OLD}")), "slim");
+        paste_setup(&mut p, Some(&code));
+        assert_eq!(p.says("Left out"), None);
+        p.press("Use this setup");
+        assert_eq!(p.val(&format!("opt:{OLD}")), says);
+    }
+}

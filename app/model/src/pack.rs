@@ -126,6 +126,9 @@ pub struct Opt {
     pub cost: Option<f64>,
     /// That figure was measured.
     pub measured: bool,
+    /// Not in the row at rest: it is the slider's right end, and stands in the row only while it is picked.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub end: bool,
 }
 
 /// A row with choices, a switch or a slider.
@@ -170,6 +173,9 @@ pub struct Setting {
     pub cost: f64,
     /// The gain of a switch, as a row shows it. "0": measured as nothing.
     pub fps: Option<String>,
+    /// A row of values in "Detail" of Graphics that only the pack knows.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub detail: bool,
     /// The stretch of numbers the pack has proven for the row: a value of one's own can be picked on it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub exact: Option<crate::exact::Exact>,
@@ -178,7 +184,7 @@ pub struct Setting {
 impl Setting {
     /// A switch for something the pack hides, in the part "Show more" of Graphics.
     pub fn hides(&self) -> bool {
-        self.see.is_some() && self.topic == Topic::Graphics
+        self.see.is_some() && self.topic == Topic::Graphics && !self.detail
     }
 }
 
@@ -225,6 +231,12 @@ pub struct Pack {
     pub settings: Vec<Setting>,
     pub mods: Vec<Mod>,
     pub estimate: Estimate,
+    /// How much of every further gain of the rows of values in "Detail" counts, 0 to 1.
+    #[serde(default)]
+    pub overlap: f64,
+    /// The values that are highly not recommended, from the pack.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub risky: Vec<crate::risk::Risk>,
     /// The mods that have a measured figure, [name, percent].
     pub figures: Vec<(String, f64)>,
     /// The mods whose figure is not of the test that `source` speaks of: with one of them listed, no line.

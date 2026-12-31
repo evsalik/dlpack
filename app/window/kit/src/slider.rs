@@ -45,6 +45,10 @@ const HALF_KNOB: f32 = 8.0;
 const TICK: (f32, f32) = (2.0, 6.0);
 /// Two labels have at least this much free between them.
 const LABEL_FREE: f32 = 8.0;
+/// How near a caught place the pointer is taken there: this share of the track, or this share of a step
+/// where the places lie further apart.
+const CATCH_SHARE: f32 = 0.012;
+const CATCH_STEP: f32 = 0.6;
 
 /// What is recommended on a slider.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -135,6 +139,7 @@ pub struct Slider {
     labels_hidden: bool,
     posed: Option<Posed>,
     on_digit: Option<Digit>,
+    catch: Vec<usize>,
     best: Option<Best>,
     in_game: Option<f32>,
     lit: bool,
@@ -168,6 +173,7 @@ impl Slider {
             labels_hidden: false,
             posed: None,
             on_digit: None,
+            catch: Vec::new(),
             best: None,
             in_game: None,
             lit: false,
@@ -288,6 +294,12 @@ impl Slider {
         self.fade = fade;
         self
     }
+    /// Places the knob catches on: a press or a drag that comes near one puts it there. The keys go past
+    /// them like past any other place.
+    pub fn catching(mut self, places: impl IntoIterator<Item = usize>) -> Self {
+        self.catch = places.into_iter().collect();
+        self
+    }
     /// Called with the place, from 0, whenever the knob is brought to another one: by a press on
     /// the track, at every step of a drag, and by the arrow keys.
     pub fn on_slide(mut self, f: impl Fn(&usize, &mut Window, &mut App) + 'static) -> Self {
@@ -304,6 +316,20 @@ fn middle(share: f32, width: f32) -> f32 {
 /// The place nearest to `x` px of the design.
 fn place_at(x: f32, width: f32, track: Track) -> usize {
     track.nearest((x - HALF_KNOB) / (width - 2.0 * HALF_KNOB))
+}
+
+/// The place a pointer at `x` brings the knob to: one of `catch` when it is within a hundredth of the track
+/// or most of a step of it, else the nearest.
+fn caught(x: f32, width: f32, track: Track, catch: &[usize]) -> usize {
+    let length = width - 2.0 * HALF_KNOB;
+    let step = length * track.share_of(1);
+    let near = (CATCH_SHARE * length).max(CATCH_STEP * step);
+    let off = |place: &usize| (x - middle(track.share_of(*place), width)).abs();
+    let close = catch
+        .iter()
+        .filter(|p| off(p) <= near)
+        .min_by(|a, b| off(a).total_cmp(&off(b)));
+    close.copied().unwrap_or_else(|| place_at(x, width, track))
 }
 
 /// A label as it would be drawn: its left edge and width, and whether it is unnamed.
@@ -500,7 +526,7 @@ impl RenderOnce for Slider {
         let by_label = on_slide.clone();
         let numbers = places - usize::from(self.apart.is_some());
         let ends = self.ends.unwrap_or((0.0, (numbers - 1) as f64));
-        let (page, on_digit) = (self.page, self.on_digit);
+        let (page, on_digit, catch) = (self.page, self.on_digit, self.catch);
         let labels = (!self.labels.is_empty()).then(|| {
             let hidden = self.labels_hidden;
             let mut spots = Vec::with_capacity(self.labels.len());
@@ -562,6 +588,7 @@ impl RenderOnce for Slider {
                 width,
                 track_,
                 focus.handle.clone(),
+                catch,
                 on_slide.clone(),
             ))
             .on_key_down(move |ev, window, cx| {
@@ -652,6 +679,7 @@ fn pointer(
     width: f32,
     track: Track,
     focus: FocusHandle,
+    catch: Vec<usize>,
     on_slide: Option<Slide>,
 ) -> impl IntoElement {
     canvas(
@@ -664,7 +692,7 @@ fn pointer(
             let go = {
                 let (kit, now) = (kit.clone(), now.clone());
                 move |x: f32, window: &mut Window, cx: &mut App| {
-                    let to = place_at(x, width, track);
+                    let to = caught(x, width, track, &catch);
                     if to != now.replace(to) {
                         kit.step_drag(key);
                         if let Some(f) = &on_slide {
@@ -885,6 +913,19 @@ mod tests {
     };
 
     // the field of view has 29 places from 1.6 to 3, the voices 4
+    #[test]
+    fn a_drag_catches_on_a_named_place() {
+        // the field of view's 141 places on a track of 416: less than 3 px apart
+        let track = even(141);
+        let at = |share: f32| middle(share, 416.0);
+        assert_eq!(caught(at(19.6 / 140.0), 416.0, track, &[18, 80]), 18);
+        assert_eq!(caught(at(22.0 / 140.0), 416.0, track, &[18, 80]), 22);
+        assert_eq!(caught(at(19.6 / 140.0), 416.0, track, &[]), 20);
+        // few places far apart: most of a step
+        assert_eq!(caught(at(0.57 / 3.0), 416.0, even(4), &[0]), 0);
+        assert_eq!(caught(at(0.63 / 3.0), 416.0, even(4), &[0]), 1);
+    }
+
     #[test]
     fn a_press_finds_its_place() {
         assert_eq!(place_at(8.0, Slider::WIDTH, even(4)), 0);

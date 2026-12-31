@@ -42,6 +42,11 @@ fn path_of(v: &Value) -> PathBuf {
     PathBuf::from(text_of(v, "path"))
 }
 
+/// The list under the name it has while it is written.
+pub(super) fn half_written(root: &Path) -> PathBuf {
+    beside(&list_in(root), ".dlp_new")
+}
+
 /// Writes the list. Call it when all copies are made and before anything in the game changes.
 pub(super) fn begin(run: &Run, record: &Record) -> Result<(), String> {
     let (ctx, plan, root) = (run.ctx, run.plan, &run.env.backup_root);
@@ -440,9 +445,12 @@ impl Recovery<'_> {
                 if keep {
                     self.keep(&path)?;
                 }
+                let locked = path.is_file() && fsops::read_only(&path);
                 fsops::clear_read_only(&path)?;
-                fsops::step("move", &temp)?;
-                std::fs::rename(&temp, &path).map_err(|e| fsops::explain(&path, e))?;
+                fsops::step("move", &temp)
+                    .and_then(|()| std::fs::rename(&temp, &path).map_err(|e| fsops::explain(&path, e)))
+                    // (refused, the file keeps the write protection it had)
+                    .inspect_err(|_| fsops::relock(&path, locked))?;
                 // (the game can be on another disk than the list, which must not say more than is true there)
                 settle(&path)?;
                 if ps::truthy(ps::prop(f, "locked")) {
@@ -550,11 +558,32 @@ fn give_up(root: &Path, some: bool, why: &str) -> Result<bool, String> {
     Ok(false)
 }
 
+/// The folder in the temp folder where the mods made for this PC wait while they are copied.
+pub(super) const BUILT: &str = "DeadlockPack-snow";
+
+/// `recover_list`, and then what the install had made for this PC in `temp` goes: by the names on the list, so that
+/// nothing else in that folder is touched.
+pub(super) fn recover(root: &Path, game: Option<&Path>, temp: &Path) -> Result<bool, String> {
+    let note = read(root).ok().flatten();
+    // an error leaves the list and what it copies from for the next time
+    let done = recover_list(root, game)?;
+    if let Some(note) = note {
+        for f in ps::list(ps::prop(&note, "files")) {
+            if let Some(name) = path_of(f).file_name() {
+                // (the next install writes over one that is held)
+                let _ = delete(&temp.join(BUILT).join(name));
+            }
+        }
+        let _ = std::fs::remove_dir(temp.join(BUILT));
+    }
+    Ok(done)
+}
+
 /// Puts back what an install that was cut off had changed. True when all of it is done; what stays as it is, and why
 /// nothing was done, is in the install log. An error: some of it could not be done now, and the list waits for the next
 /// time. Never while an install is under way or the game runs. `game` is the game folder, once it is known: when files
 /// are out of reach the list waits for them, unless the game is elsewhere now.
-pub(super) fn recover(root: &Path, game: Option<&Path>) -> Result<bool, String> {
+fn recover_list(root: &Path, game: Option<&Path>) -> Result<bool, String> {
     let list = list_in(root);
     delete(&beside(&list, ".dlp_new"))?;
     if !list.is_file() {

@@ -442,7 +442,7 @@ mod tests {
             {"file": "pak08_dir.vpk", "name": "Flash", "default": true, "flashVariants": {"classic": "flash/c.vpk"}},
             {"file": "pak04_dir.vpk", "name": "Low", "group": "map", "snowFiles": ["a/s.vmat_c"], "groundSnow": "snow/g.vpk"},
             {"file": "pak05_dir.vpk", "name": "Light", "group": "map", "lighting": "brighter"},
-            {"file": "pak28_dir.vpk", "name": "Voice lines", "group": "voice", "variants": {"75": "voice/75.vpk", "50": "voice/50.vpk", "25": "voice/25.vpk"}}
+            {"file": "pak28_dir.vpk", "name": "Voice lines", "description": "Quieter heroes.", "group": "voice", "variants": {"75": "voice/75.vpk", "50": "voice/50.vpk", "25": "voice/25.vpk"}}
         ]})
     }
 
@@ -465,6 +465,34 @@ mod tests {
             ["Flash (classic)", "Voice lines 50%", "Low", "Light"]
         );
         assert_eq!(out[1].src.as_deref(), Some("voice/50.vpk"));
+        // the copies install their own file in the mod's slot
+        assert_eq!(
+            (out[1].file.as_str(), out[1].voice_pct, out[1].group.as_deref()),
+            ("pak28_dir.vpk", Some(50), Some("voice"))
+        );
+        assert_eq!(
+            (out[0].file.as_str(), out[0].src.as_deref(), flash_mode(&out[0])),
+            ("pak08_dir.vpk", Some("flash/c.vpk"), "classic")
+        );
+        assert_eq!(flash_mode(&out[2]), "full");
+        assert_eq!(
+            mod_source(&out[1], Path::new("p")),
+            ps::pj(Path::new("p"), "voice/50.vpk")
+        );
+        assert_eq!(
+            mod_source(&out[3], Path::new("p")),
+            ps::pj(&Path::new("p").join("addons"), "pak05_dir.vpk")
+        );
+        // and keep what the mod is, which later steps read
+        let voice = voice_mod(&m).unwrap();
+        assert_eq!(
+            (&out[1].raw, &out[1].description),
+            (&voice.raw, &voice.description)
+        );
+        assert_eq!(
+            sol_drop_copy(&out[2], &json!({"sharedFiles": ["a/s.vmat_c"]})).sol_drop,
+            ["a/s.vmat_c"]
+        );
         assert_eq!(snow_mode(&out[2]), "ground");
         assert!(is_built(&out[2]) && !is_built(&out[3]));
         let c = ModChoices {
@@ -483,6 +511,21 @@ mod tests {
         let mut m = manifest();
         m["sol"] = json!({"snowStays": true});
         let none = CiMap::default();
+        let with_sol = |m: &Value| {
+            let c = ModChoices {
+                options: &none,
+                voice_pct: 100,
+                low_detail: true,
+                lighting: "sol",
+                snow_mode: "none",
+                flash_mode: "full",
+            };
+            snow_mode(&compose_mods(m, &[], &c).unwrap()[0]).to_string()
+        };
+        // a Sol that does not say its snow has to stay leaves the player's pick
+        let mut bare = m.clone();
+        bare["sol"] = json!({"snowStays": false});
+        assert_eq!(with_sol(&bare), "none");
         let with = |lighting| {
             let c = ModChoices {
                 options: &none,
@@ -587,7 +630,96 @@ mod tests {
             );
         }
         assert_eq!(choice_copy(&dot, "red").src.as_deref(), Some("opt/red.vpk"));
+        let red = choice_copy(&dot, "red");
+        assert_eq!(
+            (red.option.as_deref(), red.name.as_str()),
+            (Some("red"), "Dot (red)")
+        );
         assert_eq!(choice_copy(&dot, "white"), dot);
         let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// An update keeps the snow the player has, so the installed map mod is read for what it is.
+    #[test]
+    fn detects_the_installed_snow_mode() {
+        let root = std::env::temp_dir().join(format!("dlpack-snow-{}", std::process::id()));
+        let (pack, addons) = (root.join("pack"), root.join("addons"));
+        for d in [&pack.join("addons"), &pack.join("snow"), &addons] {
+            std::fs::create_dir_all(d).unwrap();
+        }
+        let m = manifest();
+        // the pack's map mod is nineteen files of the map and the falling snow's one; the ground's is apart
+        let mod_of = |own: usize, others: usize, falling: bool, ground: bool| {
+            let mut files: Vec<(String, &[u8])> =
+                (0..own).map(|i| (format!("own{i}"), &b"map"[..])).collect();
+            files.extend((0..others).map(|i| (format!("other{i}"), &b"else"[..])));
+            files.extend(falling.then(|| ("s".to_string(), &b"flake"[..])));
+            files.extend(ground.then(|| ("g".to_string(), &b"white"[..])));
+            let entries: Vec<_> = files
+                .iter()
+                .map(|(n, b)| ("vmat_c", "a", n.as_str(), &b""[..], *b))
+                .collect();
+            crate::vpk::tests::make(2, false, &entries)
+        };
+        std::fs::write(pack.join("addons/pak04_dir.vpk"), mod_of(19, 0, true, false)).unwrap();
+        std::fs::write(pack.join("snow/g.vpk"), mod_of(0, 0, false, true)).unwrap();
+        let paths = crate::addons::pack_mod_paths(&m, &pack);
+        let read = || installed_snow_mode(&addons, &m, &pack, &paths);
+        assert_eq!(read(), "ground", "not installed");
+        let have = |bytes: Vec<u8>| {
+            std::fs::write(addons.join("pak04_dir.vpk"), bytes).unwrap();
+            read()
+        };
+        assert_eq!(have(mod_of(19, 0, true, false)), "none", "the pack's own file");
+        assert_eq!(have(mod_of(19, 0, true, true)), "ground");
+        assert_eq!(
+            have(mod_of(19, 0, false, true)),
+            "all",
+            "the game's own snow falls"
+        );
+        assert_eq!(
+            have(mod_of(18, 0, false, true)),
+            "ground",
+            "too few files to tell"
+        );
+        assert_eq!(
+            have(mod_of(0, 20, false, false)),
+            "ground",
+            "another mod on this number"
+        );
+        assert_eq!(
+            have(mod_of(18, 2, false, false)),
+            "all",
+            "nine of ten are the pack's"
+        );
+        assert_eq!(have(mod_of(17, 3, false, false)), "ground");
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    /// A new player gets what the pack recommends, and the mod list shows the mods that are not the map's or the voice's.
+    #[test]
+    fn a_first_install_starts_where_the_pack_recommends() {
+        let plain = manifest();
+        assert_eq!(
+            (
+                recommended_flash(&plain).as_str(),
+                recommended_width(&plain).as_str()
+            ),
+            ("full", "1.5x")
+        );
+        let m = json!({"mods": [
+            {"file": "pak08_dir.vpk", "name": "Flash", "flashVariants": {"classic": "flash/c.vpk"}, "choice": {"rec": "Classic"}},
+            {"file": "pak03_dir.vpk", "name": "Outlines", "widthVariants": {"1x": "width/1.vpk"}, "choice": {"rec": "1"}}
+        ]});
+        assert_eq!(
+            (recommended_flash(&m).as_str(), recommended_width(&m).as_str()),
+            ("classic", "1x")
+        );
+        let listed: Vec<String> = ModEntry::all(&plain)
+            .into_iter()
+            .filter(is_listed_mod)
+            .map(|m| m.name)
+            .collect();
+        assert_eq!(listed, ["Flash"]);
     }
 }

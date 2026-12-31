@@ -24,6 +24,7 @@ pub mod engine;
 pub mod full;
 pub mod intro;
 pub mod memory;
+pub mod risk;
 pub mod say;
 pub mod start;
 pub mod text;
@@ -51,8 +52,8 @@ pub use engine::{
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 pub use text::{
-    BarView, Block, Chip, GainView, LinkPiece, MineBar, NewsView, Piece, Say, SayKind, SwitchRow, TextPanel,
-    Trend,
+    BarView, Block, Chip, GainView, LinkPiece, MineBar, NewsView, Piece, RiskRow, Say, SayKind, SwitchRow,
+    TextPanel, Trend,
 };
 
 /// Where the window stands.
@@ -118,6 +119,10 @@ pub struct Flow {
     pub memory: memory::Memory,
     pub update: update::Up,
     pub back: back::Back,
+    /// The question before marked values go in, while it stands.
+    pub risk: Option<risk::Question>,
+    /// The marked values that were agreed to since the app started.
+    pub agreed: Vec<(String, crate::val::Val)>,
     pub taking: Taking,
 }
 
@@ -183,6 +188,8 @@ pub enum Link {
     Tidy,
     /// "Cancel" under a question.
     Stay,
+    /// "Use 6000", "Back to 3500" in the question before an install: which row of it.
+    Rec(u16),
     /// The switch "Keep your own mods" in the question before a removal.
     Own,
     /// "Let Steam check the game files".
@@ -237,7 +244,7 @@ impl Link {
             Link::Copy | Link::Details | Link::UpdateDetails => Does(Some(Sign::Copy)),
             Link::Paste => Does(Some(Sign::Paste)),
             Link::Backup => Does(Some(Sign::Folder)),
-            Link::Back | Link::Reset | Link::Undo | Link::Mine => Does(Some(Sign::Undo)),
+            Link::Back | Link::Reset | Link::Undo | Link::Mine | Link::Rec(_) => Does(Some(Sign::Undo)),
             Link::Out | Link::Tidy => Does(Some(Sign::Bin)),
             // "Own", "Only" and "Clean" are switches and never drawn as links
             Link::Use
@@ -412,6 +419,9 @@ pub struct ButtonView {
     /// "Install again": grey, as there is nothing to do, and to be pressed all the same.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub again: bool,
+    /// Under a question, and mustard all the same: what it does goes into the game.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub gold: bool,
     /// Not there at all: the setup could not be read.
     pub hidden: bool,
 }
@@ -581,7 +591,9 @@ fn link(model: &mut Model, link: Link, fx: &mut Vec<Effect>) {
         Link::Back => back::question(model, back::What::Undo, fx),
         Link::Out => back::question(model, back::What::Remove, fx),
         Link::Tidy => back::question(model, back::What::Clean, fx),
+        Link::Stay if model.flow.risk.is_some() => risk::stay(model, fx),
         Link::Stay => back::stay(model, fx),
+        Link::Rec(n) => risk::flip(model, n, fx),
         Link::Own => back::keep_own(model, fx),
         Link::Steam => back::steam_check(model, fx),
         Link::Details => say::details(model, Copied::Details, fx),
@@ -634,6 +646,7 @@ fn escape(model: &mut Model, fx: &mut Vec<Effect>) {
             let tab = if open == Panel::Plan { Panel::Full } else { open };
             fx.push(Effect::Focus(crate::action::Focus::Tab(tab)));
         }
+        _ if state == State::Ask && model.flow.risk.is_some() => risk::stay(model, fx),
         _ if state == State::Ask => back::stay(model, fx),
         _ => {}
     }
@@ -655,6 +668,7 @@ pub(crate) fn toggle(model: &mut Model, t: Panel, fx: &mut Vec<Effect>) {
 fn before_build(model: &mut Model) {
     model.flow.update.older = false;
     model.flow.full.shown = false;
+    model.flow.risk = None;
     if !matches!(model.flow.state, State::Lost | State::Getting | State::Nonet) {
         model.flow.state = State::Ready;
     }
@@ -664,6 +678,7 @@ fn before_build(model: &mut Model) {
 pub(crate) fn turn_to(model: &mut Model, state: State, to: Option<Panel>, fx: &mut Vec<Effect>) {
     model.flow.state = state;
     model.flow.full.shown = false;
+    model.flow.risk = None;
     if state == State::Installing {
         // a look that is still under way saw the files from before
         model.flow.back.known = back::Known::Unasked;
@@ -849,6 +864,7 @@ fn panel(model: &Model) -> Option<TextPanel> {
         Panel::Changes => update::changes(model),
         Panel::About => update::about(model),
         Panel::News => update::news(model),
+        Panel::Ask if model.flow.risk.is_some() => risk::blocks(model),
         Panel::Ask => back::ask(model),
         Panel::Went => back::went(model),
         Panel::Map

@@ -14,12 +14,42 @@ use crate::pc::{self, Who};
 use dlpack_model::action::Place;
 use dlpack_model::flow::{self, Act, Block, Copied, Folder, GainView, Link, LinkPiece, Piece, Trend, text};
 use dlpack_model::view::{
-    ChoiceView, Control, FovView, GroupTab, GroupsBar, Mark, Note, NoteKind, OptionView, RowKey, RowView,
-    RowsPanel, SliderView, SwitchView, TabView,
+    Best, ChoiceView, Control, GroupTab, GroupsBar, Mark, Marks, Note, NoteKind, OptionView, RowKey, RowView,
+    RowsPanel, SwitchView, TabView,
 };
 use dlpack_model::{Action, Effect, Group, Model, Pack, Panel, Picks, Side, State, Val, View};
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
+
+/// The voices' knob, as the tests read it off the drawer or the plates.
+#[derive(Debug, PartialEq)]
+pub struct SliderView {
+    pub steps: usize,
+    pub at: usize,
+    pub text: String,
+    pub marks: Marks,
+    pub entry: Option<EntryView>,
+}
+
+#[derive(Debug, PartialEq)]
+pub struct EntryView {
+    pub refused: Option<String>,
+    pub min: f64,
+    pub max: f64,
+}
+
+/// The field of view's knob and box.
+#[derive(Debug, PartialEq)]
+pub struct FovView {
+    pub value: f64,
+    pub min: f64,
+    pub max: f64,
+    pub step: f64,
+    pub share: f64,
+    pub text: String,
+    pub described: Option<String>,
+    pub marks: Marks,
+}
 
 /// The model, and what a window keeps beside it: the time, the timers, and the numbers of the questions it asked.
 pub struct Page {
@@ -347,17 +377,60 @@ impl Page {
         found.unwrap_or_else(|| panic!("{id} has no choice {value}"))
     }
 
+    /// The voices as one knob: the drawer's track, or the four plates of a pack without finer steps.
     pub fn slider(&self, id: &str) -> SliderView {
-        match self.row(id).control {
-            Control::Slider(s) => s,
-            other => panic!("{id} is no slider but {other:?}"),
+        let c = self.choices(id);
+        match c.tune {
+            Some(t) => SliderView {
+                steps: t.places,
+                at: t.at,
+                text: t.text,
+                marks: t.marks,
+                entry: Some(EntryView {
+                    refused: t.refused,
+                    min: t.min,
+                    max: t.max,
+                }),
+            },
+            // four plates say on themselves what a knob's marks said
+            None => {
+                let last = c.options.len() as f64 - 1.0;
+                let share = |i: usize| i as f64 / last;
+                let at = c.options.iter().position(|o| o.picked).unwrap_or(0);
+                let best = c.options.iter().position(|o| o.recommended).map(|i| Best {
+                    from: share(i),
+                    to: None,
+                    off: i == at,
+                });
+                SliderView {
+                    steps: c.options.len(),
+                    at,
+                    text: c.options.get(at).map_or(String::new(), |o| o.label.clone()),
+                    marks: Marks {
+                        best,
+                        ring: c.options.iter().position(|o| o.in_game).map(share),
+                    },
+                    entry: None,
+                }
+            }
         }
     }
 
+    /// The field of view: the knob and the box of its drawer.
     pub fn fov(&self) -> FovView {
-        match self.row("fov").control {
-            Control::Fov(f) => f,
-            other => panic!("fov is {other:?}"),
+        let t = self.choices("fov").tune.expect("the drawer of the field of view");
+        FovView {
+            value: t.value.unwrap_or(f64::NAN),
+            min: t.min,
+            max: t.max,
+            step: t.step,
+            share: t.at as f64 / (t.places - 1) as f64,
+            text: t.text,
+            described: t
+                .said
+                .split_once(", recommended ")
+                .map(|x| format!("recommended {}", x.1)),
+            marks: t.marks,
         }
     }
 
@@ -670,7 +743,7 @@ impl Page {
                 Block::Facts { parts, .. } => out.extend(parts.iter().map(|p| words_of(p))),
                 Block::Gain(gain) => out.extend(gain_lines(&gain)),
                 Block::Switch(row) => out.push(format!("{} {}", row.label, row.note)),
-                Block::Mine(_) => unreachable!("not in the page's form"),
+                Block::Mine(_) | Block::Risk(_) => unreachable!("not in the page's form"),
                 Block::Log { rows, .. } => {
                     let name = |r: &flow::Say| format!("{} {}", r.name, r.mark.as_deref().unwrap_or(""));
                     out.extend(rows.iter().map(|r| line(name(r).trim(), words_of(&r.body))));

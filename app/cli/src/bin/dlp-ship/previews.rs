@@ -923,3 +923,30 @@ pub fn check(git: &Git, manifest: &Value, index: &Index) -> Result<(Option<List>
     }
     Ok((Some(list), problems))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// One path the app does not take, and it shows none of the pictures.
+    #[test]
+    fn only_a_path_the_app_takes_is_listed() {
+        for good in ["fov/1.78.webp", "mod-hud/on.webp", "light/sol-night.webp"] {
+            assert!(is_path(good), "{good}");
+        }
+        for bad in [
+            "fov/3.png",
+            "fov.webp",
+            "Fov/3.webp",
+            "fov/Wide.webp",
+            "fov/3 x.webp",
+            "fov/a/3.webp",
+            "fov/..3.webp",
+            "../3.webp",
+            "fov/.webp",
+            "/3.webp",
+        ] {
+            assert!(!is_path(bad), "{bad}");
+        }
+    }
+}

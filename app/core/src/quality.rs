@@ -127,6 +127,20 @@ pub fn positions(control: &Value) -> Vec<&Value> {
     list(prop(control, "positions"))
 }
 
+/// `adds` of a control: lines of it that the pack's gameinfo.gi does not have. A choice that needs such a line puts it
+/// in; on a choice with null there it is not written.
+pub fn adds(control: &Value) -> Vec<String> {
+    names_in(control, "adds")
+}
+
+/// Whether the control is a row of values in the part "Detail" of Graphics.
+pub fn is_detail(control: &Value) -> bool {
+    text(control, "part") == "detail"
+}
+
+/// The line that a line of `adds` is put behind: one the pack always has.
+const BEHIND: &str = "r_aspectratio";
+
 /// Get-QualityNames (L2715): the names some positions write into "video", "gameinfo" or "autoexec".
 pub fn names(positions: &[&Value], part: &str) -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
@@ -189,7 +203,8 @@ pub fn problems(manifest: &Value, pack_gameinfo: &str) -> Vec<String> {
             }
         }
         for name in names(&positions(c), "gameinfo") {
-            if gameinfo::select(&entries, &name).is_empty() {
+            let added = adds(c).iter().any(|a| eq_ci(a, &name));
+            if !added && gameinfo::select(&entries, &name).is_empty() {
                 out.push(format!("control {cid}: pack gameinfo.gi has no line for {name}"));
             }
         }
@@ -426,6 +441,13 @@ pub fn writes(ctx: &Context, manifest: &Value, picks: &CiMap<String>) -> Writes 
                     id = choice.to_string();
                 } else {
                     near = s.nearest(n, &text(c, "default")).map(str::to_string);
+                    // the lines that go with it are never the game's own, which stands last among the choices
+                    let own_game = positions(c).last().map(|p| text(p, "id")).unwrap_or_default();
+                    if is_detail(c) && near.as_deref() == Some(own_game.as_str()) {
+                        let mut rest = s.clone();
+                        rest.at.retain(|a| !eq_ci(&a.0, &own_game));
+                        near = rest.nearest(n, &text(c, "default")).map(str::to_string);
+                    }
                     if near.is_some() {
                         own = Some(n);
                         id = format!("={}", exact::text(n));
@@ -504,6 +526,11 @@ pub fn writes(ctx: &Context, manifest: &Value, picks: &CiMap<String>) -> Writes 
                 }
             }
         }
+        for name in adds(c) {
+            if let Some(value) = w.set.get(&name) {
+                w.new_lines.push((BEHIND.into(), name, value.clone()));
+            }
+        }
         w.picks.insert(cid, id.clone());
         let unit = stretch.as_ref().map_or("", |s| s.unit.as_str());
         let shown = label(c, &id, now.text.as_deref(), unit);
@@ -532,7 +559,7 @@ pub fn writes(ctx: &Context, manifest: &Value, picks: &CiMap<String>) -> Writes 
 /// The lines of an own value `n`, over those of the nearest position.
 fn write_own(w: &mut Writes, control: &Value, s: &Stretch, n: f64) -> Vec<(String, String)> {
     let Some((second, base)) = &s.add else {
-        return vec![(s.line.clone(), exact::text(n))];
+        return vec![(s.line.clone(), s.in_file(n))];
     };
     let Some((choice, at)) = s.below(n) else {
         return Vec::new();
@@ -575,4 +602,43 @@ pub fn set_cfg_values(cfg: &str, values: &CiMap<Option<String>>) -> String {
         }
     }
     lines.join("\n")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    /// Another maker's config loads its mods and may say nothing about a setting the app writes.
+    #[test]
+    fn a_setting_a_foreign_config_says_nothing_about_starts_at_the_default() {
+        let root = std::env::temp_dir().join(format!("dlpack-picks-{}", std::process::id()));
+        let game = root.join("game");
+        std::fs::create_dir_all(game.join("game/citadel")).unwrap();
+        let manifest = json!({"quality": {"controls": [{"id": "enemies", "default": "normal", "match": ["cl_buffer"],
+            "positions": [{"id": "exact", "gameinfo": {"cl_buffer": "0"}}, {"id": "normal", "gameinfo": {"cl_buffer": "1"}},
+                          {"id": "smooth", "gameinfo": {"cl_buffer": "2"}}]}]}});
+        let env = crate::env::Env {
+            pack_dir: root.join("pack"),
+            backup_root: root.join("backups"),
+            steam_path: None,
+            gpu_ids: Vec::new(),
+            cpu: None,
+            game_running: false,
+            sol_cache_dirs: Vec::new(),
+            temp_dir: root.clone(),
+        };
+        let with = |lines: &str| {
+            let text = format!(
+                "\"GameInfo\"\n{{\n\tFileSystem\n\t{{\n\t\tSearchPaths\n\t\t{{\n\t\t\tGame citadel/addons\n\t\t\tGame citadel\n\t\t}}\n\t}}\n\tConVars\n\t{{\n{lines}\t}}\n}}\n"
+            );
+            std::fs::write(game.join("game/citadel/gameinfo.gi"), text).unwrap();
+            let ctx = crate::context::read(&game, &manifest, &env);
+            pick(Some(&ctx), &manifest, controls(&manifest)[0]).id
+        };
+        assert_eq!(with(""), "normal");
+        assert_eq!(with("\t\t\"cl_buffer\" \"2\"\n"), "smooth");
+        assert_eq!(with("\t\t\"cl_buffer\" \"7\"\n"), "yours");
+        std::fs::remove_dir_all(root).unwrap();
+    }
 }

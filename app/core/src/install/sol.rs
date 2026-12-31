@@ -351,10 +351,9 @@ fn move_aside(target: &Path, record: &mut Record) -> Result<(), String> {
     old.push(".dlp_old");
     let old = PathBuf::from(old);
     if old.exists() {
-        fsops::clear_read_only(&old)?;
         fsops::remove(&old)?;
     }
-    fsops::clear_read_only(target)?;
+    // (a write-protected file can be renamed, and it keeps its protection for when it goes back)
     fsops::move_item(target, &old)?;
     record.map_old.push((target.to_path_buf(), old));
     Ok(())
@@ -618,7 +617,6 @@ pub fn install_maps(run: &mut Run, record: &mut Record) -> Result<(), String> {
         && own.is_file()
     {
         // Project Sol's own installer record: its uninstaller would otherwise act on maps it no longer owns.
-        fsops::clear_read_only(own)?;
         fsops::remove(own)?;
     }
     if maps_dir.exists() && !mp.picked {
@@ -637,7 +635,6 @@ pub fn complete_maps(run: &Run, record: &Record) -> bool {
     for (_, old) in &record.map_old {
         let delete = || -> Result<(), String> {
             if old.exists() {
-                fsops::clear_read_only(old)?;
                 fsops::remove(old)?;
             }
             Ok(())

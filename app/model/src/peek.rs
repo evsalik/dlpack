@@ -130,7 +130,7 @@ impl Model {
         let shown = self.sides(key)?.folder;
         let places = self.places_of(key);
         let open = places.iter().position(|place| place.2 == shown)?;
-        let (names, folders) = places.into_iter().map(|place| (place.1, place.2)).unzip();
+        let (names, folders) = places.into_iter().map(|place| (said(&place.1), place.2)).unzip();
         Some(Places { names, folders, open })
     }
 
@@ -148,7 +148,8 @@ impl Model {
         if d.toggle {
             return "off".to_string();
         }
-        if d.see.is_some() {
+        // the game's own stands last among a row of values
+        if d.see.is_some() && !d.detail {
             // a switch with lines of the player's own: the game's own is what "on" shows again
             return "on".to_string();
         }

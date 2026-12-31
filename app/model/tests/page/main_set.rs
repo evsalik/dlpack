@@ -6,7 +6,7 @@
 
 use crate::page::{Ask, Hear, Page, hint, note, on, switch, words};
 use crate::pc::{Who, setup, with};
-use dlpack_model::view::{Best, Control, Mark, NoteKind, RowKey, RowView};
+use dlpack_model::view::{Control, Mark, NoteKind, RowKey, RowView};
 use dlpack_model::{Action, Effect, GraphicsPart, Group, Panel, Rec, Side, State, Topic, Val};
 use serde_json::{Value, json};
 
@@ -85,24 +85,6 @@ fn in_game(p: &Page, id: &str) -> Option<String> {
     p.pack().value(was, id).map(|v| v.to_string())
 }
 
-/// Where a value stands on its slider, 0 to 1.
-fn share(p: &Page, id: &str, value: &str) -> f64 {
-    if id == "fov" {
-        return (value.parse::<f64>().expect("a number") - 1.6) / 1.4;
-    }
-    let opts = &p.pack().by(id).expect("a setting").opts;
-    let at = opts.iter().position(|o| o.id.to_string() == value);
-    at.expect("a step") as f64 / (opts.len() - 1) as f64
-}
-
-fn assert_near(a: Option<f64>, b: Option<f64>, what: &str) {
-    let same = match (a, b) {
-        (Some(a), Some(b)) => (a - b).abs() < 1e-6,
-        (a, b) => a == b,
-    };
-    assert!(same, "{what}: {a:?}, not {b:?}");
-}
-
 /// The marks of a row: the line or the dot is on what is recommended, the outline or the ring on what is in
 /// the game once something else is picked, the plate or the knob on what is picked, and the small words say
 /// "New", what is recommended in place of a switch, and what a row waits for.
@@ -110,12 +92,15 @@ fn assert_marks(p: &Page, id: &str, when: &str) {
     let d = p.pack().by(id).expect("a setting");
     let row = p.row(id);
     let (v, here, at) = (p.val(id), in_game(p, id), format!("{id}, {when}"));
-    let outlined = here.clone().filter(|h| *h != v);
     match &row.control {
         Control::Choice(c) => {
             for o in &c.options {
                 let (name, at) = (o.value.to_string(), format!("{at}: {}", o.label));
-                let best = matches!(&d.rec, Rec::Is(r) if r.to_string() == name);
+                let best = match &d.rec {
+                    Rec::Is(r) => r.to_string() == name,
+                    Rec::Range(from, to) => o.value.num().is_some_and(|n| n >= *from && n <= *to),
+                    Rec::None => false,
+                };
                 let is_here = here.as_ref() == Some(&name);
                 assert_eq!(o.picked, name == v, "{at}: the plate");
                 assert_eq!(o.recommended, best, "{at}: the line");
@@ -129,35 +114,6 @@ fn assert_marks(p: &Page, id: &str, when: &str) {
                 let spoken: Vec<&str> = spoken.iter().filter(|s| s.0).map(|s| s.1).collect();
                 assert_eq!(o.described, spoken.join(", "), "{at}: for a screen reader");
             }
-        }
-        Control::Slider(s) => {
-            assert_eq!(s.steps, d.opts.len(), "{at}: steps");
-            assert_eq!(d.opts[s.at].id.to_string(), v, "{at}: the knob");
-            assert_eq!(s.text, p.pack().label(p.s(), id), "{at}: the value beside it");
-            let best = match &d.rec {
-                Rec::Is(r) => Some(Best {
-                    from: share(p, id, &r.to_string()),
-                    to: None,
-                    off: r.to_string() == v,
-                }),
-                _ => None,
-            };
-            assert_eq!(s.marks.best, best, "{at}: the dot");
-            assert_near(s.marks.ring, outlined.map(|h| share(p, id, &h)), &at);
-        }
-        Control::Fov(f) => {
-            assert_near(Some(f.value), v.parse().ok(), &at);
-            assert_near(Some(f.share), Some(share(p, id, &v)), &at);
-            assert_eq!(f.text, v, "{at}: the box");
-            let Rec::Range(from, to) = d.rec else {
-                panic!("the field of view has a recommended range")
-            };
-            let best = f.marks.best.as_ref().expect("the line of the range");
-            assert_near(Some(best.from), Some((from - 1.6) / 1.4), &at);
-            assert_near(best.to, Some((to - 1.6) / 1.4), &at);
-            assert!(!best.off, "{at}: a range is always drawn");
-            assert_eq!(f.described.as_deref(), Some("recommended 1.9 to 2.5"), "{at}");
-            assert_near(f.marks.ring, outlined.map(|h| share(p, id, &h)), &at);
         }
         Control::Switch(s) => assert_eq!(s.on, v == "on", "{at}: the switch"),
         other => panic!("{id} is {other:?}"),

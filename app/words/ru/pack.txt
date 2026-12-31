@@ -5,6 +5,9 @@
 QoL	Удобство
 Must-have fixes	Фиксы
 FPS	FPS
+# Places on the Street steam pictures
+Hero behind	За паром
+Close up	Крупный план
 
 # 4:3 menu fixes
 4:3 menu fixes	Фиксы меню для 4:3
@@ -54,6 +57,16 @@ Flat HP bars	Плоские полоски HP
 Flat bars, yellow for enemies, with a large HP number.	Плоские полоски, у врагов жёлтые, с крупным числом HP.
 jcStani's flat health bars for heroes, yellow for enemies, with a large HP number. Names, stamina pips, the kill streak flame and the Assassinate text are left out, so there is less over each head. Troopers and bosses keep the game's own bars.	Плоские полоски здоровья героев от jcStani, у врагов жёлтые, с крупным числом HP. Имена, деления стамины, пламя серии убийств и надпись «Контрольный выстрел» убраны, так что над головами меньше лишнего. У крипов и боссов остаются обычные полоски игры.
 DeadlockPack test, build 6959: no difference that can be measured (margin 1.1%).	Замер DeadlockPack, сборка 6959: заметной разницы нет (погрешность 1,1%).
+Health bars	Полоски HP
+The bars over heroes: the game's own, slim or big.	Полоски над героями: как в игре, тонкие или крупные.
+The health bars over heroes, in three looks. Slim and Big are jcStani's flat bars, yellow for enemies and with their HP in numbers at all times. Troopers, bosses and your own health stay as they are.	Полоски здоровья над героями, три вида на выбор. Тонкие и крупные: плоские полоски от jcStani, у врагов жёлтые и всегда с числом HP. У крипов, боссов и вас самих здоровье показано как обычно.
+The bars over heroes, in three looks.	Полоски над героями, три вида на выбор.
+Red for enemies. The number shows only while you hit.	У врагов красные. Число HP видно, только пока вы попадаете.
+Slim	Тонкие
+A thin bar with a small number. Says CRITICAL when an enemy is nearly dead.	Тонкая полоска с небольшим числом HP. Когда враг почти мёртв, под ней появляется надпись.
+Big	Крупные
+The biggest number, always there. An open eye means the ult is ready.	Самое крупное число HP, видно всегда. Открытый глаз значит, что ульта готова.
+Now a choice of three: the game's own, slim or big. Big is the bar it was.	Теперь три вида на выбор: как в игре, тонкие или крупные. Крупные: те же полоски, что и раньше.
 
 # Alive counter
 Alive counter (R6 style)	Счётчик живых
@@ -107,7 +120,7 @@ Only restyles the damage numbers.	Меняется только вид цифр 
 # Smooth soul orb glow
 Smooth soul orb glow	Плавные сферы душ
 The glow stays visible at high FPS.	Свечение видно и при высоком FPS.
-Above 60 FPS the game fades out the glow around soul orbs. This keeps it visible at any frame rate and updates it every frame, so orbs stay easy to spot. It is laund_'s Highfps Souls Outline fix, made to work with Particle Pruning.	Выше 60 FPS игра гасит свечение вокруг сфер душ. С модом оно видно при любой частоте кадров и обновляется каждый кадр, так что сферы легко заметить. Это фикс Highfps Souls Outline от laund_, доработанный для Particle Pruning.
+Above 60 FPS the game fades out the glow around soul orbs. This keeps it visible at any frame rate and updates it every frame, so orbs stay easy to spot. It is laund_'s Highfps Souls Outline fix, made to work with Particle Pruning.	Выше 60 FPS игра гасит свечение вокруг сфер душ. Здесь оно видно при любой частоте кадров и обновляется каждый кадр, так что сферы легко заметить. Это фикс Highfps Souls Outline от laund_, доработанный для Particle Pruning.
 Updates the orb glow every frame instead of 60 times a second: a tiny extra cost, too small to measure (estimate).	Свечение сфер обновляется каждый кадр, а не 60 раз в секунду: крошечная лишняя нагрузка, слишком малая для замера (оценка).
 
 # Vindicta scope
@@ -132,13 +145,14 @@ Lights only; no FPS change (checked by the pack author).	Затронут тол
 Particle Pruning	Урезанные частицы
 Warnings stay; glow, smoke and sparks go.	Предупреждения остаются; свечение, дым и искры убраны.
 CompLock's lighter effects: abilities, items and explosions keep their shapes and warnings, but lose glow, smoke, sparks and flashes. The map loses fog, steam and street light glow. Tracers and hits are the game's own, without blood and debris on heroes.	Облегчённые эффекты от CompLock: у способностей, предметов и взрывов остаются формы и предупреждения, но убраны свечение, дым, искры и вспышки. На карте убраны туман, пар и свечение фонарей. Трассеры и попадания как в игре, без крови и обломков на героях.
+CompLock's lighter effects: abilities, items and explosions keep their shapes and warnings, but lose glow, smoke, sparks and flashes. The map loses fog and street light glow. Tracers and hits are the game's own, without blood and debris on heroes.	Облегчённые эффекты от CompLock: у способностей, предметов и взрывов остаются формы и предупреждения, но убраны свечение, дым, искры и вспышки. На карте убраны туман и свечение фонарей. Трассеры и попадания как в игре, без крови и обломков на героях.
 CompLock benchmark (build 6861, Ryzen 7 9800X3D, 1440p low, CPU-bound): +7.7% average, +5.1% 1% lows (stock tracers version, as in this pack).	Замер CompLock (сборка 6861, Ryzen 7 9800X3D, 1440p, низкие настройки, упор в процессор): +7,7% в среднем, +5,1% по 1% low (версия с обычными трассерами, как в этом паке).
 DeadlockPack test, build 6959: +11.4% average (margin 1.1), +11.2% 1% lows (margin 4.5).	Замер DeadlockPack, сборка 6959: +11,4% в среднем (погрешность 1,1), +11,2% по 1% low (погрешность 4,5).
 
 # Sound update cap
 Sound update cap	Реже обновлять звук
 Updates positional sound less often. Not audible.	Позиционный звук обновляется реже. На слух не заметно.
-The game works out where every playing sound comes from on every frame, around 80 at once in a team fight. This does it about 60 times a second for each sound, which saves processor time. New sounds still start at once.	Каждый кадр игра вычисляет, откуда идёт каждый играющий звук, а в командном бою их около 80 сразу. С модом это делается для каждого звука около 60 раз в секунду, что экономит время процессора. Новые звуки по-прежнему начинаются сразу.
+The game works out where every playing sound comes from on every frame, around 80 at once in a team fight. This does it about 60 times a second for each sound, which saves processor time. New sounds still start at once.	Каждый кадр игра вычисляет, откуда идёт каждый играющий звук, а в командном бою их около 80 сразу. Здесь это делается для каждого звука около 60 раз в секунду, что экономит время процессора. Новые звуки по-прежнему начинаются сразу.
 CompLock benchmark (build 6861, Ryzen 7 9800X3D, 1440p low, CPU-bound): +9.7% average, +11.1% 1% lows.	Замер CompLock (сборка 6861, Ryzen 7 9800X3D, 1440p, низкие настройки, упор в процессор): +9,7% в среднем, +11,1% по 1% low.
 DeadlockPack test, build 6959: +12.2% average (margin 1.1), +7.9% 1% lows (margin 4.3).	Замер DeadlockPack, сборка 6959: +12,2% в среднем (погрешность 1,1), +7,9% по 1% low (погрешность 4,3).
 
@@ -166,6 +180,21 @@ Valve's own volume.	Обычная громкость Valve.
 Bhop timing and strafe guide	Тайминг банни-хопа
 Hop timing sounds and an air strafe needle.	Звуки тайминга прыжков и стрелка для стрейфа в воздухе.
 Grades your bunny hops, short hops and air dashes with a sound and text, and shows a needle for how to steer an air strafe, in matches too. Needs the game's speedometer switched on; the needle also needs a minimap. Options: BHOP TIMING in the Esc menu. No hop sound for scroll wheel jumps. By wouwei (CC BY-NC-ND 4.0).	Оценивает звуком и текстом банни-хопы, короткие прыжки и дэши в воздухе и показывает стрелкой, куда вести стрейф в воздухе, в матчах тоже. Нужен включённый спидометр игры, для стрелки ещё и миникарта. Настройки: BHOP TIMING в меню по Esc. Для прыжков колесом мыши звука нет. Автор: wouwei (CC BY-NC-ND 4.0).
+
+# Release notes of each mod's newest version
+Updated for the new Deadlock build (6956): the Christmas Broker's description shows in Street Brawl's own draft again, as in the game.	Обновлено под новую сборку Deadlock (6956): описание рождественского брокера снова видно в драфте Street Brawl, как в игре.
+Mirage's ultimate: the map opens in the middle of the screen again, as in the game without HUD++.	Ульта Миража: карта снова открывается посередине экрана, как в игре без HUD++.
+Updated for the new Deadlock build (6965): it takes over what the game added when the Christmas Broker closed.	Обновлено под новую сборку Deadlock (6965): перенесено то, что игра добавила после закрытия рождественского брокера.
+Updated for the new Deadlock build (6965): the game's message that the Christmas Broker's stall is closed shows with it on.	Обновлено под новую сборку Deadlock (6965): при включённом моде видно сообщение игры о том, что лавка рождественского брокера закрыта.
+At 4:3 the number stands clear of the charge bar beside it.	На 4:3 число больше не налезает на полоску заряда рядом.
+Rebuilt for the new Deadlock build (6938): the Christmas Broker's shop and messages show correctly with it on.	Пересобрано под новую сборку Deadlock (6938): при включённом моде лавка и сообщения рождественского брокера показываются правильно.
+Brought up to date with Valve's change of 22 December: in very busy fights the quietest sound is the one cut again, as in the game's own file.	Приведено в соответствие с изменением Valve от 22 декабря: в очень плотных боях снова отсекается самый тихий звук, как в самой игре.
+CompLock's lower-detail map: flat, simpler textures and materials for more FPS. Picked with Low detail on the Map card; works with Project Sol.	Упрощённая карта от CompLock: плоские и простые текстуры и материалы ради FPS. Выбирается пунктом «Упрощённая карта» на карточке «Карта»; работает вместе с Project Sol.
+Brighter, clearer map lighting (CompLock). Picked with Lighting on the Map card; not used with Project Sol (both change the same 7 files).	Более яркое и чистое освещение карты (CompLock). Выбирается пунктом «Освещение» на карточке «Карта»; не используется с Project Sol (оба меняют одни и те же 7 файлов).
+Hero voice lines quieter: voice lines, pain and effort sounds and hero pick lines. Pings and the announcer stay as they are. Picked with the Voice lines buttons.	Реплики героев тише: фразы, звуки боли и усилий, реплики при выборе героя. Пинги и диктор остаются как есть. Выбирается кнопками «Войслайны героев».
+Hop timing sounds and an air strafe needle, by wouwei.	Звуки тайминга прыжков и стрелка для стрейфа в воздухе, автор wouwei.
+# 6.12.2, the parry patch
+With Rebuttal the number is right from the start, also on your first parry	С Rebuttal число верное с самого начала, в том числе при первом парри
 
 # Project Sol
 Project Sol	Project Sol
@@ -221,6 +250,24 @@ Adds area lights and reflections on rough surfaces. Sol's warm reflections show 
 On	Вкл.
 Small things far away	Мелочи вдали
 Crates, golden statues, troopers and their health bars stay visible about twice as far away.	Ящики, золотые статуи, крипы и их полоски здоровья видны примерно вдвое дальше.
+Effect smoothness	Плавность эффектов
+Effects far away	Эффекты вдали
+Every frame	Каждый кадр
+All	Все
+What looks small on the screen isn't drawn.	Мелкое на экране не рисуется.
+Crates and troopers vanish sooner. Far enemies can vanish too.	Ящики и крипы пропадают раньше. Дальние враги тоже могут пропадать.
+Crates, statues and troopers stay visible farther away.	Ящики, статуи и крипы видны дальше.
+Far buildings are cut off, and enemies behind that line.	Дальние здания обрезаются, враги за этой чертой тоже.
+Effects move with every frame.	Эффекты двигаются каждый кадр.
+Steps a second. Effects can lag behind a fast hero.	Шагов в секунду. Эффекты могут отставать от быстрого героя.
+Steps a second. No difference seen in pictures.	Шагов в секунду. На снимках разницы не видно.
+Every effect is drawn.	Рисуется каждый эффект.
+Effects farther away aren't drawn, an enemy's ability too.	Дальние эффекты не рисуются, способности врагов тоже.
+Barely playable	Почти неиграбельно
+Buildings and streets go missing. Only to squeeze out the most FPS.	Пропадают здания и улицы. Только ради максимума FPS.
+Hides far enemies	Прячет дальних врагов
+Enemy heroes and their health bars vanish from about 40 m. Only to squeeze out the most FPS.	Вражеские герои и их полоски здоровья пропадают примерно с 40 м. Только ради максимума FPS.
+Enemy heroes and their health bars vanish from about 50 m. Only to squeeze out the most FPS.	Вражеские герои и их полоски здоровья пропадают примерно с 50 м. Только ради максимума FPS.
 what looks small on the screen is not drawn. More FPS.	мелкое на экране не рисуется. Больше FPS.
 drawn as far away as in the game itself.	рисуется так же далеко, как в самой игре.
 Full hero models	Полные модели героев
@@ -286,3 +333,19 @@ A few small checks a second in a fight; not measured (estimate).	Несколь�
 A few small checks a second; not measured (estimate).	Несколько мелких проверок в секунду; не замерялось (оценка).
 One small check every 2 seconds; not measured (estimate).	Одна мелкая проверка раз в 2 секунды; не замерялось (оценка).
 Only changes the look of one number.	Меняет только вид одного числа.
+
+# Zipline boost timer, Minimap icon size
+Zipline boost timer	Таймер ускорения зиплайна
+Seconds until your zipline boost is back, without holding Tab.	Сколько секунд до ускорения зиплайна, без удержания Tab.
+Keeps the game's own zipline boost icon on screen while the boost recharges, with the seconds left in white. Without it you only see them while holding Alt or Tab. A ready boost looks as in the game.	Оставляет на экране игровой значок ускорения зиплайна, пока оно перезаряжается, с секундами белым. Без этого их видно только при удержании Alt или Tab. Готовое ускорение выглядит как в игре.
+Only changes where and when the game's own icon shows; not measured (estimate).	Меняет только то, где и когда виден игровой значок; не замерялось (оценка).
+Minimap icon size	Размер значков на миникарте
+Larger or smaller objective and shop icons on the minimap.	Значки объектов и магазинов на миникарте крупнее или мельче.
+Makes the icons of Guardians, Walkers, the base, the Patron, the mid boss and the shops on the minimap larger or smaller. Hero icons have their own setting in the game.	Делает крупнее или мельче значки стражей, шагоходов, базы, покровителя, мид-босса и магазинов на миникарте. Для значков героев в игре есть своя настройка.
+Only changes the size of icons; not measured (estimate).	Меняет только размер значков; не замерялось (оценка).
+Objectives and shops on the minimap.	Объекты и магазины на миникарте.
+The game's own sizes.	Обычные размеры из игры.
+Larger	Крупнее
+Smaller	Меньше
+Icons at 130 % of the game's size.	Значки на 130 % от игрового размера.
+Icons at 75 % of the game's size.	Значки на 75 % от игрового размера.

@@ -393,3 +393,28 @@ pub fn check(git: &Git) -> Result<(Index, Option<previews::List>), String> {
         Err(problems.join("\n"))
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The app knows a classic flash installed before by its checksum: one that is replaced has to stay listed.
+    #[test]
+    fn a_replaced_classic_flash_stays_known() {
+        let mut manifest = json!({"mods": [{"flashVariants": {"classic": "flash/c.vpk"}}]});
+        remember_classic(&mut manifest, 0, "addons/pak08_dir.vpk", b"abc");
+        assert_eq!(
+            manifest["mods"][0].get("flashClassicOld"),
+            None,
+            "the mod's own file is not the classic one"
+        );
+        remember_classic(&mut manifest, 0, "flash/c.vpk", b"abc");
+        remember_classic(&mut manifest, 0, "flash/c.vpk", b"abc");
+        // the SHA-256 of "abc" as FIPS 180 gives it, in its eight words
+        let words: [u32; 8] = [
+            0xBA7816BF, 0x8F01CFEA, 0x414140DE, 0x5DAE2223, 0xB00361A3, 0x96177A9C, 0xB410FF61, 0xF20015AD,
+        ];
+        let sum: String = words.iter().map(|w| format!("{w:08X}")).collect();
+        assert_eq!(manifest["mods"][0]["flashClassicOld"], json!([sum]));
+    }
+}

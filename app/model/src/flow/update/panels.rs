@@ -174,14 +174,19 @@ fn by_day<'a>(mut a: &'a [Entry], mut b: &'a [Entry]) -> Vec<(&'static str, &'a 
     out
 }
 
+/// Update notes, each in the player's language where the tables have the line.
+fn noted(lines: &[String]) -> Vec<String> {
+    lines.iter().map(|l| t(l).to_string()).collect()
+}
+
 fn version((name, Entry(version, lines, _)): (&str, &Entry)) -> Say {
     Say {
         mark: Some(version.clone()),
         ..Say::new(
             t(name),
-            lines
-                .iter()
-                .map(|t| Piece::row(vec![Piece::strong(t.as_str())]))
+            noted(lines)
+                .into_iter()
+                .map(|l| Piece::row(vec![Piece::strong(l)]))
                 .collect(),
         )
     }
@@ -299,7 +304,7 @@ pub(crate) fn changes(model: &Model) -> Vec<Block> {
                 name: t(&m.name).to_string(),
                 version: format!("v{}", m.version),
                 new: !in_game(&m.name) && pack.mods.iter().any(|x| x.name == m.name),
-                lines: m.lines.clone(),
+                lines: noted(&m.lines),
             })
         })
         .collect();
@@ -312,7 +317,7 @@ pub(crate) fn changes(model: &Model) -> Vec<Block> {
                         name: t("Pack").to_string(),
                         version: version.clone(),
                         new: false,
-                        lines: lines.clone(),
+                        lines: noted(lines),
                     })
                 }),
         );
