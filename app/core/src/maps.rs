@@ -869,11 +869,36 @@ mod tests {
         std::fs::write(map_record_path(&citadel), record.to_string()).unwrap();
         let (class, p) = plan(&m, "sol");
         assert_eq!(
-            (class, p.maps[0].action, p.changes),
-            (MapClass::Ours, MapAction::Keep, false)
+            (class, p.maps[0].action, p.changes, p.download),
+            (MapClass::Ours, MapAction::Keep, false, false)
         );
+        // other colours than the ones in the map: it is patched again from the record, or with no record of what
+        // was patched (an older app's) Sol's map comes down again
+        let repatch = |rec: Value| {
+            std::fs::write(
+                map_record_path(&citadel),
+                json!({"maps": {"DL_Midtown": rec}}).to_string(),
+            )
+            .unwrap();
+            let p = plan(&m, "sol").1;
+            (p.maps[0].action, p.download)
+        };
+        assert_eq!(
+            repatch(json!({"bytes": 5, "origMd5": "aa", "patch": "x", "records": []})),
+            (MapAction::Rebuild, false)
+        );
+        assert_eq!(
+            repatch(json!({"bytes": 5, "origMd5": "aa", "patch": "x"})),
+            (MapAction::Zip, true)
+        );
+        std::fs::write(map_record_path(&citadel), record.to_string()).unwrap();
         std::fs::write(&target, b"something else").unwrap();
         assert_eq!(plan(&m, "game").0, MapClass::Foreign);
+        // Sol's own record goes only when one of Sol's maps does
+        std::fs::write(citadel.join("project_sol_install.json"), b"{}").unwrap();
+        let p = plan(&m, "game").1;
+        assert_eq!((p.own_record, p.changes), (None, false));
+        std::fs::remove_file(citadel.join("project_sol_install.json")).unwrap();
         std::fs::write(map_record_path(&citadel), r#"{"maps": {"dl_midtown": {}}}"#).unwrap();
         assert!(map_state(&citadel, &addons, &m).is_err());
 
@@ -980,5 +1005,125 @@ mod tests {
             Err("its Midtown map is build \"Winter\", this pack expects \"Update 1.2\"".into())
         );
         std::fs::remove_dir_all(r).unwrap();
+    }
+
+    #[test]
+    fn a_maps_signature_is_the_md5_of_its_first_megabyte_and_its_size() {
+        let r = root("signature");
+        let sign = |bytes: &[u8]| {
+            let p = r.join("m.vpk");
+            std::fs::write(&p, bytes).unwrap();
+            map_signature(&p).unwrap()
+        };
+        // the sum of "abc" as RFC 1321 gives it
+        assert_eq!(sign(b"abc"), "900150983cd24fb0d6963f7d28e17f72_3");
+        let mut big = vec![1u8; (1 << 20) + 1];
+        let first = sign(&big);
+        big[1 << 20] = 2;
+        assert_eq!(sign(&big), first, "past the first megabyte");
+        big[(1 << 20) - 1] = 2;
+        assert_ne!(sign(&big), first, "the last byte of the first megabyte");
+        std::fs::remove_dir_all(r).unwrap();
+    }
+
+    #[test]
+    fn maps_are_installed_only_when_every_one_is() {
+        let r = root("both");
+        let citadel = r.join("citadel");
+        let addons = citadel.join("addons");
+        for id in ["a", "b"] {
+            std::fs::write(ps::pj(&citadel, &format!("maps/{id}.vpk")), id.repeat(3)).unwrap();
+        }
+        let signature = |id: &str| map_signature(&ps::pj(&citadel, &format!("maps/{id}.vpk"))).unwrap();
+        let entry = |id: &str| json!({"id": id, "name": id.to_uppercase(), "md5": "AA", "bytes": 5, "signature": signature(id)});
+        let m = json!({"sol": {"maps": [entry("a"), entry("b")]}});
+        let state = || map_state(&citadel, &addons, &m).unwrap();
+        let told = |s: MapState| (s.installed, s.found, s.available);
+        assert_eq!(told(state()), (false, false, true));
+        std::fs::write(ps::pj(&addons, "maps/b.vpk"), b"sol!!").unwrap();
+        assert_eq!(told(state()), (false, true, true), "one of two");
+        std::fs::write(ps::pj(&addons, "maps/a.vpk"), b"sol!!").unwrap();
+        assert_eq!(told(state()), (true, true, true));
+        // Valve changed one of its maps
+        std::fs::write(ps::pj(&citadel, "maps/a.vpk"), b"a newer map").unwrap();
+        assert_eq!(told(state()), (true, true, false));
+        assert_eq!(state().outdated, ["A"]);
+        std::fs::remove_dir_all(r).unwrap();
+    }
+
+    fn row(class: MapClass, valve_ok: bool) -> MapRow {
+        MapRow {
+            id: "dl_midtown".into(),
+            name: "Midtown".into(),
+            map: Value::Null,
+            target: PathBuf::new(),
+            exists: true,
+            bytes: 1,
+            class,
+            patch: String::new(),
+            rec: None,
+            valve_ok,
+        }
+    }
+
+    fn with(classes: &[MapClass]) -> MapState {
+        MapState {
+            maps: classes.iter().map(|&c| row(c, true)).collect(),
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn the_installed_sol_version_is_the_one_with_the_most_maps_and_the_default_in_a_tie() {
+        use MapClass::{Foreign, None, Old, Ours, Sol};
+        let pick = |new: &[MapClass], old: &[MapClass]| {
+            let states = [("1.1".to_string(), with(old)), ("1.2".to_string(), with(new))];
+            installed_sol_version(&states, "1.2")
+        };
+        assert_eq!(
+            pick(&[None, None], &[Old, Foreign]),
+            Option::None,
+            "no map of Sol's"
+        );
+        assert_eq!(pick(&[Sol], &[Ours]).as_deref(), Some("1.2"));
+        assert_eq!(pick(&[Sol], &[Ours, Sol]).as_deref(), Some("1.1"));
+        assert_eq!(
+            pick(&[Old, Old, Old], &[Ours]).as_deref(),
+            Some("1.1"),
+            "another version's do not count"
+        );
+    }
+
+    #[test]
+    fn sol_is_stale_only_when_a_map_of_sols_no_longer_fits_valves() {
+        use MapClass::{Foreign, Ours, Sol};
+        let stale = |rows: Vec<MapRow>, missing: &[&str]| {
+            let state = MapState {
+                maps: rows,
+                valve_missing: missing.iter().map(|s| s.to_string()).collect(),
+                ..Default::default()
+            };
+            installed_sol_stale(&MapContext {
+                state: Some(state),
+                ..Default::default()
+            })
+        };
+        assert!(stale(vec![row(Sol, false)], &[]));
+        assert!(!stale(vec![row(Ours, true)], &[]), "it still fits");
+        assert!(!stale(vec![row(Foreign, false)], &[]), "not Sol's");
+        assert!(
+            !stale(vec![row(Sol, false)], &["Midtown"]),
+            "the game has no such map"
+        );
+    }
+
+    /// The download and the backup stop before they fill a drive, so the figure has to be a real one.
+    #[cfg(windows)]
+    #[test]
+    fn the_free_space_of_a_drive_is_told_and_nothing_else_is() {
+        assert!(free_bytes(&std::env::temp_dir()) > 1 << 20);
+        assert_eq!(free_bytes(Path::new(r"\\server\share\x")), -1, "not a drive");
+        assert_eq!(free_bytes(Path::new(r"B:\x")), -1, "no such drive");
+        assert_eq!(free_bytes(Path::new("")), -1, "no path at all");
     }
 }
