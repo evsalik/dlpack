@@ -253,6 +253,11 @@ Steps a second. Effects can lag behind a fast hero.	Шагов в секунду
 Steps a second. No difference seen in pictures.	Шагов в секунду. На снимках разницы не видно.
 Every effect is drawn.	Рисуется каждый эффект.
 Effects farther away aren't drawn, an enemy's ability too.	Дальние эффекты не рисуются, способности врагов тоже.
+Barely playable	Почти неиграбельно
+Buildings and streets go missing. Only to squeeze out the most FPS.	Пропадают здания и улицы. Только ради максимума FPS.
+Hides far enemies	Прячет дальних врагов
+Enemy heroes and their health bars vanish from about 40 m. Only to squeeze out the most FPS.	Вражеские герои и их полоски здоровья пропадают примерно с 40 м. Только ради максимума FPS.
+Enemy heroes and their health bars vanish from about 50 m. Only to squeeze out the most FPS.	Вражеские герои и их полоски здоровья пропадают примерно с 50 м. Только ради максимума FPS.
 what looks small on the screen is not drawn. More FPS.	мелкое на экране не рисуется. Больше FPS.
 drawn as far away as in the game itself.	рисуется так же далеко, как в самой игре.
 Full hero models	Полные модели героев
@@ -318,11 +323,6 @@ A few small checks a second in a fight; not measured (estimate).	Несколь�
 A few small checks a second; not measured (estimate).	Несколько мелких проверок в секунду; не замерялось (оценка).
 One small check every 2 seconds; not measured (estimate).	Одна мелкая проверка раз в 2 секунды; не замерялось (оценка).
 Only changes the look of one number.	Меняет только вид одного числа.
-Barely playable	Почти неиграбельно
-Buildings and streets go missing. Only to squeeze out the most FPS.	Пропадают здания и улицы. Только ради максимума FPS.
-Hides far enemies	Прячет дальних врагов
-Enemy heroes and their health bars vanish from about 40 m. Only to squeeze out the most FPS.	Вражеские герои и их полоски здоровья пропадают примерно с 40 м. Только ради максимума FPS.
-Enemy heroes and their health bars vanish from about 50 m. Only to squeeze out the most FPS.	Вражеские герои и их полоски здоровья пропадают примерно с 50 м. Только ради максимума FPS.
 
 # Zipline boost timer, Minimap icon size
 Zipline boost timer	Таймер ускорения зиплайна
