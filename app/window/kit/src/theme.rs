@@ -26,7 +26,7 @@ pub const ON_ACCENT: u32 = 0x161616;
 /// The accent as words, lines and dots on the panel: what is recommended, what is new, the FPS an install added.
 pub const ACCENT_INK: u32 = 0xc08f1f;
 /// The word behind a value that is highly not recommended, and nothing else.
-pub const WARNING: u32 = 0xc08f1f;
+pub const WARNING: u32 = 0xcf9b24;
 /// A switch's knob when off.
 pub const KNOB_OFF: u32 = 0x7c7c7c;
 /// A switch's knob when on, a row's name under the pointer.
@@ -87,6 +87,22 @@ pub fn thinned(mut c: Rgba, share: f32) -> Rgba {
     c
 }
 
+/// How well words in one colour can be read on the other: WCAG's contrast, 1 to 21.
+pub fn contrast(a: Rgba, b: Rgba) -> f32 {
+    let light = |c: Rgba| {
+        let one = |v: f32| {
+            if v <= 0.04045 {
+                v / 12.92
+            } else {
+                ((v + 0.055) / 1.055).powf(2.4)
+            }
+        };
+        0.2126 * one(c.r) + 0.7152 * one(c.g) + 0.0722 * one(c.b) + 0.05
+    };
+    let (a, b) = (light(a), light(b));
+    a.max(b) / a.min(b)
+}
+
 /// Fades a group of things as one, such as a row with its name and its switch.
 ///
 /// GPUI has no opacity for a group: with a see-through knob the accent under it would show. So
@@ -141,6 +157,29 @@ impl Default for Fade {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn contrast_is_wcags() {
+        // the second is the lightest grey that passes for words on white, by WebAIM's checker
+        for (a, b, is) in [
+            (0x000000, WHITE, 21.0),
+            (0x767676, WHITE, 4.54),
+            (WHITE, 0x767676, 4.54),
+        ] {
+            let has = contrast(col(a), col(b));
+            assert!((has - is).abs() < 0.005, "{a:06x} on {b:06x}: {has}");
+        }
+    }
+
+    /// WCAG wants 4.5 to 1 for words.
+    #[test]
+    fn a_warning_can_be_read() {
+        let lit_row = mix(col(PANEL), col(WHITE), LIGHT_PRESSED);
+        for (place, behind) in [("a list", col(PANEL)), ("the question", lit_row)] {
+            let has = contrast(col(WARNING), behind);
+            assert!(has >= 4.5, "in {place}: {has:.2}");
+        }
+    }
 
     #[test]
     fn mixing_and_fading() {

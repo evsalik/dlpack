@@ -103,6 +103,7 @@ all of them.
 | `ARCHIVO_400` .. `ARCHIVO_650_NARROW` | The font families, should a screen need one directly |
 | `BASE`, `PANEL`, `FILL`, `WELL`, `INK`, `MID`, `LINE`, `ACCENT`, `ACCENT_UP`, `ON_ACCENT`, `ACCENT_INK`, `WARNING`, `KNOB_OFF`, `WHITE`, `PRESSED`, `GREY` | The colours |
 | `col(hex)`, `col_a(hex, alpha)`, `mix(a, b, share)`, `thinned(colour, share)` | Colours for GPUI |
+| `contrast(a, b)` | How well words in one colour can be read on the other: WCAG's 1 to 21, for the tests |
 | `Fade::new(share, behind)`, `Fade::none()`, `fade.solid(c)`, `fade.ink(c)` | **Group fade**: every part takes `.fade(fade)` and a whole group goes faint as one, without parts showing through each other |
 
 ### Parts
