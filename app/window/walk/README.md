@@ -32,12 +32,15 @@ walk again and `--accept`.
 The first start (without and with mods of the player's own), "Start clean" switched over, Map, Graphics in its
 three parts, Network, Sound, Mods (its three kinds and "What they do"), Your mods (also with very long names,
 and with the pointer on every line), Full list, "Only my changes", the versions panel, a pasted text that is no
-setup, install and the finished screen, undo and removal with their questions, a second start, and the states
-of trouble: no game found, an install that cannot write, Deadlock running.
+setup, install and the finished screen, undo and removal with their questions, a second start, the states of
+trouble: no game found, an install that cannot write, Deadlock running, and a value that is highly not
+recommended: in "Only my changes", in the question before an install, and there once the recommended value was
+taken after all.
 
 The practice games are made by the script, under `/tmp/dlpack-walk`. The app's version and changelog are
 fixed for the walk (`--news`, only with `--test`), and so are the pack's, so that a release alone changes no
 picture. A change of the pack's mods, names or figures does change pictures, as it changes what a player sees.
+The value that is highly not recommended comes from a second pack, which the script makes from the first.
 
 ## The rules, which need no kept picture
 
@@ -47,6 +50,8 @@ The window notes every line of text it draws (`kit/src/boxes.rs`, on with `--tes
 - **outside**: words that go over the side, top or bottom of their box or of the window.
 - **overlap**: two lines of text on each other.
 - **contrast**: less than 3 to 1 against what is behind.
+- **orange**: a word, sign, switch or button in a warm colour. Orange is only for the word that warns of a value
+  that is highly not recommended, and only while it does: a screen says how often (`shot(..., warns=1)`).
 
 A fault that is known and waits for its fix stands in `allowed.txt`.
 
@@ -65,4 +70,4 @@ A fault that is known and waits for its fix stands in `allowed.txt`.
 - A screen too low for the window, so its scrolling.
 - Text the window does not draw as a line of its own kind: what is inside the number boxes of field of view and
   size, and a name while it is typed.
-- Signs, switches and plates are only compared by picture; the rules are about text.
+- Signs, switches and plates are only compared by picture; the rules but "orange" are about text.
