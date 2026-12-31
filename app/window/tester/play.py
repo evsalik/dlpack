@@ -864,6 +864,32 @@ sleep 2
         self.settle()
         return self.reveal(name)
 
+    def do_every_switch(self, *pages):
+        """Turns on every switch of the pack that starts off, on whichever of these pages the window has it. The pack's
+        own list says which there are, so that a new mod is covered by itself."""
+        wanted = {f'settings-mod-{mod["name"]}': mod['name'] for mod in self.manifest['mods']
+                  if not mod.get('default') and not any('ariants' in key for key in mod)}
+        if self.manifest.get('bind'):
+            wanted['settings-set-bind'] = 'the keybind'
+
+        def on(spot):
+            picks = self.last['picks']
+            return picks.get('bind') == 'on' if spot == 'settings-set-bind' else picks['mods'].get(wanted[spot])
+
+        for page in pages:
+            if not wanted or not self.follow([page]):
+                continue
+            for spot in [spot for spot in wanted if any(s['name'] == spot for s in self.last['spots'])]:
+                if not on(spot) and self.reveal(spot):
+                    self.do_click(spot)
+                    self.settle()
+                if not on(spot):
+                    self.report(Fault('switch', f'the switch of "{wanted[spot]}" does not turn it on'))
+                del wanted[spot]
+        if wanted:
+            self.report(Fault('switch', f'no switch anywhere for {sorted(wanted.values())}'))
+        self.seen['switched every switch'] += 1
+
     def follow(self, route):
         """The steps of a way to a screen: a spot to press, or a step of its own."""
         for one in route:
@@ -1337,6 +1363,10 @@ sleep 2
         if gameinfo.is_file() and self.plan['kind'] != 'none':
             for word in oracle.wrong_lines(picks, gameinfo.read_text(errors='replace'), self.manifest, self.rows):
                 self.report(Fault('lines', f'after an install {word}'))
+        bind, autoexec = self.manifest.get('bind'), gameinfo.parent / 'cfg' / 'autoexec.cfg'
+        if bind and picks.get('bind') in ('on', 'off') and self.plan['kind'] != 'none' and autoexec.is_file():
+            if (bind['line'] in autoexec.read_text(errors='replace')) != (picks['bind'] == 'on'):
+                self.report(Fault('lines', f'after an install the keybind is {picks["bind"]} and autoexec.cfg says otherwise'))
         if self.shadow and not self.may_differ:
             self.against_reference(now, self.shadow)
 

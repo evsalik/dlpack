@@ -18,6 +18,9 @@ MAP, GRAPHICS, NETWORK, SOUND, MODS, YOURS = (tab(n) for n in range(16, 22))
 # the groups of the mods
 FPS, FIXES, QOL, EXTRAS = (['click', f'settings-groups#{n}'] for n in range(16, 20))
 MORE = [GRAPHICS, ['click', 'settings-parts#18']]
+# one walk past every page of switches: a tab pressed twice would close again
+PAGES = [MAP, GRAPHICS, ['click', 'settings-parts#17'], ['click', 'settings-parts#18'], NETWORK, SOUND,
+         MODS, FIXES, QOL, EXTRAS]
 # the question before an install is open, and "Install anyway" takes its press
 ASKED = [['click', 'go'], ['expect', 'state', 'ask'], ['settle']]
 ANYWAY = [['wait', 1100], *INSTALL]
@@ -173,6 +176,9 @@ CASES = [
     ('an own mod gets a name', 'own', {}, [
         YOURS, ['settle'], ['click', 'settings-skin-Vindicta skin-name'], ['settle'], ['key', 'ctrl+a'], ['type', 'My green one'], ['key', 'Return'], ['settle'],
         ['expect', 'named', ['My green one']], *AGAIN, ['expect', 'named', ['My green one']], YOURS, ['settle']]),
+    # a switch can show on and install nothing: every one goes in at least once
+    *[(f'every switch of {name} goes into the game', 'new', options, [['every_switch', *PAGES], ['settle'], *INSTALL, *AGAIN])
+      for name, options in (('the pack', {}), ('the planned pack', LATER))],
     # what must outlast a restart is held by itself: these set much of it, some of it twice, and restart
     *[(f'what is set and not installed outlasts {how}', 'own', {}, [
         *typed('voice', '65'), ['wait', 600], *typed('voice', '40'), *typed('fov', '2.2'), *typed('farz', '7500'), MAP,
