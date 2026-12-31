@@ -46,6 +46,8 @@ TITLE = 36
 # parts of the title bar that are buttons: the window is not pulled by them
 BUTTONS = ('title-check', 'title-minimise', 'title-close')
 BUSY = ('installing', 'getting')
+# the states in which the window has a setup that is the player's to set
+SET = ('ready', 'failed', 'done', 'ask')
 TABS = {'map': 16, 'graphics': 17, 'network': 18, 'sound': 19, 'mods': 20, 'yours': 21, 'full': 22}
 PARTS = {'main': 16, 'detail': 17, 'more': 18}
 # the rows with a slider behind their picked choice: the tab and the part of it
@@ -106,6 +108,8 @@ class Play:
         self.runs = self.base / 'deadlock-runs'
         self.github = None
         self.may_differ = False
+        # the game or the pack was changed by another hand since the window read them
+        self.outside = False
         # the new version of the app has taken over: this one is at its end
         self.over, self.new_app = False, None
         # marked values: those that were ever installed, those agreed to since the start, those in the game now
@@ -716,6 +720,7 @@ class Play:
             self.github.offer_pack(self.place.newer, '9.9.10', 10)
             # the program without a window would have to know which of the two is in use
             self.may_differ = True
+            self.outside = True
         else:
             program_ = '#!/bin/sh\n' + ('exit 1\n' if 'broken' in what else f"""touch "{self.base / 'new-app-ran'}"
 while [ $# -gt 0 ]; do [ "$1" = --drawn ] && printf 9.9.9 >"$2"; shift; done
@@ -751,14 +756,24 @@ sleep 2
     def do_kill(self):
         """The power goes: nothing is finished, nothing is put away."""
         busy = self.last['main']['state'] == 'installing'
+        kept = None
+        if not busy:
+            # picks are written after a quiet moment: a power cut sooner than that may lose them
+            self.rest(700)
+            self.look()
+            kept = self.set_in(self.last)
         self.app.kill()
         self.states, self.agreed = [], set()
         self.start_again()
         if busy:
             self.after_cut()
+        else:
+            self.settle()
+            self.outlasted(kept)
 
     def do_close(self):
         """The X of the window as Windows sends it, then the next start."""
+        kept = self.set_in(self.last)
         self.app.write('close')
         try:
             self.app.process.wait(3)
@@ -774,6 +789,7 @@ sleep 2
         self.start_again()
         self.settle()
         self.finished_unseen()
+        self.outlasted(kept)
 
     def do_foreign(self, name):
         """The player puts a mod in by hand while the app is open."""
@@ -953,6 +969,7 @@ sleep 2
                    'heading': lambda: view['main']['heading'],
                    'focus': lambda: self.last.get('focus'),
                    'marked': lambda: sorted(self.marked(self.last['picks'])),
+                   'named': lambda: sorted(typed_names(self.last).values()),
                    'risks': lambda: [b['risk']['name'] for b in (view['main']['panel'] or {}).get('blocks', ()) if 'risk' in b],
                    **{id_: lambda id_=id_: self.held(id_) for id_ in DRAWERS if id_ in ('fov', 'voice') or id_ in self.rows}}[what]()
         if is_ != wanted:
@@ -961,11 +978,44 @@ sleep 2
     def changed_outside(self):
         """The files changed by another hand: what an undo gives back is that file's affair, not a rule of here."""
         self.may_differ, self.game_marks = True, None
+        self.outside = True
         self.expected = self.files.look()
 
     def start_again(self):
         self.app, self.restarted = None, True
         self.start()
+
+    # -- what outlasts a restart --
+
+    def rest(self, ms):
+        """So long nothing is done: what waits for a quiet moment happens."""
+        self.send({'adv': ms} if self.stopped else {'wait': ms})
+        # and the file is written beside the window
+        self.send({'wait': 150})
+
+    def set_in(self, answer):
+        """What the player has set, which the next start must still show: the game's files as they are, the picks and
+        the names of their own mods. None where that cannot be told."""
+        picks = answer.get('picks')
+        if self.outside or answer['main']['state'] not in SET or not picks:
+            return None
+        return self.files.look(), {**settings_of(picks), 'clean': picks.get('clean')}, typed_names(answer)
+
+    def outlasted(self, kept):
+        """After a restart with the game as it was, everything set before it is still set."""
+        # a new start has read the game as it is
+        self.outside = False
+        now = kept and self.set_in(self.last)
+        if not now or now[0] != kept[0]:
+            return
+        self.seen['compared after a restart'] += 1
+        _, picks, names = kept
+        other = {key: (picks.get(key), now[1].get(key)) for key in {*picks, *now[1]} if picks.get(key) != now[1].get(key)}
+        if other:
+            self.report(Fault('restart', f'not as it was set, before and after a restart: {dict(sorted(other.items()))}'))
+        gone = sorted(name for key, name in names.items() if now[2].get(key) != name)
+        if gone:
+            self.report(Fault('restart', f'a name the player gave is gone after a restart: {gone}'))
 
     # -- the rules --
 
@@ -1015,10 +1065,12 @@ sleep 2
         if not meant:
             raise Fault('closed', f'{kind} on "{target}" closed the app; its button said "{label}" when the pressing began')
         self.seen['closed by the player'] += 1
+        kept = self.set_in(before)
         self.states, self.agreed = [], set()
         self.start_again()
         self.settle()
         self.finished_unseen()
+        self.outlasted(kept)
 
     def cheap_rules(self, kind, rest, before):
         now = self.last
@@ -1406,6 +1458,11 @@ sleep 2
 
 
 # ---- small words ----
+
+def typed_names(answer):
+    """The names the player has given their own mods, by the name the picks know each by."""
+    return {key: title for key, (title, source) in (answer.get('names') or {}).items() if source == 'typed'}
+
 
 def plain(files):
     return {name: sha for name, sha in files.items() if not DATED.search(name)}

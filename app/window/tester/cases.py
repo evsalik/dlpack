@@ -172,7 +172,14 @@ CASES = [
             ['click', 'settings-set-fov-box'], ['key', 'ctrl+a'], ['type', text], ['key', 'Return'], ['settle'])]]),
     ('an own mod gets a name', 'own', {}, [
         YOURS, ['settle'], ['click', 'settings-skin-Vindicta skin-name'], ['settle'], ['key', 'ctrl+a'], ['type', 'My green one'], ['key', 'Return'], ['settle'],
-        *AGAIN, YOURS, ['settle']]),
+        ['expect', 'named', ['My green one']], *AGAIN, ['expect', 'named', ['My green one']], YOURS, ['settle']]),
+    # what must outlast a restart is held by itself: these set much of it, some of it twice, and restart
+    *[(f'what is set and not installed outlasts {how}', 'own', {}, [
+        *typed('voice', '65'), ['wait', 600], *typed('voice', '40'), *typed('fov', '2.2'), *typed('farz', '7500'), MAP,
+        ['click', 'settings-set-low'], MODS, EXTRAS, ['click', 'settings-mod-Parry seconds'], YOURS, ['settle'],
+        ['click', 'settings-skin-Vindicta skin'], ['click', 'settings-skin-Vindicta skin-name'], ['settle'], ['key', 'ctrl+a'],
+        ['type', 'My green one'], ['key', 'Return'], ['settle'], ['wait', 600], *end])
+      for how, end in (('the X', AGAIN), ('a power cut', [['kill'], ['settle']]))],
     ('a pasted setup that is none', 'new', {}, [['clip', 'no setup code at all'], ['key', 'ctrl+v'], ['expect', 'open', 'paste']]),
     ('the own setup copied and pasted', 'own', {}, [
         FULL, ['settle'], ['click', 'text-link Copy'], ['settle'], ['click', 'text-link Paste'], ['settle']]),
