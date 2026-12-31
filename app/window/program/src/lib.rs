@@ -15,6 +15,8 @@ mod title;
 mod win;
 
 #[cfg(test)]
+mod asks;
+#[cfg(test)]
 mod drawers;
 #[cfg(test)]
 mod presses;
