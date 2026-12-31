@@ -172,3 +172,35 @@ fn the_first_escape_in_a_changed_box_brings_the_old_number_back(cx: &mut TestApp
     press(&mut cx, "enter");
     cx.read(|cx| assert!(parts.read(cx).typed.is_empty()));
 }
+
+/// The keys every box of Windows has, on a Russian keyboard too, and a click puts the caret where it is made.
+#[gpui::test]
+fn the_box_is_edited_as_any_box_of_windows(cx: &mut TestAppContext) {
+    let (parts, mut cx) = parts(cx);
+    // what the box hands over at Enter, after these keys in it
+    let edit = |keys: &str, cx: &mut VisualTestContext| {
+        focus(cx, box_id());
+        press(cx, keys);
+        press(cx, "enter");
+        cx.update(|_, cx| parts.update(cx, |parts, _| parts.typed.pop()))
+    };
+    let is = |text: &str| Some(text.to_string());
+    assert_eq!(edit("home delete", &mut cx), is("500"));
+    // one to the left, and with Shift one more is selected on the way
+    assert_eq!(edit("end left delete", &mut cx), is("750"));
+    assert_eq!(edit("end shift-left shift-left 9", &mut cx), is("759"));
+    assert_eq!(edit("end ctrl-a 6", &mut cx), is("6"));
+    // cut takes what is selected out, and nothing when nothing is
+    assert_eq!(edit("ctrl-a ctrl-x", &mut cx), is(""));
+    assert_eq!(edit("home ctrl-x", &mut cx), None);
+    assert_eq!(edit("ctrl-a ctrl-x ctrl-v ctrl-v", &mut cx), is("75007500"));
+    assert_eq!(edit("ctrl-ф ctrl-ч ctrl-м ctrl-м", &mut cx), is("75007500"));
+    // a click behind the number, then a letter: it goes where the click was
+    click(&mut cx, 440.0 + 60.0, 50.0 + 12.0);
+    press(&mut cx, "1");
+    press(&mut cx, "enter");
+    assert_eq!(
+        cx.update(|_, cx| parts.update(cx, |parts, _| parts.typed.pop())),
+        is("75001")
+    );
+}
