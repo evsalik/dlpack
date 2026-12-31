@@ -8,7 +8,7 @@ use crate::publish::{self, Change, Job};
 use crate::ship::{Hub, Pr, State, Status};
 use serde_json::{Value, json};
 use std::cell::{Cell, RefCell};
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
@@ -79,6 +79,14 @@ struct FakeHub {
     main_moves: Cell<bool>,
     /// A branch that reaches main just before the next look.
     arrives: RefCell<Option<String>>,
+    /// The commit each merged pull request was at, which GitHub goes on saying of it.
+    merged: RefCell<BTreeMap<u64, String>>,
+    /// Somebody presses Merge just after the next look-up that finds an open pull request.
+    pressed: Cell<bool>,
+    /// Merges are squashed: main gets one new commit, and none of the branch's.
+    squash: Cell<bool>,
+    /// GitHub answers no look at a pull request.
+    silent: Cell<bool>,
 }
 
 impl FakeHub {
@@ -98,10 +106,19 @@ impl FakeHub {
     /// What GitHub does once the checks pass: a merge commit on main.
     fn merge(&self, number: u64) {
         let branch = self.branch(number);
+        self.on(&["fetch", "-q", "origin"]);
         self.on(&["checkout", "-q", "-B", "main", "origin/main"]);
-        self.on(&["merge", "-q", "--no-ff", "--no-edit", &format!("origin/{branch}")]);
+        let theirs = format!("origin/{branch}");
+        let head = self.on(&["rev-parse", &theirs]);
+        if self.squash.get() {
+            self.on(&["merge", "-q", "--squash", &theirs]);
+            self.on(&["commit", "-qm", "squashed"]);
+        } else {
+            self.on(&["merge", "-q", "--no-ff", "--no-edit", &theirs]);
+        }
         self.on(&["push", "-q", "origin", "main"]);
         self.prs.borrow_mut()[number as usize - 1].1 = State::Merged;
+        self.merged.borrow_mut().insert(number, head);
     }
 }
 
@@ -112,11 +129,18 @@ impl Hub for FakeHub {
 
     fn find(&self, branch: &str) -> Result<Option<Pr>, String> {
         let prs = self.prs.borrow();
-        Ok(prs.iter().rposition(|p| p.0 == branch).map(|i| Pr {
+        let found = prs.iter().rposition(|p| p.0 == branch).map(|i| Pr {
             number: i as u64 + 1,
             url: format!("https://example.invalid/pull/{}", i + 1),
             state: prs[i].1,
-        }))
+        });
+        drop(prs);
+        if let Some(open) = found.as_ref().filter(|p| p.state == State::Open)
+            && self.pressed.replace(false)
+        {
+            self.merge(open.number);
+        }
+        Ok(found)
     }
 
     fn create(&self, branch: &str, _title: &str, _body: &str) -> Result<(), String> {
@@ -130,6 +154,9 @@ impl Hub for FakeHub {
     }
 
     fn status(&self, number: u64) -> Result<Status, String> {
+        if self.silent.get() {
+            return Err("no answer".into());
+        }
         let branch = self.branch(number);
         let state = self.prs.borrow()[number as usize - 1].1;
         let red = || {
@@ -143,7 +170,7 @@ impl Hub for FakeHub {
                 state,
                 behind: false,
                 failed: None,
-                head: String::new(),
+                head: self.merged.borrow().get(&number).cloned().unwrap_or_default(),
             });
         }
         let moved = self.main_moves.replace(false);
@@ -264,6 +291,10 @@ impl Repo {
             lag: RefCell::default(),
             main_moves: Cell::new(false),
             arrives: RefCell::default(),
+            merged: RefCell::default(),
+            pressed: Cell::new(false),
+            squash: Cell::new(false),
+            silent: Cell::new(false),
         };
         Repo {
             git: tools,
@@ -779,6 +810,96 @@ fn commits_that_github_does_not_have_stop_it() {
     let said = repo.publish(&repo.mod_job("Orbs", b"a new orb")).unwrap_err();
     assert!(said.contains("commits that GitHub does not have"), "{said}");
     assert!(repo.hub.prs.borrow().is_empty());
+}
+
+/// An open pull request that a failed check has left with a first orb, and the job with a better one. Somebody
+/// presses Merge while dlp-ship is publishing that.
+fn merged_under_its_feet(name: &str) -> (Repo, Job) {
+    let repo = Repo::new(name);
+    repo.hub.checks.set(Checks::Fail);
+    repo.publish(&repo.mod_job("Orbs", b"a first orb")).unwrap_err();
+    repo.hub.checks.set(Checks::Pass);
+    let better = repo.mod_job("Orbs", b"a better orb, longer");
+    repo.hub.pressed.set(true);
+    (repo, better)
+}
+
+#[test]
+fn merged_before_the_new_file_arrived_is_not_live() {
+    let (repo, better) = merged_under_its_feet("pressed");
+    let said = repo.publish(&better).unwrap_err();
+    assert!(
+        said.contains("The mod is NOT live") && said.contains("same command"),
+        "{said}"
+    );
+    assert_eq!(repo.on_main("pak01_dir.vpk"), vpk(b"a first orb").len());
+
+    repo.publish(&better).unwrap();
+    assert_eq!(repo.on_main("pak01_dir.vpk"), vpk(b"a better orb, longer").len());
+    assert_eq!(repo.hub.prs.borrow().len(), 2);
+    repo.in_order();
+    repo.no_branches_left();
+}
+
+#[test]
+fn a_run_that_never_saw_that_merge_does_not_call_it_live_later() {
+    let (repo, better) = merged_under_its_feet("unseen");
+    // GitHub does not answer, and the run ends without knowing how it went
+    repo.hub.silent.set(true);
+    let said = repo.publish(&better).unwrap_err();
+    assert!(said.contains("NOT live yet"), "{said}");
+    repo.hub.silent.set(false);
+
+    repo.publish(&better).unwrap();
+    assert_eq!(repo.on_main("pak01_dir.vpk"), vpk(b"a better orb, longer").len());
+    assert_eq!(repo.hub.prs.borrow().len(), 2);
+    repo.in_order();
+    repo.no_branches_left();
+}
+
+#[test]
+fn squashed_by_hand_is_live_all_the_same() {
+    let repo = Repo::new("squashed");
+    let job = repo.mod_job("Orbs", b"a new orb");
+    repo.hub.checks.set(Checks::Running);
+    repo.publish(&job).unwrap_err();
+    repo.hub.squash.set(true);
+    repo.hub.merge(1);
+    // players fetch the files by the commit mods.json names, which GitHub keeps: it is live
+    assert_eq!(repo.publish(&job).unwrap(), 2);
+    assert_eq!(repo.on_main("pak01_dir.vpk"), vpk(b"a new orb").len());
+    assert_eq!(repo.hub.prs.borrow().len(), 1);
+    repo.no_branches_left();
+}
+
+#[test]
+fn squashed_after_main_had_moved_is_live_all_the_same() {
+    let repo = Repo::new("moved and squashed");
+    repo.hub.main_moves.set(true);
+    repo.hub.squash.set(true);
+    repo.publish(&repo.mod_job("Orbs", b"a new orb")).unwrap();
+    assert_eq!(repo.on_main("pak01_dir.vpk"), vpk(b"a new orb").len());
+    assert_eq!(repo.hub.prs.borrow().len(), 1);
+    repo.no_branches_left();
+}
+
+/// "Update with rebase" on GitHub: the same change under another commit.
+#[test]
+fn a_branch_rewritten_on_github_is_live_once_merged() {
+    let repo = Repo::new("rewritten");
+    let job = repo.mod_job("Orbs", b"a new orb");
+    repo.hub.checks.set(Checks::Running);
+    repo.publish(&job).unwrap_err();
+    repo.hub.on(&["fetch", "-q", "origin"]);
+    repo.hub
+        .on(&["checkout", "-q", "-B", "work", "origin/ship/pak01-orbs"]);
+    repo.hub.on(&["commit", "-q", "--amend", "-m", "rebased"]);
+    repo.hub
+        .on(&["push", "-q", "--force", "origin", "work:ship/pak01-orbs"]);
+    repo.hub.checks.set(Checks::Pass);
+    assert_eq!(repo.publish(&job).unwrap(), 2);
+    repo.in_order();
+    repo.no_branches_left();
 }
 
 const HUD: [&str; 2] = ["mod-hud/off", "mod-hud/on"];

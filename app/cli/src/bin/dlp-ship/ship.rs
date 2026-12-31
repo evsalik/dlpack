@@ -311,6 +311,19 @@ fn forget(git: &Git, branch: &str) {
     git.yes(&["branch", "-q", "-D", branch]);
 }
 
+/// Whether GitHub merged one of these commits. It says "merged" just as well of a pull request that someone merged
+/// before a push had reached it.
+fn merged_with(git: &Git, ours: &[String], head: &str) -> Result<bool, String> {
+    // squashed or rebased on GitHub, main holds none of the branch's commits: only the head still names one
+    if ours.iter().any(|c| c == head) {
+        return Ok(true);
+    }
+    git.run(&["fetch", "-q", "origin", "main"])?;
+    Ok(ours
+        .iter()
+        .any(|c| git.yes(&["merge-base", "--is-ancestor", c, "origin/main"])))
+}
+
 /// GitHub has merged it: the folder is brought up to date.
 fn landed(git: &Git, what: &What, branch: &str, edits: &[Edit]) -> Result<Index, String> {
     git.run(&["fetch", "-q", "origin", "main"])?;
@@ -339,7 +352,7 @@ fn landed(git: &Git, what: &What, branch: &str, edits: &[Edit]) -> Result<Index,
 
 /// Brings the branch of an open pull request up to date with main, as GitHub asks before it merges: the change is
 /// made again on main as it is now, so it gets the number after main's. Gives the branch's new commit.
-fn catch_up(wait: &Waiting) -> Result<bool, Stop> {
+fn catch_up(wait: &Waiting) -> Result<Option<String>, Stop> {
     let Waiting {
         git,
         hub,
@@ -353,7 +366,7 @@ fn catch_up(wait: &Waiting) -> Result<bool, Stop> {
         .map_err(Stop::Later)?;
     let theirs = format!("origin/{branch}");
     if git.yes(&["merge-base", "--is-ancestor", "origin/main", &theirs]) {
-        return Ok(false); // GitHub's answer was from before the last push
+        return Ok(None); // GitHub's answer was from before the last push
     }
     let note = read_note(git, branch);
     if changed_on_github(git, branch, note.as_ref()) {
@@ -386,7 +399,7 @@ fn catch_up(wait: &Waiting) -> Result<bool, Stop> {
     )
     .map_err(Stop::Later)?;
     hub.auto_merge(number, &pushed.head).map_err(Stop::Later)?;
-    Ok(true)
+    Ok(Some(pushed.head))
 }
 
 enum Stop {
@@ -396,6 +409,8 @@ enum Stop {
     Stuck(String),
     /// Someone closed it.
     Closed,
+    /// Someone merged it before what was pushed had reached it.
+    Without,
     /// Did not work this time, and may the next.
     Later(String),
 }
@@ -409,6 +424,8 @@ struct Waiting<'a> {
     edits: &'a [Edit],
     branch: &'a str,
     number: u64,
+    /// The commits that carry this change: GitHub must have merged one of them.
+    ours: &'a [String],
     /// The commit a push has just replaced: GitHub may still answer about it for a moment.
     before: Option<&'a str>,
 }
@@ -417,23 +434,29 @@ fn wait(at: &Waiting) -> Result<(), Stop> {
     println!(
         "Waiting for GitHub's checks. A change to the pack takes a few minutes, a change to the app up to 10."
     );
+    let mut ours = at.ours.to_vec();
     let mut before = at.before.map(str::to_string);
     for look in 1..=at.hub.patience() {
         at.hub.pause();
         match at.hub.status(at.number) {
             Err(e) => println!("  GitHub did not answer: {e}"),
-            Ok(s) if s.state == State::Merged => return Ok(()),
+            Ok(s) if s.state == State::Merged => match merged_with(at.git, &ours, &s.head) {
+                Ok(true) => return Ok(()),
+                Ok(false) => return Err(Stop::Without),
+                Err(e) => println!("  {e}"),
+            },
             Ok(s) if s.state == State::Closed => return Err(Stop::Closed),
             Ok(s) if before.as_ref() == Some(&s.head) => {}
             Ok(s) => {
                 // behind first: a check can fail only because main moved, and then the change is made again
                 if s.behind {
                     match catch_up(at) {
-                        Ok(true) => {
+                        Ok(Some(pushed)) => {
+                            ours.push(pushed);
                             before = Some(s.head);
                             continue;
                         }
-                        Ok(false) => {}
+                        Ok(None) => {}
                         Err(Stop::Later(e)) => println!("  {e}"),
                         Err(stop) => return Err(stop),
                     }
@@ -464,6 +487,15 @@ fn finish(at: &Waiting, pr: &Pr) -> Result<Index, String> {
             forget(at.git, at.branch);
             Err(format!(
                 "The pull request was closed on GitHub.\n{noun} is NOT live. Your files are as they were."
+            ))
+        }
+        Err(Stop::Without) => {
+            forget(at.git, at.branch);
+            Err(format!(
+                "Someone merged the pull request before what you gave had reached it: {}\n{noun} is NOT live: \
+                 GitHub has only what the pull request held before. Your files are as they were. Run the same \
+                 command again: it makes a new pull request.",
+                pr.url
             ))
         }
         Err(Stop::Stuck(why)) => Err(format!(
@@ -624,8 +656,13 @@ pub fn ship(git: &Git, what: &What, hub: &dyn Hub) -> Result<Index, String> {
     let note = read_note(git, &branch);
     let pr = hub.find(&branch).map_err(nothing)?;
     let same = note.as_ref().is_some_and(|n| n.change == change);
-    if same && pr.as_ref().is_some_and(|p| p.state == State::Merged) {
-        return landed(git, what, &branch, &found);
+    // merged while nothing was waiting; if without the last push, the change is made again below
+    if let Some(done) = pr.as_ref().filter(|p| same && p.state == State::Merged) {
+        let ours: Vec<String> = note.iter().map(|n| n.pushed.clone()).collect();
+        let head = hub.status(done.number).map_err(nothing)?.head;
+        if merged_with(git, &ours, &head).map_err(nothing)? {
+            return landed(git, what, &branch, &found);
+        }
     }
 
     settle(git, &found).map_err(nothing)?;
@@ -654,6 +691,8 @@ pub fn ship(git: &Git, what: &What, hub: &dyn Hub) -> Result<Index, String> {
             println!("This change already has a pull request: {}", pr.url);
             // it may be set already
             let _ = hub.auto_merge(pr.number, &head);
+            // what this PC pushed, or what stands there now: it may have been rebased, or fixed, on GitHub
+            let ours: Vec<String> = note.iter().map(|n| n.pushed.clone()).chain([head]).collect();
             let at = Waiting {
                 git,
                 hub,
@@ -661,6 +700,7 @@ pub fn ship(git: &Git, what: &What, hub: &dyn Hub) -> Result<Index, String> {
                 edits: &edits,
                 branch: &branch,
                 number: pr.number,
+                ours: &ours,
                 before: None,
             };
             return finish(&at, pr);
@@ -716,6 +756,7 @@ pub fn ship(git: &Git, what: &What, hub: &dyn Hub) -> Result<Index, String> {
         edits: &edits,
         branch: &branch,
         number: pr.number,
+        ours: std::slice::from_ref(&pushed.head),
         before: before.as_deref(),
     };
     finish(&at, &pr)
