@@ -3,7 +3,9 @@
 //! is told of it is what the model then says.
 
 use dlpack_kit::gpui::accesskit::{Node, Role, Toggled};
-use dlpack_kit::gpui::{AppContext as _, ElementId, Entity, TestAppContext, VisualTestContext};
+use dlpack_kit::gpui::{
+    AppContext as _, ElementId, Entity, Modifiers, TestAppContext, VisualTestContext, point, px,
+};
 use dlpack_kit::{Key, Kit, KitOptions, Tabs};
 use dlpack_model::view::{Control, NoteKind, RowKey, RowView};
 use dlpack_model::{Action, GraphicsPart, Group, Model, Panel, Pictures, View};
@@ -14,7 +16,7 @@ use std::sync::{Arc, Mutex};
 
 use crate::{Args, Frame};
 
-/// The PC with the pack, two network settings, two mods of the player's own and the published pictures.
+/// The PC with the pack, two network settings, two skins of the player's own and the published pictures.
 fn model() -> Model {
     let setup = include_str!("../../../model/tests/setups/installed-1080.json");
     let mut setup: Value = serde_json::from_str(setup).expect("a setup");
@@ -27,6 +29,9 @@ fn model() -> Model {
     setup["skins"] =
         json!([{"name": "Wraith skin", "file": "pak21"}, {"name": "Haze skin", "file": "pak22"}]);
     setup["choices"]["skins"] = json!({"Wraith skin": true, "Haze skin": true});
+    // the draw distance takes any number from a drawer of its own, as in the pack
+    setup["exact"] = json!([{"id": "farz", "line": "r_farz", "from": 6000, "to": 12000, "step": 100, "unit": "",
+        "at": {"6000": 6000}, "last": "default"}]);
     let mut model = Model::new();
     model.apply(Action::Load {
         setup: serde_json::from_value(setup).expect("the engine's setup"),
@@ -199,7 +204,11 @@ fn work(frame: &Entity<Frame>, row: &RowView, cx: &mut VisualTestContext) {
         Control::Switch(s) => assert_eq!(told.toggled(), Some(Toggled::from(s.on)), "{name}"),
         Control::Choice(c) => {
             let picked = c.options.iter().find(|o| o.picked).expect("a picked choice");
-            assert_eq!(told.toggled(), Some(Toggled::True), "{name}");
+            // where there is a drawer of numbers, the picked one is the button that opens it
+            match c.tune {
+                None => assert_eq!(told.toggled(), Some(Toggled::True), "{name}"),
+                Some(_) => assert_eq!(told.role(), Role::Button, "{name}"),
+            }
             assert!(
                 told.label().unwrap_or_default().starts_with(&picked.label),
                 "{name}: {told:?}"
@@ -249,6 +258,95 @@ fn every_row_is_read_by_its_name_and_explained_at_the_foot(cx: &mut TestAppConte
         }
     }
     assert!(explained >= 40, "only {explained} rows are explained");
+}
+
+/// The drawer of exact numbers under the draw distance: there only while it is open, its slider and its box
+/// set the number, and a number it does not take is said.
+#[gpui::test]
+fn a_drawer_of_numbers_takes_a_number_and_is_there_only_while_open(cx: &mut TestAppContext) {
+    let (frame, cx) = &mut open(cx);
+    let farz = RowKey::Setting("farz".to_string());
+    let page = pages().into_iter().find(|page| {
+        anew(frame, page, cx);
+        rows(frame, cx).iter().any(|row| row.key == farz)
+    });
+    assert!(page.is_some(), "no page with the draw distance");
+    let name = row_of(frame, &farz, cx).name;
+    let tune = |frame: &Entity<Frame>, cx: &mut VisualTestContext| match row_of(frame, &farz, cx).control {
+        Control::Choice(choice) => *choice.tune.expect("a drawer"),
+        _ => panic!("no choices"),
+    };
+    let there = |cx: &mut VisualTestContext| {
+        let tree = cx.update(|window, _| window.last_a11y_tree_update().cloned().expect("a tree"));
+        let own = tree
+            .nodes
+            .iter()
+            .filter(|(_, node)| node.label() == Some(name.as_str()));
+        own.filter(|(_, node)| matches!(node.role(), Role::Slider | Role::TextInput))
+            .count()
+    };
+    assert_eq!(there(cx), 0, "shut: nothing of it to read or to walk to");
+
+    // by the keyboard: it opens with the keyboard on its slider
+    focus("settings-set-farz-pick", cx);
+    press("enter", cx);
+    assert!(tune(frame, cx).open);
+    assert_eq!(there(cx), 2);
+    assert_eq!(focused(cx).role(), Role::Slider);
+    let at = tune(frame, cx).at;
+    press("right", cx);
+    assert_eq!(tune(frame, cx).at, at + 1, "the slider");
+    // a digit on the slider goes on in the box
+    press("8", cx);
+    assert_eq!(focused(cx).role(), Role::TextInput);
+    cx.simulate_keystrokes("0 0 0");
+    press("enter", cx);
+    assert_eq!(tune(frame, cx).text, "8000", "the box");
+    // a number out of reach is told
+    focus("settings-set-farz-box", cx);
+    cx.simulate_keystrokes("ctrl-a 9 9 9 9 9");
+    press("enter", cx);
+    let said = tune(frame, cx).refused.expect("the number is refused");
+    let tree = cx.update(|window, _| window.last_a11y_tree_update().cloned().expect("a tree"));
+    assert!(
+        tree.nodes
+            .iter()
+            .any(|(_, node)| node.value() == Some(said.as_str())),
+        "{said}"
+    );
+
+    // shut again by the keyboard: it stays where it was
+    focus("settings-set-farz-pick", cx);
+    press("enter", cx);
+    assert!(!tune(frame, cx).open);
+    assert_eq!(there(cx), 0);
+    assert_eq!(
+        focused(cx).role(),
+        Role::Button,
+        "the keyboard stays on the choice"
+    );
+    // opened by the pointer, the keyboard stays where it was, too
+    let tree = cx.update(|window, _| window.last_a11y_tree_update().cloned().expect("a tree"));
+    let picked = tree.nodes.iter().map(|(_, node)| node).find(|node| {
+        node.role() == Role::Button
+            && node
+                .label()
+                .is_some_and(|label| label.contains(&tune(frame, cx).text))
+    });
+    let place = picked.expect("the picked choice").bounds().expect("a place");
+    let scale = f64::from(cx.update(|window, _| window.scale_factor()));
+    let middle = point(
+        px(((place.x0 + place.x1) / 2.0 / scale) as f32),
+        px(((place.y0 + place.y1) / 2.0 / scale) as f32),
+    );
+    cx.simulate_click(middle, Modifiers::none());
+    settle(cx);
+    assert!(tune(frame, cx).open);
+    assert_eq!(
+        focused(cx).role(),
+        Role::Button,
+        "the keyboard stays on the choice"
+    );
 }
 
 /// The window shows the model as it was at the start, with these opened.
