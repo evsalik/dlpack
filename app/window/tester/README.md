@@ -24,9 +24,10 @@ Then, from the repository:
 It builds what it needs first (`app/window/target/fuzz`). On GitHub the same runs as "random tester" (Actions) when a
 release raises the version, and by hand with the switch `long`.
 
-`--release` runs the same things every time: the written cases (one switches on all the pack has and installs it),
-every control on every screen reached by the ways of `cases.py` (a screen that can't be reached is a fault), and random
-runs with fixed numbers. `--long` adds more PCs, many more numbers and every way in Russian.
+`--release` runs the same things every time: the written cases, every control on every screen reached by the ways of
+`cases.py` (a screen that can't be reached is a fault), and random runs with fixed numbers. Some of the written cases
+change every setting and restart the window, and install every choice of every setting once. `--long` adds more PCs,
+many more numbers and every way in Russian.
 
 ## What must always be true
 
@@ -39,6 +40,9 @@ runs with fixed numbers. `--long` adds more PCs, many more numbers and every way
 - Nothing is left in the temp folder or beside a file.
 - After a restart with the game as it was, what was set and not installed is still set, and the names given to own mods
   are still there.
+- Every key the window holds about what is picked has its own rule in `oracle.py` for what an install writes, or
+  stands in `NOTHING_WRITTEN` there with the reason. A key in neither fails the run, so a new setting gets its rule
+  before it is released.
 - The question before a marked value comes when such a value would newly go in, and only then.
 
 ## A fault
@@ -59,7 +63,8 @@ A new screen or control is found by the crawl by itself. What a player does on p
 steps: its comment at the top says how. A new way to a screen goes into `ROUTES` there.
 
 `play.py` holds the steps and the rules, `oracle.py` the tester's own reading of the rules of the app, `pcs.py` the
-made-up PCs, packs and GitHub.
+made-up PCs, packs and GitHub. The PC of the kind `all` has own mods and own settings and no pack yet, so that every
+setting can be changed on it.
 
 ## What it can't see
 

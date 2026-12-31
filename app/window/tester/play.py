@@ -50,6 +50,16 @@ BUSY = ('installing', 'getting')
 SET = ('ready', 'failed', 'done', 'ask')
 TABS = {'map': 16, 'graphics': 17, 'network': 18, 'sound': 19, 'mods': 20, 'yours': 21, 'full': 22}
 PARTS = {'main': 16, 'detail': 17, 'more': 18}
+# every screen with settings, by the spots that lead there
+EVERY = (('tabs#16',), ('tabs#17', 'settings-parts#16'), ('tabs#17', 'settings-parts#17'), ('tabs#17', 'settings-parts#18'),
+         ('tabs#18',), ('tabs#19',), ('tabs#20', 'settings-groups#16'), ('tabs#20', 'settings-groups#17'),
+         ('tabs#20', 'settings-groups#18'), ('tabs#20', 'settings-groups#19'), ('tabs#21',))
+# a row that others wait for, and the choice of it that they need
+NEEDS = {'solc': ('light', 'sol'), 'snow': ('low', 'on')}
+# what a number typed under each slider is tried with
+NUMBERS = {'fov': '2.2', 'voice': '65', 'farz': '7500', 'see-far': '1.3', 'see-smooth': '90', 'see-fxfar': '5000'}
+# keys of the picks that no press on a made-up PC changes: read from it, or a row that only sets others
+UNCHANGED = ('fresh', 'now', 'hz', 'dropped', 'preset')
 # the spot that opens a panel, and closes it again when it is pressed once more
 OPENS = {**{f'tabs#{n}': panel for panel, n in TABS.items()}, 'title-about': 'about'}
 # the rows with a slider behind their picked choice: the tab and the part of it
@@ -112,6 +122,8 @@ class Play:
         self.may_differ = False
         # the game or the pack was changed by another hand since the window read them
         self.outside = False
+        # an install, an undo or a removal since the window was started; a newer pack was offered
+        self.wrote, self.offered = False, False
         # the new version of the app has taken over: this one is at its end
         self.over, self.new_app = False, None
         # marked values: those that were ever installed, those agreed to since the start, those in the game now
@@ -196,6 +208,7 @@ class Play:
                 first.gone()
 
     def start(self):
+        self.wrote = False
         self.app = program.App(self.exe, self.arguments(None if self.plan.get('server') else self.pack), self.environment(), self.log)
         self.stopped, self.last = False, None
         self.send('painted')
@@ -582,8 +595,8 @@ class Play:
         row = self.row(id_)
         return bool(row and ((row['control'].get('choice') or {}).get('tune') or {}).get('open'))
 
-    def press_shown(self, name):
-        if not self.reveal(name) or self.do_click(name) is False:
+    def press_shown(self, name, fx=0.5):
+        if not self.reveal(name) or self.do_click(name, fx) is False:
             return False
         self.settle()
         return True
@@ -722,7 +735,7 @@ class Play:
             self.github.offer_pack(self.place.newer, '9.9.10', 10)
             # the program without a window would have to know which of the two is in use
             self.may_differ = True
-            self.outside = True
+            self.outside = self.offered = True
         else:
             program_ = '#!/bin/sh\n' + ('exit 1\n' if 'broken' in what else f"""touch "{self.base / 'new-app-ran'}"
 while [ $# -gt 0 ]; do [ "$1" = --drawn ] && printf 9.9.9 >"$2"; shift; done
@@ -866,31 +879,185 @@ sleep 2
         self.settle()
         return self.reveal(name)
 
-    def do_every_switch(self, *pages):
-        """Turns on every switch of the pack that starts off, on whichever of these pages the window has it. The pack's
-        own list says which there are, so that a new mod is covered by itself."""
-        wanted = {f'settings-mod-{mod["name"]}': mod['name'] for mod in self.manifest['mods']
-                  if not mod.get('default') and not any('ariants' in key for key in mod)}
-        if self.manifest.get('bind'):
-            wanted['settings-set-bind'] = 'the keybind'
+    def inner(self, step):
+        """A step done as part of another: judged as any, and not written down by itself."""
+        written = len(self.done)
+        did = self.step(step)
+        del self.done[written:]
+        return did
 
-        def on(spot):
-            picks = self.last['picks']
-            return picks.get('bind') == 'on' if spot == 'settings-set-bind' else picks['mods'].get(wanted[spot])
+    def settings_row(self, key):
+        rows = (self.view().get('rows') or {}).get('rows') or ()
+        return next((row for row in rows if row['key'] == key), None)
 
-        for page in pages:
-            if not wanted or not self.follow([page]):
+    def rows_here(self, order):
+        """The keys of the rows of the screen that is open, those of `order` in that order after the others."""
+        rows = (self.view().get('rows') or {}).get('rows') or ()
+        return sorted((row['key'] for row in rows if row['key'].get('setting') != 'preset'),
+                      key=lambda key: order.index(key.get('setting')) + 1 if key.get('setting') in order else 0)
+
+    def spot_of(self, key, option=None):
+        kind, id_ = next(iter(key.items()))
+        name = f'settings-{"set" if kind == "setting" else kind}-{id_}'
+        return name if option is None else f'{name}-pick#{16 + option}'
+
+    def value_in(self, key, picks):
+        """What these picks hold for a row. A row that stands for a mod is "off" where the mod is."""
+        kind, id_ = next(iter(key.items()))
+        if kind != 'setting':
+            return (picks.get('own' if kind == 'own' else f'{kind}s') or {}).get(id_)
+        table = {'flash': 'flashVariants', 'thick': 'widthVariants'}.get(id_)
+        if table and not picks['mods'].get(next(mod['name'] for mod in self.manifest['mods'] if mod.get(table))):
+            return 'off'
+        return (picks.get('see') or {}).get(id_[4:]) if id_.startswith('see-') else picks.get(id_)
+
+    def choices_of(self, key, row):
+        """What a row can be set to, and where to press for each."""
+        control = row['control']
+        if 'choice' in control:
+            return {option['value']: self.spot_of(key, n) for n, option in enumerate(control['choice']['options'])}
+        if 'switch' in control:
+            return {value: self.spot_of(key) for value in (('on', 'off') if 'setting' in key else (True, False))}
+        return {}
+
+    def choose_on_row(self, key, value, spots):
+        """Presses a row until the picks hold this value. A custom picture size is typed, too."""
+        spot = spots[value]
+        # a switch sits at the right of its row: the middle of a row may hold a name that takes a press itself
+        if not self.press_shown(spot, 0.95 if value in (True, False, 'on', 'off') and '-pick#' not in spot else 0.5):
+            return
+        if value == 'custom' and key == {'setting': 'res'}:
+            for step in (('key', 'ctrl+a'), ('type', '1600'), ('key', 'Tab'), ('key', 'ctrl+a'), ('type', '900'),
+                         ('key', 'Return')):
+                self.inner(list(step))
+            self.settle()
+        if self.value_in(key, self.last['picks']) != value:
+            self.report(Fault('press', f'a press on "{spot}" leaves {self.value_in(key, self.last["picks"])!r} picked'))
+
+    def do_change_every_pick(self):
+        """On every screen of settings, presses each row away from what it stands at, so that a restart after it
+        shows whether every one of them was kept. A key of the picks that no press changes is a fault: a new one
+        is then seen."""
+        self.settle()
+        start = self.last['picks']
+        if any(spot['name'] == 'intro-clean' for spot in self.last['spots']):
+            self.press_shown('intro-clean')
+        clean = self.last['picks']
+        for page in EVERY:
+            if not self.follow(page):
                 continue
-            for spot in [spot for spot in wanted if any(s['name'] == spot for s in self.last['spots'])]:
-                if not on(spot) and self.reveal(spot):
-                    self.do_click(spot)
-                    self.settle()
-                if not on(spot):
-                    self.report(Fault('switch', f'the switch of "{wanted[spot]}" does not turn it on'))
-                del wanted[spot]
-        if wanted:
-            self.report(Fault('switch', f'no switch anywhere for {sorted(wanted.values())}'))
-        self.seen['switched every switch'] += 1
+            # what waits for a row is pressed before the row goes away, and after the row has brought it
+            for key in self.rows_here(('light', 'solc', 'snow', 'low')):
+                row = self.settings_row(key)
+                if not row or not row.get('shown', True) or row.get('waits'):
+                    continue
+                spots = self.choices_of(key, row)
+                here = {spot['name'] for spot in self.last['spots']}
+                was, is_ = self.value_in(key, clean), self.value_in(key, self.last['picks'])
+                if not spots or not set(spots.values()) & here or was != is_:
+                    continue
+                # a row with a slider may have nothing else to press: a number is typed, as far as the pack has one
+                if (row['control'].get('choice') or {}).get('tune') and key.get('setting') in DRAWERS:
+                    self.do_typed(key['setting'], NUMBERS[key['setting']])
+                    continue
+                values = list(spots)
+                after = values[values.index(is_) + 1:] + values[:values.index(is_)] if is_ in values else values
+                # "off" of a row that stands for a mod keeps the row's value: another is picked first
+                switch = 'switch' in row['control']
+                new = next((value for value in after if switch or value not in (was, 'off')), None)
+                if key.get('setting') in ('light', 'res'):
+                    new = 'sol' if key['setting'] == 'light' else 'custom'
+                if new is None:
+                    self.report(Fault('key', f'{json.dumps(key)} at {is_!r} has nothing else to pick: {list(spots)}'))
+                    continue
+                self.choose_on_row(key, new, spots)
+                if not switch and 'off' in spots:
+                    self.choose_on_row(key, 'off', spots)
+        same = sorted(name for name, value in flat(self.last['picks']).items()
+                      if flat(start).get(name, self) == value and name.split('.')[0] not in UNCHANGED)
+        if same:
+            self.report(Fault('key', f'no press changed {same}: a restart cannot show whether they are kept'))
+        self.seen['changed every pick'] += 1
+
+    def install_now(self):
+        """Install, and past the question where the picks ask for one."""
+        self.inner(['click', 'go'])
+        if self.last['main']['state'] == 'ask':
+            self.inner(['wait', 1100])
+            self.inner(['click', 'go'])
+        self.inner(['expect', 'state', 'done'])
+        self.inner(['settle'])
+
+    def do_every_choice(self, clean):
+        """Installs until every choice of every row has been in the game, every switch both on and off, and a number
+        typed under every slider: the rules after an install hold what each of them writes. `clean`: how "Start
+        clean" stands for the first of them."""
+        self.settle()
+        if any(spot['name'] == 'intro-clean' for spot in self.last['spots']) and self.last['picks'].get('clean') != clean:
+            self.press_shown('intro-clean')
+        wanted, held, keys, pages = {}, collections.defaultdict(set), {}, {}
+        typed = False
+        for round_ in range(14):
+            pressed = False
+            for page in EVERY:
+                # after the first round only the screens with something left are gone to, and the map's, where one
+                # row brings another
+                if round_ and page != EVERY[0] and not any(
+                        at == page and wanted[name] - held[name] for name, at in pages.items()):
+                    continue
+                if not self.follow(page):
+                    continue
+                for key in self.rows_here(('light', 'solc', 'low', 'snow')):
+                    row = self.settings_row(key)
+                    if not row or not row.get('shown', True) or row.get('waits'):
+                        continue
+                    spots = self.choices_of(key, row)
+                    if not spots or not set(spots.values()) & {spot['name'] for spot in self.last['spots']}:
+                        continue
+                    name = json.dumps(key)
+                    keys[name], pages[name] = key, page
+                    wanted.setdefault(name, set()).update(spots)
+                    pending = [value for value in spots if value not in held[name]]
+                    # a row that others wait for goes to what they need while they have choices left
+                    needed = next((value for id_, (other, value) in NEEDS.items() if key == {'setting': other}
+                                   and wanted.get(json.dumps({'setting': id_}), {None}) - held[json.dumps({'setting': id_})]), None)
+                    is_ = self.value_in(key, self.last['picks'])
+                    own_value = isinstance(is_, str) and is_.startswith('=') and is_ in pending
+                    new = is_ if own_value else pending[0] if pending else needed
+                    if new is not None and self.value_in(key, self.last['picks']) != new:
+                        self.choose_on_row(key, new, spots)
+                        pressed = True
+            left = {name: values - held[name] for name, values in wanted.items() if values - held[name]}
+            if not left and not typed:
+                for id_, text in NUMBERS.items():
+                    if self.do_typed(id_, text) is not False:
+                        pressed = True
+                typed = True
+            if not pressed:
+                break
+            picks = self.last['picks']
+            self.install_now()
+            for name, key in keys.items():
+                held[name].add(self.value_in(key, picks))
+            if typed and not left:
+                break
+            self.inner(['close'])
+            self.inner(['settle'])
+        missing = {name: sorted(map(str, values - held[name])) for name, values in wanted.items() if values - held[name]}
+        if missing:
+            self.report(Fault('choice', f'never in the game, so nobody knows what they write: {missing}'))
+        # the pack's own list says which mods there are: each needs its switch, or the row that stands for it
+        rows = {key.get('mod') for key in keys.values()}
+        stands = {'flash': 'flashVariants', 'thick': 'widthVariants', 'voice': 'variants', 'low': 'groundSnow',
+                  'light': 'lighting'}
+        rows |= {mod['name'] for id_, table in stands.items() if json.dumps({'setting': id_}) in keys
+                 for mod in self.manifest['mods'] if mod.get(table)}
+        lacking = sorted(mod['name'] for mod in self.manifest['mods'] if mod['name'] not in rows)
+        if self.manifest.get('bind') and json.dumps({'setting': 'bind'}) not in keys:
+            lacking.append('the keybind')
+        if lacking:
+            self.report(Fault('switch', f'no switch anywhere for {lacking}'))
+        self.seen['installed every choice'] += 1
 
     def follow(self, route):
         """The steps of a way to a screen: a spot to press, or a step of its own."""
@@ -1042,7 +1209,29 @@ sleep 2
         picks = answer.get('picks')
         if self.outside or answer['main']['state'] not in SET or not picks:
             return None
-        return self.files.look(), {**settings_of(picks), 'clean': picks.get('clean')}, typed_names(answer)
+        # after an install the window reads the picks back from the game, which has some of them in other words:
+        # then what they mean is held, else every key as it stands
+        return self.files.look(), {**self.as_read(picks), 'clean': picks.get('clean')}, typed_names(answer), \
+            None if self.wrote else picks
+
+    def as_read(self, picks):
+        """What picks mean, as an install and a reading of the game give them back."""
+        out = settings_of(picks)
+        # The flash style and the snow are read from the files in the game, so there is nothing to read while their mod
+        # or map is off. (The outline width is noted by the install, so it is compared as it stands.)
+        flash = next(m['name'] for m in self.manifest['mods'] if m.get('flashVariants'))
+        if 'flash' in out and not (out.get('mods') or {}).get(flash):
+            out['flash'] = 'off'
+        if out.get('low') == 'off':
+            out.pop('snow', None)
+        # a processor type that "auto" writes too is read as "auto": a made-up PC names no processor, so that is the
+        # pack's own number
+        pack = oracle.lines_of((self.pack / 'gameinfo.gi').read_text(errors='replace'))
+        if out.get('cpu') == pack['thread_pool_option'][-1]:
+            out['cpu'] = 'auto'
+        # after an install with the pack's own value there is no setting of the player's own left to ask about
+        out['own'] = {key: keep for key, keep in (out.get('own') or {}).items() if keep}
+        return out
 
     def outlasted(self, kept):
         """After a restart with the game as it was, everything set before it is still set."""
@@ -1052,8 +1241,13 @@ sleep 2
         if not now or now[0] != kept[0]:
             return
         self.seen['compared after a restart'] += 1
-        _, picks, names = kept
-        other = {key: (picks.get(key), now[1].get(key)) for key in {*picks, *now[1]} if picks.get(key) != now[1].get(key)}
+        _, picks, names, whole = kept
+        picks, after = (picks, now[1]) if whole is None else (whole, self.last['picks'])
+        other = {key: (picks.get(key), after.get(key)) for key in {*picks, *after} if picks.get(key) != after.get(key)}
+        # after a restart every mod of the kept picks counts as switched by hand (memory.rs, recall): marks may come,
+        # none may go
+        if all((after.get('touched') or {}).get(name) == mark for name, mark in (picks.get('touched') or {}).items()):
+            other.pop('touched', None)
         if other:
             self.report(Fault('restart', f'not as it was set, before and after a restart: {dict(sorted(other.items()))}'))
         gone = sorted(name for key, name in names.items() if now[2].get(key) != name)
@@ -1128,6 +1322,10 @@ sleep 2
         picks = now.get('picks') or {}
         for word in oracle.legal(picks, self.manifest, self.rows):
             self.report(Fault('limits', word))
+        new = oracle.unknown(picks, self.manifest)
+        if new:
+            self.report(Fault('key', f'the picks hold {new}, of which the tester knows nothing: each needs a rule in '
+                              'oracle.py, or its reason there'))
 
     def risk_rules(self, before, since):
         """After a press on a lit Install: with a marked value that is new to the game the question comes first,
@@ -1294,6 +1492,7 @@ sleep 2
         states, self.states = self.states, self.states[-1:]
         state = self.last['main']['state']
         went = 'installing' in states and state not in BUSY
+        self.wrote = self.wrote or 'installing' in states
         if not went:
             if now != self.expected and state not in BUSY:
                 self.report(Fault('files', 'files of the game changed without an install: ' + '; '.join(pcs.differences(self.expected, now))))
@@ -1367,23 +1566,11 @@ sleep 2
         self.had_marks |= set(marks.items())
         self.game_marks = marks
         self.seen['installed'] += 1
-        addons = {sha for name, sha in now.items() if '/addons/' in name}
-        for mod in self.manifest['mods']:
-            sha = self.shas.get(mod['file'])
-            # a mod with choices of its own comes in one of several files: the program without a window says which
-            if not sha or mod['name'] not in (picks.get('mods') or {}) or any('ariants' in key for key in mod):
-                continue
-            if picks['mods'][mod['name']] != (sha in addons):
-                there = 'is not in the game though it is on' if picks['mods'][mod['name']] else 'is in the game though it is off'
-                self.report(Fault('install', f'{mod["name"]} {there}'))
-        gameinfo = self.pc / 'game' / 'game' / 'citadel' / 'gameinfo.gi'
-        if gameinfo.is_file() and self.plan['kind'] != 'none':
-            for word in oracle.wrong_lines(picks, gameinfo.read_text(errors='replace'), self.manifest, self.rows):
-                self.report(Fault('lines', f'after an install {word}'))
-        bind, autoexec = self.manifest.get('bind'), gameinfo.parent / 'cfg' / 'autoexec.cfg'
-        if bind and picks.get('bind') in ('on', 'off') and self.plan['kind'] != 'none' and autoexec.is_file():
-            if (bind['line'] in autoexec.read_text(errors='replace')) != (picks['bind'] == 'on'):
-                self.report(Fault('lines', f'after an install the keybind is {picks["bind"]} and autoexec.cfg says otherwise'))
+        if self.plan['kind'] != 'none':
+            packs = [self.pack, *([self.place.newer] if self.offered else [])]
+            before = self.shadow[0] if self.shadow else None
+            for rule, words in oracle.written(picks, self.manifest, self.rows, packs, self.pc, before, self.own):
+                self.report(Fault(rule, words))
         if self.shadow and not self.may_differ:
             self.against_reference(now, self.shadow)
 
@@ -1505,6 +1692,17 @@ sleep 2
 
 
 # ---- small words ----
+
+def flat(picks):
+    """Every key of the picks by itself, and each of a key that holds several by its own name."""
+    out = {}
+    for key, value in picks.items():
+        if isinstance(value, dict):
+            out.update({f'{key}.{name}': one for name, one in value.items()})
+        else:
+            out[key] = value
+    return out
+
 
 def typed_names(answer):
     """The names the player has given their own mods, by the name the picks know each by."""

@@ -63,6 +63,26 @@ def vpk(names, body=b'', title=None):
     return struct.pack('<III', 0x55AA1234, 1, len(tree)) + tree + data
 
 
+def vpk_entries(data):
+    """The files a mod or map file holds: path to the checksum of its bytes."""
+    _, version, _ = struct.unpack_from('<III', data)
+    at, out = 12 if version == 1 else 28, {}
+
+    def word():
+        nonlocal at
+        end = data.index(b'\0', at)
+        said, at = data[at:end].decode('utf-8', 'replace'), end + 1
+        return said
+
+    while ext := word():
+        while folder := word():
+            while leaf := word():
+                crc, preload, _, _, _, _ = struct.unpack_from('<IHHIIH', data, at)
+                at += 18 + preload
+                out[('' if folder == ' ' else folder + '/') + f'{leaf}.{ext}'] = crc
+    return out
+
+
 # ---- the pack ----
 
 # The marks of values highly not recommended: the three the pack side has written down, and one on a mod, so that the
@@ -137,11 +157,14 @@ def make_pack(repo, where, version='9.9.9', serial=9, words='- The pack of the t
     if later:
         ahead(manifest)
     sol = manifest['sol']
+    # a made-up map holds what the colours change, so that a test can see which colours went into it
+    colored = list(vpk_entries((pack / sol['colors'][0]['file']).read_bytes()))
     for release in [sol, *sol.get('otherVersions', [])]:
         zipped = where / release['zipName']
         with zipfile.ZipFile(zipped, 'w') as z:
             for place, map_ in zip(sol['maps'], release['maps']):
-                body = vpk([f'maps/{map_["id"]}.vmap_c', *sol['sharedFiles'][:5]], release['version'].encode() * 400)
+                body = vpk([f'maps/{map_["id"]}.vmap_c', *sol['sharedFiles'][:5], *colored],
+                           release['version'].encode() * 400)
                 map_['md5'] = hashlib.md5(body).hexdigest().upper()
                 map_['bytes'] = len(body)
                 z.writestr(place['zipPath'], body)
@@ -188,6 +211,9 @@ GAMEINFO = '''"GameInfo"
 WITH_ADDONS = GAMEINFO.replace('\t\t\tGame\t\t\t\tcitadel\n', '\t\t\tGame\t\t\t\tcitadel/addons\n\t\t\tGame\t\t\t\tcitadel\n')
 
 KINDS = ('new', 'skin', 'own', 'hand', 'weak', 'narrow', 'config', 'had', 'older', 'full', 'broken', 'names')
+# Not among them: the one PC on which there is something to change under every key of the picks. Own mods, own lines
+# in the game's files, an own frame limit and render scale, and no install yet. The written cases use it.
+ALL = 'all'
 
 
 def video(repo, **values):
@@ -197,6 +223,10 @@ def video(repo, **values):
         if not n:
             text = re.sub(r'\}\s*$', f'\t"setting.{key}"\t\t"{value}"\n}}\n', text)
     return text
+
+
+# the name one of the player's own mods says for itself
+HUD_TITLE = 'My very own hud with a title that goes on for longer than any row has room'
 
 
 def make_pc(repo, pack, where, kind):
@@ -220,9 +250,9 @@ def make_pc(repo, pack, where, kind):
         info = WITH_ADDONS
     if kind == 'skin':
         (addons / 'pak01_dir.vpk').write_bytes(vpk(OWN['skin'], b'skin'))
-    if kind in ('own', 'had', 'older', 'broken'):
+    if kind in ('own', 'had', 'older', 'broken', ALL):
         for number, name in enumerate(OWN, start=1):
-            title = 'My very own hud with a title that goes on for longer than any row has room' if name == 'hud' else None
+            title = HUD_TITLE if name == 'hud' else None
             (addons / f'pak{number * 9:02}_dir.vpk').write_bytes(vpk(OWN[name], name.encode(), title))
         # a mod in more than one file
         (addons / 'pak09_000.vpk').write_bytes(b'more of the skin')
@@ -246,7 +276,9 @@ def make_pc(repo, pack, where, kind):
         settings = video(repo, defaultres=1366, defaultresheight=768, mat_viewportscale='0.6', r_citadel_upscaling=2, gpu_level=0)
     if kind == 'narrow':
         settings = video(repo, defaultres=1280, defaultresheight=960, aspectratiomode=0)
-    if kind == 'config':
+    if kind == ALL:
+        settings = video(repo, fps_max=144, mat_viewportscale='0.6')
+    if kind in ('config', ALL):
         info = info.replace('\t\t"rate"', '\t\t"r_farz"\t"9000"\n\t\t"rate"')
         (game / 'cfg' / 'autoexec.cfg').write_bytes(b'// mine\r\nfps_max 237\r\nbind "x" "+attack"\r\nr_shadows 0\r\n')
         (game / 'cfg' / 'machine_convars.vcfg').write_text('"config"\n{\n}\n')
