@@ -133,11 +133,18 @@ fn a_bad_download_is_refused_and_the_old_set_stays() {
 fn a_new_app_comes_first_and_waits_for_a_restart() {
     let store = Store::new(temp("app"));
     let server = Server::new();
-    let exe = vec![b'M'; 200_000];
+    // the real program is tens of megabytes: a limit of a few would refuse every new version
+    let exe = vec![b'M'; 40_000_000];
     server.release("release.json", "beta", "7.0.1", &exe, "");
     server.publish(&small_pack("6.5.0-beta.8"), 2, "");
     let seen = run(&store, &server, "7.0.0", 1);
     assert_eq!(last(&seen), ("restart", "7.0.1".into(), String::new()));
+    let shares: Vec<f64> = seen.iter().filter_map(|u| u.share).collect();
+    assert_eq!(
+        (shares.first(), shares.last()),
+        (Some(&0.0), Some(&1.0)),
+        "the download says how far it is"
+    );
     assert!(
         seen.iter()
             .any(|u| u.state == "downloading" && u.what == Some("app"))

@@ -8,7 +8,7 @@
   ci.py docs                      runs the examples in the comments, built as the test programs are
   ci.py lists                     checks release.json and app.json against the program on the release page
   ci.py tidy app|window           before the dependencies are saved: takes out what is built from this repository
-  ci.py verdict                   whether every job this change needs is green ($NEEDS)
+  ci.py verdict                   runs selftest.py, then says whether every job this change needs is green ($NEEDS)
   ci.py searched                  whether all four shares of the passwords check are green and add up ($NEEDS)
 """
 import argparse
@@ -459,6 +459,9 @@ def main():
         elif command is tidy:
             p.add_argument('what', choices=['app', 'window'])
     args = parser.parse_args()
+    # The verdict is what main asks for, so it does not speak before these scripts have been tried themselves.
+    if args.command is verdict and subprocess.run([sys.executable, str(REPO / '.github' / 'selftest.py')]).returncode:
+        sys.exit('\nNOT GREEN: the tests of the CI scripts failed')
     args.command(args)
 
 

@@ -965,3 +965,17 @@ fn a_new_list_for_a_pack_that_was_changed_without_it() {
     repo.in_order();
     repo.no_branches_left();
 }
+
+/// The oldest app that may take the pack is part of what was asked: a command with another one is not taken for the
+/// one whose pull request is still waiting.
+#[test]
+fn another_minimum_app_is_another_command() {
+    let repo = Repo::new("minapp");
+    let new_list =
+        |min: &str| publish::reindex(&repo.git, Some(min), None, true, &repo.hub).map(|i| i.min_app);
+    repo.hub.checks.set(Checks::Running);
+    new_list("2.6.0").unwrap_err();
+    new_list("2.7.0").unwrap_err();
+    repo.hub.checks.set(Checks::Pass);
+    assert_eq!(new_list("2.7.0"), Ok("2.7.0".to_string()));
+}
