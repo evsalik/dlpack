@@ -49,7 +49,7 @@ impl Draw<'_> {
             .relative()
             .w(z(ROW))
             .h(z(Type::NOTE.line * lines.len() as f32))
-            .child(words(("always", 0usize), what.text.clone()));
+            .child(words(part(&row.key, "always"), what.text.clone()));
         let both = div()
             .relative()
             .size_full()

@@ -17,6 +17,8 @@ mod win;
 #[cfg(test)]
 mod drawers;
 #[cfg(test)]
+mod presses;
+#[cfg(test)]
 mod reads;
 #[cfg(test)]
 mod roll;
