@@ -57,7 +57,7 @@ CASES = [
 
     # ---- numbers (2.6): typed into the box, and the knob ----
     ('field of view: outside its limits, a comma, nothing, three digits', 'new', {}, typed(
-        'fov', '9', '2,5', '', 'abc', '1.6', '3', '3.01', '1.59', ' 2.2 ', '2.357', '-2', '1e0')),
+        'fov', '9', '2,5', '', 'abc', '1.6', '3', '3.01', '1.59', ' 2.2 ', '2.357', '1.605', '2.125', '-2', '1e0')),
     ('voices: outside their limits, between two steps', 'new', {}, typed(
         'voice', '0', '105', '55', '', 'abc', '27', '28', '25', '100', '99.9', '2,6', '-30')),
     ('the draw distance of today\'s pack, typed', 'new', {}, typed(

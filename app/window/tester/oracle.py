@@ -9,6 +9,14 @@ FOV = (1.6, 3.0)
 NUMBER = re.compile(r'\s*([+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?)')
 
 
+def two_decimals(n):
+    """To a hundredth as the app rounds: by what the number really holds (1.605 is a hair below, so 1.6), and an exact
+    half, such as 2.125, goes up."""
+    if (n * 8) % 2 == 1:
+        return math.copysign(math.floor(abs(n) * 100 + 0.5) / 100, n)
+    return float(f'{n:.2f}')
+
+
 def leading_number(text):
     """As the boxes read a text: the number it begins with, a comma for a point. NaN where it begins with none."""
     found = NUMBER.match(text.replace(',', '.', 1))
@@ -116,7 +124,7 @@ def typed(id_, text, before, shown, rows):
     n = leading_number(text.strip())
     if id_ == 'fov':
         # to the step of its slider, as every box does
-        return (math.floor(n * 100 + 0.5) / 100, False) if FOV[0] <= n <= FOV[1] else (before, True)
+        return (two_decimals(n), False) if FOV[0] <= n <= FOV[1] else (before, True)
     row = rows[id_]
     if not row.low <= n <= row.high:
         return before, True
