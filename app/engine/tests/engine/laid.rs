@@ -135,9 +135,11 @@ pub fn as_said(key: &str, value: &Value) -> Value {
 /// What the game has, what was picked and not installed, and what can be undone.
 pub fn same_answers(app: &Engine, expect: &Value) {
     let mut setup = json!(app.setup().unwrap().expect("a setup"));
-    // the "Start clean" switch is new: a PC the pack was taken from can start over, and no older app said so
+    // the "Start clean" switch is new: a PC the pack was taken from can start over, and no older app said so. So is
+    // the row of the hero icons
     if let Some(choices) = setup["choices"].as_object_mut() {
         choices.remove("clean");
+        choices.remove("heroicons");
     }
     for key in [
         "found",

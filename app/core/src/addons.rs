@@ -373,10 +373,6 @@ pub fn mod_kind<'a>(paths: impl IntoIterator<Item = &'a str>) -> KindInfo {
 /// modFile -> the game files the pack's mod contains, in manifest order.
 pub type PackModPaths = CiMap<CiSet>;
 
-fn path_set(map: CiMap<u32>) -> CiSet {
-    map.keys().filter(|p| !p.is_empty()).map(|p| (p, ())).collect()
-}
-
 /// `Get-PackModPaths` (L1326). A missing or unreadable file gives an empty set. The script reads this once;
 /// keep the result and pass it on.
 pub fn pack_mod_paths(manifest: &Value, pack_dir: &Path) -> PackModPaths {
@@ -385,7 +381,7 @@ pub fn pack_mod_paths(manifest: &Value, pack_dir: &Path) -> PackModPaths {
         .map(|m| {
             let p = ps::pj(&pack_dir.join("addons"), &m.file);
             let set = if p.is_file() {
-                vpk::read(&p, None).map(path_set).unwrap_or_default()
+                vpk::read(&p, None).map(CiMap::into_set).unwrap_or_default()
             } else {
                 CiSet::new()
             };
@@ -535,7 +531,7 @@ pub fn scan_addons(
                 let file = variants::mod_source(&variants::choice_copy(m, &id), pack_dir);
                 (
                     m.file.clone(),
-                    vpk::read(&file, None).map(path_set).unwrap_or_default(),
+                    vpk::read(&file, None).map(CiMap::into_set).unwrap_or_default(),
                 )
             })
         })
@@ -547,7 +543,7 @@ pub fn scan_addons(
         let (mut set, mut readable, mut read_error) = (CiSet::new(), false, None);
         if let Some(d) = dir {
             match vpk::read(&d.path, None) {
-                Ok(map) => (set, readable) = (path_set(map), true),
+                Ok(map) => (set, readable) = (map.into_set(), true),
                 Err(e) => read_error = Some(e),
             }
         }
@@ -558,7 +554,7 @@ pub fn scan_addons(
             let mut pack: Vec<_> = pack_paths.iter().collect();
             pack.sort_by_key(|(file, _)| ps::fold(file));
             for (file, theirs) in pack {
-                let inter = set.keys().filter(|p| theirs.contains(p)).count();
+                let inter = set.shared(theirs);
                 if inter == 0 {
                     continue;
                 }
@@ -569,7 +565,7 @@ pub fn scan_addons(
             }
             // a variant of a mod with `choiceVariants` may change other game files than the mod's own
             for (file, theirs) in &variant_paths {
-                let inter = set.keys().filter(|p| theirs.contains(p)).count();
+                let inter = set.shared(theirs);
                 let score = inter as f64 / (set.len() + theirs.len() - inter).max(1) as f64;
                 if score > best_score {
                     (best_score, best) = (score, Some(file.clone()));
@@ -595,7 +591,7 @@ pub fn scan_addons(
             for m in mods.iter().filter(|m| m.default) {
                 if pack_paths
                     .get(&m.file)
-                    .is_some_and(|theirs| set.keys().any(|p| theirs.contains(p)))
+                    .is_some_and(|theirs| set.shared(theirs) > 0)
                 {
                     pack_overlap.push(m.name.clone());
                 }
@@ -632,6 +628,34 @@ pub fn scan_addons(
 pub struct Move {
     pub from: PathBuf,
     pub to: PathBuf,
+}
+
+/// Whether a mod of the player's own starts switched off when the player does not touch its switch. With the pack in
+/// the game it was kept or put there by the player, so only a file that can't be read does.
+pub fn starts_off(s: &Slot, installed: bool) -> bool {
+    let under = |folder: &str| {
+        s.paths.keys().any(|p| {
+            p.split_once('/')
+                .is_some_and(|(first, _)| ps::eq_ci(first, folder))
+        })
+    };
+    !s.readable
+        || (!installed
+            && (under("scripts") || under("maps") || (under("panorama") && !s.pack_overlap.is_empty())))
+}
+
+/// A number for a mod that can't stay on `from`: the first free one of 40-49, else the nearest free one.
+pub fn free_slot(
+    from: i32,
+    pack_slots: &std::collections::HashSet<i32>,
+    taken: &std::collections::HashSet<i32>,
+) -> Option<i32> {
+    let free = |c: i32| !pack_slots.contains(&c) && !taken.contains(&c);
+    (40..=49).find(|&c| free(c)).or_else(|| {
+        (1..=98)
+            .flat_map(|d| [from + d, from - d])
+            .find(|&c| (1..=99).contains(&c) && free(c))
+    })
 }
 
 /// A pack mod that changes some of the same game files as a kept mod of the player's.
@@ -745,13 +769,7 @@ pub fn plan_addons(
     // A mod on a number the pack uses moves to the first free number of 40-49, else to the nearest free one.
     for i in to_move {
         let row = &mut plan.foreign[i];
-        let free = |c: i32| !pack_slots.contains(&c) && !taken.contains(&c);
-        let new = (40..=49).find(|&c| free(c)).or_else(|| {
-            (1..=98)
-                .flat_map(|d| [row.slot + d, row.slot - d])
-                .find(|&c| (1..=99).contains(&c) && free(c))
-        });
-        let Some(new) = new else {
+        let Some(new) = free_slot(row.slot, &pack_slots, &taken) else {
             plan.errors.push(format!(
                 "There is no free number in the addons folder for your {}. Untick one of your mods.",
                 row.name
@@ -777,7 +795,7 @@ pub fn plan_addons(
             let Some(theirs) = pack_paths.get(file) else {
                 continue;
             };
-            let count = row.paths.keys().filter(|p| theirs.contains(p)).count();
+            let count = row.paths.shared(theirs);
             if count > 0 {
                 row.conflicts.push(Conflict {
                     file: file.into(),
@@ -917,5 +935,76 @@ mod tests {
         std::fs::write(root.join("basecrc.txt"), "m.vpk\td/a.txt\tzz\n").unwrap();
         assert!(check_stale(&root, &root).1.is_some());
         std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn a_name_that_is_nearly_a_mod_number_is_not_one() {
+        for name in [
+            "pak07-dir.vpk",
+            "lak07_dir.vpk",
+            "pak07_dir.txt",
+            "pak0a_dir.vpk",
+            "pak07_abc.vpk",
+        ] {
+            assert_eq!(slot_number(name), -1, "{name}");
+        }
+    }
+
+    #[test]
+    fn a_mod_moves_below_its_number_when_that_is_the_nearest_free_one() {
+        let pack = std::collections::HashSet::from([6]);
+        let taken: std::collections::HashSet<i32> = (40..=49).collect();
+        assert_eq!(free_slot(5, &pack, &taken), Some(4));
+    }
+
+    #[test]
+    fn nothing_is_outdated_without_the_list_or_without_the_games_file() {
+        let root = std::env::temp_dir().join(format!("dlpack-no-base-{}", std::process::id()));
+        std::fs::create_dir_all(&root).unwrap();
+        // a list, no game file
+        std::fs::write(root.join("basecrc.txt"), "m.vpk\td/a.txt\t1\n").unwrap();
+        let (stale, error) = check_stale(&root, &root);
+        assert_eq!((stale.iter().count(), error), (0, None));
+        // a game file that cannot be read, no list: it is not even opened
+        std::fs::write(root.join("pak01_dir.vpk"), b"not a vpk").unwrap();
+        std::fs::write(root.join("basecrc.txt"), "").unwrap();
+        let (stale, error) = check_stale(&root, &root);
+        assert_eq!((stale.iter().count(), error), (0, None));
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn a_players_mod_on_a_lower_number_than_the_packs_wins() {
+        let root = std::env::temp_dir().join(format!("dlpack-wins-{}", std::process::id()));
+        let (pack, addons) = (root.join("pack"), root.join("addons"));
+        std::fs::create_dir_all(pack.join("addons")).unwrap();
+        std::fs::create_dir_all(&addons).unwrap();
+        let vpk = |names: &[&str]| {
+            let entries: Vec<_> = names
+                .iter()
+                .map(|n| ("vmat_c", "materials", *n, &b""[..], &b"x"[..]))
+                .collect();
+            make(2, false, &entries)
+        };
+        std::fs::write(pack.join("addons/pak07_dir.vpk"), vpk(&["a", "b", "c"])).unwrap();
+        std::fs::write(addons.join("pak05_dir.vpk"), vpk(&["a", "p", "q", "r"])).unwrap();
+        let manifest = json!({"mods": [{"file": "pak07_dir.vpk", "name": "Seven", "default": true}]});
+        let paths = pack_mod_paths(&manifest, &pack);
+        let scan = scan_addons(&addons, &manifest, &pack, &paths).unwrap();
+        let mods = ModEntry::all(&manifest);
+        let plan = plan_addons(&scan, &manifest, &mods, &CiMap::new(), &addons, &paths);
+        assert_eq!(plan.foreign[0].new_slot, 5);
+        assert!(plan.foreign[0].conflicts[0].yours_wins);
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn a_mods_label_and_kind_say_what_it_changes() {
+        assert_eq!(mod_label(["scripts/abilities.vdata_c"]), "game data, 1 file");
+        assert_eq!(
+            mod_label(["models/heroes_wip/_prefabs/a.vmdl_c"]),
+            "models, 1 file"
+        );
+        assert_eq!(mod_kind(["materials/a", "sounds/b"]).mod_type, "Skin + sound");
     }
 }

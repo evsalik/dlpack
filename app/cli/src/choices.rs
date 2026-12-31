@@ -111,6 +111,11 @@ pub fn apply(w: &mut Window, manifest: &Value, c: &Value) {
     if let Some(v) = get(c, "bind") {
         w.bind_on = truthy(Some(v));
     }
+    if let Some(v) = text(c, "heroIcons")
+        && ["game", "small", "large"].iter().any(|x| eq_ci(x, &v))
+    {
+        w.icons = v.to_lowercase();
+    }
     if let Some(v) = text(c, "threadPool")
         && ["auto", "-1", "0", "4"].iter().any(|x| eq_ci(x, &v))
     {

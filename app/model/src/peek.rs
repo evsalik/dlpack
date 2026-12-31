@@ -10,7 +10,7 @@ use dlpack_words::{t, tf};
 
 /// What the plain game has in a row, where that is one of the row's choices. A fact about the game, not about any
 /// pack. A row that is not named here and is no switch starts from its last choice.
-const PLAIN: [(&str, &str); 9] = [
+const PLAIN: [(&str, &str); 10] = [
     ("light", "game"),
     ("solc", "today"),
     ("snow", "falling"),
@@ -21,6 +21,7 @@ const PLAIN: [(&str, &str); 9] = [
     ("textures", "0"),
     ("filter", "a16"),
     ("shader", "high"),
+    ("flash", "off"),
 ];
 
 /// The folder a mod's pictures are in: "mod-" and its name in small letters, every run of other signs one "-".
@@ -41,10 +42,11 @@ pub fn folder_of(name: &str) -> String {
     out
 }
 
-/// The folder of a row's pictures. None for a row that never has any.
-fn folder(key: &RowKey) -> Option<String> {
+/// The folder of a row's pictures. None for a row that never has any. A row the pack added for a mod with choices
+/// ("opt:<mod name>") keeps them where a switch of that mod would.
+pub fn picture_folder(key: &RowKey) -> Option<String> {
     match key {
-        RowKey::Setting(id) => Some(id.clone()),
+        RowKey::Setting(id) => Some(id.strip_prefix("opt:").map_or_else(|| id.clone(), folder_of)),
         RowKey::Mod(name) => Some(folder_of(name)),
         _ => None,
     }
@@ -62,7 +64,7 @@ fn place_folder(folder: &str, place: usize) -> String {
 impl Model {
     /// The choices of a row that have a picture on this PC.
     fn pictured(&self, key: &RowKey) -> &[String] {
-        folder(key).map_or(&[], |folder| self.in_folder(&folder))
+        picture_folder(key).map_or(&[], |folder| self.in_folder(&folder))
     }
 
     fn in_folder(&self, folder: &str) -> &[String] {
@@ -81,7 +83,7 @@ impl Model {
     /// The places of a row that can be shown, each with its name and folder: those that have the plain game's
     /// value and one more choice, the same rule as for the eye. None at all if that is fewer than two.
     fn places_of(&self, key: &RowKey) -> Vec<(usize, String, String)> {
-        let (Some(folder), Some(plain)) = (folder(key), self.first_choice(key)) else {
+        let (Some(folder), Some(plain)) = (picture_folder(key), self.first_choice(key)) else {
             return Vec::new();
         };
         let Some(names) = self.ui.place_names.get(&folder) else {
@@ -114,7 +116,10 @@ impl Model {
         both()
             .find(|place| place.0 == asked)
             .or_else(|| both().next())
-            .map_or_else(|| folder(key).unwrap_or_default(), |place| place.2.clone())
+            .map_or_else(
+                || picture_folder(key).unwrap_or_default(),
+                |place| place.2.clone(),
+            )
     }
 
     /// The names on the open picture. None: another row, or one place only.
@@ -149,6 +154,8 @@ impl Model {
         }
         match PLAIN.iter().find(|p| p.0 == d.id) {
             Some(p) => p.1.to_string(),
+            // a mod that can be left out: the game's own is "off", wherever it stands
+            None if d.id.starts_with("opt:") && d.opts.iter().any(|o| o.id.is("off")) => "off".to_string(),
             None => d.opts.last().map_or(String::new(), |o| o.id.to_string()),
         }
     }

@@ -117,3 +117,40 @@ fn the_window_says_that_a_restart_failed_and_goes_on() {
     assert!(window.desk.may_close());
     assert!(!window.desk.asks().contains(&Ask::Close));
 }
+
+/// Without a game the window has least to lose by a restart, and a fixed app matters most: the game may be what
+/// this version does not find.
+#[test]
+fn the_window_restarts_by_itself_also_when_deadlock_is_not_found() {
+    let _turn = turn();
+    for (tag, fetched) in [("restart lost", true), ("restart lost first", false)] {
+        let (pc, server) = (Pc::new(tag), Server::new());
+        let exe = pc.root.join("program");
+        std::fs::write(&exe, "the old one").unwrap();
+        server.publish(&pack("1.0.0"), 1, "");
+        if fetched {
+            app(&pc, &server).fetch(&mut |_| {}).unwrap();
+        }
+        std::fs::remove_dir_all(pc.root.join("game")).unwrap();
+        stage(&pc, COMES_UP);
+        let mut window = Window::started(app(&pc, &server).with_program(exe.clone()));
+        window.until("Deadlock not found", |d| {
+            d.view().main.heading == "Deadlock not found"
+        });
+        window.until("the restart", |d| d.model().flow.update.up.state == "restart");
+        let mut asked = Vec::new();
+        for _ in 0..500 {
+            window.look();
+            asked.extend(window.asks());
+            if asked.contains(&Ask::Close) {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        assert!(
+            asked.contains(&Ask::Close),
+            "{tag}: {:?}",
+            window.desk.view().main.title
+        );
+    }
+}

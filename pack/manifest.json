@@ -1,6 +1,6 @@
 {
   "title": "Deadlock Pack",
-  "version": "6.11.0 (2026-12-29)",
+  "version": "6.12.1 (2026-12-29)",
   "categories": [
     {
       "id": "qol",
@@ -270,6 +270,7 @@
       "fpsKind": "est",
       "fpsNote": "Two small checks a second; not measured (estimate).",
       "category": "qol",
+      "section": "extras",
       "version": 1,
       "changes": [
         {
@@ -291,6 +292,7 @@
       "fpsKind": "est",
       "fpsNote": "Four to five small checks a second; not measured (estimate).",
       "category": "qol",
+      "section": "extras",
       "version": 1,
       "changes": [
         {
@@ -312,6 +314,7 @@
       "fpsKind": "est",
       "fpsNote": "Fewer sounds playing; too small to measure (estimate).",
       "category": "qol",
+      "tab": "sound",
       "version": 2,
       "changes": [
         {
@@ -324,7 +327,8 @@
     },
     {
       "file": "pak99_dir.vpk",
-      "name": "Kill sounds",
+      "name": "Quake kill sounds",
+      "was": "Kill sounds",
       "description": "The Quake announcer, in a female voice, calls first blood and kill streaks instead of the game's own sounds. Nothing on the screen changes.",
       "short": "The Quake announcer calls your kill streaks.",
       "default": false,
@@ -333,6 +337,7 @@
       "fpsKind": "est",
       "fpsNote": "Sound only.",
       "category": "qol",
+      "tab": "sound",
       "version": 1,
       "changes": [
         {
@@ -748,6 +753,7 @@
       "default": false,
       "recommended": false,
       "category": "qol",
+      "section": "extras",
       "version": 1,
       "changes": [
         {

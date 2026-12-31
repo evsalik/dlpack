@@ -107,7 +107,6 @@ A run on `main` saves what it built, and a run every three days fills that again
 | Lighting | `light` | `game`, `brighter`, `sol` |
 | Low detail map | `low` | `off`, `on` |
 | Field of view | `fov` | `3`. The app cuts all smaller numbers out of it |
-| Sol version | `solv` | `1.3` (one release, so the app shows no row and no picture) |
 | Sol colours | `solc` | `today`, `richer`, `vibrant` |
 | Snow | `snow` | `off`, `ground`, `falling` |
 | Outline width | `thick` | `off`, `1`, `1.5`, `2` |
@@ -118,6 +117,7 @@ A run on `main` saves what it built, and a run every three days fills that again
 | Filtering | `filter` | `bi`, `a4`, `a16` |
 | Shader detail | `shader` | `low`, `med`, `high` |
 | A mod with a switch | `mod-<its name>`: small letters, one `-` for everything else, such as `mod-flat-hp-bars` | `off`, `on` |
+| A mod with several choices | `mod-<its name>`, written the same way. The headshot flash is `flash` | `off` and one for each choice, named by the choice's `id`. Apps from 2.5 |
 
 - A PNG is exactly 1280x720, and `fov/3.png` 1792x1008. Nothing is scaled. Only the picture itself goes out, as WebP: texts and marks in the PNG stay behind.
 - A setting needs the picture of the plain game's choice and one more (`fov` needs `3` alone). A choice may be left out.
@@ -125,6 +125,7 @@ A run on `main` saves what it built, and a run every three days fills that again
 - Take them with the pack as it is on `main`: the list notes the files `main` has at that moment.
 - `dlp-ship previews --drop snow` takes a setting's pictures off, `--drop all` every one.
 - Only pictures from the game. A folder or file called "stand-in" is refused.
+- The line over a picture opens in the middle. Where the thing to see is near an edge, `line.json` beside the folders says where it starts instead, in percent from the left, a whole number from 10 to 90, by folder: `{"mod-hud--2": 72, "mod-souls-missing-for-quickbuy": 57}`. It goes with the pictures: new pictures of a setting without it start in the middle again. Apps up to 2.3 read past it. This needs a `dlp-ship.exe` built from the source that knows it, as an older one drops it from the list.
 
 The pictures go to `main` through a pull request like everything else, and the pack's number does not change.
 

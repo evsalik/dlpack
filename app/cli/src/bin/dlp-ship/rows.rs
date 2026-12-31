@@ -13,8 +13,8 @@ const WIDEST_SIZE: Size = (1792, 1008);
 /// What the app's slider goes through.
 const FOV: std::ops::RangeInclusive<f64> = 1.6..=3.0;
 
-/// The rows in the order the app fetches them: id, the plain game's own choice, all choices. The mods that are
-/// switches come after them, and what the pack hides and a switch shows again comes before BEHIND_SWITCHES.
+/// The rows in the order the app fetches them: id, the plain game's own choice, all choices. The pack's mods (switches,
+/// and the rows of choices only the pack names) come after them, and what the pack hides and a switch shows again comes before BEHIND_SWITCHES.
 const ROWS: [(&str, &str, &[&str]); 11] = [
     ("light", "game", &["game", "brighter", "sol"]),
     ("low", "off", &["off", "on"]),
@@ -153,20 +153,83 @@ pub struct Rows<'a> {
     manifest: &'a Value,
     /// "see-far" and the like. Only the pack names them, under quality.controls.
     switches: Vec<String>,
-    /// The mods the app shows as a switch, by their row.
+    /// The mods the app shows as a switch or as a row of choices only the pack names, by their row.
     mods: Vec<(String, &'a Value)>,
+}
+
+/// The files of a mod that is a row of choices: by choice, beside the mod's own file. The headshot flash and the mods
+/// with choices of their own; the outlines and the snow have their rows above.
+fn choice_table(m: &Value) -> Option<&'static str> {
+    m.get("choice")?;
+    ["flashVariants", "choiceVariants"].into_iter().find(|t| {
+        m.get(*t)
+            .and_then(Value::as_object)
+            .is_some_and(|o| !o.is_empty())
+    })
+}
+
+/// The choice that is the mod's own file.
+fn base_choice<'a>(m: &'a Value, table: &str) -> &'a str {
+    let base = m.get("choice").map_or("", |c| text(c, "base"));
+    match (base, table) {
+        ("", "flashVariants") => "full",
+        ("", _) => "base",
+        _ => base,
+    }
+}
+
+/// The plain game's choice and all choices of such a mod, in the order of its row in the app.
+fn choices_of<'a>(m: &'a Value, table: &'static str) -> (&'a str, Vec<&'a str>) {
+    let choice = &m["choice"];
+    let off = choice.get("off").and_then(Value::as_bool) == Some(true);
+    let mut have: Vec<&str> = m[table]
+        .as_object()
+        .into_iter()
+        .flatten()
+        .filter(|(_, file)| file.as_str().is_some_and(|f| !f.is_empty()))
+        .map(|(id, _)| id.as_str())
+        .collect();
+    have.push(base_choice(m, table));
+    let mut all: Vec<&str> = choice
+        .get("options")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .map(|o| text(o, "id"))
+        .filter(|id| have.contains(id) || (off && *id == "off"))
+        .collect();
+    for id in have {
+        if !all.contains(&id) {
+            all.push(id);
+        }
+    }
+    if off && !all.contains(&"off") {
+        all.insert(0, "off");
+    }
+    // the app's rule: "off" where the mod can be left out, or the last choice
+    let plain = if off {
+        "off"
+    } else {
+        all.last().copied().unwrap_or_default()
+    };
+    (plain, all)
 }
 
 impl<'a> Rows<'a> {
     pub fn new(manifest: &'a Value) -> Rows<'a> {
         let all: Vec<(String, &Value)> = pack::list(manifest, "mods")
             .into_iter()
-            .map(|m| (mod_row(text(m, "name")), m))
+            .map(|m| match choice_table(m) {
+                Some("flashVariants") => ("flash".to_string(), m),
+                _ => (mod_row(text(m, "name")), m),
+            })
             .collect();
         let mods = all
             .iter()
-            // a mod with choices has a row of its own above, and so have the map's two mods
-            .filter(|(_, m)| m.get("choice").is_none() && m.get("group").is_none())
+            // the outlines have their row above, and so have the map's two mods and the hero voices
+            .filter(|(_, m)| {
+                (m.get("choice").is_none() || choice_table(m).is_some()) && m.get("group").is_none()
+            })
             // two names that shorten to one would both get the one's pictures
             .filter(|(id, _)| all.iter().filter(|(other, _)| other == id).count() == 1)
             .cloned()
@@ -201,15 +264,20 @@ impl<'a> Rows<'a> {
     }
 
     /// The plain game's choice and all choices of a row.
-    fn row(&self, row: &str) -> Option<(&'static str, &'static [&'static str])> {
+    fn row(&self, row: &str) -> Option<(&str, Vec<&str>)> {
         let (row, place) = place_of(row);
         if row == "fov" && place > 1 {
             return None;
         }
-        ROWS.iter()
-            .find(|r| r.0 == row)
-            .map(|r| (r.1, r.2))
-            .or_else(|| self.ids().any(|id| id == row).then_some(("off", SWITCH)))
+        if let Some(r) = ROWS.iter().find(|r| r.0 == row) {
+            return Some((r.1, r.2.to_vec()));
+        }
+        if let Some((_, m)) = self.mods.iter().find(|m| m.0 == row)
+            && let Some(table) = choice_table(m)
+        {
+            return Some(choices_of(m, table));
+        }
+        self.ids().any(|id| id == row).then(|| ("off", SWITCH.to_vec()))
     }
 
     /// Whether there is such a row, and such a choice in it.
@@ -303,6 +371,20 @@ impl<'a> Rows<'a> {
                     vec![path(m.get("widthVariants")?, &variant_key("widthVariants", id))?]
                 }
             }
+            (_, id)
+                if self
+                    .mods
+                    .iter()
+                    .any(|m| m.0 == row && choice_table(m.1).is_some()) =>
+            {
+                let m = self.mods.iter().find(|m| m.0 == row)?.1;
+                let table = choice_table(m)?;
+                match id {
+                    "off" => Vec::new(),
+                    id if id == base_choice(m, table) => vec![addon(m)?],
+                    id => vec![path(&m[table], id)?],
+                }
+            }
             (_, "on") => self
                 .mods
                 .iter()
@@ -359,7 +441,8 @@ mod tests {
             assert_eq!(rows.own_files(row, choice).unwrap(), files, "{row}/{choice}");
         }
         // every choice of every row has its files in the real pack, however many mods that has
-        let own = |m: &&Value| m.get("choice").is_none() && m.get("group").is_none();
+        let own =
+            |m: &&Value| (m.get("choice").is_none() || choice_table(m).is_some()) && m.get("group").is_none();
         let mods = pack::list(&manifest, "mods").into_iter().filter(own).count();
         assert!(mods >= 16);
         let switches = pack::list(&manifest["quality"], "controls");
@@ -425,6 +508,43 @@ mod tests {
             let said = rows.complete(row, choices).unwrap_err();
             assert!(said.contains("shows no picture"), "{said}");
         }
+    }
+
+    #[test]
+    fn a_mod_with_choices_of_its_own_has_a_row_under_its_name() {
+        let mut manifest = manifest();
+        let mods = manifest["mods"].as_array_mut().unwrap();
+        // the pack may have the row itself by now
+        mods.retain(|m| m["name"] != "Minimap icon size");
+        mods.push(serde_json::json!({
+            "file": "pak24_dir.vpk",
+            "name": "Minimap icon size",
+            "choice": {"base": "large", "off": true,
+                "options": [{"id": "off"}, {"id": "large"}, {"id": "small"}]},
+            "choiceVariants": {"small": "opt/pak24_small.vpk"},
+        }));
+        let rows = Rows::new(&manifest);
+        let row = "mod-minimap-icon-size";
+        for (choice, files) in [
+            ("off", &[][..]),
+            ("large", &["addons/pak24_dir.vpk"]),
+            ("small", &["opt/pak24_small.vpk"]),
+        ] {
+            assert_eq!(rows.own_files(row, choice).unwrap(), files, "{choice}");
+        }
+        let said = rows.known(row, Some("on")).unwrap_err();
+        assert!(said.contains("off, large, small"), "{said}");
+        rows.complete(row, &["off", "small"]).unwrap();
+        assert!(rows.complete(row, &["large", "small"]).is_err());
+        // the headshot flash of the real pack, by the id of its row in the app
+        assert_eq!(rows.own_files("flash", "off").unwrap(), Vec::<String>::new());
+        assert_eq!(rows.own_files("flash", "full").unwrap(), ["addons/pak08_dir.vpk"]);
+        assert_eq!(
+            rows.own_files("flash", "classic").unwrap(),
+            ["flash/pak08_classic.vpk"]
+        );
+        rows.complete("flash", &["off", "classic"]).unwrap();
+        assert!(rows.known("mod-headshot-only-hit-flash", None).is_err());
     }
 
     #[test]

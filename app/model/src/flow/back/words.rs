@@ -281,11 +281,15 @@ fn remove(r: &Remove, own: bool) -> Vec<Block> {
             t("Your keybinds and your own lines in autoexec.cfg"),
         ));
     }
-    if r.own > 0 {
-        let mods = if own {
-            t("They stay and keep loading")
-        } else {
-            t("They go to the backup too")
+    let theirs = r.own + r.back;
+    if theirs > 0 {
+        // (those the install switched off are in the backup already)
+        let mods = match (own, r.own > 0, r.back > 0) {
+            (true, true, false) => t("They stay and keep loading"),
+            (true, true, true) => t("They stay, and those the install switched off come back"),
+            (true, false, _) => t("Those the install switched off come back"),
+            (false, true, _) => t("They go to the backup too"),
+            (false, false, _) => t("They stay in the backup"),
         };
         says.push(Say::text(t("Your mods"), mods));
     }
@@ -297,10 +301,10 @@ fn remove(r: &Remove, own: bool) -> Vec<Block> {
         ),
     ));
     let mut out = blocks(says);
-    if r.own > 0 {
+    if theirs > 0 {
         out.push(Block::Switch(SwitchRow {
             label: t("Keep your own mods").to_string(),
-            note: r.own.to_string(),
+            note: theirs.to_string(),
             on: own,
             act: Link::Own,
         }));

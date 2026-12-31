@@ -149,8 +149,8 @@ fn a_mod_the_pack_renames_stays_on() {
     let pc = Pc::new("renamed mod");
     let engine = pc.with_pack();
     let mut picks = engine.setup().unwrap().unwrap().choices.unwrap().for_engine();
-    assert_eq!(picks["mods"]["Kill sounds"], false);
-    picks["mods"]["Kill sounds"] = true.into();
+    assert_eq!(picks["mods"]["No music, quieter guns"], false);
+    picks["mods"]["No music, quieter guns"] = true.into();
     assert!(engine.install(&picks, &mut |_| {}).unwrap().ok);
 
     // the same pack, but for the name of that mod
@@ -159,8 +159,8 @@ fn a_mod_the_pack_renames_stays_on() {
     let manifest = renamed.join("manifest.json");
     let text = std::fs::read_to_string(&manifest).unwrap();
     let (old, new) = (
-        r#""name": "Kill sounds""#,
-        r#""name": "Kill noises", "was": "Kill sounds""#,
+        r#""name": "No music, quieter guns""#,
+        r#""name": "Silent music", "was": "No music, quieter guns""#,
     );
     assert_eq!(text.matches(old).count(), 1);
     put(&manifest, text.replace(old, new));
@@ -171,8 +171,8 @@ fn a_mod_the_pack_renames_stays_on() {
     });
     let setup = engine.setup().unwrap().unwrap();
     let choices = setup.choices.as_ref().unwrap().for_engine();
-    assert_eq!(choices["mods"]["Kill noises"], true);
-    assert!(setup.whats_new.iter().all(|n| n.name != "Kill noises"));
+    assert_eq!(choices["mods"]["Silent music"], true);
+    assert!(setup.whats_new.iter().all(|n| n.name != "Silent music"));
 }
 
 fn copy(from: &Path, to: &Path) {

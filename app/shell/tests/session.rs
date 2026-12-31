@@ -1482,7 +1482,7 @@ fn recommended_and_started_with_are_two_things() {
     // a first install starts with the new picks
     let c = choices(&s);
     assert_eq!((c.thick.as_str(), c.flash.as_str()), ("1", "classic"));
-    assert_eq!(c.mods.get("Kill sounds"), Some(&false));
+    assert_eq!(c.mods.get("Quake kill sounds"), Some(&false));
 
     // a pack from before 6.6.0 says none of it
     said(&set, false);
@@ -1776,7 +1776,7 @@ fn a_view_of_the_pack_recognises_the_pc_like_the_full_pack() {
         c.snow = "falling".into();
         c.light = "game".into();
         c.textures = json!(1);
-        c.mods.insert("Kill sounds".into(), false);
+        c.mods.insert("Quake kill sounds".into(), false);
     });
     check(&pc, "other picks");
     check(
@@ -2864,7 +2864,7 @@ mod keeping {
         c.snow = "off".into();
         c.light = "game".into();
         c.bind = "on".into();
-        c.mods.insert("Kill sounds".into(), false);
+        c.mods.insert("Quake kill sounds".into(), false);
         c
     }
 
@@ -2975,7 +2975,7 @@ mod keeping {
         need_pack!();
         let _t = turn();
         let pc = Pc::new("picks");
-        let picks = json!({ "fov": 2.6, "mods": { "Kill sounds": false } });
+        let picks = json!({ "fov": 2.6, "mods": { "Quake kill sounds": false } });
         let mut session = pc.session();
         assert!(session.setup("test").last_picks.is_none());
         session.keep_picks(Some(&picks));
@@ -3979,4 +3979,127 @@ mod render_scale {
         assert_eq!(video(&pc, SCALE), packs(SCALE));
         assert_eq!(session.setup("test").render_scale, None);
     }
+}
+
+/// Hero icons on the minimap: two lines of the game's own setting in the pack's block, only while a size is picked.
+#[cfg(not(feature = "practice-only"))]
+mod hero_icons {
+    use super::*;
+    use dlpack_shell::back;
+
+    const THEIRS: &str =
+        "mine 1\r\ncitadel_minimap_player_width 5.5\r\ncitadel_minimap_local_player_width 11\r\n";
+
+    fn autoexec(pc: &Pc) -> String {
+        std::fs::read_to_string(pc.citadel().join("cfg/autoexec.cfg")).unwrap_or_default()
+    }
+
+    fn lines(text: &str) -> Vec<&str> {
+        text.lines()
+            .filter(|l| l.starts_with("citadel_minimap"))
+            .collect()
+    }
+
+    fn pick(s: &Setup, icons: &str) -> Choices {
+        let mut c = choices(s);
+        c.heroicons = icons.into();
+        c
+    }
+
+    #[test]
+    fn nothing_is_written_until_a_size_is_picked_and_nothing_stays_after() {
+        need_pack!();
+        let _t = turn();
+        let pc = Pc::new("icons");
+        let mut session = pc.session();
+        let s = session.setup("test");
+        assert_eq!(s.choices["heroicons"], json!("game"));
+        let s = installed(&mut session, &choices(&s));
+        assert!(!autoexec(&pc).contains("citadel_minimap"), "{}", autoexec(&pc));
+
+        let s = installed(&mut session, &pick(&s, "small"));
+        assert_eq!(s.choices["heroicons"], json!("small"));
+        assert_eq!(
+            lines(&autoexec(&pc)),
+            [
+                "citadel_minimap_player_width 5.5",
+                "citadel_minimap_local_player_width 10"
+            ]
+        );
+        // a pack that came in meanwhile keeps the pick
+        let newer = newer_pack("icons-newer");
+        let mut session = pc.session_with(newer.pack());
+        let s = session.setup("test");
+        assert_eq!(s.choices["heroicons"], json!("small"), "after an update");
+        let s = installed(&mut session, &choices(&s));
+        assert_eq!(lines(&autoexec(&pc)).len(), 2);
+
+        let s = installed(&mut session, &pick(&s, "large"));
+        assert_eq!(
+            lines(&autoexec(&pc)),
+            [
+                "citadel_minimap_player_width 9",
+                "citadel_minimap_local_player_width 14"
+            ]
+        );
+        // an app from before says nothing of the row: it stays
+        let s = installed(&mut session, &pick(&s, ""));
+        assert_eq!(s.choices["heroicons"], json!("large"));
+        let s = installed(&mut session, &pick(&s, "game"));
+        assert_eq!(s.choices["heroicons"], json!("game"));
+        assert!(!autoexec(&pc).contains("citadel_minimap"), "{}", autoexec(&pc));
+    }
+
+    #[test]
+    fn the_players_own_sizes_are_there_after_back_undo_and_remove() {
+        need_pack!();
+        let _t = turn();
+        let pc = Pc::new("icons-own");
+        put(&pc.citadel().join("cfg/autoexec.cfg"), THEIRS);
+        let mut session = pc.session();
+        let s = kept(session.setup("test"));
+        assert_eq!(s.choices["heroicons"], json!("game"));
+        let s = installed(&mut session, &choices(&s));
+        let without = autoexec(&pc);
+        assert_eq!(lines(&without), lines(THEIRS));
+
+        let s = installed(&mut session, &pick(&s, "small"));
+        assert_eq!(
+            lines(&autoexec(&pc)).len(),
+            2,
+            "only the pack's: {}",
+            autoexec(&pc)
+        );
+        let s = installed(&mut session, &pick(&s, "game"));
+        assert_eq!(autoexec(&pc), without);
+
+        installed(&mut session, &pick(&s, "large"));
+        let reply = back::undo(&mut session, &mut |_| {});
+        assert!(reply.ok, "{}", reply.why);
+        assert_eq!(autoexec(&pc), without, "undo");
+
+        let s = session.setup("test");
+        installed(&mut session, &pick(&s, "small"));
+        let reply = back::remove(&mut session, true, &mut |_| {});
+        assert!(reply.ok, "{}", reply.why);
+        assert_eq!(autoexec(&pc), THEIRS, "remove everything");
+    }
+}
+
+#[test]
+fn a_field_of_view_picked_over_the_players_own_is_written() {
+    need_pack!();
+    let _turn = turn();
+    let pc = Pc::new("picked-ratio");
+    let own = STOCK_GI.replace("\t\t\"fps_max\"", "\t\tr_aspectratio \"1.9\"\r\n\t\t\"fps_max\"");
+    put(&pc.citadel().join("gameinfo.gi"), own);
+    let mut session = pc.session();
+    let mut c = choices(&kept(session.setup("test")));
+    assert_eq!(c.fov, 1.9);
+    c.fov = 2.2;
+    installed(&mut session, &c);
+    let text = std::fs::read_to_string(pc.citadel().join("gameinfo.gi")).unwrap();
+    let ratio = "r_aspectratio".to_string();
+    let got = gameinfo::values(Some(&text), std::slice::from_ref(&ratio));
+    assert_eq!(got.get(&ratio).map(String::as_str), Some("2.2"));
 }
