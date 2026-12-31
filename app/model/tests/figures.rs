@@ -88,7 +88,7 @@ fn every_figure_is_the_packs() {
         ("shader med", "about −2%"),
         ("shader high", "about −6%"),
         // the draw distance is shown against the pack's 6000: the game's own costs
-        ("farz default", "−4%"),
+        ("farz default", "about −4%"),
         // switches the pack hides something with say a cost and nothing else: not heroes, effects and glow
         ("see-far", "−6% FPS"),
     ];

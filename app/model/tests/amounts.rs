@@ -197,7 +197,7 @@ fn the_games_own_is_the_sliders_end_and_stands_in_the_row_while_it_is_picked() {
     // the end of the draw distance's slider is the last stop, that of "Small things" its last number
     let end = drawer(&m, "farz").places;
     put(&mut m, "farz", end);
-    assert_eq!(reads(&m, "farz"), "6000 | *Game's own \u{2212}4% FPS");
+    assert_eq!(reads(&m, "farz"), "6000 | *Game's own about \u{2212}4% FPS");
     assert!(total(&m) < at_rest);
     m.apply(Action::Tune("see-far".into()));
     put(&mut m, "see-far", 15);
@@ -208,7 +208,7 @@ fn the_games_own_is_the_sliders_end_and_stands_in_the_row_while_it_is_picked() {
     m.apply(Action::Tune("see-far".into()));
     let again = load(setup(0.5), Some(m.s.clone()));
     assert_eq!(reads(&again, "see-far"), "1.0x | *Game's own \u{2212}6% FPS");
-    assert_eq!(reads(&again, "farz"), "6000 | *Game's own \u{2212}4% FPS");
+    assert_eq!(reads(&again, "farz"), "6000 | *Game's own about \u{2212}4% FPS");
     pick(&mut m, "farz", "6000");
     pick(&mut m, "see-far", "off");
     assert_eq!(reads(&m, "farz"), "3500 +6% | *6000");

@@ -123,7 +123,7 @@ fn one_row_for_the_draw_distance() {
         options,
         [
             ("6000".into(), None),
-            ("Game's own".into(), Some("\u{2212}3%".into()))
+            ("Game's own".into(), Some("about \u{2212}3%".into()))
         ]
     );
 }

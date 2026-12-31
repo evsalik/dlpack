@@ -353,7 +353,7 @@ fn the_drawer_shows_the_track_and_its_labels() {
 fn a_number_of_ones_own_has_its_own_choice_between_the_named_ones() {
     let mut m = on_detail(model());
     tune(&mut m);
-    assert_eq!(choices(&m), ["*!6000", "Game's own (\u{2212}3%)"]);
+    assert_eq!(choices(&m), ["*!6000", "Game's own (about \u{2212}3%)"]);
     exact(&mut m, 15);
     assert!(open(&m), "the drawer stays");
     assert_eq!(
@@ -370,7 +370,7 @@ fn a_number_of_ones_own_has_its_own_choice_between_the_named_ones() {
     // another choice only picks it; the number is gone, the drawer stays
     pick(&mut m, "farz", "default");
     assert!(open(&m));
-    assert_eq!(choices(&m), ["!o6000", "*Game's own (\u{2212}3% FPS)"]);
+    assert_eq!(choices(&m), ["!o6000", "*Game's own (about \u{2212}3% FPS)"]);
     assert!(drawer(&m).crowded.is_none());
     // and one press shuts it
     tune(&mut m);
@@ -388,7 +388,7 @@ fn a_number_in_the_game_keeps_its_choice_and_its_ring() {
     );
     pick(&mut m, "farz", "6000");
     tune(&mut m);
-    assert_eq!(choices(&m), ["*!6000", "Game's own (\u{2212}3%)"]);
+    assert_eq!(choices(&m), ["*!6000", "Game's own (about \u{2212}3%)"]);
     assert_eq!(drawer(&m).marks.ring, Some(0.18));
     let legend = m.view().rows.unwrap().foot.legend;
     assert!(
@@ -419,7 +419,7 @@ fn a_value_off_the_stretch_stays_yours() {
             s["yours"]["farz"] = json!(own);
         })));
         let yours = format!("*Yours: {own}");
-        let plain = ["!6000", "Game's own (\u{2212}3%)"];
+        let plain = ["!6000", "Game's own (about \u{2212}3%)"];
         assert_eq!(choices(&m), [plain[0], plain[1], &yours]);
         assert!(choice(&m).tune.is_none(), "{own}");
         tune(&mut m);
@@ -570,7 +570,10 @@ fn a_pack_with_exact_arriving_live_keeps_every_pick() {
     // a later one that drops the stretch: the value stays as the player's own
     update(&mut m, setup(Value::Null, game("keep")));
     assert_eq!(at(&m, "farz"), "keep");
-    assert_eq!(choices(&m), ["!6000", "Game's own (\u{2212}3%)", "*Yours: 7500"]);
+    assert_eq!(
+        choices(&m),
+        ["!6000", "Game's own (about \u{2212}3%)", "*Yours: 7500"]
+    );
     assert_eq!(
         (at(&m, "shader"), at(&m, "filter")),
         ("high".into(), "a16".into())
