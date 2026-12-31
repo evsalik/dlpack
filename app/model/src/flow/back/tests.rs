@@ -196,3 +196,74 @@ fn nothing_breaks_without_a_question() {
         act(&mut m, Act::Go);
     }
 }
+
+/// What the question about a removal says of the player's mods, and the number at the switch.
+fn of_mods(m: &Model) -> (Option<String>, Option<String>) {
+    let mut said = None;
+    let mut note = None;
+    for block in words::ask(m) {
+        match block {
+            Block::Say(row) if row.name == "Your mods" => said = Some(plain(&row.body)),
+            Block::Switch(row) => note = Some(row.note),
+            _ => {}
+        }
+    }
+    (said, note)
+}
+
+#[test]
+fn the_question_says_what_becomes_of_the_mods_the_install_switched_off() {
+    for (own, back, kept, gone) in [
+        (2, 0, "They stay and keep loading", "They go to the backup too"),
+        (
+            2,
+            1,
+            "They stay, and those the install switched off come back",
+            "They go to the backup too",
+        ),
+        (
+            0,
+            2,
+            "Those the install switched off come back",
+            "They stay in the backup",
+        ),
+    ] {
+        let mut m = Model::new();
+        m.apply(Action::Toggle(Panel::About));
+        let remove = Remove {
+            own,
+            back,
+            ..Remove::default()
+        };
+        says(
+            &mut m,
+            Some(GoingBack {
+                remove: Some(remove),
+                ..can()
+            }),
+        );
+        act(&mut m, Act::Link(Link::Out));
+        let number = Some((own + back).to_string());
+        assert_eq!(of_mods(&m), (Some(kept.into()), number.clone()));
+        act(&mut m, Act::Link(Link::Own));
+        assert_eq!(of_mods(&m), (Some(gone.into()), number));
+        // and the finished screen
+        act(&mut m, Act::Link(Link::Own));
+        act(&mut m, Act::Go);
+        let run = m.flow.run;
+        act(&mut m, Act::GameClosed { run, closed: true });
+        let reply = Reply {
+            ok: true,
+            ..Reply::default()
+        };
+        act(
+            &mut m,
+            Act::WentBack {
+                run,
+                reply: Box::new(reply),
+                setup: None,
+            },
+        );
+        assert!(m.flow.back.went.as_ref().is_some_and(|w| w.kept), "{own} {back}");
+    }
+}

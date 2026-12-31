@@ -101,3 +101,24 @@ fn a_key_moves_the_line_from_its_start_and_it_stays(cx: &mut TestAppContext) {
     another(&view, cx, Some(30));
     assert_eq!(line(cx), 77.0);
 }
+
+/// Windows has a slider say its value text and not its number, so the text has the number in it too.
+#[gpui::test]
+fn what_a_screen_reader_says_of_the_line_begins_with_the_percent(cx: &mut TestAppContext) {
+    let (_, mut cx) = window(cx, Some(72));
+    let cx = &mut cx;
+    let said = |cx: &mut VisualTestContext| {
+        frames(cx);
+        let tree: TreeUpdate =
+            cx.update(|window, _| window.last_a11y_tree_update().cloned().expect("a tree"));
+        tree.nodes
+            .iter()
+            .map(|(_, node)| node)
+            .find(|node| node.role() == Role::Slider)
+            .and_then(|node| node.value().map(str::to_string))
+            .expect("a value text")
+    };
+    assert_eq!(said(cx), "72%, Off left, On right");
+    cx.simulate_keystrokes("tab right");
+    assert_eq!(said(cx), "77%, Off left, On right");
+}

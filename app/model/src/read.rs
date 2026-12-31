@@ -77,6 +77,9 @@ impl Pack {
         let Some(mut picks) = setup.choices.clone().filter(|_| setup.found) else {
             return (pack, None);
         };
+        if picks.knows("heroicons") {
+            pack.settings.push(crate::rows::hero_icons());
+        }
         if picks.is("textures", "yours") {
             picks.set("textures", YOURS_MIP);
         }

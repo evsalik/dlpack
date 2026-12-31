@@ -80,9 +80,13 @@ fn this_pc_is_read() {
     }
     undo(&mut window);
     let setup = engine(&root, &server, start(&root, None)).setup();
-    let setup = json!(setup.unwrap().unwrap());
+    let mut setup = json!(setup.unwrap().unwrap());
+    // the row of the hero icons is new: no older app said where it stands
+    if let Some(choices) = setup["choices"].as_object_mut() {
+        choices.remove("heroicons");
+    }
     for (key, value) in expect["undone"]["setup"].as_object().unwrap() {
-        assert_eq!(as_said(key, &setup[key]), *value, "{key}");
+        assert_eq!(as_said(key, &setup[key]), as_said(key, value), "{key}");
     }
     let mut now = BTreeMap::new();
     for dir in ["game", "steam"] {

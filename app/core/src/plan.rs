@@ -35,6 +35,8 @@ pub struct State {
     /// Row id -> keep mine.
     pub keep_mine: CiMap<bool>,
     pub bind_on: bool,
+    /// Hero icons on the minimap: "game" (nothing is written), "small" or "large".
+    pub icons: String,
     pub tp_mode: String,
     pub farz_mode: String,
     pub farz_own: Option<String>,
@@ -711,13 +713,29 @@ pub fn build(ctx: &Context, manifest: &Value, state: &State, env: &Env) -> Plan 
         Some(m) if !eq_ci(variants::flash_mode(m), "full") => variants::flash_mode(m).to_string(),
         Some(_) => "full body  (yellow flash on the whole enemy for 0.3 s)".to_string(),
     });
-    let auto = autoexec::merge(&pack_auto, user_auto.as_deref(), state.bind_on, &bind_line);
+    let auto = autoexec::merge(
+        &pack_auto,
+        user_auto.as_deref(),
+        state.bind_on,
+        &bind_line,
+        &state.icons,
+    );
+    let icons_text = match state.icons.as_str() {
+        "small" => Some("smaller"),
+        "large" => Some("larger"),
+        _ => None,
+    };
     review.push("AUTOEXEC".into());
     review.push(if state.bind_on {
         format!("  Bind added:  {bind_line}")
     } else {
         "  Mouse wheel bind not added.".to_string()
     });
+    if let Some(size) = icons_text {
+        review.push(format!(
+            "  Hero icons on the minimap: {size}. Lines of your own for their size are commented out."
+        ));
+    }
     for r in auto.replaced.iter().filter(|r| !r.is_empty()) {
         review.push(format!(
             "  Your line is commented out so the pack bind works:  {r}"
@@ -938,6 +956,9 @@ pub fn build(ctx: &Context, manifest: &Value, state: &State, env: &Env) -> Plan 
     }
     if state.bind_on {
         summary.push("Mouse wheel down: instant air dash + bhop".into());
+    }
+    if let Some(size) = icons_text {
+        summary.push(format!("Hero icons on the minimap: {size}"));
     }
     summary.push(format!("Voice lines: {voice_text}"));
     summary.push(format!("Low detail map: {low_text}"));

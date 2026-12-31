@@ -98,4 +98,15 @@ mod tests {
             "\"video.cfg\"\r\n{\r\n\t\"Version\"\t\t\"15\"\r\n\t\"new\"\t\t\"3\"\r\n\t\"a\"\t\t\"2\"\r\n}\r\n"
         );
     }
+
+    #[test]
+    fn a_file_without_a_version_line_gets_added_lines_right_after_the_bracket() {
+        let pack = "\"video.cfg\"\n{\n\t\"a\"\t\t\"1\"\n}\n";
+        let mut set = Values::default();
+        set.set("new", "3");
+        assert_eq!(
+            merge(pack, &set, &[]),
+            "\"video.cfg\"\n{\n\t\"new\"\t\t\"3\"\n\t\"a\"\t\t\"1\"\n}\n"
+        );
+    }
 }

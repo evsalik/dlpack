@@ -11,3 +11,7 @@ codegen-units = 1
 # an engine crash must reach the window, which then names the backup
 panic = "unwind"
 strip = true
+
+# The SHA-256 of every file is taken before, during and after an install: built for speed
+[profile.release.package]
+sha2.opt-level = 3

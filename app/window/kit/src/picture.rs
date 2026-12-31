@@ -477,8 +477,10 @@ fn slider(
         .aria_max_numeric_value(100.0)
         .aria_numeric_value_step(f64::from(STEP * 100.0))
         .aria_numeric_value(f64::from((share * 100.0).round()))
+        // Windows has a slider say this and not its number
         .aria_value(SharedString::from(tf!(
-            "{left} left, {right} right",
+            "{percent}%, {left} left, {right} right",
+            percent = (share * 100.0).round(),
             left = left,
             right = right
         )))

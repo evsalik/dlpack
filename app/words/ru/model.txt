@@ -73,7 +73,7 @@ Off because it changes the map.	Выключен: меняет карту.
 # what a screen reader says, and boxes
 See {name} in the game	Как выглядит в игре: {name}
 {name}, before and after	{name}, до и после
-{left} left, {right} right	{left} слева, {right} справа
+{percent}%, {left} left, {right} right	{percent}%, {left} слева, {right} справа
 Width	Ширина
 Height	Высота
 {name}, rename	{name}, переименовать
@@ -198,6 +198,13 @@ IAD (instant air dash) keybind	Бинд IAD (мгновенный дэш в во
 Mouse wheel down does an instant air dash and bhop.	Колесо мыши вниз: мгновенный дэш в воздухе и банни-хоп.
 One notch down on the mouse wheel does an instant air dash and bhop.	Один щелчок колеса вниз делает мгновенный дэш в воздухе и банни-хоп.
 Your mouse wheel stays as you have it.	Колесо мыши остаётся как у вас.
+Hero icons on the minimap	Значки героев на миникарте
+How large the heroes are on the minimap. The game's own setting.	Размер героев на миникарте. Настройка самой игры.
+Nothing is written: your setting in the game counts.	Ничего не записывается: действует ваша настройка в игре.
+Smaller	Меньше
+Others 5.5 instead of the game's 7, you 10 instead of 12.	Другие: 5.5 вместо 7 в игре, вы: 10 вместо 12.
+Larger	Крупнее
+Others 9 instead of the game's 7, you 14 instead of 12.	Другие: 9 вместо 7 в игре, вы: 14 вместо 12.
 Sound update cap	Реже обновлять звук
 Updates positional sound less often. Not audible.	Позиционный звук обновляется реже. На слух не заметно.
 CompLock's faster HUD, with 4:3 fixes.	Быстрый HUD от CompLock с фиксами для 4:3.
