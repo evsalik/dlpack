@@ -863,6 +863,13 @@ pub(crate) mod tests {
         // zeros that the list's sum agrees with are what the mod holds
         let empty_texture = make(1, false, &[("vmat", "d", "a", b"", &[0u8; 3 * BLOCK])]);
         assert!(is_whole(&empty_texture));
+        // the bytes kept in the list count in the sum too
+        let mut kept = make(1, false, &[("vmat", "d", "a", b"head", &[0u8; 3 * BLOCK])]);
+        let names = b"vmat\0d\0a\0";
+        let at = kept.windows(names.len()).position(|w| w == names).unwrap() + names.len();
+        let whole = [&b"head"[..], &[0u8; 3 * BLOCK]].concat();
+        kept[at..at + 4].copy_from_slice(&crc32fast::hash(&whole).to_le_bytes());
+        assert!(is_whole(&kept));
     }
 
     /// Project Sol's colours: the new data goes to the end of the map's file and its entry points there.
