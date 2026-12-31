@@ -1,3 +1,7 @@
+6.12.2 (31 Dec)
+- Parry seconds: With Rebuttal the number is right from the start, also on your first parry
+- Particle Pruning: Venator's grenade shows its smoke trail again
+
 6.12.1 (29 Dec)
 - Kill sounds is now called Quake kill sounds
 

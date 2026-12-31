@@ -142,6 +142,7 @@ With low detail settings like this pack's, the lights on the Sinner's Sacrifice 
 Lights only; no FPS change (checked by the pack author).	Затронут только свет; на FPS не влияет (проверено автором пака).
 
 # Particle Pruning
+Venator's grenade shows its smoke trail again	У гранаты Venator снова виден дымный след
 Particle Pruning	Урезанные частицы
 Warnings stay; glow, smoke and sparks go.	Предупреждения остаются; свечение, дым и искры убраны.
 CompLock's lighter effects: abilities, items and explosions keep their shapes and warnings, but lose glow, smoke, sparks and flashes. The map loses fog, steam and street light glow. Tracers and hits are the game's own, without blood and debris on heroes.	Облегчённые эффекты от CompLock: у способностей, предметов и взрывов остаются формы и предупреждения, но убраны свечение, дым, искры и вспышки. На карте убраны туман, пар и свечение фонарей. Трассеры и попадания как в игре, без крови и обломков на героях.
