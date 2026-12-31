@@ -42,6 +42,11 @@ fn path_of(v: &Value) -> PathBuf {
     PathBuf::from(text_of(v, "path"))
 }
 
+/// The list under the name it has while it is written.
+pub(super) fn half_written(root: &Path) -> PathBuf {
+    beside(&list_in(root), ".dlp_new")
+}
+
 /// Writes the list. Call it when all copies are made and before anything in the game changes.
 pub(super) fn begin(run: &Run, record: &Record) -> Result<(), String> {
     let (ctx, plan, root) = (run.ctx, run.plan, &run.env.backup_root);

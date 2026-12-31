@@ -340,6 +340,9 @@ fn the_field_of_view_and_its_box() {
     // an emptied box just gets its number back
     m.apply(Action::FovTyped("  ".into()));
     assert_eq!((m.s.fov(), m.ui.refused.clone()), (2.2, None));
+    // what is typed goes to a step of the track, like the knob: the game gets the number the box shows
+    m.apply(Action::FovTyped("2.357".into()));
+    assert_eq!(m.s.fov(), 2.36);
 }
 
 #[test]

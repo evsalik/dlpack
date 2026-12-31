@@ -50,6 +50,11 @@ fn list_in(root: &Path) -> PathBuf {
     })
 }
 
+/// The list under the name it has while it is written.
+pub(super) fn half_written(root: &Path) -> PathBuf {
+    beside(&list_in(root), NEW)
+}
+
 /// To know a file again. Reading a map of 1 GB would take too long: its length has to do. `known`: its SHA-256, when
 /// it was just read.
 fn mark(path: &Path, known: Option<String>) -> Option<String> {

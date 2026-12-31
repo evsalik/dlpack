@@ -141,11 +141,15 @@ pub(crate) fn ready(session: &Session, running: &dyn Fn() -> bool) -> Result<Fil
 /// At the start: the same, before the game is read. Another copy of the app may be at it right now, and while the
 /// game runs its files are left alone.
 pub fn at_start(session: &Session, running: &dyn Fn() -> bool) {
-    if back::unfinished(&session.env)
+    let cut = back::unfinished(&session.env);
+    if (cut || back::untidy(&session.env))
         && !running()
         && let Ok(_lock) = run::lock()
     {
-        let _ = finish(session);
+        if cut {
+            let _ = finish(session);
+        }
+        back::tidy(&session.env);
     }
 }
 
@@ -531,6 +535,33 @@ mod tests {
         assert!(back::unfinished(&s.env));
         assert!(!run::crashed(&s, "The app crashed: x", &|| false).mixed);
         assert_eq!(std::fs::read(&gameinfo).unwrap(), before);
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    /// Power can go between a list being written and getting its name. Nothing is cut off then, and the file goes.
+    #[test]
+    fn a_half_written_list_is_cleared_away_at_the_next_start() {
+        let _turn = turn();
+        let (root, s) = session("half-written");
+        std::fs::create_dir_all(&s.env.backup_root).unwrap();
+        let pc = match journal::this_pc().as_str() {
+            "" => String::new(),
+            pc => format!(" {pc}"),
+        };
+        let left =
+            ["installing", "unfinished"].map(|n| s.env.backup_root.join(format!("{n}{pc}.json.dlp_new")));
+        for file in &left {
+            std::fs::write(file, "{").unwrap();
+        }
+        // another window may be writing one of them right now
+        let Ok(other) = run::lock() else {
+            panic!("the lock");
+        };
+        at_start(&s, &|| false);
+        assert!(left.iter().all(|f| f.is_file()));
+        drop(other);
+        at_start(&s, &|| false);
+        assert!(left.iter().all(|f| !f.exists()) && !back::unfinished(&s.env));
         std::fs::remove_dir_all(root).unwrap();
     }
 

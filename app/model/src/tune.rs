@@ -139,7 +139,7 @@ impl Model {
         // an emptied box just gets its number back
         self.ui.refused = (!ok && !text.trim().is_empty()).then(|| "fov".to_string());
         if ok {
-            self.s.set("fov", v);
+            self.s.set("fov", number(&two_decimals(v)));
         }
     }
 
