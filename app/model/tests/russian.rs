@@ -62,7 +62,31 @@ fn every_text_of_the_windows_own_rows_has_a_russian_line() {
     let tabs: Vec<String> = Model::new().view().tabs.into_iter().map(|t| t.label).collect();
     assert!(tabs.iter().any(|t| t == "Карта"), "{tabs:?}");
     assert_eq!(place_names(), ["За паром", "Крупный план"]);
+    for mods in [true, false] {
+        let notes = update_notes(mods);
+        assert!(
+            notes.contains("Предупреждения остаются"),
+            "of a mod: {mods}, {notes}"
+        );
+    }
     set(Lang::En);
+}
+
+/// "What's new" with one line the tables know, as a mod's note or else as the pack's.
+fn update_notes(mods: bool) -> String {
+    let line = "Warnings stay; glow, smoke and sparks go.";
+    let mut setup: serde_json::Value =
+        serde_json::from_str(include_str!("setups/installed-1080.json")).unwrap();
+    let news = serde_json::json!({"name": "Particle Pruning", "version": "2", "lines": [line]});
+    setup["whatsNew"] = serde_json::Value::Array(if mods { vec![news] } else { Vec::new() });
+    setup["changelog"] = serde_json::json!([["99.0.0", [line], ""]]);
+    let mut model = Model::new();
+    model.apply(Action::Load {
+        setup: Box::new(serde_json::from_value(setup).unwrap()),
+        picks: None,
+    });
+    model.apply(Action::Toggle(Panel::Changes));
+    serde_json::to_string(&model.view().main.panel).unwrap()
 }
 
 /// The names on an open picture of a row that has two places.
