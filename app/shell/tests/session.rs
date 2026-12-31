@@ -4127,6 +4127,19 @@ fn a_field_of_view_picked_over_the_players_own_is_written() {
 fn a_saved_graphics_pick_that_does_not_fit_this_pc_is_left_alone() {
     need_pack!();
     let _turn = turn();
+    // the Filtering control as the pack has it: the position it starts at, and one more
+    let manifest = manifest_of(&pack_dir());
+    let control = |id: &str| {
+        let all = manifest["quality"]["controls"].as_array().unwrap();
+        all.iter().find(|c| c["id"] == id).unwrap()
+    };
+    let start = control("filter")["default"].as_str().unwrap();
+    let positions = control("filter")["positions"].as_array().unwrap();
+    let other = positions
+        .iter()
+        .filter_map(|p| p["id"].as_str())
+        .find(|id| *id != start)
+        .unwrap();
     let taken = |pc: &Pc, filter: &str| {
         let session = pc.session();
         let mut c = choices(&kept(session.setup("test")));
@@ -4135,13 +4148,22 @@ fn a_saved_graphics_pick_that_does_not_fit_this_pc_is_left_alone() {
         window.quality.get("filter").cloned()
     };
     let without = Pc::new("foreign-picks");
-    assert_eq!(taken(&without, "yours").as_deref(), Some("bi"));
-    assert_eq!(taken(&without, "nonsense").as_deref(), Some("bi"));
-    assert_eq!(taken(&without, "a16").as_deref(), Some("a16"));
+    assert_eq!(taken(&without, "yours").as_deref(), Some(start));
+    assert_eq!(taken(&without, "nonsense").as_deref(), Some(start));
+    assert_eq!(taken(&without, other).as_deref(), Some(other));
 
     // a config of another maker's, which loads its mods and sets a filtering of its own, on a PC an earlier
     // install knows
     let with = Pc::new("own-filter");
+    // a value of its own: one that none of the pack's positions writes
+    let value = (1u32..)
+        .map(|n| n.to_string())
+        .find(|v| {
+            positions
+                .iter()
+                .all(|p| p["gameinfo"]["r_texturefilteringquality"] != v.as_str())
+        })
+        .unwrap();
     let own = STOCK_GI
         .replace(
             "\t\t\tGame\t\t\t\tcitadel\r\n",
@@ -4149,10 +4171,10 @@ fn a_saved_graphics_pick_that_does_not_fit_this_pc_is_left_alone() {
         )
         .replace(
             "\t\t\"fps_max\"",
-            "\t\tr_texturefilteringquality \"1\"\r\n\t\t\"fps_max\"",
+            &format!("\t\tr_texturefilteringquality \"{value}\"\r\n\t\t\"fps_max\""),
         );
     put(&with.citadel().join("gameinfo.gi"), own);
-    let noted = json!({ "graphics": { "textures": "min" } });
+    let noted = json!({ "graphics": { "textures": control("textures")["default"] } });
     put(
         &with.citadel().join("deadlockpack_install.json"),
         noted.to_string(),
@@ -4240,11 +4262,41 @@ fn a_typed_resolution_is_taken_only_with_both_sides() {
 fn the_finished_screen_says_what_was_picked() {
     need_pack!();
     let _turn = turn();
+    // what the screen takes from the pack is read from it: a later pack brings other mods, defaults and figures
+    let manifest = manifest_of(&pack_dir());
+    let mods = manifest["mods"].as_array().unwrap();
+    let with_key = |key: &str| mods.iter().find(|m| !m[key].is_null()).unwrap();
+    let text = |m: &Value, key: &str| m[key].as_str().unwrap().to_string();
+    let (flash, outline) = (with_key("flashVariants"), with_key("widthVariants"));
+    let (flash_name, flash_file) = (text(flash, "name"), text(flash, "file"));
+    let outline_name = text(outline, "name");
+    let lighting_file = text(with_key("lighting"), "file");
+    // the voice mod and the map's mods have buttons of their own, not a tick
+    let ticks: Vec<String> = mods
+        .iter()
+        .filter(|m| !matches!(m["group"].as_str(), Some("voice" | "map")))
+        .map(|m| text(m, "name"))
+        .collect();
+    let gameinfo = std::fs::read_to_string(pack_dir().join("gameinfo.gi")).unwrap();
+    let keys = ["thread_pool_option", "r_farz", "r_mapextents"].map(String::from);
+    let packs = gameinfo::values(Some(&gameinfo), &keys);
+    let [tp, farz, extents] = keys.map(|k| packs.get(&k).unwrap().clone());
+    // a number none of the pack's mods has
+    let free = (30..100)
+        .map(|n| format!("pak{n}_dir.vpk"))
+        .find(|f| mods.iter().all(|m| m["file"] != f.as_str()))
+        .unwrap();
+
     let pc = Pc::new("finished");
-    put(&pc.addon("pak50_dir.vpk"), hero("wraith", 1));
-    put(&pc.addon("pak01_dir.vpk"), hero("haze", 1));
+    put(&pc.addon(&free), hero("wraith", 1));
+    put(&pc.addon(&flash_file), hero("haze", 1)); // the number of a mod that goes in: it has to move
     let mut session = pc.session();
-    let plain = choices(&kept(session.setup("test")));
+    let mut plain = choices(&kept(session.setup("test")));
+    // two mods are ticked, so the count on the screen is neither the pack's whole list nor its defaults
+    for name in &ticks {
+        let ticked = *name == flash_name || *name == outline_name;
+        plain.mods.insert(name.clone(), ticked);
+    }
     give_cpu(
         &mut session,
         Some(("AuthenticAMD", "AMD Ryzen 7 5800X3D 8-Core Processor")),
@@ -4261,11 +4313,8 @@ fn the_finished_screen_says_what_was_picked() {
     };
 
     let one = said(&|c| {
-        c.mods.insert("No camera shake".into(), false);
-        c.mods.insert("No UI blur".into(), false);
-        c.mods.insert("Parry seconds".into(), true);
         (c.res, c.cw, c.ch) = ("custom".into(), "1600".into(), "900".into());
-        c.fov = 2.2;
+        c.fov = 2.07;
         c.cpu = "0".into();
         c.farz = "default".into();
         (c.bind, c.heroicons, c.voice) = ("on".into(), "small".into(), 50);
@@ -4273,28 +4322,29 @@ fn the_finished_screen_says_what_was_picked() {
         (c.hide, c.flash, c.thick) = ("off".into(), "classic".into(), "2".into());
     });
     let not_graphics = |line: &&String| !line.starts_with("Graphics:") && !line.starts_with("Your settings:");
+    let screen = [
+        format!("Mods: 2 of {} from the pack", ticks.len()),
+        "Your own mods: 2 of 2 kept, 1 renamed to a free number".into(),
+        "Resolution: 1600 x 900  (was: 3840 x 2160)".into(),
+        "Refresh rate: 144000 / 1001  (kept)".into(),
+        "FOV (r_aspectratio): 2.07  (custom; was: not set)".into(),
+        "Display mode: full screen, 4:3 stretched (fixed by the pack)".into(),
+        format!("thread_pool_option: 0  (picked by you; pack: {tp})"),
+        format!("r_farz: game default, line switched off  (recommended: {farz}; was: not set)"),
+        format!("r_mapextents: game default, line switched off  (recommended: {extents}; was: not set)"),
+        "Mouse wheel down: instant air dash + bhop".into(),
+        "Hero icons on the minimap: smaller".into(),
+        "Voice lines: 50%  (voice lines mod, pak28)".into(),
+        "Low detail map: on".into(),
+        "Snow: off  (Low detail map hides all snow, for FPS)".into(),
+        format!("Lighting: Brighter  (CompLock's lighting mod, {lighting_file})"),
+        "Hideout fix: off".into(),
+        "Headshot flash: classic  (the game's orange burst at the hit spot, half size)".into(),
+        "Outline width: 2x".into(),
+    ];
     assert_eq!(
         one.iter().filter(not_graphics).collect::<Vec<_>>(),
-        [
-            "Mods: 15 of 21 from the pack",
-            "Your own mods: 2 of 2 kept, 1 renamed to a free number",
-            "Resolution: 1600 x 900  (was: 3840 x 2160)",
-            "Refresh rate: 144000 / 1001  (kept)",
-            "FOV (r_aspectratio): 2.2  (custom; was: not set)",
-            "Display mode: full screen, 4:3 stretched (fixed by the pack)",
-            "thread_pool_option: 0  (picked by you; pack: 4)",
-            "r_farz: game default, line switched off  (recommended: 6000; was: not set)",
-            "r_mapextents: game default, line switched off  (recommended: 3500; was: not set)",
-            "Mouse wheel down: instant air dash + bhop",
-            "Hero icons on the minimap: smaller",
-            "Voice lines: 50%  (voice lines mod, pak28)",
-            "Low detail map: on",
-            "Snow: off  (Low detail map hides all snow, for FPS)",
-            "Lighting: Brighter  (CompLock's lighting mod, pak05_dir.vpk)",
-            "Hideout fix: off",
-            "Headshot flash: classic  (the game's orange burst at the hit spot, half size)",
-            "Outline width: 2x",
-        ]
+        screen.iter().collect::<Vec<_>>()
     );
 
     let two = said(&|c| {
@@ -4302,7 +4352,7 @@ fn the_finished_screen_says_what_was_picked() {
         (c.bind, c.heroicons, c.voice) = ("off".into(), "large".into(), 100);
         (c.low, c.snow, c.light) = ("on".into(), "falling".into(), "game".into());
         (c.hide, c.flash, c.thick) = ("on".into(), "full".into(), "1".into());
-        c.mods.insert("Thicker outlines".into(), false);
+        c.mods.insert(outline_name.clone(), false);
     });
     let of = [
         "Resolution:",
@@ -4329,21 +4379,21 @@ fn the_finished_screen_says_what_was_picked() {
             "Lighting: the game's own",
             "Hideout fix: on",
             "Headshot flash: full body  (yellow flash on the whole enemy for 0.3 s)",
-            "Outline width: not installed  (Thicker outlines is not ticked)",
+            &format!("Outline width: not installed  ({outline_name} is not ticked)"),
         ]
     );
 
     let of = ["Low detail", "Snow", "Headshot"];
     let three = said(&|c| {
         (c.low, c.snow) = ("on".into(), "ground".into());
-        c.mods.insert("Headshot-only hit flash".into(), false);
+        c.mods.insert(flash_name.clone(), false);
     });
     assert_eq!(
         lines(&three, &of),
         [
             "Low detail map: on",
             "Snow: ground  (plain ground snow, no falling snow)",
-            "Headshot flash: not installed  (Headshot-only hit flash is not ticked)",
+            &format!("Headshot flash: not installed  ({flash_name} is not ticked)"),
         ]
     );
     let four = said(&|c| c.low = "off".into());
@@ -4356,7 +4406,8 @@ fn the_finished_screen_says_what_was_picked() {
     );
     // the one that would be renamed stays behind, so none is. The game's file is Valve's own: its cap is not kept
     let skins = session.setup("test").skins;
-    let renamed = &skins.iter().find(|k| k.file == "pak01").unwrap().name;
+    let moved = flash_file.trim_end_matches("_dir.vpk");
+    let renamed = &skins.iter().find(|k| k.file == moved).unwrap().name;
     let five = said(&|c| {
         c.skins.insert(renamed.clone(), false);
     });
