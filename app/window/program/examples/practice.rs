@@ -15,9 +15,11 @@ use std::sync::Arc;
 use dlpack_core::download::HttpDownloader;
 use dlpack_engine::Engine;
 use dlpack_model::View;
+use dlpack_shell::language;
 use dlpack_shell::shortcut::{Menu, StartMenu};
 use dlpack_shell::update::{Redirect, Store};
 use dlpack_window::Args;
+use dlpack_words::Lang;
 
 /// A text file with the program's path in it, in place of a shortcut.
 struct Pretend(PathBuf);
@@ -39,6 +41,10 @@ impl Menu for Pretend {
 fn main() {
     let mut args = Args::read(std::env::args_os().skip(1));
     let sandbox = args.start.options.sandbox.clone().expect("a --sandbox");
+    // as the app: the language asked for on this start, else the one chosen before
+    let store = dlpack_shell::store(Some(&sandbox));
+    let lang = args.lang.as_deref().and_then(Lang::from_code);
+    dlpack_words::set(lang.unwrap_or_else(|| language::at_start(store.as_ref().map(|s| s.dir.as_path()))));
     // nobody listens there: as without a connection
     let server = std::env::var("DLP_UPDATE_SERVER").unwrap_or_else(|_| "http://127.0.0.1:9/".into());
     let game = std::env::var_os("DLP_GAME_RUNNING").map(PathBuf::from);
