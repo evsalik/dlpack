@@ -50,6 +50,8 @@ BUSY = ('installing', 'getting')
 SET = ('ready', 'failed', 'done', 'ask')
 TABS = {'map': 16, 'graphics': 17, 'network': 18, 'sound': 19, 'mods': 20, 'yours': 21, 'full': 22}
 PARTS = {'main': 16, 'detail': 17, 'more': 18}
+# the spot that opens a panel, and closes it again when it is pressed once more
+OPENS = {**{f'tabs#{n}': panel for panel, n in TABS.items()}, 'title-about': 'about'}
 # the rows with a slider behind their picked choice: the tab and the part of it
 DRAWERS = {'fov': ('graphics', 'main'), 'voice': ('sound', None), 'farz': ('graphics', 'detail'), 'see-far': ('graphics', 'detail'),
            'see-smooth': ('graphics', 'detail'), 'see-fxfar': ('graphics', 'detail')}
@@ -895,6 +897,8 @@ sleep 2
         for one in route:
             self.settle()
             if isinstance(one, str):
+                if OPENS.get(one) == self.last['open']:
+                    continue
                 if not self.reveal(one) or self.do_click(one) is False:
                     return False
             elif getattr(self, f'do_{one[0]}')(*one[1:]) is False:
@@ -905,8 +909,16 @@ sleep 2
     def do_crawl(self, *route):
         """Every control of the screen this leads to: each must do something when it is pressed, and Tab must come
         by all of them."""
+        def lost(after):
+            # this PC has all there is: a screen it can't be led to any more is gone, or its way has changed
+            has_all = self.plan['kind'] in ('own', 'older')
+            if has_all:
+                self.report(Fault('crawl', f'no way to the screen of {json.dumps(route)}{after}'))
+            return has_all
+
         if not self.follow(route):
-            return False
+            # it stays in the run where it found a fault, so that a replay comes here too
+            return lost('')
         open_ = self.last['open']
         names = [s['name'] for s in self.last['spots']
                  if not s['name'].startswith(('title-', 'tabs', 'frame-panel')) and s['name'] != 'go']
@@ -916,9 +928,14 @@ sleep 2
         for name in names:
             like[short(name)].append(name)
         names = [name for name in names if name in like[short(name)][:3] + like[short(name)][-1:]]
+        pressed = None
         for name in names:
-            if self.last['open'] != open_ and not self.follow(route):
+            # an earlier press may have led away, to another screen or another part of this one
+            if (self.last['open'] != open_ or not any(s['name'] == name for s in self.last['spots'])) \
+                    and not self.follow(route):
+                lost(f' once "{pressed}" was pressed')
                 break
+            pressed = name
             if not self.reveal(name):
                 continue
             self.settle()

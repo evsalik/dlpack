@@ -256,24 +256,25 @@ CASES = [
         ['click', 'text-link UpdateDetails'], ['settle']]),
 ]
 
-# The ways to every screen whose controls are pressed one by one: its name, the way, and 'later' for one that only
-# the later pack has.
+# The ways to every screen whose controls are pressed one by one: its name, the way, and what it needs: 'later' the
+# later pack, 'server' the pack from GitHub, 'older' a PC with an older pack in its game.
 ROUTES = [
     ('Map', ['tabs#16'], ''),
-    ('Graphics', ['tabs#17'], ''),
+    ('Graphics', ['tabs#17', 'settings-parts#16'], ''),
     ('Graphics, detail', ['tabs#17', 'settings-parts#17'], ''),
     ('Graphics, more', ['tabs#17', 'settings-parts#18'], ''),
     ('Network', ['tabs#18'], ''),
     ('Sound', ['tabs#19'], ''),
-    ('Mods, FPS', ['tabs#20'], ''),
+    ('Mods, FPS', ['tabs#20', 'settings-groups#16'], ''),
     ('Mods, fixes', ['tabs#20', 'settings-groups#17'], ''),
     ('Mods, comfort', ['tabs#20', 'settings-groups#18'], ''),
     ('Mods, extras', ['tabs#20', 'settings-groups#19'], ''),
     ('your mods', ['tabs#21'], ''),
     ('the full list', ['tabs#22'], ''),
     ('about', ['title-about'], ''),
-    ('what is new', ['title-about', 'text-link Changes'], ''),
-    ('the plan', ['tabs#16', 'settings-set-low', 'head-link Plan'], ''),
+    # the link is there where an older pack is in the game
+    ('what is new', ['head-link Changes'], 'older'),
+    ('the plan', [['typed', 'farz', '7500'], 'head-link Plan'], ''),
     ('the field of view slider', [['drawer', 'fov']], ''),
     ('the voices slider', [['drawer', 'voice']], ''),
     ('the draw distance slider', [['drawer', 'farz']], ''),
@@ -283,7 +284,7 @@ ROUTES = [
     ('the question about marked values', [['typed', 'farz', '3500'], ['typed', 'see-far', '0.5'], 'go'], 'later'),
     # the setting pictures come from GitHub: these run with the pack from there
     ('a picture on the map', ['tabs#16', 'settings-set-light-eye'], 'server'),
-    ('the picture of the field of view', ['tabs#17', 'settings-set-fov-eye'], 'server'),
+    ('the picture of the field of view', ['tabs#17', 'settings-parts#16', 'settings-set-fov-eye'], 'server'),
     ('a picture in the detail part', ['tabs#17', 'settings-parts#17', 'settings-set-textures-eye'], 'server'),
-    ('a picture of a mod', ['tabs#20', 'settings-mod-HUD++-eye'], 'server'),
+    ('a picture of a mod', ['tabs#20', 'settings-groups#16', 'settings-mod-HUD++-eye'], 'server'),
 ]

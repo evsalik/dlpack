@@ -140,13 +140,14 @@ def written(name, kind, more, steps):
 def ways(kinds, packs, every):
     """A crawl of the controls of a screen, for these PCs and packs. `every`: which of the ways."""
     out = []
-    for n, kind in enumerate(kinds):
+    for n, on in enumerate(kinds):
         for m, (name, route, needs) in enumerate(cases.ROUTES):
             for pack in packs:
-                if needs == 'later' and pack != 'later':
+                if needs == 'later' and pack != 'later' or needs == 'older' and n:
                     continue
                 if not every(m):
                     continue
+                kind = 'older' if needs == 'older' else on
                 scale = ('1', '1.25', '1.5')[(n + m) % 3]
                 plan = {'kind': kind, 'scale': scale, 'later': pack == 'later', 'steps': [['clock', 'stopped'], ['crawl', *route]]}
                 if needs == 'server':
