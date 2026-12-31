@@ -555,3 +555,31 @@ fn a_size_of_ones_own_picked_by_the_pointer_puts_the_caret_in_the_width_box(cx: 
     };
     assert_eq!(choice.size.expect("the boxes").width, "1600");
 }
+
+/// "New", "stock" and the other small words behind a name are read with it.
+#[gpui::test]
+fn the_marks_behind_a_name_are_read_with_it(cx: &mut TestAppContext) {
+    let (frame, cx) = &mut open(cx);
+    let mut marks = 0;
+    for opened in pages() {
+        anew(frame, &opened, cx);
+        let tree = cx.update(|window, _| window.last_a11y_tree_update().cloned().expect("a tree"));
+        for row in rows(frame, cx) {
+            for note in row.notes.iter().filter(|note| note.kind != NoteKind::Limits) {
+                let read = |said: Option<&str>| {
+                    said.is_some_and(|said| said.contains(&row.name) && said.contains(&note.text))
+                };
+                assert!(
+                    tree.nodes
+                        .iter()
+                        .any(|(_, node)| read(node.label()) || read(node.value())),
+                    "{}: {} is not read",
+                    row.name,
+                    note.text
+                );
+                marks += 1;
+            }
+        }
+    }
+    assert!(marks >= 2, "only {marks} marks: the pages are not the ones meant");
+}
