@@ -1019,6 +1019,10 @@ mod tests {
         assert_eq!(sign(b"abc"), "900150983cd24fb0d6963f7d28e17f72_3");
         let mut big = vec![1u8; (1 << 20) + 1];
         let first = sign(&big);
+        assert!(
+            first.ends_with("_1048577"),
+            "{first}: the size is the whole file's, not what was summed"
+        );
         big[1 << 20] = 2;
         assert_eq!(sign(&big), first, "past the first megabyte");
         big[(1 << 20) - 1] = 2;
