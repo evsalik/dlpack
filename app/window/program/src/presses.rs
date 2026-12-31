@@ -134,8 +134,6 @@ fn set_to(row: &RowView) -> String {
     match &row.control {
         Control::Switch(s) => s.on.to_string(),
         Control::Choice(c) => format!("{:?}", c.options.iter().position(|o| o.picked)),
-        Control::Slider(s) => s.at.to_string(),
-        Control::Fov(f) => format!("{:.2}", f.value),
         Control::Aside(_) => String::new(),
     }
 }
@@ -159,19 +157,6 @@ fn work(frame: &Entity<Frame>, row: &RowView, cx: &mut VisualTestContext) {
             };
             (format!("{}-pick", id(&row.key)), key, format!("{:?}", Some(to)))
         }
-        Control::Slider(s) => {
-            let (key, to) = if s.at > 0 {
-                ("left", s.at - 1)
-            } else {
-                ("right", s.at + 1)
-            };
-            (format!("{}-slide", id(&row.key)), key, to.to_string())
-        }
-        Control::Fov(f) => (
-            format!("{}-slide", id(&row.key)),
-            "right",
-            format!("{:.2}", f.value + 0.05),
-        ),
         Control::Aside(_) => return,
     };
     // the hidden ones too: a mod for another shape of screen goes once it is off
@@ -215,8 +200,6 @@ fn work(frame: &Entity<Frame>, row: &RowView, cx: &mut VisualTestContext) {
                 "{name}: {told:?}"
             );
         }
-        Control::Slider(s) => assert_eq!(told.value(), Some(s.text.as_str()), "{name}"),
-        Control::Fov(f) => assert_eq!(told.value(), Some(f.text.as_str()), "{name}"),
         Control::Aside(_) => {}
     }
 }
@@ -237,7 +220,6 @@ fn every_row_is_read_by_its_name_and_explained_at_the_foot(cx: &mut TestAppConte
                     let picked = c.options.iter().find(|o| o.picked).expect("a picked choice");
                     (format!("{}-pick", id(&row.key)), picked.hint.line())
                 }
-                Control::Slider(_) | Control::Fov(_) => (format!("{}-slide", id(&row.key)), row.hint.line()),
                 Control::Aside(_) => continue,
             };
             // by the Tab key, as a player without a mouse comes to it
@@ -509,11 +491,10 @@ fn the_size_and_the_field_of_view_take_what_is_typed(cx: &mut TestAppContext) {
     assert_eq!((now.width.as_str(), now.height.as_str()), ("1600", "900"));
 
     let fov = RowKey::Setting("fov".into());
-    let value = |frame: &Entity<Frame>, cx: &mut VisualTestContext| {
-        let Control::Fov(fov) = row_of(frame, &fov, cx).control else {
-            panic!("no field of view");
-        };
-        (fov.value, fov.text)
+    // its number is typed in the drawer under its choices
+    let drawer = |frame: &Entity<Frame>, cx: &mut VisualTestContext| match row_of(frame, &fov, cx).control {
+        Control::Choice(choice) => *choice.tune.expect("a drawer"),
+        _ => panic!("no field of view"),
     };
     // what is refused is said under the box, and the size stays
     focus("settings-set-res-width", cx);
@@ -524,19 +505,17 @@ fn the_size_and_the_field_of_view_take_what_is_typed(cx: &mut TestAppContext) {
     let refused = size(frame, cx).refused.expect("a width under 480 is refused");
     assert!(read_out(&refused, cx), "not said: {refused}");
 
-    for (typed, wanted) in [("2.2", 2.2), ("9", 2.2)] {
+    focus("settings-set-fov-pick", cx);
+    press("enter", cx);
+    for typed in ["2.2", "9"] {
         focus("settings-set-fov-box", cx);
         press("ctrl-a", cx);
         cx.simulate_input(typed);
         settle(cx);
         press("enter", cx);
-        assert_eq!(value(frame, cx), (wanted, "2.2".to_string()), "{typed}");
+        assert_eq!(drawer(frame, cx).text, "2.2", "{typed}");
     }
-    let limits = row_of(frame, &fov, cx)
-        .notes
-        .into_iter()
-        .find(|n| n.kind == NoteKind::Limits);
-    let limits = limits.expect("9 is refused").text;
+    let limits = drawer(frame, cx).refused.expect("9 is refused");
     assert!(read_out(&limits, cx), "not said: {limits}");
 }
 
