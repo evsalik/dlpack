@@ -4,6 +4,8 @@
 - A number you type while its panel is still opening is no longer lost
 - An undo or a removal that was ended halfway leaves no temporary files behind
 - A file you have write-protected stays write-protected, also when an install fails or is ended halfway
+- A screen reader no longer leaves out the second explanation on the Network tab
+- In Russian, the name of the Snow setting is no longer cut off
 
 2.5.0 (29 Dec)
 - Installing, updating, undoing and removing are faster
