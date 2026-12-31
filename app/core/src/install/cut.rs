@@ -445,9 +445,12 @@ impl Recovery<'_> {
                 if keep {
                     self.keep(&path)?;
                 }
+                let locked = path.is_file() && fsops::read_only(&path);
                 fsops::clear_read_only(&path)?;
-                fsops::step("move", &temp)?;
-                std::fs::rename(&temp, &path).map_err(|e| fsops::explain(&path, e))?;
+                fsops::step("move", &temp)
+                    .and_then(|()| std::fs::rename(&temp, &path).map_err(|e| fsops::explain(&path, e)))
+                    // (refused, the file keeps the write protection it had)
+                    .inspect_err(|_| fsops::relock(&path, locked))?;
                 // (the game can be on another disk than the list, which must not say more than is true there)
                 settle(&path)?;
                 if ps::truthy(ps::prop(f, "locked")) {

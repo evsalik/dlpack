@@ -17,7 +17,7 @@ const PACK_VIDEO: &str = "\"video.cfg\"\r\n{\r\n\t\"Version\"\t\t\"15\"\r\n\t\"V
 const AUTOEXEC: &str = "// mine\nfps_max 0\n\n\n\tmine 1";
 
 /// A version 1 VPK with its data in the file itself, as the game's maps are.
-fn vpk(files: &[(&str, &[u8])]) -> Vec<u8> {
+pub(super) fn vpk(files: &[(&str, &[u8])]) -> Vec<u8> {
     let (mut tree, mut data) = (Vec::new(), Vec::new());
     for (path, body) in files {
         let (dir, file) = path.rsplit_once('/').unwrap();
@@ -43,12 +43,12 @@ fn vpk(files: &[(&str, &[u8])]) -> Vec<u8> {
     [out, tree, data].concat()
 }
 
-fn put(path: &Path, bytes: impl AsRef<[u8]>) {
+pub(super) fn put(path: &Path, bytes: impl AsRef<[u8]>) {
     std::fs::create_dir_all(path.parent().unwrap()).unwrap();
     std::fs::write(path, bytes).unwrap();
 }
 
-struct Nowhere;
+pub(super) struct Nowhere;
 
 impl Downloader for Nowhere {
     fn get(&self, _: &str, _: u64) -> Result<Response<'_>, String> {
