@@ -1489,6 +1489,8 @@ fn said(set: &Set, says: bool) {
             }
         }
         let narrow = mod_of(m, "pak07_dir.vpk").as_object_mut().unwrap();
+        // on at first whatever the pack under test says: what is checked of it is told from a mod that starts on
+        narrow.insert("default".into(), json!(true));
         narrow.remove("recommendedAt");
         if says {
             narrow.insert("recommendedAt".into(), json!(["4:3", 7, "wide", "5:4", "4:0"]));
