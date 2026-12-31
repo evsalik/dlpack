@@ -481,6 +481,29 @@ fn wait(at: &Waiting) -> Result<(), Stop> {
     Err(Stop::TimeUp)
 }
 
+/// What publishes it after all, once the pull request has been merged without it.
+fn after_early_merge(what: &What) -> String {
+    let again = "Run the same command again: it makes a new pull request.";
+    let What::Change(job, _) = what else {
+        return again.into();
+    };
+    match &job.change {
+        Change::Mod { .. } => again.into(),
+        // the pack has the new mod by now
+        Change::New { new, .. } => format!(
+            "\"{0}\" is in the pack now as it was then, so give your file to it: --mod \"{0}\" in place of --new, \
+             or pick it from the list.",
+            new.name.trim()
+        ),
+        // main has the earlier edits now, and git does not pull over the newer ones
+        Change::Config => {
+            "Before you run it again, move the files you edited somewhere else, run: git checkout -- \
+                           pack  and  git pull, then make your edits again."
+                .into()
+        }
+    }
+}
+
 /// Waits for the pull request and tells how it ended.
 fn finish(at: &Waiting, pr: &Pr) -> Result<Index, String> {
     let noun = at.what.noun();
@@ -501,9 +524,9 @@ fn finish(at: &Waiting, pr: &Pr) -> Result<Index, String> {
             forget(at.git, at.branch);
             Err(format!(
                 "Someone merged the pull request before what you gave had reached it: {}\n{noun} is NOT live: \
-                 GitHub has only what the pull request held before. Your files are as they were. Run the same \
-                 command again: it makes a new pull request.",
-                pr.url
+                 GitHub has only what the pull request held before. Your files are as they were. {}",
+                pr.url,
+                after_early_merge(at.what)
             ))
         }
         Err(Stop::Stuck(why)) => Err(format!(

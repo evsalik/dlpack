@@ -102,6 +102,9 @@ struct FakeHub {
     silent: Cell<bool>,
     /// Somebody does this to the pull request and squash merges it, just before the next look at it.
     by_hand: Cell<Option<ByHand>>,
+    /// A commit somebody merges while dlp-ship is between bringing its folder up to date and pushing: the pull
+    /// request is merged there, without what is pushed.
+    late: RefCell<Option<String>>,
 }
 
 impl FakeHub {
@@ -122,20 +125,25 @@ impl FakeHub {
     fn merge(&self, number: u64) {
         let branch = self.branch(number);
         self.on(&["fetch", "-q", "origin"]);
+        self.merge_at(number, &self.on(&["rev-parse", &format!("origin/{branch}")]));
+    }
+
+    fn merge_at(&self, number: u64, head: &str) {
         self.on(&["checkout", "-q", "-B", "main", "origin/main"]);
-        let theirs = format!("origin/{branch}");
-        let head = self.on(&["rev-parse", &theirs]);
         if self.squash.get() {
-            self.on(&["merge", "-q", "--squash", &theirs]);
+            self.on(&["merge", "-q", "--squash", head]);
             self.on(&["commit", "-qm", "squashed"]);
         } else {
-            self.on(&["merge", "-q", "--no-ff", "--no-edit", &theirs]);
+            self.on(&["merge", "-q", "--no-ff", "--no-edit", head]);
         }
         self.on(&["push", "-q", "origin", "main"]);
         // GitHub keeps the commit a pull request was merged at under this name
-        git(&self.remote, &["update-ref", &format!("refs/pull/{number}/head"), &head]);
+        git(
+            &self.remote,
+            &["update-ref", &format!("refs/pull/{number}/head"), head],
+        );
         self.prs.borrow_mut()[number as usize - 1].1 = State::Merged;
-        self.merged.borrow_mut().insert(number, head);
+        self.merged.borrow_mut().insert(number, head.to_string());
     }
 
     /// Somebody changes an open pull request's branch on GitHub, then presses "Squash and merge".
@@ -191,7 +199,11 @@ impl Hub for FakeHub {
         Ok(())
     }
 
-    fn auto_merge(&self, _number: u64, head: &str) -> Result<(), String> {
+    fn auto_merge(&self, number: u64, head: &str) -> Result<(), String> {
+        if let Some(early) = self.late.take() {
+            self.on(&["fetch", "-q", "origin"]);
+            self.merge_at(number, &early);
+        }
         *self.auto.borrow_mut() = Some(head.to_string());
         Ok(())
     }
@@ -344,6 +356,7 @@ impl Repo {
             squash: Cell::new(false),
             silent: Cell::new(false),
             by_hand: Cell::new(None),
+            late: RefCell::default(),
         };
         Repo {
             git: tools,
@@ -430,6 +443,12 @@ impl Repo {
 
     fn changelog(&self) -> String {
         self.remote(&["show", "main:pack/CHANGELOG.txt"])
+    }
+
+    /// Somebody presses Merge on what the branch holds now, while the next run is already publishing.
+    fn merge_late(&self, branch: &str) {
+        let head = self.remote(&["rev-parse", branch]);
+        self.hub.late.replace(Some(head));
     }
 
     /// Someone else commits `path` to a branch on GitHub.
@@ -893,6 +912,65 @@ fn merged_before_the_new_file_arrived_is_not_live() {
         }
         repo.no_branches_left();
     }
+}
+
+// After that merge the same command cannot do it for these two, so the message says what does.
+
+#[test]
+fn newer_edits_merged_too_late_are_told_how_to_publish_them() {
+    let repo = Repo::new("edited twice");
+    let video = repo.dir.join("pack/video.txt");
+    std::fs::write(&video, "first\r\n").unwrap();
+    repo.hub.checks.set(Checks::Fail);
+    repo.publish(&repo.job(Change::Config)).unwrap_err();
+    repo.hub.checks.set(Checks::Pass);
+    std::fs::write(&video, "second\r\n").unwrap();
+    repo.merge_late("ship/configs");
+    let said = repo.publish(&repo.job(Change::Config)).unwrap_err();
+    assert!(
+        said.contains("The change is NOT live") && said.contains("git checkout -- pack"),
+        "{said}"
+    );
+
+    // as it says: the edited file moved away, main taken, the edit made again
+    std::fs::remove_file(&video).unwrap();
+    git(&repo.dir, &["checkout", "-q", "--", "pack"]);
+    git(&repo.dir, &["pull", "-q"]);
+    std::fs::write(&video, "second\r\n").unwrap();
+    repo.publish(&repo.job(Change::Config)).unwrap();
+    assert_eq!(repo.remote(&["show", "main:pack/video.txt"]), "second");
+    repo.in_order();
+}
+
+#[test]
+fn a_newer_file_of_a_new_mod_merged_too_late_is_given_to_that_mod() {
+    let repo = Repo::new("new twice");
+    let new = |which: &str, data: &[u8]| {
+        let file = repo.root.join(format!("{which}.vpk"));
+        std::fs::write(&file, vpk(data)).unwrap();
+        let new = NewMod {
+            name: "Bright".into(),
+            category: "qol".into(),
+            short: "Brighter.".into(),
+            tab: None,
+        };
+        repo.job(Change::New { new, file })
+    };
+    repo.hub.checks.set(Checks::Fail);
+    repo.publish(&new("first", b"a first one")).unwrap_err();
+    repo.hub.checks.set(Checks::Pass);
+    let newer = b"a newer one, longer";
+    let branch = repo.branches();
+    repo.merge_late(branch.trim());
+    let said = repo.publish(&new("newer", newer)).unwrap_err();
+    assert!(
+        said.contains("NOT live") && said.contains("--mod \"Bright\""),
+        "{said}"
+    );
+
+    repo.publish(&repo.mod_job("Bright", newer)).unwrap();
+    assert_eq!(repo.on_main("pak14_dir.vpk"), vpk(newer).len());
+    repo.in_order();
 }
 
 #[test]
