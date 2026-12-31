@@ -453,8 +453,13 @@ impl Run<'_> {
             if let Some(dir) = c.target.parent() {
                 fsops::make_dir(dir)?;
             }
+            // the file keeps its own write protection: the copy would give it the one of the file in the game's folder
+            let locked = c.target.is_file().then(|| fsops::read_only(&c.target));
             fsops::clear_read_only(&c.target)?;
             fsops::copy(&c.source, &c.target)?;
+            if let Some(locked) = locked {
+                fsops::set_read_only(&c.target, locked).map_err(|e| fsops::explain(&c.target, e))?;
+            }
         }
         self.advance(100.0);
 
