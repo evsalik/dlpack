@@ -308,3 +308,19 @@ Buildings and streets go missing. Only to squeeze out the most FPS.	Пропад
 Hides far enemies	Прячет дальних врагов
 Enemy heroes and their health bars vanish from about 40 m. Only to squeeze out the most FPS.	Вражеские герои и их полоски здоровья пропадают примерно с 40 м. Только ради максимума FPS.
 Enemy heroes and their health bars vanish from about 50 m. Only to squeeze out the most FPS.	Вражеские герои и их полоски здоровья пропадают примерно с 50 м. Только ради максимума FPS.
+
+# Zipline boost timer, Minimap icon size
+Zipline boost timer	Таймер ускорения зиплайна
+Seconds until your zipline boost is back, without holding Tab.	Сколько секунд до ускорения зиплайна, без удержания Tab.
+Keeps the game's own zipline boost icon on screen while the boost recharges, with the seconds left in white. Without it you only see them while holding Alt or Tab. A ready boost looks as in the game.	Оставляет на экране игровой значок ускорения зиплайна, пока оно перезаряжается, с секундами белым. Без этого их видно только при удержании Alt или Tab. Готовое ускорение выглядит как в игре.
+Only changes where and when the game's own icon shows; not measured (estimate).	Меняет только то, где и когда виден игровой значок; не замерялось (оценка).
+Minimap icon size	Размер значков на миникарте
+Larger or smaller objective and shop icons on the minimap.	Значки объектов и магазинов на миникарте крупнее или мельче.
+Makes the icons of Guardians, Walkers, the base, the Patron, the mid boss and the shops on the minimap larger or smaller. Hero icons have their own setting in the game.	Делает крупнее или мельче значки стражей, шагоходов, базы, покровителя, мид-босса и магазинов на миникарте. Для значков героев в игре есть своя настройка.
+Only changes the size of icons; not measured (estimate).	Меняет только размер значков; не замерялось (оценка).
+Objectives and shops on the minimap.	Объекты и магазины на миникарте.
+The game's own sizes.	Обычные размеры из игры.
+Larger	Крупнее
+Smaller	Меньше
+Icons at 130 % of the game's size.	Значки на 130 % от игрового размера.
+Icons at 75 % of the game's size.	Значки на 75 % от игрового размера.
