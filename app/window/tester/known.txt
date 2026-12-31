@@ -4,7 +4,3 @@
 # faint while the mouse is on the row (2.9 to 1 against the plate, the tester asks for 3). "~": the figure depends on
 # how the machine draws text.
 ~text-contrast: on "sound"( in ru)?: "(stock|из игры)" has 2\.[89]
-# A fault, listed: with the Low detail map off, the Snow row waits for it, and in Russian its name is cut to "…" beside
-# the eye, "нужно: Упрощённая карта" and the three choices. The released 2.5.0 does the same. The repair is a choice of
-# layout or of words.
-text-cut: on "map" in ru: "…" was shortened to fit
