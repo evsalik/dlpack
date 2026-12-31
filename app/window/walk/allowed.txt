@@ -1,0 +1,4 @@
+# Rules that are broken today and known to be, one a line, written as the walk says it: "<screen>: <fault>".
+# A line goes out with the fix; the walk says STALE once it may.
+
+# the longest name of a mod does not fit into half a row
