@@ -45,6 +45,10 @@ fn published() -> std::collections::BTreeMap<String, Vec<String>> {
         let path = file["path"].as_str().expect("a path");
         let (row, choice) = path.split_once('/').expect("setting/choice.webp");
         let choice = choice.strip_suffix(".webp").expect("a WebP");
+        // a second place of a row ("<row>--2") is shown under the row's own eye
+        if row.contains("--") {
+            continue;
+        }
         of.entry(row.to_string()).or_default().push(choice.to_string());
     }
     of
@@ -68,6 +72,26 @@ fn model(installed: bool) -> Model {
         {
             m["group"] = group.into();
         }
+    }
+    // the pack's rows of choices that have files of their own ("opt:<mod>") are newer than the setups above
+    for p in manifest["mods"].as_array().expect("mods") {
+        if !p["choiceVariants"].is_object() || !p["tab"].is_string() {
+            continue;
+        }
+        let (name, choice) = (&p["name"], &p["choice"]);
+        let row = json!({ "mod": name, "id": format!("opt:{}", name.as_str().expect("a name")),
+            "name": choice["name"], "about": choice["about"], "tab": p["tab"], "group": p["category"], "more": "",
+            "rec": choice["rec"], "recommended": false, "base": choice["base"], "off": choice["off"],
+            "options": choice["options"] });
+        match setup["choiceMods"].as_array_mut() {
+            Some(there) => there.push(row),
+            None => setup["choiceMods"] = json!([row]),
+        }
+        let mods = setup["mods"].as_array_mut().expect("mods");
+        mods.push(
+            json!({ "name": name, "group": p["category"], "tip": "", "fps": "", "tab": p["tab"],
+            "about": "", "start": false, "recommended": false, "at": [] }),
+        );
     }
     let mut model = Model::new();
     model.apply(Action::Load {
