@@ -248,3 +248,33 @@ fn restart_keeps_the_arguments_that_last() {
     let args = update::restart_args(&old, "f".as_ref(), Some((-5, 7)));
     assert_eq!(args, ["--sandbox", "d", "--drawn", "f", "--at", "-5,7"]);
 }
+
+#[test]
+fn a_download_of_the_wrong_size_or_address_is_never_asked_for() {
+    struct Never;
+    impl dlpack_core::download::Downloader for Never {
+        fn get(&self, url: &str, _: u64) -> Result<dlpack_core::download::Response<'_>, String> {
+            panic!("asked for {url}");
+        }
+    }
+    let good = format!("{}v1/app.exe", update::RELEASE_BASE);
+    let elsewhere = "https://example.com/app.exe".to_string();
+    let up = format!("{}v1/../../app.exe", update::RELEASE_BASE);
+    for (url, size, why) in [
+        (&good, 0, "size"),
+        (&good, 101, "size"),
+        (&elsewhere, 100, "address"),
+        (&up, 100, "address"),
+    ] {
+        let entry = update::Entry {
+            version: "9.0.0".into(),
+            url: url.clone(),
+            size,
+            sha256: String::new(),
+        };
+        let target = temp("never").join("app.exe");
+        let error = update::download(&Never, &entry, 100, &target, &mut |_| {}).unwrap_err();
+        assert!(error.contains(why), "{url} {size}: {error}");
+        assert!(!target.exists());
+    }
+}
