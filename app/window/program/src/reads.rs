@@ -6,7 +6,7 @@ use dlpack_kit::gpui::{self, Entity, TestAppContext, VisualTestContext};
 use dlpack_kit::{Kit, KitOptions};
 use dlpack_model::flow::{Act, Link, MainView, Piece};
 use dlpack_model::view::Control;
-use dlpack_model::{Action, GraphicsPart, Group, Model, Panel, View};
+use dlpack_model::{Action, GraphicsPart, Group, Model, Panel, State, View};
 
 use crate::{Args, Frame};
 
@@ -232,6 +232,26 @@ fn news_in_the_title_bar_are_read_out_without_the_share(cx: &mut TestAppContext)
     let said = live(cx);
     assert!(said.contains(&"New mods".to_string()), "{said:?}");
     assert!(!said.iter().any(|words| words.contains("47")), "{said:?}");
+}
+
+#[gpui::test]
+fn the_arrow_that_checks_goes_during_an_install_and_stays_without_a_connection(cx: &mut TestAppContext) {
+    let (frame, cx) = &mut open(cx);
+    for (state, hidden, there) in [
+        (State::Ready, false, true),
+        (State::Installing, true, false),
+        // where the line goes, the arrow stays: it tries again
+        (State::Nonet, true, true),
+    ] {
+        let mut view = model().view();
+        view.main.state = state;
+        view.main.title.hidden = hidden;
+        view.main.title.line = vec![Piece::text("New app version")];
+        show(frame, &view, cx);
+        let said = said(&tree(cx));
+        assert_eq!(said.contains("Button: Check for updates"), there, "{state:?}");
+        assert_eq!(said.contains("New app version"), !hidden, "{state:?}: {said}");
+    }
 }
 
 #[gpui::test]
