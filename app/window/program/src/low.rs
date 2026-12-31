@@ -2,13 +2,17 @@
 //! another tab begins at its top, and what the keyboard comes to and a picture that opens are brought into
 //! sight. The pretend screen is 1080 high, so the panel is made long: many mods.
 
-use dlpack_kit::gpui::{ElementId, Entity, TestAppContext, VisualTestContext, point, px};
-use dlpack_kit::{Key, Kit, KitOptions};
+use dlpack_kit::gpui::{
+    ElementId, Entity, Modifiers, MouseButton, ScrollDelta, ScrollEvent, TestAppContext, VisualTestContext,
+    point, px,
+};
+use dlpack_kit::{Key, Kit, KitOptions, zoom};
 use dlpack_model::{Action, Model, Panel, Pictures};
+use dlpack_text::BAR_WIDTH;
 use serde_json::{Value, json};
 
 use crate::presses::alone;
-use crate::{Args, Frame};
+use crate::{Args, Frame, WIDTH};
 
 const MODS: usize = 45;
 
@@ -127,6 +131,73 @@ fn the_wheel_moves_the_panel_it_stays_and_another_tab_begins_at_its_top(cx: &mut
     }
     come_to("settings-mod-Extra 0", cx);
     assert_eq!(ring(cx).0, at, "opened again it begins at its top");
+}
+
+/// A mouse wheel tells lines, where a touchpad tells pixels.
+#[gpui::test]
+fn a_mouse_wheel_moves_the_panel_the_way_it_is_turned(cx: &mut TestAppContext) {
+    let (_, mut cx) = open(cx);
+    let cx = &mut cx;
+    come_to("settings-mod-Extra 0", cx);
+    let at = ring(cx).0;
+    let turn = |lines: f32, cx: &mut VisualTestContext| {
+        cx.simulate_event(ScrollEvent {
+            position: point(px(100.0), px(900.0)),
+            delta: ScrollDelta::Lines(point(0.0, lines)),
+            ..Default::default()
+        });
+        settle(cx);
+    };
+    turn(-3.0, cx);
+    let down = ring(cx).0;
+    assert!(
+        down < at,
+        "turned down, the panel's lines move up: {at} then {down}"
+    );
+    turn(3.0, cx);
+    assert_eq!(ring(cx).0, at, "and back");
+}
+
+/// Where a screen reader says this is, its upper and lower edge under the window's: the ring, which says it
+/// elsewhere, goes away once the pointer is used.
+fn place(label: &str, cx: &mut VisualTestContext) -> (f32, f32) {
+    let tree = cx.update(|window, _| window.last_a11y_tree_update().cloned().expect("a tree"));
+    let mut nodes = tree.nodes.iter().map(|(_, node)| node);
+    let node = nodes.find(|node| node.label() == Some(label));
+    let place = node.expect("it is read").bounds().expect("a place");
+    let scale = f64::from(cx.update(|window, _| window.scale_factor()));
+    ((place.y0 / scale) as f32, (place.y1 / scale) as f32)
+}
+
+#[gpui::test]
+fn the_bar_s_handle_takes_the_panel_with_the_pointer(cx: &mut TestAppContext) {
+    let (_, mut cx) = open(cx);
+    let cx = &mut cx;
+    cx.simulate_accessibility_activation();
+    settle(cx);
+    let row = |cx: &mut VisualTestContext| place("See Extra 0 in the game", cx).0;
+    let at = row(cx);
+    // in the right margin, level with the panel's first line, where the handle of a panel not yet moved is
+    let x = px((WIDTH - BAR_WIDTH / 2.0) * zoom());
+    let y = px(place("More FPS", cx).1);
+    let held = Some(MouseButton::Left);
+    cx.simulate_mouse_down(point(x, y), MouseButton::Left, Modifiers::none());
+    settle(cx);
+    assert_eq!(row(cx), at, "taken by its handle, nothing moves yet");
+    cx.simulate_mouse_move(point(x, y + px(100.0)), held, Modifiers::none());
+    settle(cx);
+    let moved = at - row(cx);
+    assert!(
+        moved > 100.0,
+        "the panel is longer than what is seen of it, so it goes further than the pointer: {moved}"
+    );
+    cx.simulate_mouse_move(point(x, y), held, Modifiers::none());
+    settle(cx);
+    assert_eq!(row(cx), at, "and back with it");
+    cx.simulate_mouse_up(point(x, y), MouseButton::Left, Modifiers::none());
+    cx.simulate_mouse_move(point(x, y + px(100.0)), None, Modifiers::none());
+    settle(cx);
+    assert_eq!(row(cx), at, "let go, it stays");
 }
 
 #[gpui::test]

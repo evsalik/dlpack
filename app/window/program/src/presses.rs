@@ -7,6 +7,7 @@ use dlpack_kit::gpui::{
     AppContext as _, ElementId, Entity, Modifiers, TestAppContext, VisualTestContext, point, px,
 };
 use dlpack_kit::{Key, Kit, KitOptions, Tabs};
+use dlpack_model::flow::{Act, Fetch};
 use dlpack_model::view::{Control, NoteKind, RowKey, RowView};
 use dlpack_model::{Action, GraphicsPart, Group, Model, Panel, Pictures, View};
 use dlpack_pictures::Album;
@@ -751,4 +752,39 @@ fn the_marks_behind_a_name_are_read_with_it(cx: &mut TestAppContext) {
         }
     }
     assert!(marks >= 2, "only {marks} marks: the pages are not the ones meant");
+}
+
+/// The arrow in the title bar looks for an update. With no connection at the first start that is another try to
+/// get the mods, which the button below shows.
+#[gpui::test]
+fn a_click_on_the_arrow_in_the_title_bar_tries_again(cx: &mut TestAppContext) {
+    let (frame, mut cx) = open(cx);
+    let cx = &mut cx;
+    let mut offline = Model::new();
+    offline.apply(Action::Flow(Act::Empty));
+    let event = Fetch {
+        state: "offline".into(),
+        ..Fetch::default()
+    };
+    offline.apply(Action::Flow(Act::Fetched { event, setup: None }));
+    frame.update(cx, |frame, cx| {
+        frame.shows(offline.view());
+        frame.played = Some(offline);
+        cx.notify();
+    });
+    settle(cx);
+    assert_eq!(view(&frame, cx).main.button.label, "Try again");
+
+    let tree = cx.update(|window, _| window.last_a11y_tree_update().cloned().expect("a tree"));
+    let mut nodes = tree.nodes.iter().map(|(_, node)| node);
+    let arrow = nodes.find(|node| node.label() == Some("Check for updates"));
+    let place = arrow.expect("the arrow").bounds().expect("a place");
+    let scale = f64::from(cx.update(|window, _| window.scale_factor()));
+    let middle = point(
+        px(((place.x0 + place.x1) / 2.0 / scale) as f32),
+        px(((place.y0 + place.y1) / 2.0 / scale) as f32),
+    );
+    cx.simulate_click(middle, Modifiers::none());
+    settle(cx);
+    assert_eq!(view(&frame, cx).main.button.label, "Checking");
 }

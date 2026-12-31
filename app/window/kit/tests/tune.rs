@@ -204,6 +204,13 @@ fn the_box_is_edited_as_any_box_of_windows(cx: &mut TestAppContext) {
     assert_eq!(edit("home ctrl-x", &mut cx), None);
     assert_eq!(edit("ctrl-a ctrl-x ctrl-v ctrl-v", &mut cx), is("75007500"));
     assert_eq!(edit("ctrl-ф ctrl-ч ctrl-м ctrl-м", &mut cx), is("75007500"));
+    // copy takes what is selected and leaves it there, and Shift+Home selects back to the start
+    assert_eq!(edit("end shift-left ctrl-c home ctrl-v", &mut cx), is("07500"));
+    assert_eq!(
+        edit("end shift-left shift-left ctrl-с home ctrl-v", &mut cx),
+        is("007500")
+    );
+    assert_eq!(edit("end left shift-home 9", &mut cx), is("90"));
     // a click behind the number, then a letter: it goes where the click was
     click(&mut cx, 440.0 + 60.0, 50.0 + 12.0);
     press(&mut cx, "1");

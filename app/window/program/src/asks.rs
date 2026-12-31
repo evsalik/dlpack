@@ -136,22 +136,24 @@ fn state(frame: &Entity<Frame>, cx: &mut VisualTestContext) -> State {
     cx.update(|_, cx| frame.read(cx).played.as_ref().expect("a model").view().main.state)
 }
 
-/// Enter on the link: the question, with the keyboard on "Cancel". Enter again: nothing was done, and the
-/// keyboard is on the link.
+/// Enter on the link: the question, with the keyboard on "Cancel". Enter again, or Escape: nothing was done,
+/// and the keyboard is on the link.
 fn ask_and_back_out(link: Key, name: &str, frame: &Entity<Frame>, cx: &mut VisualTestContext) {
     let before = state(frame, cx);
-    focus(link, cx);
-    press("enter", cx);
-    // away from About the engine is asked first what can be taken back; only the newest look counts
-    for look in 1..=4 {
-        cx.update(|_, cx| frame.update(cx, |frame, cx| frame.act(answer(look), cx)));
+    for back in ["enter", "escape"] {
+        focus(link, cx);
+        press("enter", cx);
+        // away from About the engine is asked first what can be taken back; only the newest look counts
+        for look in 1..=8 {
+            cx.update(|_, cx| frame.update(cx, |frame, cx| frame.act(answer(look), cx)));
+        }
+        settle(cx);
+        assert_eq!(state(frame, cx), State::Ask, "{name}");
+        assert_eq!(focused(cx), "Cancel", "{name}: Enter has to back out");
+        press(back, cx);
+        assert_eq!(state(frame, cx), before, "{name}: backed out by {back}");
+        assert_eq!(focused(cx), name, "{back}: the keyboard is back where it was");
     }
-    settle(cx);
-    assert_eq!(state(frame, cx), State::Ask, "{name}");
-    assert_eq!(focused(cx), "Cancel", "{name}: Enter has to back out");
-    press("enter", cx);
-    assert_eq!(state(frame, cx), before, "{name}: backed out");
-    assert_eq!(focused(cx), name, "the keyboard is back where it was");
 }
 
 #[gpui::test]
