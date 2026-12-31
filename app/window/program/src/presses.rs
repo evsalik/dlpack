@@ -1,11 +1,16 @@
-//! The settings panels in the real window with the real model.
+//! Every switch, choice, slider and eye of the six panels, worked by the keyboard in the real window with the
+//! real model: the row that has the keyboard changes by one step, no other row does, and what a screen reader
+//! is told of it is what the model then says.
 
-use dlpack_kit::gpui::accesskit::Node;
-use dlpack_kit::gpui::{Entity, TestAppContext, VisualTestContext};
-use dlpack_kit::{Kit, KitOptions};
-use dlpack_model::view::RowView;
-use dlpack_model::{Action, Model, Panel, Pictures, View};
+use dlpack_kit::gpui::accesskit::{Node, Role, Toggled};
+use dlpack_kit::gpui::{AppContext as _, ElementId, Entity, TestAppContext, VisualTestContext};
+use dlpack_kit::{Key, Kit, KitOptions, Tabs};
+use dlpack_model::view::{Control, NoteKind, RowKey, RowView};
+use dlpack_model::{Action, GraphicsPart, Group, Model, Panel, Pictures, View};
+use dlpack_pictures::Album;
 use serde_json::{Value, json};
+use std::collections::BTreeSet;
+use std::sync::{Arc, Mutex};
 
 use crate::{Args, Frame};
 
@@ -71,16 +76,139 @@ fn open(cx: &mut TestAppContext) -> (Entity<Frame>, VisualTestContext) {
     cx.update(|window, _| window.activate_window());
     cx.simulate_accessibility_activation();
     settle(&mut cx);
+    alone(&mut cx);
     (frame, cx)
+}
+
+/// Shuts the window the frame opens for itself, as it does in the app: with the test's own there would be two
+/// that share the frame, what it is asked to do and the kit's memory of the focus ring.
+pub(crate) fn alone(cx: &mut VisualTestContext) {
+    let ours = cx.update(|window, _| window.window_handle());
+    for other in cx.windows().into_iter().filter(|window| *window != ours) {
+        let gone = cx.update_window(other, |_, window, _| window.remove_window());
+        gone.expect("the frame's own window");
+    }
 }
 
 fn view(frame: &Entity<Frame>, cx: &mut VisualTestContext) -> View {
     cx.update(|_, cx| frame.read(cx).played.as_ref().expect("a model").view())
 }
 
+fn focus(id: &str, cx: &mut VisualTestContext) {
+    let key = Key::new(&ElementId::Name(id.to_string().into()));
+    cx.update(|window, cx| Kit::of(cx).focus_handle(key, cx).focus(window, cx));
+    frames(cx);
+}
+
+fn press(key: &str, cx: &mut VisualTestContext) {
+    cx.simulate_keystrokes(key);
+    settle(cx);
+}
+
+/// What has the keyboard, as a screen reader is told of it.
+fn focused(cx: &mut VisualTestContext) -> Node {
+    let tree = cx.update(|window, _| window.last_a11y_tree_update().cloned().expect("a tree"));
+    let at = tree.nodes.iter().find(|(id, _)| *id == tree.focus);
+    at.expect("the focus").1.clone()
+}
+
+/// The name a row's controls have in the window.
+fn id(key: &RowKey) -> String {
+    match key {
+        RowKey::Setting(id) => format!("settings-set-{id}"),
+        RowKey::Mod(name) => format!("settings-mod-{name}"),
+        RowKey::Skin(name) => format!("settings-skin-{name}"),
+        RowKey::Own(id) => format!("settings-own-{id}"),
+        RowKey::SolNote => "settings-sol".into(),
+    }
+}
+
+/// What a row is set to.
+fn set_to(row: &RowView) -> String {
+    match &row.control {
+        Control::Switch(s) => s.on.to_string(),
+        Control::Choice(c) => format!("{:?}", c.options.iter().position(|o| o.picked)),
+        Control::Slider(s) => s.at.to_string(),
+        Control::Fov(f) => format!("{:.2}", f.value),
+        Control::Aside(_) => String::new(),
+    }
+}
+
 fn rows(frame: &Entity<Frame>, cx: &mut VisualTestContext) -> Vec<RowView> {
     let rows = view(frame, cx).rows.expect("rows");
     rows.rows.into_iter().filter(|row| row.shown).collect()
+}
+
+/// Works the row by one key and says what that must do to it.
+fn work(frame: &Entity<Frame>, row: &RowView, cx: &mut VisualTestContext) {
+    let name = &row.name;
+    let (control, key, wanted) = match &row.control {
+        Control::Switch(s) => (id(&row.key), "space", (!s.on).to_string()),
+        Control::Choice(c) => {
+            let at = c.options.iter().position(|o| o.picked).expect("a picked choice");
+            let (key, to) = if at + 1 < c.options.len() {
+                ("right", at + 1)
+            } else {
+                ("left", at - 1)
+            };
+            (format!("{}-pick", id(&row.key)), key, format!("{:?}", Some(to)))
+        }
+        Control::Slider(s) => {
+            let (key, to) = if s.at > 0 {
+                ("left", s.at - 1)
+            } else {
+                ("right", s.at + 1)
+            };
+            (format!("{}-slide", id(&row.key)), key, to.to_string())
+        }
+        Control::Fov(f) => (
+            format!("{}-slide", id(&row.key)),
+            "right",
+            format!("{:.2}", f.value + 0.05),
+        ),
+        Control::Aside(_) => return,
+    };
+    // the hidden ones too: a mod for another shape of screen goes once it is off
+    let all = |cx: &mut VisualTestContext| view(frame, cx).rows.expect("rows").rows;
+    let before: Vec<(RowKey, String)> = all(cx).iter().map(|r| (r.key.clone(), set_to(r))).collect();
+    focus(&control, cx);
+    press(key, cx);
+    let after = all(cx);
+    let changed: Vec<&RowKey> = after
+        .iter()
+        .filter(|r| before.iter().any(|(k, was)| *k == r.key && *was != set_to(r)))
+        .map(|r| &r.key)
+        .collect();
+    // a preset sets other rows with it, and says by itself when one of those is changed
+    let preset = RowKey::Setting("preset".into());
+    if row.key == preset {
+        assert!(changed.contains(&&row.key), "{name}: {key}");
+    } else {
+        let others: Vec<&RowKey> = changed.iter().copied().filter(|k| **k != preset).collect();
+        assert_eq!(others, [&row.key], "{name}: {key} on {control}");
+    }
+    let now = after.iter().find(|r| r.key == row.key).expect("the row");
+    assert_eq!(set_to(now), wanted, "{name}: {key}");
+
+    // what is shown as chosen
+    if !now.shown {
+        return;
+    }
+    let told = focused(cx);
+    match &now.control {
+        Control::Switch(s) => assert_eq!(told.toggled(), Some(Toggled::from(s.on)), "{name}"),
+        Control::Choice(c) => {
+            let picked = c.options.iter().find(|o| o.picked).expect("a picked choice");
+            assert_eq!(told.toggled(), Some(Toggled::True), "{name}");
+            assert!(
+                told.label().unwrap_or_default().starts_with(&picked.label),
+                "{name}: {told:?}"
+            );
+        }
+        Control::Slider(s) => assert_eq!(told.value(), Some(s.text.as_str()), "{name}"),
+        Control::Fov(f) => assert_eq!(told.value(), Some(f.text.as_str()), "{name}"),
+        Control::Aside(_) => {}
+    }
 }
 
 /// The window shows the model as it was at the start, with these opened.
@@ -95,6 +223,216 @@ fn anew(frame: &Entity<Frame>, opened: &[Action], cx: &mut VisualTestContext) {
         cx.notify();
     });
     settle(cx);
+}
+
+/// The panels, each with what opens every page of it: the kinds of mods, the parts of Graphics.
+fn pages() -> Vec<Vec<Action>> {
+    let part = |panel, page| vec![Action::Toggle(panel), page];
+    vec![
+        vec![Action::Toggle(Panel::Map)],
+        part(Panel::Graphics, Action::Part(GraphicsPart::Main)),
+        part(Panel::Graphics, Action::Part(GraphicsPart::Detail)),
+        part(Panel::Graphics, Action::Part(GraphicsPart::More)),
+        vec![Action::Toggle(Panel::Network)],
+        vec![Action::Toggle(Panel::Sound)],
+        part(Panel::Mods, Action::Group(Group::Fps)),
+        part(Panel::Mods, Action::Group(Group::Fix)),
+        part(Panel::Mods, Action::Group(Group::Qol)),
+        vec![Action::Toggle(Panel::Yours)],
+    ]
+}
+
+#[gpui::test]
+fn every_row_of_every_panel_does_what_it_shows(cx: &mut TestAppContext) {
+    let (frame, cx) = &mut open(cx);
+    let mut worked = 0;
+    for opened in pages() {
+        anew(frame, &opened, cx);
+        for row in rows(frame, cx) {
+            anew(frame, &opened, cx);
+            work(frame, &row, cx);
+            worked += 1;
+        }
+    }
+    assert!(worked >= 40, "only {worked} rows: a page did not open");
+}
+
+fn said(frame: &Entity<Frame>, cx: &mut VisualTestContext) -> (Vec<Option<bool>>, Vec<String>) {
+    let all = view(frame, cx).rows.expect("rows").rows;
+    (
+        all.iter().map(|r| r.eye).collect(),
+        all.iter().map(set_to).collect(),
+    )
+}
+
+fn row_of(frame: &Entity<Frame>, key: &RowKey, cx: &mut VisualTestContext) -> RowView {
+    let all = view(frame, cx).rows.expect("rows").rows;
+    all.into_iter().find(|r| r.key == *key).expect("the row")
+}
+
+/// A key on a tab of the thick or the thin line.
+fn focus_tab(line: &str, nth: usize, cx: &mut VisualTestContext) {
+    let key = Tabs::key(ElementId::Name(line.to_string().into()), nth);
+    cx.update(|window, cx| Kit::of(cx).focus_handle(key, cx).focus(window, cx));
+    frames(cx);
+}
+
+#[gpui::test]
+fn the_tabs_open_their_own_panel_and_page(cx: &mut TestAppContext) {
+    let (frame, cx) = &mut open(cx);
+    let order = [
+        Panel::Map,
+        Panel::Graphics,
+        Panel::Network,
+        Panel::Sound,
+        Panel::Mods,
+        Panel::Yours,
+    ];
+    for (nth, panel) in order.into_iter().enumerate().rev() {
+        focus_tab("tabs", nth, cx);
+        press("enter", cx);
+        let open = view(frame, cx).rows.map(|rows| rows.panel);
+        assert_eq!(open, Some(panel), "tab {nth}");
+    }
+    anew(frame, &[Action::Toggle(Panel::Mods)], cx);
+    for wanted in [Group::Fix, Group::Qol, Group::Fps] {
+        let open = view(frame, cx).rows.expect("rows").groups.expect("kinds");
+        let at = open.tabs.iter().position(|tab| tab.open).expect("an open kind");
+        focus_tab("settings-groups", at, cx);
+        press("right", cx);
+        let now = view(frame, cx).rows.expect("rows").groups.expect("kinds");
+        let open: Vec<Group> = now.tabs.iter().filter(|t| t.open).map(|t| t.group).collect();
+        assert_eq!(open, [wanted]);
+    }
+    anew(frame, &[Action::Toggle(Panel::Graphics)], cx);
+    for (at, wanted) in [
+        (0, GraphicsPart::Detail),
+        (1, GraphicsPart::More),
+        (2, GraphicsPart::Main),
+    ] {
+        focus_tab("settings-parts", at, cx);
+        press("right", cx);
+        let now = view(frame, cx).rows.expect("rows").parts.expect("parts");
+        let open: Vec<GraphicsPart> = now.tabs.iter().filter(|t| t.open).map(|t| t.part).collect();
+        assert_eq!(open, [wanted]);
+    }
+}
+
+#[gpui::test]
+fn an_eye_opens_the_picture_of_its_row_and_escape_shuts_it(cx: &mut TestAppContext) {
+    let (frame, cx) = &mut open(cx);
+    for id in ["light", "low"] {
+        let key = RowKey::Setting(id.to_string());
+        anew(frame, &[Action::Toggle(Panel::Map)], cx);
+        let (_, set) = said(frame, cx);
+        focus(&format!("settings-set-{id}-eye"), cx);
+        press("enter", cx);
+        assert_eq!(row_of(frame, &key, cx).eye, Some(true), "{id}");
+        let (eyes, after) = said(frame, cx);
+        assert_eq!(eyes.iter().filter(|e| **e == Some(true)).count(), 1, "{id}");
+        assert_eq!(after, set, "an eye changes no setting");
+        focus(&format!("settings-set-{id}-pick"), cx);
+        press("escape", cx);
+        assert_eq!(row_of(frame, &key, cx).eye, Some(false), "{id}");
+        let told = focused(cx);
+        assert!(
+            told.label().unwrap_or_default().starts_with("See "),
+            "{id}: the keyboard is not back on the eye: {told:?}"
+        );
+    }
+}
+
+#[gpui::test]
+fn the_size_and_the_field_of_view_take_what_is_typed(cx: &mut TestAppContext) {
+    let (frame, cx) = &mut open(cx);
+    anew(frame, &[Action::Toggle(Panel::Graphics)], cx);
+    let res = RowKey::Setting("res".into());
+    let size = |frame: &Entity<Frame>, cx: &mut VisualTestContext| {
+        let Control::Choice(choice) = row_of(frame, &res, cx).control else {
+            panic!("no choices");
+        };
+        choice.size.expect("the boxes")
+    };
+    focus("settings-set-res-pick", cx);
+    press("right", cx);
+    press("right", cx);
+    assert!(size(frame, cx).shown, "the last choice is a size of one's own");
+    // who goes over the choices by arrow keys stays on them
+    assert_eq!(focused(cx).toggled(), Some(Toggled::True));
+    for (part, typed) in [("width", "1600"), ("height", "900")] {
+        focus(&format!("settings-set-res-{part}"), cx);
+        press("ctrl-a", cx);
+        cx.simulate_input(typed);
+        settle(cx);
+        press("enter", cx);
+    }
+    let now = size(frame, cx);
+    assert_eq!((now.width.as_str(), now.height.as_str()), ("1600", "900"));
+
+    let fov = RowKey::Setting("fov".into());
+    let value = |frame: &Entity<Frame>, cx: &mut VisualTestContext| {
+        let Control::Fov(fov) = row_of(frame, &fov, cx).control else {
+            panic!("no field of view");
+        };
+        (fov.value, fov.text)
+    };
+    // what is refused is said under the box, and the size stays
+    focus("settings-set-res-width", cx);
+    press("ctrl-a", cx);
+    cx.simulate_input("100");
+    settle(cx);
+    press("enter", cx);
+    let refused = size(frame, cx).refused.expect("a width under 480 is refused");
+    assert!(read_out(&refused, cx), "not said: {refused}");
+
+    for (typed, wanted) in [("2.2", 2.2), ("9", 2.2)] {
+        focus("settings-set-fov-box", cx);
+        press("ctrl-a", cx);
+        cx.simulate_input(typed);
+        settle(cx);
+        press("enter", cx);
+        assert_eq!(value(frame, cx), (wanted, "2.2".to_string()), "{typed}");
+    }
+    let limits = row_of(frame, &fov, cx)
+        .notes
+        .into_iter()
+        .find(|n| n.kind == NoteKind::Limits);
+    let limits = limits.expect("9 is refused").text;
+    assert!(read_out(&limits, cx), "not said: {limits}");
+}
+
+/// Whether these words stand in the window as words of their own.
+fn read_out(words: &str, cx: &mut VisualTestContext) -> bool {
+    let tree = cx.update(|window, _| window.last_a11y_tree_update().cloned().expect("a tree"));
+    tree.nodes
+        .iter()
+        .any(|(_, node)| node.role() == Role::Label && node.value() == Some(words))
+}
+
+#[gpui::test]
+fn an_own_mod_takes_the_name_typed_for_it(cx: &mut TestAppContext) {
+    let (frame, cx) = &mut open(cx);
+    anew(frame, &[Action::Toggle(Panel::Yours)], cx);
+    let key = RowKey::Skin("Wraith skin".into());
+    let name = |frame: &Entity<Frame>, cx: &mut VisualTestContext| row_of(frame, &key, cx).name;
+    focus("settings-skin-Wraith skin-name", cx);
+    press("enter", cx);
+    assert_eq!(row_of(frame, &key, cx).rename, Some(true));
+    press("ctrl-a", cx);
+    cx.simulate_input("Blue Wraith");
+    settle(cx);
+    press("enter", cx);
+    assert_eq!(name(frame, cx), "Blue Wraith");
+    assert_eq!(row_of(frame, &key, cx).rename, Some(false));
+    // Escape drops what was typed
+    focus("settings-skin-Wraith skin-name", cx);
+    press("enter", cx);
+    press("ctrl-a", cx);
+    cx.simulate_input("Red Wraith");
+    settle(cx);
+    press("escape", cx);
+    assert_eq!(name(frame, cx), "Blue Wraith");
+    assert_eq!(row_of(frame, &key, cx).rename, Some(false));
 }
 
 /// Two rows of one panel with a line that always stands under them: each line is read out.
@@ -113,4 +451,107 @@ fn every_explanation_on_the_network_tab_reaches_a_screen_reader(cx: &mut TestApp
         let read = |node: &Node| node.value() == Some(line.as_str()) || node.label() == Some(line.as_str());
         assert!(tree.nodes.iter().any(|(_, node)| read(node)), "not read: {line}");
     }
+}
+
+/// The eye of a row reads the two pictures the model names for it, from that row's own folder, and no others.
+#[gpui::test]
+fn an_eye_reads_the_pictures_of_its_own_row(cx: &mut TestAppContext) {
+    let (frame, cx) = &mut open(cx);
+    let asked: Arc<Mutex<BTreeSet<String>>> = Arc::default();
+    let heard = asked.clone();
+    cx.update(|_, cx| {
+        let read = move |row: &str, choice: &str| {
+            heard.lock().expect("the list").insert(format!("{row}/{choice}"));
+            None
+        };
+        Album::install(cx, Arc::new(read));
+    });
+    for id in ["light", "low"] {
+        let key = RowKey::Setting(id.to_string());
+        anew(frame, &[Action::Toggle(Panel::Map)], cx);
+        asked.lock().expect("the list").clear();
+        focus(&format!("settings-set-{id}-eye"), cx);
+        press("enter", cx);
+        let sides = row_of(frame, &key, cx).sides.expect("pictures of this row");
+        let right = sides.right.expect("two pictures");
+        let wanted = [format!("{id}/{}", sides.left), format!("{id}/{right}")];
+        assert_eq!(*asked.lock().expect("the list"), BTreeSet::from(wanted), "{id}");
+    }
+}
+
+/// "Recommended" and "in your game now" are marks on a choice: a screen reader gets them as the choice's
+/// description, also after another one is picked.
+#[gpui::test]
+fn a_choice_is_read_with_its_marks(cx: &mut TestAppContext) {
+    let (frame, cx) = &mut open(cx);
+    anew(frame, &[Action::Toggle(Panel::Graphics)], cx);
+    let preset = RowKey::Setting("preset".into());
+    for key in [None, Some("right"), Some("left")] {
+        if let Some(key) = key {
+            focus("settings-set-preset-pick", cx);
+            press(key, cx);
+        }
+        let Control::Choice(choice) = row_of(frame, &preset, cx).control else {
+            panic!("no choices");
+        };
+        let tree = cx.update(|window, _| window.last_a11y_tree_update().cloned().expect("a tree"));
+        let mut marked = 0;
+        for option in &choice.options {
+            let read =
+                tree.nodes.iter().map(|(_, node)| node).find(|node| {
+                    node.role() == Role::RadioButton && node.label() == Some(option.label.as_str())
+                });
+            let read = read.expect("the choice is read");
+            let marks = read.description().unwrap_or_default();
+            assert_eq!(marks, option.described, "{}", option.label);
+            marked += usize::from(!marks.is_empty());
+        }
+        assert!(marked > 0, "no choice is marked: nothing was tried");
+    }
+}
+
+/// "What they do" puts a line under every mod's name, and each takes its room.
+#[gpui::test]
+fn what_they_do_gives_every_mod_its_line(cx: &mut TestAppContext) {
+    let (frame, cx) = &mut open(cx);
+    let opened = [Action::Toggle(Panel::Mods), Action::Group(Group::Fps)];
+    anew(frame, &opened, cx);
+    let tops = |cx: &mut VisualTestContext| -> Vec<f64> {
+        let tree = cx.update(|window, _| window.last_a11y_tree_update().cloned().expect("a tree"));
+        let switches = tree.nodes.iter().filter(|(_, node)| node.role() == Role::Switch);
+        switches
+            .map(|(_, node)| node.bounds().expect("a place").y0)
+            .collect()
+    };
+    let shut = tops(cx);
+    focus("settings-what", cx);
+    press("enter", cx);
+    let open = tops(cx);
+    assert!(shut.len() > 2);
+    let gaps = |tops: &[f64]| tops.windows(2).map(|two| two[1] - two[0]).collect::<Vec<_>>();
+    for (now, was) in gaps(&open).into_iter().zip(gaps(&shut)) {
+        assert!(
+            now > was,
+            "a row without its line: {now} px, {was} without the lines"
+        );
+    }
+}
+
+#[gpui::test]
+fn a_size_of_ones_own_picked_by_the_pointer_puts_the_caret_in_the_width_box(cx: &mut TestAppContext) {
+    let (frame, cx) = &mut open(cx);
+    anew(frame, &[Action::Toggle(Panel::Graphics)], cx);
+    // as a click on the choice does: no key has gone down
+    let custom = Action::Pick {
+        id: "res".into(),
+        value: "custom".into(),
+    };
+    cx.update(|_, cx| frame.update(cx, |frame, cx| frame.act(custom, cx)));
+    settle(cx);
+    cx.simulate_input("1600");
+    press("enter", cx);
+    let Control::Choice(choice) = row_of(frame, &RowKey::Setting("res".into()), cx).control else {
+        panic!("no choices");
+    };
+    assert_eq!(choice.size.expect("the boxes").width, "1600");
 }
