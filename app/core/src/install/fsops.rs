@@ -228,14 +228,27 @@ pub fn settle(path: &Path) -> Result<(), String> {
     if locked {
         mark(path, false).map_err(|e| explain(path, e))?;
     }
-    let done = match fs::File::options().write(true).open(path) {
-        Ok(f) => f.sync_all().map_err(|e| explain(path, e)),
-        Err(_) => Ok(()),
-    };
+    let opened = fs::File::options().write(true).open(path);
+    // back on at once: the open file may still be written to disk, and the flush, the slow part, runs protected
     if locked {
         mark(path, true).map_err(|e| explain(path, e))?;
     }
-    done
+    match opened {
+        Ok(f) => {
+            #[cfg(test)]
+            if let Some(look) = AT_FLUSH.get() {
+                look(path);
+            }
+            f.sync_all().map_err(|e| explain(path, e))
+        }
+        Err(_) => Ok(()),
+    }
+}
+
+#[cfg(test)]
+thread_local! {
+    /// Called right before a file is flushed to the disk, for the test of what holds then.
+    pub(super) static AT_FLUSH: std::cell::Cell<Option<fn(&Path)>> = const { std::cell::Cell::new(None) };
 }
 
 /// `settle` for several files. They wait for the disk together, not one after the other.

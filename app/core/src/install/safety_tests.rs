@@ -1928,3 +1928,24 @@ fn a_file_held_for_a_moment_while_carried_over_stays_write_protected() {
     held.borrow_mut().take();
     assert!(read_only(&target), "after {ran:?}");
 }
+
+/// The flush is the slow part of settling a file, and the program can end or the power can go in it: the file has its
+/// write protection on by then.
+#[test]
+fn a_file_is_write_protected_while_it_is_flushed() {
+    use std::sync::atomic::AtomicBool;
+    static SEEN: AtomicBool = AtomicBool::new(false);
+    let file = std::env::temp_dir().join(format!("dlp-flushed-{}", std::process::id()));
+    std::fs::write(&file, "mine").unwrap();
+    lock(&file);
+    super::fsops::AT_FLUSH.set(Some(|path| {
+        assert!(read_only(path), "flushed with its write protection off");
+        SEEN.store(true, Ordering::Relaxed);
+    }));
+    super::fsops::settle(&file).unwrap();
+    super::fsops::AT_FLUSH.set(None);
+    assert!(SEEN.load(Ordering::Relaxed), "the file was not flushed");
+    assert!(read_only(&file));
+    set_read_only(&file, false).unwrap();
+    std::fs::remove_file(file).unwrap();
+}
