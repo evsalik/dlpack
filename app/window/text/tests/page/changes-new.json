@@ -9,7 +9,7 @@
   ["The unit frames are right again at 4:3.", 0, 211.34, 58, "mid", "13px 400", true],
   ["Particle Pruning", 0, 107.52, 95, "ink", "15px 500", false],
   ["v3", 119.52, 133.53, 96, "mid", "13px 400", false],
-  ["New", 145.53, 171.91, 96, "gold", "13px 500", false],
+  ["New", 145.53, 171.91, 96, "accent", "13px 500", false],
   ["Works with the newest Deadlock update.", 0, 231.14, 117, "mid", "13px 400", true],
   ["Smooth soul orb glow", 0, 146.19, 154, "ink", "15px 500", false],
   ["v2", 158.19, 172.13, 155, "mid", "13px 400", false],

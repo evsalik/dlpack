@@ -828,7 +828,7 @@ impl Frame {
         let panels: Vec<Panel> = shown.iter().map(|tab| tab.panel).collect();
         let tabs = shown.iter().map(|tab| {
             let dot = match (tab.fresh, tab.mine) {
-                (true, _) => Dot::Gold,
+                (true, _) => Dot::New,
                 (false, true) => Dot::Ink,
                 _ => Dot::None,
             };

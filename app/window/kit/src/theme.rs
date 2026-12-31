@@ -16,13 +16,17 @@ pub const INK: u32 = 0xdedede;
 pub const MID: u32 = 0xa0a0a0;
 /// The outline of what is in the game now.
 pub const LINE: u32 = 0x6a6a6a;
-/// Mustard, for the few things that matter most: Install, a switch that is on, what is
-/// recommended, what is new.
-pub const GOLD: u32 = 0xc08f1f;
+/// The accent, for the few things that matter most: Install, the bar while files go into the game, a switch that
+/// is on.
+pub const ACCENT: u32 = 0xc08f1f;
 /// Install under the pointer.
-pub const GOLD_UP: u32 = 0xcf9b24;
-/// Text on mustard.
-pub const ON_GOLD: u32 = 0x161616;
+pub const ACCENT_UP: u32 = 0xcf9b24;
+/// Words on the accent.
+pub const ON_ACCENT: u32 = 0x161616;
+/// The accent as words, lines and dots on the panel: what is recommended, what is new, the FPS an install added.
+pub const ACCENT_INK: u32 = 0xc08f1f;
+/// The word behind a value that is highly not recommended, and nothing else.
+pub const WARNING: u32 = 0xc08f1f;
 /// A switch's knob when off.
 pub const KNOB_OFF: u32 = 0x7c7c7c;
 /// A switch's knob when on, a row's name under the pointer.
@@ -85,7 +89,7 @@ pub fn thinned(mut c: Rgba, share: f32) -> Rgba {
 
 /// Fades a group of things as one, such as a row with its name and its switch.
 ///
-/// GPUI has no opacity for a group: with a see-through knob the gold under it would show. So
+/// GPUI has no opacity for a group: with a see-through knob the accent under it would show. So
 /// shapes that lie on one another are painted solid, mixed towards the flat colour behind the
 /// group, and only text is made see-through.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -145,10 +149,10 @@ mod tests {
         assert_eq!(mix(col(BASE), col(INK), 7.0), col(INK));
         let f = Fade::new(0.5, PANEL);
         // a solid shape stays solid, text gets see-through
-        assert_eq!(f.solid(col(GOLD)).a, 1.0);
+        assert_eq!(f.solid(col(ACCENT)).a, 1.0);
         assert_eq!(f.ink(col(INK)).a, 0.5);
         assert_eq!(f.solid(col_a(WHITE, 0.2)).a, 0.1);
-        assert_eq!(Fade::none().solid(col(GOLD)), col(GOLD));
-        assert_eq!(Fade::new(0.0, PANEL).solid(col(GOLD)), col(PANEL));
+        assert_eq!(Fade::none().solid(col(ACCENT)), col(ACCENT));
+        assert_eq!(Fade::new(0.0, PANEL).solid(col(ACCENT)), col(PANEL));
     }
 }

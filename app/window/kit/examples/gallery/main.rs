@@ -31,9 +31,9 @@ use dlpack_kit::gpui::{
 };
 use dlpack_kit::motion::{ARRIVE_MS, ARRIVE_SLIDE, arrived};
 use dlpack_kit::{
-    BASE, Brush, ChoiceRow, Column, Dot, FILL, Fade, FootLine, GOLD, GOLD_UP, GentlePanel, INK, Key, Kit,
-    KitOptions, Link, Look, MID, Mark, Note, ON_GOLD, PANEL, Plates, SwitchRow, Tab, Tabs, Touch, Type, WELL,
-    col, mix, painted, press_share, ring, root, stop, text, thinned, z, zoom,
+    ACCENT, ACCENT_UP, BASE, Brush, ChoiceRow, Column, Dot, FILL, Fade, FootLine, GentlePanel, INK, Key, Kit,
+    KitOptions, Link, Look, MID, Mark, Note, ON_ACCENT, PANEL, Plates, SwitchRow, Tab, Tabs, Touch, Type,
+    WELL, col, mix, painted, press_share, ring, root, stop, text, thinned, z, zoom,
 };
 use sample::{GROUPS, MODS_TAB, TABS};
 
@@ -232,14 +232,14 @@ impl Plays for Gallery {
 }
 
 impl Gallery {
-    /// The mustard button. A screen draws a button of its own like this: the kit gives the
+    /// The button in the accent. A screen draws a button of its own like this: the kit gives the
     /// press, the ring and the colours.
     fn button(&self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let kit = Kit::of(cx);
         let key = Key::new(&ElementId::from("install"));
         let hover = kit.fade(key, if kit.hovered(key) { 1.0 } else { 0.0 });
         let press = press_share(&kit, key);
-        let gold = mix(col(GOLD), col(GOLD_UP), hover);
+        let accent = mix(col(ACCENT), col(ACCENT_UP), hover);
         // the word shrinks with the box, around the same middle
         let ty = Type::BUTTON.pressed(press);
         let word = kit.width(window, "Install", ty);
@@ -251,9 +251,9 @@ impl Gallery {
             .w(z(128.0))
             .h(z(44.0))
             .track_focus(&focus.handle)
-            .child(painted(move |b: &mut Brush| b.pressed_box(9.0, gold, press)))
+            .child(painted(move |b: &mut Brush| b.pressed_box(9.0, accent, press)))
             .child(
-                text("Install", ty, col(ON_GOLD))
+                text("Install", ty, col(ON_ACCENT))
                     .absolute()
                     .left(z((128.0 - word) / 2.0))
                     .top(z(top)),
@@ -277,7 +277,7 @@ impl Gallery {
             1 => Tab::new(*name)
                 .dot(Dot::Ink)
                 .tip("Something here differs from what is recommended"),
-            _ => Tab::new(*name).dot(Dot::Gold).tip("New since your last install"),
+            _ => Tab::new(*name).dot(Dot::New).tip("New since your last install"),
         });
         let place = |x: f32, y: f32| div().absolute().left(z(x)).top(z(y));
         div()
@@ -452,7 +452,7 @@ impl Render for Gallery {
                         .tabs(
                             GROUPS
                                 .iter()
-                                .map(|g| Tab::new(g.title).dot(if g.fresh { Dot::Gold } else { Dot::None })),
+                                .map(|g| Tab::new(g.title).dot(if g.fresh { Dot::New } else { Dot::None })),
                         )
                         .open(Some(group))
                         .rule(-PAD, WIDTH)

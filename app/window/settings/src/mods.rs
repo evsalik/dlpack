@@ -61,7 +61,7 @@ pub fn bar(view: &GroupsBar, send: &Send) -> AnyElement {
 }
 
 fn tab(view: &GroupTab) -> Tab {
-    let tab = Tab::new(view.label.clone()).dot(if view.fresh { Dot::Gold } else { Dot::None });
+    let tab = Tab::new(view.label.clone()).dot(if view.fresh { Dot::New } else { Dot::None });
     if view.tip.is_empty() {
         tab
     } else {

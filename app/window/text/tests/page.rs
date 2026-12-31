@@ -7,7 +7,7 @@
 use std::collections::HashMap;
 
 use dlpack_kit::{ARCHIVO_400, ARCHIVO_500, ARCHIVO_600, Type};
-use dlpack_model::flow::{Block, Piece, Say, SayKind, TextPanel};
+use dlpack_model::flow::{Block, NewsView, Piece, Say, SayKind, TextPanel};
 use dlpack_text::{Ink, Measure, lay_out};
 use harfrust::{FontRef, ShaperData, UnicodeBuffer};
 
@@ -80,7 +80,8 @@ fn check(name: &str, json: &str) {
             let colour = match r.style.ink {
                 Ink::Ink => "ink",
                 Ink::Mid | Ink::Past => "mid",
-                Ink::Gold => "gold",
+                Ink::Accent => "accent",
+                Ink::Warning => "warning",
             };
             // the page let links in a list be selected with the text around them, but not with the pointer
             let same = colour == ink
@@ -147,6 +148,33 @@ fn what_steams_check_does_is_grey() {
     };
     assert_eq!(ink(vec![Piece::text("Steam is checking now."), line()]), Ink::Mid);
     assert_eq!(ink(vec![line()]), Ink::Ink);
+}
+
+/// The word that warns never looks like "New".
+#[test]
+fn the_word_that_warns_has_an_ink_of_its_own() {
+    let words = |block: Block, ink: Ink| -> Vec<String> {
+        let runs = lay_out(&Fonts::new(), &[block]).runs;
+        runs.into_iter()
+            .filter(|r| r.style.ink == ink)
+            .map(|r| r.words)
+            .collect()
+    };
+    let value = vec![
+        Piece::strong("3500"),
+        Piece::Warn("Barely playable".into()),
+        Piece::text("behind it"),
+    ];
+    let line = Block::Say(Say::new("Draw distance", value));
+    let news = Block::News(NewsView {
+        name: "HUD++".into(),
+        new: true,
+        ..NewsView::default()
+    });
+    assert_eq!(words(line.clone(), Ink::Warning), ["Barely playable"]);
+    assert!(words(line, Ink::Accent).is_empty());
+    assert_eq!(words(news.clone(), Ink::Accent), ["New"]);
+    assert!(words(news, Ink::Warning).is_empty());
 }
 
 macro_rules! pages {

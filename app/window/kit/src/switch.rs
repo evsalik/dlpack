@@ -15,7 +15,8 @@ use crate::scale::{Place, Placed, spot, tall, z};
 use crate::state::{Key, Kit};
 use crate::text::{Type, text};
 use crate::theme::{
-    Fade, GOLD, GREY, INK, KNOB_OFF, LIGHT_HOVER, LIGHT_PRESSED, MID, WELL, WHITE, col, col_a, mix, thinned,
+    ACCENT, ACCENT_INK, Fade, GREY, INK, KNOB_OFF, LIGHT_HOVER, LIGHT_PRESSED, MID, WELL, WHITE, col, col_a,
+    mix, thinned,
 };
 
 const ON: u64 = 0x5701;
@@ -24,7 +25,7 @@ const LIGHT: u64 = 0x5703;
 const PRESSED: u64 = 0x5704;
 const NOTES: u64 = 0x5710;
 
-/// The switch alone, 34 x 20: a mustard track with a white knob when on. The knob stretches
+/// The switch alone, 34 x 20: a track in the accent with a white knob when on. The knob stretches
 /// the way it will go while it is held, travels with a leading edge and settles with a small
 /// bounce. It only shows; the row around it is the button.
 #[derive(IntoElement)]
@@ -93,7 +94,7 @@ impl RenderOnce for Switch {
                 e.press(start, want.0, want.1, on);
             }
         });
-        let track = fade.solid(mix(col(WELL), col(GOLD), share));
+        let track = fade.solid(mix(col(WELL), col(ACCENT), share));
         let knob = fade.solid(mix(col(KNOB_OFF), col(WHITE), share));
         div()
             .relative()
@@ -111,7 +112,7 @@ impl RenderOnce for Switch {
 #[derive(Clone, Debug, PartialEq)]
 pub struct Note {
     pub text: SharedString,
-    /// "New": mustard and a little heavier.
+    /// "New": in the accent and a little heavier.
     pub strong: bool,
     /// Darker than a plain note: "stock", which is to be found and not to be noticed.
     pub dim: bool,
@@ -140,12 +141,12 @@ impl Note {
     /// The colour of its words.
     pub(crate) fn colour(&self) -> u32 {
         match (self.strong, self.dim) {
-            (true, _) => GOLD,
+            (true, _) => ACCENT_INK,
             (_, true) => GREY,
             _ => MID,
         }
     }
-    /// The mustard "New".
+    /// "New", in the accent.
     pub fn strong(text: impl Into<SharedString>) -> Self {
         Self {
             text: text.into(),

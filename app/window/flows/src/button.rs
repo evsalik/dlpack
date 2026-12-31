@@ -8,8 +8,8 @@ use dlpack_kit::gpui::{
 };
 use dlpack_kit::motion::{Bez, FADE_MS, WORD_MS, WORD_RISE, arrived};
 use dlpack_kit::{
-    Brush, FILL, GOLD, GOLD_UP, GREY, INK, Key, Kit, ON_GOLD, Place, Reader, Touch, Type, WHITE, col, col_a,
-    mix, painted, press_share, ring, stop, text, thinned, z,
+    ACCENT, ACCENT_UP, Brush, FILL, GREY, INK, Key, Kit, ON_ACCENT, Place, Reader, Touch, Type, WHITE, col,
+    col_a, mix, painted, press_share, ring, stop, text, thinned, z,
 };
 use dlpack_model::Action;
 use dlpack_model::flow::{Act, ButtonView, MainView, State};
@@ -34,12 +34,12 @@ const ON_ITS_WAY: u32 = 0x5e5e5e;
 /// The grey button under the pointer.
 const FILL_UP: u32 = 0x444444;
 
-/// The colours of the button. Mustard is for what goes into the game, grey for everything else.
+/// The colours of the button. The accent is for what goes into the game, grey for everything else.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Scheme {
     /// "Install", "Try again", "Choose folder".
-    Gold,
-    /// Files go into the game: the bar is mustard.
+    Accent,
+    /// Files go into the game: the bar is in the accent.
     Writing,
     /// Files are still on their way to this PC, something waits, or an undo or a removal runs.
     Quiet,
@@ -56,19 +56,19 @@ impl Scheme {
             State::Installing if main.waits || main.back => Scheme::Quiet,
             State::Installing => Scheme::Writing,
             // the question before an install, once nothing risky is left in it
-            State::Ask if main.button.gold => Scheme::Gold,
+            State::Ask if main.button.gold => Scheme::Accent,
             State::Done | State::Ask | State::Went | State::Nope => Scheme::Grey,
             State::Ready if main.button.spent => Scheme::Spent,
             State::Ready if main.button.again => Scheme::Grey,
-            State::Ready | State::Nonet | State::Lost | State::Failed => Scheme::Gold,
+            State::Ready | State::Nonet | State::Lost | State::Failed => Scheme::Accent,
         }
     }
 
     /// At rest, under the pointer, the word, the bar.
     fn colours(self) -> (u32, u32, u32, u32) {
         match self {
-            Scheme::Gold => (GOLD, GOLD_UP, ON_GOLD, GOLD),
-            Scheme::Writing => (BEHIND, BEHIND, ON_GOLD, GOLD),
+            Scheme::Accent => (ACCENT, ACCENT_UP, ON_ACCENT, ACCENT),
+            Scheme::Writing => (BEHIND, BEHIND, ON_ACCENT, ACCENT),
             Scheme::Quiet => (FILL, FILL, INK, ON_ITS_WAY),
             Scheme::Grey => (FILL, FILL_UP, INK, ON_ITS_WAY),
             Scheme::Spent => (FILL, FILL, GREY, ON_ITS_WAY),
@@ -263,9 +263,9 @@ mod tests {
     }
 
     #[test]
-    fn mustard_is_only_for_what_goes_into_the_game() {
+    fn the_accent_is_only_for_what_goes_into_the_game() {
         for state in [State::Ready, State::Nonet, State::Lost, State::Failed] {
-            assert_eq!(Scheme::of(&main(state)), Scheme::Gold, "{state:?}");
+            assert_eq!(Scheme::of(&main(state)), Scheme::Accent, "{state:?}");
         }
         for state in [State::Done, State::Ask, State::Went, State::Nope] {
             assert_eq!(Scheme::of(&main(state)), Scheme::Grey, "{state:?}");
@@ -273,7 +273,7 @@ mod tests {
         // what the question before an install does goes into the game
         let mut asked = main(State::Ask);
         asked.button.gold = true;
-        assert_eq!(Scheme::of(&asked), Scheme::Gold);
+        assert_eq!(Scheme::of(&asked), Scheme::Accent);
         assert_eq!(Scheme::of(&main(State::Installing)), Scheme::Writing);
         assert_eq!(Scheme::of(&main(State::Getting)), Scheme::Quiet);
         let waits = MainView {

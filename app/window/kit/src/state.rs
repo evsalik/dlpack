@@ -497,7 +497,7 @@ impl Kit {
         self.tween(key, f32::from(u8::from(on)), ms, Bez::EASE, false)
     }
 
-    /// [`Kit::fade`] for what changes at once after a key: a switch's gold, a dot, a choice.
+    /// [`Kit::fade`] for what changes at once after a key: a switch's track, a dot, a choice.
     pub fn fade_keys(&self, key: Key, to: f32) -> f32 {
         let keys = self.keys();
         self.tween(key, to, FADE_MS, Bez::EASE, keys)
