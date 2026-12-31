@@ -24,8 +24,9 @@ Then, from the repository:
 It builds what it needs first (`app/window/target/fuzz`). On GitHub the same runs as "random tester" (Actions) when a
 release raises the version, and by hand with the switch `long`.
 
-`--release` runs the same things every time: the written cases, every control on every screen reached by the ways of
-`cases.py`, and random runs with fixed numbers. `--long` adds more PCs, many more numbers and every way in Russian.
+`--release` runs the same things every time: the written cases (one switches on all the pack has and installs it),
+every control on every screen reached by the ways of `cases.py` (a screen that can't be reached is a fault), and random
+runs with fixed numbers. `--long` adds more PCs, many more numbers and every way in Russian.
 
 ## What must always be true
 
@@ -36,6 +37,8 @@ release raises the version, and by hand with the switch `long`.
 - After an install, the game holds what was picked. After an undo or a removal, it holds what it held before, file for
   file; a change that was cut off is never left halfway.
 - Nothing is left in the temp folder or beside a file.
+- After a restart with the game as it was, what was set and not installed is still set, and the names given to own mods
+  are still there.
 - The question before a marked value comes when such a value would newly go in, and only then.
 
 ## A fault
