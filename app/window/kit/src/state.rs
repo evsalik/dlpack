@@ -116,6 +116,8 @@ struct State {
     seed: Option<(Key, SharedString)>,
     root_focus: Option<FocusHandle>,
     rings: Rings,
+    /// The text of the picture being drawn, noted for the screen walk (`boxes.rs`).
+    texts: Vec<crate::TextBox>,
     walked: Walked,
 }
 
@@ -173,6 +175,7 @@ impl State {
     fn new(clock: Clock) -> Self {
         Self {
             clock,
+            texts: Vec::new(),
             keys: false,
             walk: false,
             acted_at: -1000.0,
@@ -344,6 +347,7 @@ impl Kit {
         s.forget_gone();
         s.drawn_at = now;
         s.walked.next_picture();
+        s.texts.clear();
         s.rings = Rings {
             last: s.rings.now.take(),
             ..Rings::default()
@@ -869,6 +873,15 @@ impl Kit {
     /// has the focus in view. The first picture with the ring at another stop asks for one more.
     pub fn ring_drawn(&self) -> Option<(Key, Bounds<Pixels>)> {
         self.0.borrow().rings.last
+    }
+
+    pub(crate) fn note_text(&self, text: crate::TextBox) {
+        self.0.borrow_mut().texts.push(text);
+    }
+
+    /// The text of the last picture, if it is watched ([`crate::watch_text`]).
+    pub fn text_boxes(&self) -> Vec<crate::TextBox> {
+        self.0.borrow().texts.clone()
     }
 
     /// The stop `key` shows the ring in this picture.
