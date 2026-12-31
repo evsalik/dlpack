@@ -266,6 +266,8 @@ class Play:
                 self.question = self.asking
             elif state == 'installing':
                 self.running = self.question if confirmed else 'install'
+            # noted as it is heard: a window closed by its own button right after an install is not looked at in between
+            self.wrote = self.wrote or state == 'installing'
             self.states.append(state)
             self.seen[f'state {state}'] += 1
         for ask in answer.get('asks') or ():
@@ -1492,7 +1494,6 @@ sleep 2
         states, self.states = self.states, self.states[-1:]
         state = self.last['main']['state']
         went = 'installing' in states and state not in BUSY
-        self.wrote = self.wrote or 'installing' in states
         if not went:
             if now != self.expected and state not in BUSY:
                 self.report(Fault('files', 'files of the game changed without an install: ' + '; '.join(pcs.differences(self.expected, now))))
