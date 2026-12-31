@@ -61,6 +61,19 @@ enum Checks {
     Running,
 }
 
+/// What somebody does to an open pull request's branch on GitHub.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum ByHand {
+    /// A commit of their own.
+    Commit,
+    /// "Update branch": main merged into it.
+    Update,
+    /// "Update with rebase": its commits made again on main.
+    Rebase,
+}
+
+const BY_HAND: [ByHand; 3] = [ByHand::Commit, ByHand::Update, ByHand::Rebase];
+
 struct FakeHub {
     /// The bare repository, and a clone of it that does the merging.
     remote: PathBuf,
@@ -87,6 +100,8 @@ struct FakeHub {
     squash: Cell<bool>,
     /// GitHub answers no look at a pull request.
     silent: Cell<bool>,
+    /// Somebody does this to the pull request and squash merges it, just before the next look at it.
+    by_hand: Cell<Option<ByHand>>,
 }
 
 impl FakeHub {
@@ -117,8 +132,36 @@ impl FakeHub {
             self.on(&["merge", "-q", "--no-ff", "--no-edit", &theirs]);
         }
         self.on(&["push", "-q", "origin", "main"]);
+        // GitHub keeps the commit a pull request was merged at under this name
+        git(&self.remote, &["update-ref", &format!("refs/pull/{number}/head"), &head]);
         self.prs.borrow_mut()[number as usize - 1].1 = State::Merged;
         self.merged.borrow_mut().insert(number, head);
+    }
+
+    /// Somebody changes an open pull request's branch on GitHub, then presses "Squash and merge".
+    fn squash_after(&self, number: u64, by_hand: ByHand) {
+        let branch = self.branch(number);
+        let commit = |path: &str| {
+            std::fs::write(self.merger.join(path), "by hand\n").unwrap();
+            self.on(&["add", "-A"]);
+            self.on(&["commit", "-qm", path]);
+        };
+        self.on(&["fetch", "-q", "origin"]);
+        if by_hand != ByHand::Commit {
+            // "Update branch" is offered once main has moved on
+            self.on(&["checkout", "-q", "-B", "main", "origin/main"]);
+            commit("elsewhere.txt");
+            self.on(&["push", "-q", "origin", "main"]);
+        }
+        self.on(&["checkout", "-q", "-B", "work", &format!("origin/{branch}")]);
+        match by_hand {
+            ByHand::Commit => commit("notes.txt"),
+            ByHand::Update => drop(self.on(&["merge", "-q", "--no-edit", "main"])),
+            ByHand::Rebase => drop(self.on(&["rebase", "-q", "main"])),
+        }
+        self.on(&["push", "-q", "--force", "origin", &format!("work:{branch}")]);
+        self.squash.set(true);
+        self.merge(number);
     }
 }
 
@@ -156,6 +199,11 @@ impl Hub for FakeHub {
     fn status(&self, number: u64) -> Result<Status, String> {
         if self.silent.get() {
             return Err("no answer".into());
+        }
+        if self.prs.borrow()[number as usize - 1].1 == State::Open
+            && let Some(by_hand) = self.by_hand.take()
+        {
+            self.squash_after(number, by_hand);
         }
         let branch = self.branch(number);
         let state = self.prs.borrow()[number as usize - 1].1;
@@ -295,6 +343,7 @@ impl Repo {
             pressed: Cell::new(false),
             squash: Cell::new(false),
             silent: Cell::new(false),
+            by_hand: Cell::new(None),
         };
         Repo {
             git: tools,
@@ -826,19 +875,24 @@ fn merged_under_its_feet(name: &str) -> (Repo, Job) {
 
 #[test]
 fn merged_before_the_new_file_arrived_is_not_live() {
-    let (repo, better) = merged_under_its_feet("pressed");
-    let said = repo.publish(&better).unwrap_err();
-    assert!(
-        said.contains("The mod is NOT live") && said.contains("same command"),
-        "{said}"
-    );
-    assert_eq!(repo.on_main("pak01_dir.vpk"), vpk(b"a first orb").len());
+    for squash in [false, true] {
+        let (repo, better) = merged_under_its_feet(&format!("pressed, {squash}"));
+        repo.hub.squash.set(squash);
+        let said = repo.publish(&better).unwrap_err();
+        assert!(
+            said.contains("The mod is NOT live") && said.contains("same command"),
+            "{said}"
+        );
+        assert_eq!(repo.on_main("pak01_dir.vpk"), vpk(b"a first orb").len());
 
-    repo.publish(&better).unwrap();
-    assert_eq!(repo.on_main("pak01_dir.vpk"), vpk(b"a better orb, longer").len());
-    assert_eq!(repo.hub.prs.borrow().len(), 2);
-    repo.in_order();
-    repo.no_branches_left();
+        repo.publish(&better).unwrap();
+        assert_eq!(repo.on_main("pak01_dir.vpk"), vpk(b"a better orb, longer").len());
+        assert_eq!(repo.hub.prs.borrow().len(), 2);
+        if !squash {
+            repo.in_order();
+        }
+        repo.no_branches_left();
+    }
 }
 
 #[test]
@@ -881,6 +935,35 @@ fn squashed_after_main_had_moved_is_live_all_the_same() {
     assert_eq!(repo.on_main("pak01_dir.vpk"), vpk(b"a new orb").len());
     assert_eq!(repo.hub.prs.borrow().len(), 1);
     repo.no_branches_left();
+}
+
+/// Squashed, main holds none of the commits dlp-ship pushed, and the pull request was at another one.
+#[test]
+fn changed_by_hand_and_squashed_while_waiting_is_live() {
+    for by_hand in BY_HAND {
+        let repo = Repo::new(&format!("waiting, {by_hand:?}"));
+        repo.hub.by_hand.set(Some(by_hand));
+        let done = repo.publish(&repo.mod_job("Orbs", b"a new orb"));
+        assert_eq!(done, Ok(2), "{by_hand:?}");
+        assert_eq!(repo.on_main("pak01_dir.vpk"), vpk(b"a new orb").len());
+        assert_eq!(repo.hub.prs.borrow().len(), 1);
+        repo.no_branches_left();
+    }
+}
+
+#[test]
+fn changed_by_hand_and_squashed_while_nothing_waited_is_live() {
+    for by_hand in BY_HAND {
+        let repo = Repo::new(&format!("not waiting, {by_hand:?}"));
+        let job = repo.mod_job("Orbs", b"a new orb");
+        repo.hub.checks.set(Checks::Running);
+        repo.publish(&job).unwrap_err();
+        repo.hub.squash_after(1, by_hand);
+        assert_eq!(repo.publish(&job), Ok(2), "{by_hand:?}");
+        assert_eq!(repo.on_main("pak01_dir.vpk"), vpk(b"a new orb").len());
+        assert_eq!(repo.hub.prs.borrow().len(), 1);
+        repo.no_branches_left();
+    }
 }
 
 /// "Update with rebase" on GitHub: the same change under another commit.

@@ -311,17 +311,25 @@ fn forget(git: &Git, branch: &str) {
     git.yes(&["branch", "-q", "-D", branch]);
 }
 
-/// Whether GitHub merged one of these commits. It says "merged" just as well of a pull request that someone merged
-/// before a push had reached it.
-fn merged_with(git: &Git, ours: &[String], head: &str) -> Result<bool, String> {
-    // squashed or rebased on GitHub, main holds none of the branch's commits: only the head still names one
+/// Whether GitHub merged what one of these commits holds. It says "merged" just as well of a pull request that
+/// someone merged before a push had reached it. `head` is the commit pull request `number` was merged at.
+fn merged_with(git: &Git, number: u64, ours: &[String], head: &str) -> Result<bool, String> {
     if ours.iter().any(|c| c == head) {
         return Ok(true);
     }
-    git.run(&["fetch", "-q", "origin", "main"])?;
-    Ok(ours
-        .iter()
-        .any(|c| git.yes(&["merge-base", "--is-ancestor", c, "origin/main"])))
+    // squashed on GitHub, main holds none of the branch's commits. The one the pull request was merged at still
+    // does, if somebody only added to the branch there
+    let pull = format!("refs/pull/{number}/head");
+    git.run(&["fetch", "-q", "origin", "main", &pull])?;
+    Ok(ours.iter().any(|c| {
+        ["origin/main", head]
+            .iter()
+            .any(|at| git.yes(&["merge-base", "--is-ancestor", c, at]))
+            // "Update with rebase" on GitHub gives the same change a new commit
+            || git
+                .run(&["cherry", head, c, &format!("{c}^")])
+                .is_ok_and(|said| said.starts_with('-'))
+    }))
 }
 
 /// GitHub has merged it: the folder is brought up to date.
@@ -440,7 +448,7 @@ fn wait(at: &Waiting) -> Result<(), Stop> {
         at.hub.pause();
         match at.hub.status(at.number) {
             Err(e) => println!("  GitHub did not answer: {e}"),
-            Ok(s) if s.state == State::Merged => match merged_with(at.git, &ours, &s.head) {
+            Ok(s) if s.state == State::Merged => match merged_with(at.git, at.number, &ours, &s.head) {
                 Ok(true) => return Ok(()),
                 Ok(false) => return Err(Stop::Without),
                 Err(e) => println!("  {e}"),
@@ -660,7 +668,7 @@ pub fn ship(git: &Git, what: &What, hub: &dyn Hub) -> Result<Index, String> {
     if let Some(done) = pr.as_ref().filter(|p| same && p.state == State::Merged) {
         let ours: Vec<String> = note.iter().map(|n| n.pushed.clone()).collect();
         let head = hub.status(done.number).map_err(nothing)?.head;
-        if merged_with(git, &ours, &head).map_err(nothing)? {
+        if merged_with(git, done.number, &ours, &head).map_err(nothing)? {
             return landed(git, what, &branch, &found);
         }
     }
