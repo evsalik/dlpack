@@ -716,7 +716,7 @@ fn done_now(model: &Model) -> Vec<Block> {
     });
     if s.has("Flat HP bars") {
         out.push(said_once(
-            t("Start Deadlock as usual. A large HP number over every hero shows that it works.").to_string(),
+            t("Start Deadlock as usual. An HP number over every enemy hero shows that it works.").to_string(),
         ));
     }
     let more = world.gain.as_ref().is_some_and(gain::more);

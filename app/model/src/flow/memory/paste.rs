@@ -7,7 +7,7 @@ use crate::action::{Effect, Focus};
 use crate::flow::say::{capital, low};
 use crate::flow::{Block, Copied, Link, Piece, Say, SayKind, State, build};
 use crate::model::Model;
-use crate::pack::Pack;
+use crate::pack::{Pack, Rec};
 use crate::picks::Picks;
 use crate::view::Panel;
 use dlpack_setup_code::{self as code, Code, Problem};
@@ -159,7 +159,27 @@ fn renamed(pack: &Pack, code: &Code) -> Code {
             }
         }
     }
+    was_a_switch(pack, &mut code);
     code
+}
+
+/// A code from before the pack made a mod's switch a row of choices says only on or off. On is what the switch
+/// installed, the choice the pack recommends.
+fn was_a_switch(pack: &Pack, code: &mut Code) {
+    for d in &pack.settings {
+        let (Some(name), Rec::Is(on)) = (d.mod_name.as_deref().filter(|n| !n.is_empty()), &d.rec) else {
+            continue;
+        };
+        let (mod_, row) = (code::name_of(name), code::name_of(&d.id));
+        let Some(i) = code.mods.iter().position(|(hash, _)| *hash == mod_) else {
+            continue;
+        };
+        let (_, was_on) = code.mods.remove(i);
+        if !code.rows.iter().any(|(hash, _)| *hash == row) {
+            let pick = if was_on { on.to_string() } else { "off".into() };
+            code.rows.push((row, code::value_of(&pick)));
+        }
+    }
 }
 
 pub(crate) fn copy_setup(model: &mut Model, fx: &mut Vec<Effect>) {
