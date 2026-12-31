@@ -57,6 +57,16 @@ Flat HP bars	Плоские полоски HP
 Flat bars, yellow for enemies, with a large HP number.	Плоские полоски, у врагов жёлтые, с крупным числом HP.
 jcStani's flat health bars for heroes, yellow for enemies, with a large HP number. Names, stamina pips, the kill streak flame and the Assassinate text are left out, so there is less over each head. Troopers and bosses keep the game's own bars.	Плоские полоски здоровья героев от jcStani, у врагов жёлтые, с крупным числом HP. Имена, деления стамины, пламя серии убийств и надпись «Контрольный выстрел» убраны, так что над головами меньше лишнего. У крипов и боссов остаются обычные полоски игры.
 DeadlockPack test, build 6959: no difference that can be measured (margin 1.1%).	Замер DeadlockPack, сборка 6959: заметной разницы нет (погрешность 1,1%).
+Health bars	Полоски HP
+The bars over heroes: the game's own, slim or big.	Полоски над героями: как в игре, тонкие или крупные.
+The health bars over heroes, in three looks. Slim and Big are jcStani's flat bars, yellow for enemies and with their HP in numbers at all times. Troopers, bosses and your own health stay as they are.	Полоски здоровья над героями, три вида на выбор. Тонкие и крупные: плоские полоски от jcStani, у врагов жёлтые и всегда с числом HP. У крипов, боссов и вас самих здоровье показано как обычно.
+The bars over heroes, in three looks.	Полоски над героями, три вида на выбор.
+Red for enemies. The number shows only while you hit.	У врагов красные. Число HP видно, только пока вы попадаете.
+Slim	Тонкие
+A thin bar with a small number. Says CRITICAL when an enemy is nearly dead.	Тонкая полоска с небольшим числом HP. Когда враг почти мёртв, под ней появляется надпись.
+Big	Крупные
+The biggest number, always there. An open eye means the ult is ready.	Самое крупное число HP, видно всегда. Открытый глаз значит, что ульта готова.
+Now a choice of three: the game's own, slim or big. Big is the bar it was.	Теперь три вида на выбор: как в игре, тонкие или крупные. Крупные: те же полоски, что и раньше.
 
 # Alive counter
 Alive counter (R6 style)	Счётчик живых
@@ -132,6 +142,7 @@ With low detail settings like this pack's, the lights on the Sinner's Sacrifice 
 Lights only; no FPS change (checked by the pack author).	Затронут только свет; на FPS не влияет (проверено автором пака).
 
 # Particle Pruning
+Venator's grenade shows its smoke trail again	У гранаты Venator снова виден дымный след
 Particle Pruning	Урезанные частицы
 Warnings stay; glow, smoke and sparks go.	Предупреждения остаются; свечение, дым и искры убраны.
 CompLock's lighter effects: abilities, items and explosions keep their shapes and warnings, but lose glow, smoke, sparks and flashes. The map loses fog, steam and street light glow. Tracers and hits are the game's own, without blood and debris on heroes.	Облегчённые эффекты от CompLock: у способностей, предметов и взрывов остаются формы и предупреждения, но убраны свечение, дым, искры и вспышки. На карте убраны туман, пар и свечение фонарей. Трассеры и попадания как в игре, без крови и обломков на героях.

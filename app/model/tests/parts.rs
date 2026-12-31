@@ -19,6 +19,24 @@ fn model(change: impl Fn(&mut Value)) -> Model {
     model
 }
 
+#[test]
+fn the_word_about_an_old_sol_stands_only_while_sol_is_picked() {
+    let mut m = model(|s| s["solStale"] = json!(true));
+    m.apply(Action::Toggle(Panel::Map));
+    let shown = |m: &Model| {
+        rows(m)
+            .rows
+            .into_iter()
+            .find(|r| r.key == RowKey::SolNote)
+            .unwrap()
+            .shown
+    };
+    m.apply(pick("light", "game"));
+    assert!(!shown(&m));
+    m.apply(pick("light", "sol"));
+    assert!(shown(&m));
+}
+
 fn graphics() -> Model {
     let mut m = model(|_| {});
     m.apply(Action::Toggle(Panel::Graphics));

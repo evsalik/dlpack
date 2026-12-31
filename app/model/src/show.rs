@@ -526,7 +526,9 @@ impl Model {
             notes.push(note(NoteKind::New, t("New")));
         }
         if !can && let Some(needs) = d.needs.as_deref().and_then(|n| p.by(n)) {
-            notes.push(note(NoteKind::Needs, tf!("needs {name}", name = t(&needs.name))));
+            // some names are said shorter here: beside a row's own name there is not much room
+            let name = tc("needs", &needs.name);
+            notes.push(note(NoteKind::Needs, tf!("needs {name}", name = name)));
         }
         if switch {
             if p.changed(s, id) {

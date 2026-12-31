@@ -694,6 +694,11 @@ pub(crate) mod tests {
         );
         assert_eq!(read_entry(&p, "missing.txt", 64), Ok(None));
         assert_eq!(read_entry(&p, "addoninfo.txt", 5), Ok(None), "too long");
+        assert_eq!(
+            read_entry(&p, "addoninfo.txt", 12),
+            Ok(Some(body.clone())),
+            "just not too long"
+        );
         let at = bytes.windows(9).position(|w| w == &body[3..]).unwrap();
         bytes[at] ^= 1;
         std::fs::write(&p, &bytes).unwrap();
@@ -758,5 +763,249 @@ pub(crate) mod tests {
         // no MD5 block unless the source had one
         let plain = filter_bytes(&add, "a", &[], None).unwrap();
         assert_eq!(plain.data, add.to_vec());
+    }
+
+    /// A mod whose entries are all in the list itself: the file ends where the list ends.
+    #[test]
+    fn a_list_with_nothing_behind_it_is_not_cut_off() {
+        let mut bytes = make(1, false, &[("txt", " ", "a", b"all of it", b"")]);
+        let at = bytes.windows(2).position(|w| w == b"a\0").unwrap() + 2;
+        bytes[at..at + 4].copy_from_slice(&crc32fast::hash(b"all of it").to_le_bytes());
+        let p = temp("nothing-behind", &bytes);
+        assert_eq!(read(&p, None).unwrap().keys().collect::<Vec<_>>(), ["a.txt"]);
+        assert_eq!(read_entry(&p, "a.txt", 64), Ok(Some(b"all of it".to_vec())));
+        // in a numbered part that is not there, but with no byte to fetch from it
+        bytes[at + 6..at + 8].copy_from_slice(&5u16.to_le_bytes());
+        std::fs::write(&p, &bytes).unwrap();
+        assert_eq!(read_entry(&p, "a.txt", 64), Ok(Some(b"all of it".to_vec())));
+        bytes.pop();
+        std::fs::write(&p, &bytes).unwrap();
+        assert!(read(&p, None).unwrap_err().ends_with("the file list is cut off"));
+        assert!(
+            read_entry(&p, "a.txt", 64)
+                .unwrap_err()
+                .ends_with("the file list is cut off")
+        );
+        // the list ends in the middle of the entry's own figures
+        let mut short = make(1, false, &[("txt", " ", "a", b"all of it", b"")]);
+        let inside = (at - 12 + 5) as u32;
+        short[8..12].copy_from_slice(&inside.to_le_bytes());
+        std::fs::write(&p, &short).unwrap();
+        assert!(read(&p, None).unwrap_err().ends_with("the file list is cut off"));
+        std::fs::remove_file(p).unwrap();
+    }
+
+    #[test]
+    fn a_file_too_short_or_of_another_kind_is_not_a_vpk() {
+        for other in [&b"x"[..], b"", b"nonsense that is longer than a header"] {
+            let said = filter_bytes(other, "a", &[], None).map(|f| f.dropped);
+            assert_eq!(said, Err("a is not a VPK file".to_string()), "{other:?}");
+            assert!(!is_whole(other), "{other:?}");
+            let p = temp("other-kind", other);
+            assert!(
+                read_entry(&p, "a.txt", 64)
+                    .unwrap_err()
+                    .ends_with("is not a VPK file"),
+                "{other:?}"
+            );
+            std::fs::remove_file(p).unwrap();
+        }
+        // a file with a list and no data of its own is a whole mod; one that lost the end of its list is not
+        let listed = make(1, false, &[("txt", " ", "a", b"all of it", b"")]);
+        assert!(is_whole(&listed));
+        assert!(!is_whole(&listed[..listed.len() - 1]));
+        // a version 2 file without sums stays without them
+        let bare = make(2, false, &[("txt", "d", "a", b"", b"data")]);
+        assert_eq!(
+            filter_bytes(&bare, "a", &[], None).unwrap().data.len(),
+            bare.len()
+        );
+    }
+
+    /// Is a mod with a wrong checksum still whole? Only if no whole block of its data came back as zeros: a mod that
+    /// is called half is taken out of the game.
+    #[test]
+    fn only_zeros_where_the_data_should_be_make_a_file_with_a_wrong_sum_half_one() {
+        let one = |len: usize| make(1, false, &[("vmat", "d", "a", b"", &vec![7u8; len])]);
+        let data_from = one(0).len();
+        // the data ends where the second block ends
+        let ends_at_a_block = one(2 * BLOCK - data_from);
+        assert_eq!(ends_at_a_block.len(), 2 * BLOCK);
+        let wrong_sum = |mut bytes: Vec<u8>| {
+            bytes[data_from] ^= 1;
+            bytes
+        };
+        let zeros_behind = |mut bytes: Vec<u8>, many: usize| {
+            bytes.resize(bytes.len() + many, 0);
+            bytes
+        };
+        assert!(is_whole(&ends_at_a_block));
+        assert!(
+            is_whole(&wrong_sum(ends_at_a_block.clone())),
+            "some tools write wrong sums"
+        );
+        assert!(
+            is_whole(&zeros_behind(wrong_sum(ends_at_a_block.clone()), BLOCK)),
+            "zeros behind the data"
+        );
+        let shorter = one(2 * BLOCK - data_from - 100);
+        assert!(
+            is_whole(&zeros_behind(wrong_sum(shorter), 100 + 2 * BLOCK)),
+            "zeros further back"
+        );
+
+        // the second block never reached the disk
+        let mut half = ends_at_a_block.clone();
+        half[BLOCK..].fill(0);
+        assert!(!is_whole(&half));
+        // the last block of the data too, with more of the file behind it
+        assert!(!is_whole(&zeros_behind(half, BLOCK)));
+        // zeros that the list's sum agrees with are what the mod holds
+        let empty_texture = make(1, false, &[("vmat", "d", "a", b"", &[0u8; 3 * BLOCK])]);
+        assert!(is_whole(&empty_texture));
+        // the bytes kept in the list count in the sum too
+        let mut kept = make(1, false, &[("vmat", "d", "a", b"head", &[0u8; 3 * BLOCK])]);
+        let names = b"vmat\0d\0a\0";
+        let at = kept.windows(names.len()).position(|w| w == names).unwrap() + names.len();
+        let whole = [&b"head"[..], &[0u8; 3 * BLOCK]].concat();
+        kept[at..at + 4].copy_from_slice(&crc32fast::hash(&whole).to_le_bytes());
+        assert!(is_whole(&kept));
+    }
+
+    /// Project Sol's colours: the new data goes to the end of the map's file and its entry points there.
+    #[test]
+    fn a_patched_map_holds_the_new_data_and_can_be_put_back() {
+        let map = make(
+            1,
+            false,
+            &[
+                ("vmat", "m", "floor", b"", b"old floor"),
+                ("vmat", "m", "wall", b"", b"old wall"),
+            ],
+        );
+        let add = make(1, false, &[("vmat", "M", "Floor", b"", b"a new, longer floor")]);
+        let p = temp("patch", &map);
+        let changed = patch(&p, &add, "add").unwrap();
+        let patched = std::fs::read(&p).unwrap();
+        assert_eq!(patched.len(), map.len() + b"a new, longer floor".len());
+        assert_eq!(
+            read_entry(&p, "m/floor.vmat", 64),
+            Ok(Some(b"a new, longer floor".to_vec()))
+        );
+        assert_eq!(read_entry(&p, "m/wall.vmat", 64), Ok(Some(b"old wall".to_vec())));
+        assert_eq!(changed.len(), 1);
+        let (at, old) = &changed[0];
+        let at = *at as usize;
+        assert_eq!(&map[at..at + 18], &old[..]);
+        let mut back = patched[..map.len()].to_vec();
+        back[at..at + 18].copy_from_slice(old);
+        assert_eq!(back, map);
+        // two files at once: each entry points at its own new data
+        std::fs::write(&p, &map).unwrap();
+        let both = make(
+            1,
+            false,
+            &[
+                ("vmat", "m", "floor", b"", b"floor two"),
+                ("vmat", "m", "wall", b"", b"a wall of its own"),
+            ],
+        );
+        assert_eq!(patch(&p, &both, "both").unwrap().len(), 2);
+        assert_eq!(
+            read_entry(&p, "m/floor.vmat", 64),
+            Ok(Some(b"floor two".to_vec()))
+        );
+        assert_eq!(
+            read_entry(&p, "m/wall.vmat", 64),
+            Ok(Some(b"a wall of its own".to_vec()))
+        );
+        std::fs::remove_file(p).unwrap();
+    }
+
+    #[test]
+    fn a_map_that_cannot_be_patched_is_left_as_it_was() {
+        let floor = &[("vmat", "m", "floor", &b""[..], &b"old floor"[..])];
+        let add = make(1, false, &[("vmat", "m", "floor", b"", b"new floor")]);
+        let version_2 = make(2, false, floor);
+        let in_the_list = make(1, false, &[("vmat", "m", "floor", b"old", b"floor")]);
+        let mut in_a_part = make(1, false, floor);
+        let at = in_a_part
+            .windows(2)
+            .position(|w| w == 0x7FFFu16.to_le_bytes())
+            .unwrap();
+        in_a_part[at..at + 2].copy_from_slice(&0u16.to_le_bytes());
+        let mut cut = make(1, false, floor);
+        cut.truncate(20);
+        for (bytes, why) in [
+            (version_2, "is not a version 1 VPK"),
+            (in_the_list, "is not stored in the map file itself"),
+            (in_a_part, "is not stored in the map file itself"),
+            (cut, "VPK file list is cut off"),
+            (b"nothing".to_vec(), "is not a VPK file"),
+            (b"nothing that a game could read".to_vec(), "is not a VPK file"),
+        ] {
+            let p = temp("unpatched", &bytes);
+            let said = patch(&p, &add, "add").unwrap_err();
+            assert!(said.ends_with(why), "{said}");
+            assert_eq!(std::fs::read(&p).unwrap(), bytes, "{why}");
+            std::fs::remove_file(p).unwrap();
+        }
+    }
+
+    /// Hands out what it is told to, one piece a read.
+    struct Pieces(Vec<std::io::Result<&'static [u8]>>);
+
+    impl Read for Pieces {
+        fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+            if self.0.is_empty() {
+                return Ok(0);
+            }
+            let piece = self.0.remove(0)?;
+            let n = piece.len().min(buf.len());
+            buf[..n].copy_from_slice(&piece[..n]);
+            Ok(n)
+        }
+    }
+
+    #[test]
+    fn a_copy_tells_a_damaged_source_from_a_failing_disk() {
+        use std::io::{Error, ErrorKind};
+        let p = temp("copy", b"");
+        let copy = |pieces: Vec<std::io::Result<&'static [u8]>>, count: u64| {
+            copy_original(
+                &mut Pieces(pieces),
+                &p,
+                count,
+                &[(3, b"xy".to_vec())],
+                &mut |_| {},
+            )
+        };
+        // interrupted is asked again, the bytes to put back are put over the source's
+        let sum = copy(
+            vec![
+                Ok(&b"AAAA"[..]),
+                Err(Error::from(ErrorKind::Interrupted)),
+                Ok(&b"BBBB"[..]),
+            ],
+            8,
+        );
+        assert_eq!(std::fs::read(&p).unwrap(), b"AAAxyBBB");
+        let md5: String = Md5::digest(b"AAAxyBBB")
+            .iter()
+            .map(|b| format!("{b:02X}"))
+            .collect();
+        assert!(matches!(sum, Ok(ref s) if *s == md5));
+        assert!(
+            matches!(copy(vec![Ok(&b"AAAA"[..])], 8), Err(CopyError::Damaged(_))),
+            "ends early"
+        );
+        // a source with more behind: only as many bytes as asked for are copied
+        assert!(copy(vec![Ok(&b"AAAA"[..]), Ok(&b"BBBB"[..])], 6).is_ok());
+        assert_eq!(std::fs::read(&p).unwrap(), b"AAAxyB");
+        let unpacker = Error::new(ErrorKind::InvalidData, "bad block");
+        assert!(matches!(copy(vec![Err(unpacker)], 8), Err(CopyError::Damaged(ref s)) if s == "bad block"));
+        let disk = Error::from_raw_os_error(5);
+        assert!(matches!(copy(vec![Err(disk)], 8), Err(CopyError::Other(_))));
+        std::fs::remove_file(p).unwrap();
     }
 }

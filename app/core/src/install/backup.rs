@@ -301,14 +301,24 @@ fn put_map_back(target: &Path, old: &Path) -> Result<(), String> {
     Ok(())
 }
 
+/// A file that is back is write-protected again when it was: its copy keeps that. A step that was stopped can have
+/// left the protection off with every byte as before. (It is never taken off here.)
+fn keep_mark(original: &Path, copy: &Path) -> Result<(), String> {
+    if original.is_file() && fsops::read_only(copy) && !fsops::read_only(original) {
+        fsops::set_read_only(original, true).map_err(|e| fsops::explain(original, e))?;
+    }
+    Ok(())
+}
+
 /// Puts back one addons file from its copy; the answer is a problem to report.
 fn put_addon_back(original: &Path, copy: &Path) -> Result<Option<String>, String> {
     // (as in the script: a file of the same length counts as the same one)
     if original.is_file() && fsops::length(original)? == fsops::length(copy)? {
-        return Ok(None);
+        return keep_mark(original, copy).map(|()| None);
     }
     fsops::clear_read_only(original)?;
     fsops::copy(copy, original)?;
+    keep_mark(original, copy)?;
     Ok((fsops::length(original)? != fsops::length(copy)?)
         .then(|| format!("{} is not the same as its backup", original.display())))
 }
@@ -318,12 +328,14 @@ fn put_file_back(target: &Path, copy: Option<&Path>) -> Result<Option<String>, S
     if let Some(copy) = copy
         && same_file(copy, target)?
     {
-        return Ok(None);
+        return keep_mark(target, copy).map(|()| None);
     }
-    fsops::clear_read_only(target)?;
     match copy {
         Some(copy) => {
-            fsops::copy(copy, target)?;
+            let locked = target.is_file() && fsops::read_only(target);
+            fsops::clear_read_only(target)?;
+            fsops::copy(copy, target).inspect_err(|_| fsops::relock(target, locked))?;
+            keep_mark(target, copy)?;
             Ok((!same_file(copy, target)?)
                 .then(|| format!("{} is not the same as its backup", target.display())))
         }

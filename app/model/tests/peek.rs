@@ -270,9 +270,11 @@ fn an_eye_needs_the_plain_picture_and_one_more() {
     };
     with(
         &mut m,
-        json!({"light": ["brighter", "sol"], "low": ["on"], "snow": ["falling"], "mod-hud": ["on"]}),
+        json!({"light": ["brighter", "sol"], "low": ["on"], "snow": ["falling"], "mod-hud": ["on"],
+            "mod-flat-hp-bars": ["off"]}),
     );
-    for key in [row("light"), row("low"), row("snow"), RowKey::Mod("HUD++".into())] {
+    let mods = [RowKey::Mod("HUD++".into()), RowKey::Mod("Flat HP bars".into())];
+    for key in [row("light"), row("low"), row("snow")].into_iter().chain(mods) {
         assert_eq!(m.eye(&key), None, "{key:?}");
     }
     with(

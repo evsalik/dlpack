@@ -17,7 +17,7 @@ const PACK_VIDEO: &str = "\"video.cfg\"\r\n{\r\n\t\"Version\"\t\t\"15\"\r\n\t\"V
 const AUTOEXEC: &str = "// mine\nfps_max 0\n\n\n\tmine 1";
 
 /// A version 1 VPK with its data in the file itself, as the game's maps are.
-fn vpk(files: &[(&str, &[u8])]) -> Vec<u8> {
+pub(super) fn vpk(files: &[(&str, &[u8])]) -> Vec<u8> {
     let (mut tree, mut data) = (Vec::new(), Vec::new());
     for (path, body) in files {
         let (dir, file) = path.rsplit_once('/').unwrap();
@@ -43,12 +43,12 @@ fn vpk(files: &[(&str, &[u8])]) -> Vec<u8> {
     [out, tree, data].concat()
 }
 
-fn put(path: &Path, bytes: impl AsRef<[u8]>) {
+pub(super) fn put(path: &Path, bytes: impl AsRef<[u8]>) {
     std::fs::create_dir_all(path.parent().unwrap()).unwrap();
     std::fs::write(path, bytes).unwrap();
 }
 
-struct Nowhere;
+pub(super) struct Nowhere;
 
 impl Downloader for Nowhere {
     fn get(&self, _: &str, _: u64) -> Result<Response<'_>, String> {
@@ -2658,6 +2658,34 @@ fn a_mod_that_was_built_for_this_pc_is_taken_out_again() {
         assert!(!pc.log().contains("stays"), "{}", pc.log());
         assert!(kept(&pc).is_empty(), "half of it is nobody's either");
     }
+}
+
+/// With Project Sol, the low detail map goes in without the materials Sol's maps hold themselves. No other mod
+/// loses anything.
+#[test]
+fn sols_materials_are_left_out_of_the_low_detail_map_only() {
+    let mut pc = Pc::new("sol-drop");
+    let low = vpk(&[
+        ("a/s.vmat_c", b"snow"),
+        ("a/b.vmat_c", b"floor"),
+        ("a/c.vmat_c", b"wall"),
+    ]);
+    put(&pc.env.pack_dir.join("addons/pak04_dir.vpk"), &low);
+    put(
+        &pc.env.pack_dir.join("snow.vpk"),
+        vpk(&[("a/g.vmat_c", b"white")]),
+    );
+    let other = vpk(&[("a/b.vmat_c", b"their floor"), ("a/d.vmat_c", b"their door")]);
+    put(&pc.env.pack_dir.join("addons/pak05_dir.vpk"), &other);
+    let mods = pc.manifest["mods"].as_array_mut().unwrap();
+    mods.push(json!({"file": "pak04_dir.vpk", "name": "Low", "default": true,
+        "snowFiles": ["a/s.vmat_c"], "groundSnow": "snow.vpk"}));
+    mods.push(json!({"file": "pak05_dir.vpk", "name": "Other", "default": true}));
+    pc.manifest["sol"]["sharedFiles"] = json!(["a/b.vmat_c"]);
+    pc.install(sol("today"));
+    let built = crate::vpk::read(&pc.citadel("addons/pak04_dir.vpk"), None).unwrap();
+    assert!(!built.contains("a/b.vmat_c") && built.contains("a/c.vmat_c"));
+    assert_eq!(std::fs::read(pc.citadel("addons/pak05_dir.vpk")).unwrap(), other);
 }
 
 /// The pack was updated since, so nobody knows any more what half a mod was: it goes, and is kept.

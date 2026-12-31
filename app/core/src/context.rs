@@ -528,4 +528,33 @@ mod tests {
         assert!(settings_carry("", &citadel, &videos).is_empty());
         std::fs::remove_dir_all(root).unwrap();
     }
+
+    #[test]
+    fn every_steam_account_with_the_game_is_found_but_no_hidden_folder() {
+        let root = std::env::temp_dir().join(format!("dlpack-accounts-{}", std::process::id()));
+        for account in ["1001", "1002", ".trashed"] {
+            std::fs::create_dir_all(root.join("userdata").join(account).join(APP_ID)).unwrap();
+        }
+        // an account that never ran the game
+        std::fs::create_dir_all(root.join("userdata/1003")).unwrap();
+        // Windows goes by the folder's hidden mark, not by its name
+        #[cfg(windows)]
+        {
+            let marked = std::process::Command::new("attrib")
+                .arg("+h")
+                .arg(root.join("userdata\\.trashed"))
+                .status();
+            assert!(marked.unwrap().success());
+        }
+        let of = |account: &str| {
+            ps::pj(
+                &root.join("userdata").join(account).join(APP_ID),
+                "local/cfg/video.txt",
+            )
+        };
+        let mut found = userdata_videos(Some(&root));
+        found.sort();
+        assert_eq!(found, [of("1001"), of("1002")]);
+        std::fs::remove_dir_all(root).unwrap();
+    }
 }

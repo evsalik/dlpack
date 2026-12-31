@@ -279,6 +279,15 @@ pub mod tests {
         }
         says(&good[..good.len() - 2], "cut off");
         says(b"RIFF", "not a WebP");
+        let mut short = good.clone();
+        short[4] -= 2;
+        says(&short, "behind the picture");
+        // the picture's part one byte shorter than what stands there: the last byte is padding, which has to be 0
+        let size = u32::from_le_bytes([good[16], good[17], good[18], good[19]]);
+        let mut padded = good.clone();
+        padded[16..20].copy_from_slice(&(size - 1 + size % 2).to_le_bytes());
+        *padded.last_mut().unwrap() = 1;
+        says(&padded, "behind the picture");
         let mut odd = good.clone();
         odd[23] = 0;
         says(&odd, "whole picture");

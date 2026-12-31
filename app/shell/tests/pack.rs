@@ -13,6 +13,10 @@ fn repo() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
 }
 
+/// What to do about a list that is behind pack/, said with each way of finding that out.
+const REINDEX: &str = "If pack/ was meant to change, write mods.json anew and commit it: in app/, run \
+                       cargo run --bin dlp-ship -- --reindex --no-push --repo ..";
+
 /// None without a pack, which only a copy of app/ alone may be: on GitHub (CI is set) it fails the tests.
 fn index() -> Option<Index> {
     match std::fs::read(repo().join("mods.json")) {
@@ -27,15 +31,16 @@ fn index() -> Option<Index> {
 
 /// The file under pack/, which the list says is `size` bytes with this hash.
 fn read(name: &str, size: u64, sha256: &str) -> Vec<u8> {
-    let bytes = std::fs::read(repo().join("pack").join(name)).unwrap_or_else(|e| panic!("pack/{name}: {e}"));
+    let bytes = std::fs::read(repo().join("pack").join(name))
+        .unwrap_or_else(|e| panic!("pack/{name}: {e}. {REINDEX}"));
     check(name, &bytes, size, sha256);
     bytes
 }
 
 fn check(name: &str, bytes: &[u8], size: u64, sha256: &str) {
-    assert_eq!(bytes.len() as u64, size, "{name}: size");
+    assert_eq!(bytes.len() as u64, size, "{name}: size. {REINDEX}");
     let hash: String = Sha256::digest(bytes).iter().map(|b| format!("{b:02x}")).collect();
-    assert_eq!(hash, sha256, "{name}: sha256");
+    assert_eq!(hash, sha256, "{name}: sha256. {REINDEX}");
 }
 
 fn unpack(name: &str, gz: &Blob) -> Vec<u8> {
@@ -91,7 +96,10 @@ fn mods_json_matches_the_files() {
     let pack = repo().join("pack");
     let mut there = BTreeSet::new();
     files_under(&pack, &pack, &mut there);
-    assert_eq!(there, stored, "pack/ and mods.json list different files");
+    assert_eq!(
+        there, stored,
+        "pack/ and mods.json list different files. {REINDEX}"
+    );
 }
 
 #[test]

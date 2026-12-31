@@ -370,7 +370,7 @@ fn the_first_start_says_how_much_there_is_to_get() {
 }
 
 /// The line that says how to see that it worked, and the one that says why the gain may not show.
-const WORKS: &str = "Start Deadlock as usual. A large HP number over every hero shows that it works.";
+const WORKS: &str = "Start Deadlock as usual. An HP number over every enemy hero shows that it works.";
 
 /// The lines of the finished screen as the window has them: the page's form leaves the two out.
 fn said(p: &Page) -> Vec<String> {

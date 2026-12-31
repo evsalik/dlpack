@@ -514,6 +514,22 @@ mod tests {
     }
 
     #[test]
+    fn a_new_mod_goes_on_the_tab_it_names() {
+        let mut m = json!({"categories": [{"id": "qol"}], "mods": []});
+        let new = |name: &str, tab: &str| NewMod {
+            name: name.into(),
+            category: "qol".into(),
+            short: "Does it.".into(),
+            tab: Some(tab.into()),
+        };
+        add(&mut m, &new("A", "sound")).unwrap();
+        add(&mut m, &new("B", "mods")).unwrap();
+        assert_eq!(m["mods"][0]["tab"], "sound");
+        assert_eq!(m["mods"][1].get("tab"), None);
+        assert!(add(&mut m, &new("C", "hud")).is_err());
+    }
+
+    #[test]
     fn a_new_figure_is_numbers_and_the_old_texts() {
         let mut m = json!({"mods": [{"name": "A", "fps": "+2%",
             "gain": {"average": 2, "low": 1, "source": "Theirs", "build": 1}}]});

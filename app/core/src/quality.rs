@@ -603,3 +603,42 @@ pub fn set_cfg_values(cfg: &str, values: &CiMap<Option<String>>) -> String {
     }
     lines.join("\n")
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    /// Another maker's config loads its mods and may say nothing about a setting the app writes.
+    #[test]
+    fn a_setting_a_foreign_config_says_nothing_about_starts_at_the_default() {
+        let root = std::env::temp_dir().join(format!("dlpack-picks-{}", std::process::id()));
+        let game = root.join("game");
+        std::fs::create_dir_all(game.join("game/citadel")).unwrap();
+        let manifest = json!({"quality": {"controls": [{"id": "enemies", "default": "normal", "match": ["cl_buffer"],
+            "positions": [{"id": "exact", "gameinfo": {"cl_buffer": "0"}}, {"id": "normal", "gameinfo": {"cl_buffer": "1"}},
+                          {"id": "smooth", "gameinfo": {"cl_buffer": "2"}}]}]}});
+        let env = crate::env::Env {
+            pack_dir: root.join("pack"),
+            backup_root: root.join("backups"),
+            steam_path: None,
+            gpu_ids: Vec::new(),
+            cpu: None,
+            game_running: false,
+            sol_cache_dirs: Vec::new(),
+            temp_dir: root.clone(),
+        };
+        let with = |lines: &str| {
+            let text = format!(
+                "\"GameInfo\"\n{{\n\tFileSystem\n\t{{\n\t\tSearchPaths\n\t\t{{\n\t\t\tGame citadel/addons\n\t\t\tGame citadel\n\t\t}}\n\t}}\n\tConVars\n\t{{\n{lines}\t}}\n}}\n"
+            );
+            std::fs::write(game.join("game/citadel/gameinfo.gi"), text).unwrap();
+            let ctx = crate::context::read(&game, &manifest, &env);
+            pick(Some(&ctx), &manifest, controls(&manifest)[0]).id
+        };
+        assert_eq!(with(""), "normal");
+        assert_eq!(with("\t\t\"cl_buffer\" \"2\"\n"), "smooth");
+        assert_eq!(with("\t\t\"cl_buffer\" \"7\"\n"), "yours");
+        std::fs::remove_dir_all(root).unwrap();
+    }
+}

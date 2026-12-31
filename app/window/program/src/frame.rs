@@ -215,9 +215,14 @@ impl Frame {
     fn perform(&mut self, action: Action, cx: &mut Context<Frame>) {
         #[cfg(test)]
         if let Some(model) = &mut self.played {
+            // what the desk passes on to the window of these
             for effect in model.apply(action.clone()) {
-                if let dlpack_model::Effect::FocusRow(row) = effect {
-                    self.asks.push(Ask::FocusRow(row));
+                match effect {
+                    dlpack_model::Effect::Cue(cue) => self.asks.push(Ask::Cue(cue)),
+                    dlpack_model::Effect::Focus(focus) => self.asks.push(Ask::Focus(focus)),
+                    dlpack_model::Effect::FocusRow(row) => self.asks.push(Ask::FocusRow(row)),
+                    dlpack_model::Effect::FocusSize => self.asks.push(Ask::FocusSize),
+                    _ => {}
                 }
             }
             self.view = Rc::new(model.view());

@@ -30,6 +30,7 @@ New: {name}	Новое: {name}
 {name} off	выкл.: {name}
 {name} on	вкл.: {name}
 needs {name}	нужно: {name}
+needs::Low detail map	Упрощённая
 recommended {label}	рекомендуем: {label}
 recommended on	советуем вкл.
 recommended off	советуем выкл.
@@ -292,7 +293,7 @@ Your render scale	Ваш масштаб рендера
 render scale	масштаб рендера
 Keep your render scale of {percent}%	Оставить ваш масштаб рендера: {percent}%
 Off draws every pixel: sharper, but slower on a weak graphics card.	Выкл.: рисуется каждый пиксель. Чётче, но на слабой видеокарте медленнее.
-Start Deadlock as usual. A large HP number over every hero shows that it works.	Запустите Deadlock как обычно. Крупное число HP над каждым героем значит, что всё работает.
+Start Deadlock as usual. An HP number over every enemy hero shows that it works.	Запустите Deadlock как обычно. Число HP над каждым вражеским героем значит, что всё работает.
 VSync and your FPS limit of {limit} are on, so the gain may not show.	Включены VSync и ваш лимит FPS {limit}, поэтому прирост может быть не виден.
 {from} to {to}{unit} only	только от {from} до {to}{unit}
 Own	Своё

@@ -2,7 +2,7 @@
 //! that it is offered again, quietly.
 
 use dlpack_model::action::Effect;
-use dlpack_model::flow::{Act, Folder, Link, Reply};
+use dlpack_model::flow::{Act, Folder, Link, Reply, Update};
 use dlpack_model::{Action, Model, Panel, Setup, State, Val};
 
 fn act(model: &mut Model, act: Act) -> Vec<Effect> {
@@ -31,7 +31,10 @@ fn open() -> Model {
 
 /// Install, the finished screen, "Change something".
 fn installed() -> Model {
-    let mut m = open();
+    install(open())
+}
+
+fn install(mut m: Model) -> Model {
     act(&mut m, Act::Go);
     let run = m.flow.run;
     act(&mut m, Act::GameClosed { run, closed: true });
@@ -70,6 +73,21 @@ fn there() -> (String, bool, bool) {
 
 fn greyed() -> (String, bool, bool) {
     ("Install".into(), true, false)
+}
+
+#[test]
+fn an_install_keeps_the_time_of_the_last_check() {
+    let mut m = open();
+    let update = Update {
+        state: "pack".into(),
+        at: "14:05".into(),
+        ..Update::default()
+    };
+    act(&mut m, Act::Update { update, setup: None });
+    let mut m = install(m);
+    m.apply(Action::Toggle(Panel::About));
+    let said = format!("{:?}", m.view());
+    assert!(said.contains("checked at 14:05."), "{said}");
 }
 
 #[test]

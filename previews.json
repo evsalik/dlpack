@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "serial": 1,
+  "serial": 2,
   "commit": "748bdadce88851f4f57c47283981ff81fcde9195",
   "files": [
     {
@@ -244,7 +244,7 @@
       "sha256": "9831bf4519256169060f315f65b85d23c75d38e8f34f38109d4b57f1d4a62b31",
       "build": 6956,
       "with": {
-        "addons/pak13_dir.vpk": "40d41819b0b17349bd5d10909f32b4dea8aedb2c66e03ca9a20205f735ea860e"
+        "addons/pak13_dir.vpk": "418d41c19b4a94585eb61175a86e5e9633d227f9e6e3681ef9f7b62d83562e9f"
       }
     }
   ]
