@@ -8,7 +8,7 @@ use crate::publish::{self, Change, Job};
 use crate::ship::{Hub, Pr, State, Status};
 use serde_json::{Value, json};
 use std::cell::{Cell, RefCell};
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
@@ -61,6 +61,19 @@ enum Checks {
     Running,
 }
 
+/// What somebody does to an open pull request's branch on GitHub.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum ByHand {
+    /// A commit of their own.
+    Commit,
+    /// "Update branch": main merged into it.
+    Update,
+    /// "Update with rebase": its commits made again on main.
+    Rebase,
+}
+
+const BY_HAND: [ByHand; 3] = [ByHand::Commit, ByHand::Update, ByHand::Rebase];
+
 struct FakeHub {
     /// The bare repository, and a clone of it that does the merging.
     remote: PathBuf,
@@ -79,6 +92,19 @@ struct FakeHub {
     main_moves: Cell<bool>,
     /// A branch that reaches main just before the next look.
     arrives: RefCell<Option<String>>,
+    /// The commit each merged pull request was at, which GitHub goes on saying of it.
+    merged: RefCell<BTreeMap<u64, String>>,
+    /// Somebody presses Merge just after the next look-up that finds an open pull request.
+    pressed: Cell<bool>,
+    /// Merges are squashed: main gets one new commit, and none of the branch's.
+    squash: Cell<bool>,
+    /// GitHub answers no look at a pull request.
+    silent: Cell<bool>,
+    /// Somebody does this to the pull request and squash merges it, just before the next look at it.
+    by_hand: Cell<Option<ByHand>>,
+    /// A commit somebody merges while dlp-ship is between bringing its folder up to date and pushing: the pull
+    /// request is merged there, without what is pushed.
+    late: RefCell<Option<String>>,
 }
 
 impl FakeHub {
@@ -98,10 +124,52 @@ impl FakeHub {
     /// What GitHub does once the checks pass: a merge commit on main.
     fn merge(&self, number: u64) {
         let branch = self.branch(number);
+        self.on(&["fetch", "-q", "origin"]);
+        self.merge_at(number, &self.on(&["rev-parse", &format!("origin/{branch}")]));
+    }
+
+    fn merge_at(&self, number: u64, head: &str) {
         self.on(&["checkout", "-q", "-B", "main", "origin/main"]);
-        self.on(&["merge", "-q", "--no-ff", "--no-edit", &format!("origin/{branch}")]);
+        if self.squash.get() {
+            self.on(&["merge", "-q", "--squash", head]);
+            self.on(&["commit", "-qm", "squashed"]);
+        } else {
+            self.on(&["merge", "-q", "--no-ff", "--no-edit", head]);
+        }
         self.on(&["push", "-q", "origin", "main"]);
+        // GitHub keeps the commit a pull request was merged at under this name
+        git(
+            &self.remote,
+            &["update-ref", &format!("refs/pull/{number}/head"), head],
+        );
         self.prs.borrow_mut()[number as usize - 1].1 = State::Merged;
+        self.merged.borrow_mut().insert(number, head.to_string());
+    }
+
+    /// Somebody changes an open pull request's branch on GitHub, then presses "Squash and merge".
+    fn squash_after(&self, number: u64, by_hand: ByHand) {
+        let branch = self.branch(number);
+        let commit = |path: &str| {
+            std::fs::write(self.merger.join(path), "by hand\n").unwrap();
+            self.on(&["add", "-A"]);
+            self.on(&["commit", "-qm", path]);
+        };
+        self.on(&["fetch", "-q", "origin"]);
+        if by_hand != ByHand::Commit {
+            // "Update branch" is offered once main has moved on
+            self.on(&["checkout", "-q", "-B", "main", "origin/main"]);
+            commit("elsewhere.txt");
+            self.on(&["push", "-q", "origin", "main"]);
+        }
+        self.on(&["checkout", "-q", "-B", "work", &format!("origin/{branch}")]);
+        match by_hand {
+            ByHand::Commit => commit("notes.txt"),
+            ByHand::Update => drop(self.on(&["merge", "-q", "--no-edit", "main"])),
+            ByHand::Rebase => drop(self.on(&["rebase", "-q", "main"])),
+        }
+        self.on(&["push", "-q", "--force", "origin", &format!("work:{branch}")]);
+        self.squash.set(true);
+        self.merge(number);
     }
 }
 
@@ -112,11 +180,18 @@ impl Hub for FakeHub {
 
     fn find(&self, branch: &str) -> Result<Option<Pr>, String> {
         let prs = self.prs.borrow();
-        Ok(prs.iter().rposition(|p| p.0 == branch).map(|i| Pr {
+        let found = prs.iter().rposition(|p| p.0 == branch).map(|i| Pr {
             number: i as u64 + 1,
             url: format!("https://example.invalid/pull/{}", i + 1),
             state: prs[i].1,
-        }))
+        });
+        drop(prs);
+        if let Some(open) = found.as_ref().filter(|p| p.state == State::Open)
+            && self.pressed.replace(false)
+        {
+            self.merge(open.number);
+        }
+        Ok(found)
     }
 
     fn create(&self, branch: &str, _title: &str, _body: &str) -> Result<(), String> {
@@ -124,12 +199,24 @@ impl Hub for FakeHub {
         Ok(())
     }
 
-    fn auto_merge(&self, _number: u64, head: &str) -> Result<(), String> {
+    fn auto_merge(&self, number: u64, head: &str) -> Result<(), String> {
+        if let Some(early) = self.late.take() {
+            self.on(&["fetch", "-q", "origin"]);
+            self.merge_at(number, &early);
+        }
         *self.auto.borrow_mut() = Some(head.to_string());
         Ok(())
     }
 
     fn status(&self, number: u64) -> Result<Status, String> {
+        if self.silent.get() {
+            return Err("no answer".into());
+        }
+        if self.prs.borrow()[number as usize - 1].1 == State::Open
+            && let Some(by_hand) = self.by_hand.take()
+        {
+            self.squash_after(number, by_hand);
+        }
         let branch = self.branch(number);
         let state = self.prs.borrow()[number as usize - 1].1;
         let red = || {
@@ -143,7 +230,7 @@ impl Hub for FakeHub {
                 state,
                 behind: false,
                 failed: None,
-                head: String::new(),
+                head: self.merged.borrow().get(&number).cloned().unwrap_or_default(),
             });
         }
         let moved = self.main_moves.replace(false);
@@ -264,6 +351,12 @@ impl Repo {
             lag: RefCell::default(),
             main_moves: Cell::new(false),
             arrives: RefCell::default(),
+            merged: RefCell::default(),
+            pressed: Cell::new(false),
+            squash: Cell::new(false),
+            silent: Cell::new(false),
+            by_hand: Cell::new(None),
+            late: RefCell::default(),
         };
         Repo {
             git: tools,
@@ -350,6 +443,12 @@ impl Repo {
 
     fn changelog(&self) -> String {
         self.remote(&["show", "main:pack/CHANGELOG.txt"])
+    }
+
+    /// Somebody presses Merge on what the branch holds now, while the next run is already publishing.
+    fn merge_late(&self, branch: &str) {
+        let head = self.remote(&["rev-parse", branch]);
+        self.hub.late.replace(Some(head));
     }
 
     /// Someone else commits `path` to a branch on GitHub.
@@ -779,6 +878,189 @@ fn commits_that_github_does_not_have_stop_it() {
     let said = repo.publish(&repo.mod_job("Orbs", b"a new orb")).unwrap_err();
     assert!(said.contains("commits that GitHub does not have"), "{said}");
     assert!(repo.hub.prs.borrow().is_empty());
+}
+
+/// An open pull request that a failed check has left with a first orb, and the job with a better one. Somebody
+/// presses Merge while dlp-ship is publishing that.
+fn merged_under_its_feet(name: &str) -> (Repo, Job) {
+    let repo = Repo::new(name);
+    repo.hub.checks.set(Checks::Fail);
+    repo.publish(&repo.mod_job("Orbs", b"a first orb")).unwrap_err();
+    repo.hub.checks.set(Checks::Pass);
+    let better = repo.mod_job("Orbs", b"a better orb, longer");
+    repo.hub.pressed.set(true);
+    (repo, better)
+}
+
+#[test]
+fn merged_before_the_new_file_arrived_is_not_live() {
+    for squash in [false, true] {
+        let (repo, better) = merged_under_its_feet(&format!("pressed, {squash}"));
+        repo.hub.squash.set(squash);
+        let said = repo.publish(&better).unwrap_err();
+        assert!(
+            said.contains("The mod is NOT live") && said.contains("same command"),
+            "{said}"
+        );
+        assert_eq!(repo.on_main("pak01_dir.vpk"), vpk(b"a first orb").len());
+
+        repo.publish(&better).unwrap();
+        assert_eq!(repo.on_main("pak01_dir.vpk"), vpk(b"a better orb, longer").len());
+        assert_eq!(repo.hub.prs.borrow().len(), 2);
+        if !squash {
+            repo.in_order();
+        }
+        repo.no_branches_left();
+    }
+}
+
+// After that merge the same command cannot do it for these two, so the message says what does.
+
+#[test]
+fn newer_edits_merged_too_late_are_told_how_to_publish_them() {
+    let repo = Repo::new("edited twice");
+    let video = repo.dir.join("pack/video.txt");
+    std::fs::write(&video, "first\r\n").unwrap();
+    repo.hub.checks.set(Checks::Fail);
+    repo.publish(&repo.job(Change::Config)).unwrap_err();
+    repo.hub.checks.set(Checks::Pass);
+    std::fs::write(&video, "second\r\n").unwrap();
+    repo.merge_late("ship/configs");
+    let said = repo.publish(&repo.job(Change::Config)).unwrap_err();
+    assert!(
+        said.contains("The change is NOT live") && said.contains("git checkout -- pack"),
+        "{said}"
+    );
+
+    // as it says: the edited file moved away, main taken, the edit made again
+    std::fs::remove_file(&video).unwrap();
+    git(&repo.dir, &["checkout", "-q", "--", "pack"]);
+    git(&repo.dir, &["pull", "-q"]);
+    std::fs::write(&video, "second\r\n").unwrap();
+    repo.publish(&repo.job(Change::Config)).unwrap();
+    assert_eq!(repo.remote(&["show", "main:pack/video.txt"]), "second");
+    repo.in_order();
+}
+
+#[test]
+fn a_newer_file_of_a_new_mod_merged_too_late_is_given_to_that_mod() {
+    let repo = Repo::new("new twice");
+    let new = |which: &str, data: &[u8]| {
+        let file = repo.root.join(format!("{which}.vpk"));
+        std::fs::write(&file, vpk(data)).unwrap();
+        let new = NewMod {
+            name: "Bright".into(),
+            category: "qol".into(),
+            short: "Brighter.".into(),
+            tab: None,
+        };
+        repo.job(Change::New { new, file })
+    };
+    repo.hub.checks.set(Checks::Fail);
+    repo.publish(&new("first", b"a first one")).unwrap_err();
+    repo.hub.checks.set(Checks::Pass);
+    let newer = b"a newer one, longer";
+    let branch = repo.branches();
+    repo.merge_late(branch.trim());
+    let said = repo.publish(&new("newer", newer)).unwrap_err();
+    assert!(
+        said.contains("NOT live") && said.contains("--mod \"Bright\""),
+        "{said}"
+    );
+
+    repo.publish(&repo.mod_job("Bright", newer)).unwrap();
+    assert_eq!(repo.on_main("pak14_dir.vpk"), vpk(newer).len());
+    repo.in_order();
+}
+
+#[test]
+fn a_run_that_never_saw_that_merge_does_not_call_it_live_later() {
+    let (repo, better) = merged_under_its_feet("unseen");
+    // GitHub does not answer, and the run ends without knowing how it went
+    repo.hub.silent.set(true);
+    let said = repo.publish(&better).unwrap_err();
+    assert!(said.contains("NOT live yet"), "{said}");
+    repo.hub.silent.set(false);
+
+    repo.publish(&better).unwrap();
+    assert_eq!(repo.on_main("pak01_dir.vpk"), vpk(b"a better orb, longer").len());
+    assert_eq!(repo.hub.prs.borrow().len(), 2);
+    repo.in_order();
+    repo.no_branches_left();
+}
+
+#[test]
+fn squashed_by_hand_is_live_all_the_same() {
+    let repo = Repo::new("squashed");
+    let job = repo.mod_job("Orbs", b"a new orb");
+    repo.hub.checks.set(Checks::Running);
+    repo.publish(&job).unwrap_err();
+    repo.hub.squash.set(true);
+    repo.hub.merge(1);
+    // players fetch the files by the commit mods.json names, which GitHub keeps: it is live
+    assert_eq!(repo.publish(&job).unwrap(), 2);
+    assert_eq!(repo.on_main("pak01_dir.vpk"), vpk(b"a new orb").len());
+    assert_eq!(repo.hub.prs.borrow().len(), 1);
+    repo.no_branches_left();
+}
+
+#[test]
+fn squashed_after_main_had_moved_is_live_all_the_same() {
+    let repo = Repo::new("moved and squashed");
+    repo.hub.main_moves.set(true);
+    repo.hub.squash.set(true);
+    repo.publish(&repo.mod_job("Orbs", b"a new orb")).unwrap();
+    assert_eq!(repo.on_main("pak01_dir.vpk"), vpk(b"a new orb").len());
+    assert_eq!(repo.hub.prs.borrow().len(), 1);
+    repo.no_branches_left();
+}
+
+/// Squashed, main holds none of the commits dlp-ship pushed, and the pull request was at another one.
+#[test]
+fn changed_by_hand_and_squashed_while_waiting_is_live() {
+    for by_hand in BY_HAND {
+        let repo = Repo::new(&format!("waiting, {by_hand:?}"));
+        repo.hub.by_hand.set(Some(by_hand));
+        let done = repo.publish(&repo.mod_job("Orbs", b"a new orb"));
+        assert_eq!(done, Ok(2), "{by_hand:?}");
+        assert_eq!(repo.on_main("pak01_dir.vpk"), vpk(b"a new orb").len());
+        assert_eq!(repo.hub.prs.borrow().len(), 1);
+        repo.no_branches_left();
+    }
+}
+
+#[test]
+fn changed_by_hand_and_squashed_while_nothing_waited_is_live() {
+    for by_hand in BY_HAND {
+        let repo = Repo::new(&format!("not waiting, {by_hand:?}"));
+        let job = repo.mod_job("Orbs", b"a new orb");
+        repo.hub.checks.set(Checks::Running);
+        repo.publish(&job).unwrap_err();
+        repo.hub.squash_after(1, by_hand);
+        assert_eq!(repo.publish(&job), Ok(2), "{by_hand:?}");
+        assert_eq!(repo.on_main("pak01_dir.vpk"), vpk(b"a new orb").len());
+        assert_eq!(repo.hub.prs.borrow().len(), 1);
+        repo.no_branches_left();
+    }
+}
+
+/// "Update with rebase" on GitHub: the same change under another commit.
+#[test]
+fn a_branch_rewritten_on_github_is_live_once_merged() {
+    let repo = Repo::new("rewritten");
+    let job = repo.mod_job("Orbs", b"a new orb");
+    repo.hub.checks.set(Checks::Running);
+    repo.publish(&job).unwrap_err();
+    repo.hub.on(&["fetch", "-q", "origin"]);
+    repo.hub
+        .on(&["checkout", "-q", "-B", "work", "origin/ship/pak01-orbs"]);
+    repo.hub.on(&["commit", "-q", "--amend", "-m", "rebased"]);
+    repo.hub
+        .on(&["push", "-q", "--force", "origin", "work:ship/pak01-orbs"]);
+    repo.hub.checks.set(Checks::Pass);
+    assert_eq!(repo.publish(&job).unwrap(), 2);
+    repo.in_order();
+    repo.no_branches_left();
 }
 
 const HUD: [&str; 2] = ["mod-hud/off", "mod-hud/on"];
