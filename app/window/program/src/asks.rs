@@ -89,7 +89,7 @@ fn frames(cx: &mut VisualTestContext) {
     }
 }
 
-fn settle(cx: &mut VisualTestContext) {
+pub(crate) fn settle(cx: &mut VisualTestContext) {
     frames(cx);
     cx.update(|_, cx| {
         let kit = Kit::of(cx);
@@ -100,7 +100,7 @@ fn settle(cx: &mut VisualTestContext) {
     frames(cx);
 }
 
-fn open(model: Model, cx: &mut TestAppContext) -> (Entity<Frame>, VisualTestContext) {
+pub(crate) fn open(model: Model, cx: &mut TestAppContext) -> (Entity<Frame>, VisualTestContext) {
     cx.update(|cx| Kit::install(cx, KitOptions::default()).expect("the kit"));
     let view = model.view();
     let (frame, mut cx) = cx.add_window_view(|_, cx| {

@@ -26,6 +26,8 @@ mod presses;
 mod reads;
 #[cfg(test)]
 mod roll;
+#[cfg(test)]
+mod warns;
 
 use std::sync::Arc;
 
