@@ -40,6 +40,14 @@ fn pack_dir() -> PathBuf {
             manifest.as_object_mut().unwrap().remove(key);
         }
         put(&dir.join("manifest.json"), manifest.to_string());
+        // and the two draw distance lines are the app's own, which the tests count from: a pack with others is
+        // caught by the_packs_draw_distance_is_the_one_the_app_recommends
+        let gameinfo = std::fs::read_to_string(dir.join("gameinfo.gi")).unwrap();
+        let apps = [
+            ("r_farz".into(), "6000".into()),
+            ("r_mapextents".into(), "3500".into()),
+        ];
+        put(&dir.join("gameinfo.gi"), gameinfo::merge(&gameinfo, &apps, &[]).0);
         dir
     })
     .clone()
@@ -56,6 +64,18 @@ fn shipped_dir() -> PathBuf {
 fn manifest_of(pack: &Path) -> Value {
     let text = std::fs::read_to_string(pack.join("manifest.json")).unwrap();
     serde_json::from_str(text.trim_start_matches('\u{feff}')).unwrap()
+}
+
+/// One control of the manifest's graphics settings.
+fn control<'a>(manifest: &'a Value, id: &str) -> &'a Value {
+    let all = manifest["quality"]["controls"].as_array().unwrap();
+    all.iter().find(|c| c["id"] == id).unwrap()
+}
+
+/// What the pack under test calls the mod in `file`: a release may rename one.
+fn name_of(file: &str) -> String {
+    let mut manifest = manifest_of(&pack_dir());
+    mod_of(&mut manifest, file)["name"].as_str().unwrap().into()
 }
 
 fn put(path: &Path, bytes: impl AsRef<[u8]>) {
@@ -282,9 +302,23 @@ fn first_install_setup() {
         "{}",
         s.choices
     );
+    // the graphics positions are the pack's; textures are told by the mip bias of theirs
+    let manifest = manifest_of(&pack_dir());
+    let textures = control(&manifest, "textures");
+    let bias = textures["positions"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|p| p["id"] == textures["default"])
+        .and_then(|p| p["video"]["setting.r_texture_stream_mip_bias"].as_str())
+        .unwrap();
     assert_eq!(
         (c.textures.clone(), c.filter.as_str(), c.shader.as_str()),
-        (json!(4), "bi", "low"),
+        (
+            json!(bias.parse::<u64>().unwrap()),
+            control(&manifest, "filter")["default"].as_str().unwrap(),
+            control(&manifest, "shader")["default"].as_str().unwrap()
+        ),
         "{}",
         s.choices
     );
@@ -296,6 +330,23 @@ fn first_install_setup() {
         s.skins.is_empty() && !s.sol_colors.is_empty() && !s.resolutions.is_empty(),
         "{:?}",
         s.resolutions
+    );
+}
+
+/// The app calls 6000 and 3500 recommended and counts the FPS they give from them, so a pack that moves either
+/// line needs an app that knows it.
+#[test]
+fn the_packs_draw_distance_is_the_one_the_app_recommends() {
+    need_pack!();
+    let gameinfo = String::from_utf8_lossy(&common::pack_files()["gameinfo.gi"]).into_owned();
+    let keys = ["r_farz", "r_mapextents"].map(String::from);
+    let packs = gameinfo::values(Some(&gameinfo), &keys);
+    assert_eq!(
+        keys.map(|k| packs.get(&k).cloned().unwrap_or_default()),
+        ["6000", "3500"],
+        "pack/gameinfo.gi has another r_farz or r_mapextents than the app has written in. Either keep the pack at \
+         these, or change the app with it (FAR in shell/src/setup.rs, the draw distance rows in model/src/rows.rs, \
+         rules.rs and read.rs), then these figures here and in pack_dir()."
     );
 }
 
@@ -1445,6 +1496,8 @@ fn said(set: &Set, says: bool) {
             }
         }
         let narrow = mod_of(m, "pak07_dir.vpk").as_object_mut().unwrap();
+        // on at first whatever the pack under test says: what is checked of it is told from a mod that starts on
+        narrow.insert("default".into(), json!(true));
         narrow.remove("recommendedAt");
         if says {
             narrow.insert("recommendedAt".into(), json!(["4:3", 7, "wide", "5:4", "4:0"]));
@@ -1959,7 +2012,8 @@ fn each_install_shows_what_it_changed() {
         ]
     );
     // a mod with no figure is named without one, after those with one
-    assert!(rows(&g)[6..].contains(&"on No camera shake -".to_string()));
+    let shake = name_of("pak06_dir.vpk");
+    assert!(rows(&g)[6..].contains(&format!("on {shake} -")));
 
     // nothing changed
     let g = gain(&mut session, &c);
@@ -1996,7 +2050,10 @@ fn each_install_shows_what_it_changed() {
     let mut session = pc.session_with(second.pack());
     let g = gain(&mut session, &c);
     assert_eq!(g.change, 0.0);
-    assert_eq!(rows(&g), ["updated HUD++ -", "updated No camera shake -"]);
+    assert_eq!(
+        rows(&g),
+        ["updated HUD++ -".to_string(), format!("updated {shake} -")]
+    );
 
     // an update with a new figure shows its own part
     let third = measured_pack("gain-c", 3, |m| {
@@ -3135,8 +3192,8 @@ mod going_back {
         // the recommended setup, not what the two files would say
         let c = choices(&s);
         assert_eq!(c.low, "on", "{}", s.choices);
-        for name in ["HUD++", "No camera shake"] {
-            assert_eq!(c.mods.get(name), Some(&true), "{name}: {}", s.choices);
+        for name in ["HUD++".to_string(), name_of("pak06_dir.vpk")] {
+            assert_eq!(c.mods.get(&name), Some(&true), "{name}: {}", s.choices);
         }
         assert_eq!(c.mods.get("Souls missing for Quickbuy"), Some(&false));
         // there is nothing to remove: the pack was never here
@@ -4161,12 +4218,8 @@ fn a_saved_graphics_pick_that_does_not_fit_this_pc_is_left_alone() {
     let _turn = turn();
     // the Filtering control as the pack has it: the position it starts at, and one more
     let manifest = manifest_of(&pack_dir());
-    let control = |id: &str| {
-        let all = manifest["quality"]["controls"].as_array().unwrap();
-        all.iter().find(|c| c["id"] == id).unwrap()
-    };
-    let start = control("filter")["default"].as_str().unwrap();
-    let positions = control("filter")["positions"].as_array().unwrap();
+    let start = control(&manifest, "filter")["default"].as_str().unwrap();
+    let positions = control(&manifest, "filter")["positions"].as_array().unwrap();
     let other = positions
         .iter()
         .filter_map(|p| p["id"].as_str())
@@ -4206,7 +4259,7 @@ fn a_saved_graphics_pick_that_does_not_fit_this_pc_is_left_alone() {
             &format!("\t\tr_texturefilteringquality \"{value}\"\r\n\t\t\"fps_max\""),
         );
     put(&with.citadel().join("gameinfo.gi"), own);
-    let noted = json!({ "graphics": { "textures": control("textures")["default"] } });
+    let noted = json!({ "graphics": { "textures": control(&manifest, "textures")["default"] } });
     put(
         &with.citadel().join("deadlockpack_install.json"),
         noted.to_string(),
