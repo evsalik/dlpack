@@ -31,8 +31,37 @@ env:
   CARGO_INCREMENTAL: '0'
 
 jobs:
+  # a change of the shell's Cargo.toml is not yet a release: only a new version number is
+  needed:
+    name: is there a new version, or a new tester
+    runs-on: ubuntu-latest
+    outputs:
+      run: ${{ steps.look.outputs.run }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - id: look
+        env:
+          BEFORE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          version() { git show "$1:app/shell/Cargo.toml" 2>/dev/null | sed -n 's/^version = "\(.*\)"$/\1/p'; }
+          run=false
+          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then
+            run=true
+          elif [ "$(version "$BEFORE")" != "$(version HEAD)" ]; then
+            run=true
+          elif [ "$GITHUB_EVENT_NAME" = pull_request ] &&
+            ! git diff --quiet "$BEFORE...HEAD" -- app/window/tester .github/workflows/random-tester.yml; then
+            run=true
+          fi
+          echo "run=$run" | tee -a "$GITHUB_OUTPUT"
+
   tester:
     name: the window, used at random
+    needs: needed
+    if: needs.needed.outputs.run == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: ${{ inputs.long && 180 || 60 }}
     steps:
