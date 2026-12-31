@@ -779,6 +779,8 @@ mod tests {
             json!({"recommendedAt": []}),
             json!({"recommendedAt": ["4x3"]}),
             json!({"recommendedAt": ["4:0"]}),
+            // the app reads three digits a side at most
+            json!({"recommendedAt": ["1920:1080"]}),
             json!({"rows": []}),
             json!({"rows": {"fov": {}}}),
             json!({"rows": {"fov": {"recommended": true}}}),
@@ -787,6 +789,24 @@ mod tests {
         ] {
             assert_eq!(wrong(bad.clone()), 1, "{bad}");
         }
+    }
+
+    #[test]
+    fn a_manifest_says_a_short_plain_version() {
+        let refused = |version: &str| {
+            let bytes = serde_json::json!({ "version": version }).to_string().into_bytes();
+            let file = File {
+                bytes,
+                gz: None,
+                tree: None,
+            };
+            let said = check(&Pack::from([("manifest.json".to_string(), file)])).unwrap_err();
+            said.contains("needs a version of at most 40 plain characters")
+        };
+        assert!(!refused("6.12.1"));
+        assert!(!refused(&"1".repeat(40)));
+        assert!(refused(""));
+        assert!(refused(&"1".repeat(41)));
     }
 
     #[test]
@@ -829,6 +849,10 @@ mod tests {
             );
         }
         assert_eq!(wrong(json!({})).len(), 1);
+        // the recommended number may be the stretch's own end
+        let mut end = good.clone();
+        (end["from"], end["to"]) = (json!(5000), json!(6000));
+        assert_eq!(wrong(json!([end])), Vec::<String>::new());
     }
 
     #[test]
@@ -988,6 +1012,18 @@ mod tests {
             (one(json!({"positions": [{"id": "on"}]})), "two positions"),
             (
                 one(json!({"positions": [{"id": "off"}, {"id": "on"}, {"id": "max"}]})),
+                "needs a label and a tip",
+            ),
+            (
+                one(json!({"positions": [
+                    {"id": "off", "label": "Pack"}, {"id": "max", "label": "Most"}, {"id": "on", "label": "Game"},
+                ]})),
+                "needs a label and a tip",
+            ),
+            (
+                one(json!({"positions": [
+                    {"id": "off", "tip": "a."}, {"id": "max", "tip": "b."}, {"id": "on", "tip": "c."},
+                ]})),
                 "needs a label and a tip",
             ),
             (one(json!({"default": "on"})), "its default"),
