@@ -305,7 +305,8 @@ impl Pack {
             && let Some(at) = self.at("farz")
         {
             for o in self.settings[at].opts.iter_mut().filter(|o| o.id.is("default")) {
-                o.fps = label(100.0 * (1.0 / far - 1.0), true);
+                // an estimate, and reads as one
+                o.fps = label(100.0 * (1.0 / far - 1.0), false);
             }
         }
         for (id, figures) in &r.row_figures {

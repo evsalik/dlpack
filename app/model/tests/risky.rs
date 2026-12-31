@@ -238,6 +238,15 @@ fn a_first_install_always_asks() {
 }
 
 #[test]
+fn a_first_install_asks_about_a_marked_value_the_game_has_already() {
+    let mut s = first_install();
+    s["choices"]["farz"] = json!("3500");
+    let mut m = load(s);
+    go(&mut m);
+    assert!(asks(&m));
+}
+
+#[test]
 fn the_question_names_the_value_and_waits_on_cancel() {
     let mut m = load(installed());
     m.apply(Action::Toggle(Panel::Graphics));

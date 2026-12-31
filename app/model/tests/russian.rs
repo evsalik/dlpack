@@ -69,7 +69,23 @@ fn every_text_of_the_windows_own_rows_has_a_russian_line() {
             "of a mod: {mods}, {notes}"
         );
     }
+    let versions = versions_panel();
+    assert!(versions.contains("Предупреждения остаются"), "{versions}");
     set(Lang::En);
+}
+
+/// The panel behind the title, with one line the tables know in the pack's newest version.
+fn versions_panel() -> String {
+    let mut setup: serde_json::Value =
+        serde_json::from_str(include_str!("setups/installed-1080.json")).unwrap();
+    setup["changelog"] = serde_json::json!([["99.0.0", ["Warnings stay; glow, smoke and sparks go."], ""]]);
+    let mut model = Model::new();
+    model.apply(Action::Load {
+        setup: Box::new(serde_json::from_value(setup).unwrap()),
+        picks: None,
+    });
+    model.apply(Action::Toggle(Panel::About));
+    serde_json::to_string(&model.view().main.panel).unwrap()
 }
 
 /// "What's new" with one line the tables know, as a mod's note or else as the pack's.

@@ -45,6 +45,13 @@ fn pack_dir() -> PathBuf {
     .clone()
 }
 
+/// The pack as the app ships it, its manifest untouched.
+fn shipped_dir() -> PathBuf {
+    static DIR: OnceLock<PathBuf> = OnceLock::new();
+    DIR.get_or_init(|| common::unpack_zip(zip_bytes().unwrap(), &temp("shipped")).unwrap())
+        .clone()
+}
+
 /// What the test pack's manifest says, so that no test names a version or a number a later pack changes.
 fn manifest_of(pack: &Path) -> Value {
     let text = std::fs::read_to_string(pack.join("manifest.json")).unwrap();
@@ -2735,6 +2742,27 @@ fn the_draw_distance_moves_both_of_its_lines() {
         installed(&mut session, &choices(&s));
         assert_eq!(lines(), [distance, extents]);
     }
+}
+
+/// With the manifest as it is shipped, `tested` and `exact` included. The 1% lows are claimed for the pack's own
+/// draw distance, and for no number on either side of it.
+#[cfg(not(feature = "practice-only"))]
+#[test]
+fn the_shipped_pack_claims_1_percent_lows_only_where_they_were_measured() {
+    need_pack!();
+    let _turn = turn();
+    let pc = Pc::new("shipped");
+    let mut session = pc.session_with(shipped_dir());
+    let mut c = choices(&session.setup("test"));
+    let mut lows = |farz: &str| {
+        c.farz = farz.into();
+        let reply = install(&mut session, &c);
+        assert!(reply.ok, "{}: {}", reply.title, reply.why);
+        reply.gain.unwrap().total_low
+    };
+    assert!(lows("6000").is_some());
+    assert_eq!(lows("=9000"), None);
+    assert!(lows("6000").is_some());
 }
 
 /// While choosing, the page makes the total itself: from these figures and from what an install would put in.

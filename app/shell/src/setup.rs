@@ -286,7 +286,7 @@ impl Session {
             out.overlap = prop(&self.pack.manifest, "overlap")
                 .and_then(Value::as_f64)
                 .unwrap_or(0.0);
-            // the draw distance is below the pack's: the 1% lows were not measured so
+            // the draw distance is a number of the player's own: the 1% lows were not measured so
             let mut stepped = false;
             if ctx.user_gi.get("r_farz").is_some_and(|v| v == FAR) {
                 // one row moves both lines, so it has both figures
@@ -309,8 +309,8 @@ impl Session {
                         out.settings.push((DISTANCE.into(), Some(figure)));
                     }
                     out.overlapping.push(rel);
-                    // below the pack's distance the 1% lows were not measured
-                    stepped = there < 6000.0;
+                    // the 1% lows were measured at the pack's distance only
+                    stepped = there != 6000.0;
                 }
             }
             let picks = keep::noted(ctx, self.found(ctx, false).1.picks);

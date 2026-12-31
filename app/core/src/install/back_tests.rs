@@ -809,6 +809,36 @@ fn an_install_with_a_built_mod_that_is_cut_off_anywhere_leaves_nothing_in_temp()
     }
 }
 
+/// The mods made for this PC are what a half-written one is known by: they stay while putting back has to wait.
+#[test]
+fn a_built_mod_stays_in_temp_while_putting_back_waits() {
+    let mut pc = Pc::new("cut-waits");
+    put(
+        &pc.env.pack_dir.join("snow/g.vpk"),
+        vpk(&[("materials/ground.vmat_c", b"plain snow")]),
+    );
+    pc.manifest["mods"][1]["snowFiles"] = json!(["particles/two.vpcf_c"]);
+    pc.manifest["mods"][1]["groundSnow"] = json!("snow/g.vpk");
+    hooks::set(|what, _| {
+        assert!(what != "verify", "the program ends");
+        Ok(())
+    });
+    let run = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        pc.try_install(|w| w.snow_mode = "all".into())
+    }));
+    hooks::clear();
+    assert!(run.is_err());
+    let built = pc.built();
+    assert!(!built.is_empty(), "the snow mod is made for this PC");
+    // the game's folder can't be reached
+    std::fs::rename(pc.root.join("game"), pc.root.join("away")).unwrap();
+    assert!(back::recover_install(&pc.env, Some(&pc.root.join("game"))).is_err());
+    assert_eq!(pc.built(), built);
+    std::fs::rename(pc.root.join("away"), pc.root.join("game")).unwrap();
+    pc.start_again();
+    assert!(pc.built().is_empty());
+}
+
 /// Ends the program at the check, after every file is written.
 fn cut_late(pc: &Pc) {
     hooks::set(|what, _| {

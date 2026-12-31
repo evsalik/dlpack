@@ -557,8 +557,9 @@ pub(super) const BUILT: &str = "DeadlockPack-snow";
 /// nothing else in that folder is touched.
 pub(super) fn recover(root: &Path, game: Option<&Path>, temp: &Path) -> Result<bool, String> {
     let note = read(root).ok().flatten();
+    // an error leaves the list and what it copies from for the next time
     let done = recover_list(root, game)?;
-    if let Some(note) = note.filter(|_| !unfinished(root)) {
+    if let Some(note) = note {
         for f in ps::list(ps::prop(&note, "files")) {
             if let Some(name) = path_of(f).file_name() {
                 // (the next install writes over one that is held)
