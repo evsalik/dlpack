@@ -406,7 +406,6 @@ impl Run<'_> {
         }
         for p in &plan.addons.remove {
             if p.is_file() {
-                fsops::clear_read_only(p)?;
                 fsops::remove(p)?;
             }
         }

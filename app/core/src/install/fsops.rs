@@ -92,10 +92,17 @@ pub fn clear_read_only(path: &Path) -> Result<(), String> {
 /// `Remove-Item -LiteralPath $p -Force` on a file.
 pub fn remove(path: &Path) -> Result<(), String> {
     step("remove", path)?;
-    if read_only(path) {
+    let locked = read_only(path);
+    if locked {
         let _ = set_read_only(path, false);
     }
-    fs::remove_file(path).map_err(|e| explain(path, e))
+    fs::remove_file(path).map_err(|e| {
+        // (a file that stays keeps its write protection)
+        if locked {
+            let _ = set_read_only(path, true);
+        }
+        explain(path, e)
+    })
 }
 
 /// `New-Item -ItemType Directory -Force` when the folder is not there.
@@ -152,10 +159,20 @@ pub fn copy(from: &Path, to: &Path) -> Result<(), String> {
         Ok(_) => {}
         Err(e) if e.kind() == io::ErrorKind::PermissionDenied && to.is_file() => {
             unhide(&to);
+            let locked = read_only(&to);
             let _ = set_read_only(&to, false);
-            fs::copy(from, &to).map_err(failed)?;
+            fs::copy(from, &to).map_err(|e| {
+                if locked {
+                    let _ = set_read_only(&to, true);
+                }
+                failed(e)
+            })?;
         }
         Err(e) => return Err(failed(e)),
+    }
+    // Windows keeps the write protection by itself, Wine (players on Linux) does not.
+    if read_only(from) && !read_only(&to) {
+        set_read_only(&to, true).map_err(|e| explain(&to, e))?;
     }
     // Windows keeps the time by itself. (Keybind files are compared by time.)
     #[cfg(unix)]
@@ -182,11 +199,12 @@ pub fn write(path: &Path, bytes: &[u8]) -> Result<(), String> {
     if locked {
         set_read_only(path, false).map_err(|e| explain(path, e))?;
     }
-    fs::write(path, bytes).map_err(|e| explain(path, e))?;
+    let written = fs::write(path, bytes).map_err(|e| explain(path, e));
+    // back on whether the write went or not: another program can hold the file
     if locked {
         set_read_only(path, true).map_err(|e| explain(path, e))?;
     }
-    Ok(())
+    written
 }
 
 /// Onto the disk, not only into its memory, so that it is not lost with the power. (A file that another program looks
@@ -249,6 +267,28 @@ mod tests {
         let held = fs::OpenOptions::new().read(true).share_mode(0).open(&a).unwrap();
         assert_eq!(copy(&a, &root.join("c.txt")).unwrap_err(), says(&a));
         drop(held);
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn a_change_that_is_refused_leaves_the_write_protection_on() {
+        let root = std::env::temp_dir().join(format!("dlp-held-on-{}", std::process::id()));
+        fs::create_dir_all(&root).unwrap();
+        let (a, b) = (root.join("a.txt"), root.join("b.txt"));
+        fs::write(&a, "a").unwrap();
+        fs::write(&b, "b").unwrap();
+        set_read_only(&b, true).unwrap();
+        // others may read, nothing else: the protection can still be taken off, the file cannot be changed
+        let held = fs::OpenOptions::new().read(true).share_mode(1).open(&b).unwrap();
+        assert!(write(&b, b"x").is_err());
+        assert!(read_only(&b), "after a refused write");
+        assert!(copy(&a, &b).is_err());
+        assert!(read_only(&b), "after a refused copy");
+        assert!(remove(&b).is_err());
+        assert!(read_only(&b), "after a refused removal");
+        drop(held);
+        assert_eq!(fs::read(&b).unwrap(), b"b");
+        set_read_only(&b, false).unwrap();
         fs::remove_dir_all(root).unwrap();
     }
 }
