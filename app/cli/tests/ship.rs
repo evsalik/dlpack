@@ -527,7 +527,9 @@ fn a_built_app_is_announced_in_both_lists() {
     );
     assert!(!repo.dir.join("release.json").exists() && !repo.dir.join("app.json").exists());
 
-    let bytes = format!("MZ code {changelog} more code").into_bytes();
+    // the real program is tens of megabytes
+    let mut bytes = format!("MZ code {changelog} more code").into_bytes();
+    bytes.resize(40 << 20, 0);
     std::fs::write(&exe, &bytes).unwrap();
     let head = repo.head();
     repo.ok(&["--release", exe.to_str().unwrap()]);
@@ -971,4 +973,62 @@ fn where_the_line_starts_goes_out_from_line_json() {
     repo.ok(&["previews", "--drop", "thick"]);
     assert_eq!(repo.previews().get("line"), None);
     repo.ok(&["--check"]);
+}
+
+#[test]
+fn a_new_mod_is_asked_about() {
+    use std::io::Write;
+    let repo = Repo::new("asked-new");
+    let big = repo.new_file("big.vpk", b"new");
+    let mut child = Command::new(env!("CARGO_BIN_EXE_dlp-ship"))
+        .arg("--repo")
+        .arg(&repo.dir)
+        .arg("--no-push")
+        .arg(&big)
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
+        .spawn()
+        .unwrap();
+    // a new mod, its name, its line, a group there is none of and then the first one, no figure, one line of
+    // changes, yes, close
+    child
+        .stdin
+        .take()
+        .unwrap()
+        .write_all(b"n\nBig two\nIs big too.\nnone such\n1\n\nNew\n\ny\n\n")
+        .unwrap();
+    let out = child.wait_with_output().unwrap();
+    let said = String::from_utf8_lossy(&out.stdout);
+    assert!(
+        out.status.success() && said.contains("Committed, not pushed."),
+        "{said}"
+    );
+    let manifest = repo.manifest();
+    let new = manifest["mods"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|m| m["name"] == "Big two")
+        .unwrap();
+    assert_eq!(
+        (new["description"].as_str(), new["category"].as_str()),
+        (Some("Is big too."), Some("qol"))
+    );
+}
+
+#[test]
+fn a_folder_that_is_no_clone_is_not_taken_for_the_repository() {
+    let repo = Repo::new("notclone");
+    let bare = repo.root.join("unzipped");
+    std::fs::create_dir_all(bare.join("pack")).unwrap();
+    std::fs::write(bare.join("pack/manifest.json"), "{}").unwrap();
+    let out = Command::new(env!("CARGO_BIN_EXE_dlp-ship"))
+        .args(["--repo".as_ref(), bare.as_os_str(), "--check".as_ref()])
+        .output()
+        .unwrap();
+    let said = String::from_utf8_lossy(&out.stderr) + String::from_utf8_lossy(&out.stdout);
+    assert!(
+        !out.status.success() && said.contains("is not the dlpack folder."),
+        "{said}"
+    );
 }
