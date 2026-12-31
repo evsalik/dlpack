@@ -2,6 +2,7 @@
 //! is in here. The title bar and the tabs are drawn here, everything else by the screens (`screens.rs`).
 
 use std::cell::Cell;
+use std::collections::BTreeMap;
 use std::io::Write;
 use std::path::PathBuf;
 use std::rc::Rc;
@@ -642,7 +643,13 @@ impl Frame {
         let desk = match &self.desk {
             Some(desk) => {
                 let model = desk.model();
-                serde_json::json!({ "main": main, "open": model.ui.open, "picks": model.s })
+                let names: BTreeMap<_, _> = model
+                    .pack
+                    .skins
+                    .iter()
+                    .map(|k| (&k.name, (k.shown(), &k.source)))
+                    .collect();
+                serde_json::json!({ "main": main, "open": model.ui.open, "picks": model.s, "names": names })
             }
             None => serde_json::json!({ "main": main, "open": open_panel(&self.view), "picks": null }),
         };

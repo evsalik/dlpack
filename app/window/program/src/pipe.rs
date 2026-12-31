@@ -34,7 +34,8 @@
 //! `re` counts the lines that came in, from 1. A line with `"re": null` comes by itself whenever the window
 //! shows something new that no line asked for: the first picture, a step of an install. `main`, `open`,
 //! `picks` and `asks` are the desk's (`MainView`, the open panel, `Picks`, `Ask`); `asks` holds what the desk
-//! asked of the window since the line before. `window` is what the picture was drawn into, in the screen's
+//! asked of the window since the line before. `names` says of every mod of the player's own, by the name the
+//! picks know it by, what it is called on the screen and where that name is from. `window` is what the picture was drawn into, in the screen's
 //! pixels, and under `design` the size the window is going for in px of the design. `drawn` is false if no
 //! picture came within two seconds, as with a window that is minimised. A line that cannot be read gets
 //! `{"re": n, "error": ".."}` at once. When nobody writes any more the program does what is left and ends.
