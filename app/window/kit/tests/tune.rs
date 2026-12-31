@@ -16,6 +16,9 @@ struct Parts {
     escapes: usize,
 }
 
+/// The slider stands off the window's edge: the pointer's place counts from its track.
+const SLIDER_X: f32 = 16.0;
+
 fn slider_id() -> ElementId {
     "slider".into()
 }
@@ -74,7 +77,7 @@ impl Render for Parts {
                 .size_full()
                 .on_key_down(escaped)
                 .child(spot(0.0, 0.0, plates))
-                .child(spot(0.0, 50.0, slider))
+                .child(spot(SLIDER_X, 50.0, slider))
                 .child(spot(440.0, 50.0, number)),
         )
     }
@@ -140,11 +143,15 @@ fn the_knob_goes_by_keys_and_by_its_labels(cx: &mut TestAppContext) {
     assert_eq!(at(&mut cx), 60);
     press(&mut cx, "home");
     // the words under the track, at the right end and under the end of the numbers
-    click(&mut cx, 400.0, 50.0 + Slider::LABELS_TOP + 9.0);
+    click(&mut cx, SLIDER_X + 400.0, 50.0 + Slider::LABELS_TOP + 9.0);
     assert_eq!(at(&mut cx), 61);
-    click(&mut cx, 8.0 + 400.0 * 0.72, 50.0 + Slider::LABELS_TOP + 9.0);
+    click(
+        &mut cx,
+        SLIDER_X + 8.0 + 400.0 * 0.72,
+        50.0 + Slider::LABELS_TOP + 9.0,
+    );
     assert_eq!(at(&mut cx), 60);
-    click(&mut cx, 8.0 + 400.0 * 0.18, 62.0);
+    click(&mut cx, SLIDER_X + 8.0 + 400.0 * 0.18, 62.0);
     assert_eq!(at(&mut cx), 15);
 }
 
@@ -171,4 +178,45 @@ fn the_first_escape_in_a_changed_box_brings_the_old_number_back(cx: &mut TestApp
     cx.read(|cx| assert_eq!(parts.read(cx).escapes, 1));
     press(&mut cx, "enter");
     cx.read(|cx| assert!(parts.read(cx).typed.is_empty()));
+}
+
+/// The keys every box of Windows has, on a Russian keyboard too, and a click puts the caret where it is made.
+#[gpui::test]
+fn the_box_is_edited_as_any_box_of_windows(cx: &mut TestAppContext) {
+    let (parts, mut cx) = parts(cx);
+    // what the box hands over at Enter, after these keys in it
+    let edit = |keys: &str, cx: &mut VisualTestContext| {
+        focus(cx, box_id());
+        press(cx, keys);
+        press(cx, "enter");
+        cx.update(|_, cx| parts.update(cx, |parts, _| parts.typed.pop()))
+    };
+    let is = |text: &str| Some(text.to_string());
+    assert_eq!(edit("home delete", &mut cx), is("500"));
+    // one to the left, and with Shift one more is selected on the way
+    assert_eq!(edit("end left delete", &mut cx), is("750"));
+    assert_eq!(edit("end shift-left shift-left 9", &mut cx), is("759"));
+    assert_eq!(edit("home end 9", &mut cx), is("75009"));
+    assert_eq!(edit("end ctrl-left delete", &mut cx), is("500"));
+    assert_eq!(edit("end ctrl-a 6", &mut cx), is("6"));
+    // cut takes what is selected out, and nothing when nothing is
+    assert_eq!(edit("ctrl-a ctrl-x", &mut cx), is(""));
+    assert_eq!(edit("home ctrl-x", &mut cx), None);
+    assert_eq!(edit("ctrl-a ctrl-x ctrl-v ctrl-v", &mut cx), is("75007500"));
+    assert_eq!(edit("ctrl-ф ctrl-ч ctrl-м ctrl-м", &mut cx), is("75007500"));
+    // copy takes what is selected and leaves it there, and Shift+Home selects back to the start
+    assert_eq!(edit("end shift-left ctrl-c home ctrl-v", &mut cx), is("07500"));
+    assert_eq!(
+        edit("end shift-left shift-left ctrl-с home ctrl-v", &mut cx),
+        is("007500")
+    );
+    assert_eq!(edit("end left shift-home 9", &mut cx), is("90"));
+    // a click behind the number, then a letter: it goes where the click was
+    click(&mut cx, 440.0 + 60.0, 50.0 + 12.0);
+    press(&mut cx, "1");
+    press(&mut cx, "enter");
+    assert_eq!(
+        cx.update(|_, cx| parts.update(cx, |parts, _| parts.typed.pop())),
+        is("75001")
+    );
 }
