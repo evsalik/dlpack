@@ -411,11 +411,11 @@ fn removal(ctx: &Context, manifest: &Value, env: &Env, keep_own: bool) -> Option
             }
             None => autoexec::without_pack(now, text.as_deref()),
         };
-        let want = if own.is_empty() {
-            Want::Gone
-        } else if let Some(theirs) = theirs.filter(|_| text.as_ref() == Some(&own)) {
-            // to the byte, whatever its encoding
+        let want = if let Some(theirs) = theirs.filter(|_| text.as_ref() == Some(&own)) {
+            // to the byte, whatever its encoding, and an empty one too
             Want::Bytes(std::fs::read(theirs).unwrap_or_else(|_| own.into_bytes()))
+        } else if own.is_empty() {
+            Want::Gone
         } else {
             Want::Bytes(ctx.encode(&ctx.autoexec_path, &own))
         };
