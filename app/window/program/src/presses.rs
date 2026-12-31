@@ -211,6 +211,46 @@ fn work(frame: &Entity<Frame>, row: &RowView, cx: &mut VisualTestContext) {
     }
 }
 
+/// Each row is read by its name, and with the keyboard on it the foot of the window says what it is about: the
+/// row, or for a row of choices the one that is picked.
+#[gpui::test]
+fn every_row_is_read_by_its_name_and_explained_at_the_foot(cx: &mut TestAppContext) {
+    let (frame, cx) = &mut open(cx);
+    let mut explained = 0;
+    for opened in pages() {
+        anew(frame, &opened, cx);
+        for row in rows(frame, cx) {
+            anew(frame, &opened, cx);
+            let (control, about) = match &row.control {
+                Control::Switch(_) => (id(&row.key), row.hint.line()),
+                Control::Choice(c) => {
+                    let picked = c.options.iter().find(|o| o.picked).expect("a picked choice");
+                    (format!("{}-pick", id(&row.key)), picked.hint.line())
+                }
+                Control::Slider(_) | Control::Fov(_) => (format!("{}-slide", id(&row.key)), row.hint.line()),
+                Control::Aside(_) => continue,
+            };
+            // by the Tab key, as a player without a mouse comes to it
+            focus(&control, cx);
+            press("tab", cx);
+            press("shift-tab", cx);
+            let tree = cx.update(|window, _| window.last_a11y_tree_update().cloned().expect("a tree"));
+            let named = |node: &Node| node.label().is_some_and(|label| label.starts_with(&row.name));
+            assert!(
+                tree.nodes.iter().any(|(_, node)| named(node)),
+                "no name: {}",
+                row.name
+            );
+            if !about.is_empty() {
+                let foot = cx.update(|_, cx| Kit::of(cx).hint());
+                assert_eq!(foot.as_deref(), Some(about.as_str()), "{}", row.name);
+                explained += 1;
+            }
+        }
+    }
+    assert!(explained >= 40, "only {explained} rows are explained");
+}
+
 /// The window shows the model as it was at the start, with these opened.
 fn anew(frame: &Entity<Frame>, opened: &[Action], cx: &mut VisualTestContext) {
     let mut with = model();
@@ -535,6 +575,37 @@ fn what_they_do_gives_every_mod_its_line(cx: &mut TestAppContext) {
             "a row without its line: {now} px, {was} without the lines"
         );
     }
+
+    // and it is read, on every page, by a row of choices too
+    let mut read = 0;
+    for group in [Group::Fps, Group::Fix, Group::Qol] {
+        anew(
+            frame,
+            &[Action::Toggle(Panel::Mods), Action::Group(group), Action::What],
+            cx,
+        );
+        let tree = cx.update(|window, _| window.last_a11y_tree_update().cloned().expect("a tree"));
+        let bare = |text: &str| text.split_whitespace().collect::<String>();
+        let told: Vec<String> = tree
+            .nodes
+            .iter()
+            // a switch's line is its description, a row of choices has it as words of their own
+            .filter_map(|(_, node)| node.description().or(node.value()).map(bare))
+            .collect();
+        for row in rows(frame, cx) {
+            let Some(what) = row.what.as_ref().filter(|what| !what.always) else {
+                continue;
+            };
+            let line = bare(&what.text);
+            assert!(
+                told.iter().any(|said| said.contains(&line)),
+                "not read: {}",
+                row.name
+            );
+            read += 1;
+        }
+    }
+    assert!(read > 10, "only {read} lines");
 }
 
 #[gpui::test]
