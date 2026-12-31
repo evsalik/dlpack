@@ -16,16 +16,17 @@ pub const INK: u32 = 0xdedede;
 pub const MID: u32 = 0xa0a0a0;
 /// The outline of what is in the game now.
 pub const LINE: u32 = 0x6a6a6a;
-/// The accent, for the few things that matter most: Install, the bar while files go into the game, a switch that
-/// is on.
-pub const ACCENT: u32 = 0xc08f1f;
+/// The accent, a calm green, for the few things that matter most: Install, the bar while files go into the game, a
+/// switch that is on.
+pub const ACCENT: u32 = 0x307a4f;
 /// Install under the pointer.
-pub const ACCENT_UP: u32 = 0xcf9b24;
+pub const ACCENT_UP: u32 = 0x378356;
 /// Words on the accent.
-pub const ON_ACCENT: u32 = 0x161616;
-/// The accent as words, lines and dots on the panel: what is recommended, what is new, the FPS an install added.
-pub const ACCENT_INK: u32 = 0xc08f1f;
-/// The word behind a value that is highly not recommended, and nothing else.
+pub const ON_ACCENT: u32 = 0xffffff;
+/// The accent as words, lines and dots, lighter than the button so that they show on the panel: what is
+/// recommended, what is new, the FPS an install added.
+pub const ACCENT_INK: u32 = 0x51a371;
+/// Orange, only for the word behind a value that is highly not recommended.
 pub const WARNING: u32 = 0xcf9b24;
 /// A switch's knob when off.
 pub const KNOB_OFF: u32 = 0x7c7c7c;
@@ -171,6 +172,20 @@ mod tests {
         }
     }
 
+    /// WCAG wants 4.5 to 1 for words, and 3 to 1 for marks and for what a control is told by.
+    #[test]
+    fn the_accent_can_be_read_and_seen() {
+        for (what, front, behind, least) in [
+            ("an FPS figure, \"New\"", ACCENT_INK, PANEL, 4.5),
+            ("the line under a picked choice", ACCENT_INK, FILL, 3.0),
+            ("the knob of a switch that is on", WHITE, ACCENT, 3.0),
+            ("Install in the window", ACCENT, BASE, 3.0),
+        ] {
+            let has = contrast(col(front), col(behind));
+            assert!(has >= least, "{what}: {has:.2}");
+        }
+    }
+
     /// WCAG wants 4.5 to 1 for words.
     #[test]
     fn a_warning_can_be_read() {
@@ -191,7 +206,9 @@ mod tests {
         assert_eq!(f.solid(col(ACCENT)).a, 1.0);
         assert_eq!(f.ink(col(INK)).a, 0.5);
         assert_eq!(f.solid(col_a(WHITE, 0.2)).a, 0.1);
-        assert_eq!(Fade::none().solid(col(ACCENT)), col(ACCENT));
-        assert_eq!(Fade::new(0.0, PANEL).solid(col(ACCENT)), col(PANEL));
+        // as it is drawn, with 8 bits a colour: the sum itself may be off by a hair
+        let drawn = |c: Rgba| u32::from(c);
+        assert_eq!(drawn(Fade::none().solid(col(ACCENT))), drawn(col(ACCENT)));
+        assert_eq!(drawn(Fade::new(0.0, PANEL).solid(col(ACCENT))), drawn(col(PANEL)));
     }
 }

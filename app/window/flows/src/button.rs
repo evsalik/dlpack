@@ -14,7 +14,7 @@ use dlpack_kit::{
 use dlpack_model::Action;
 use dlpack_model::flow::{Act, ButtonView, MainView, State};
 
-use crate::bar::{SHEEN, sheen, slice};
+use crate::bar::{SHEEN, SHEEN_ACCENT, sheen, slice};
 
 /// What a press asks of the model.
 pub type OnAction = Rc<dyn Fn(&Action, &mut Window, &mut App)>;
@@ -28,8 +28,7 @@ const PADDING: f32 = 12.0;
 /// The button's element id: `Key::new(&GO.into())` is what the kit knows it by.
 pub const GO: &str = "go";
 
-/// The bar behind the share, while files go into the game and while they are still on their way.
-const BEHIND: u32 = 0x858585;
+/// The bar while files are still on their way to this PC.
 const ON_ITS_WAY: u32 = 0x5e5e5e;
 /// The grey button under the pointer.
 const FILL_UP: u32 = 0x444444;
@@ -64,11 +63,19 @@ impl Scheme {
         }
     }
 
+    /// How strong the light is that runs over the bar.
+    fn light(self) -> f32 {
+        match self {
+            Scheme::Accent | Scheme::Writing => SHEEN_ACCENT,
+            Scheme::Quiet | Scheme::Grey | Scheme::Spent => SHEEN,
+        }
+    }
+
     /// At rest, under the pointer, the word, the bar.
     fn colours(self) -> (u32, u32, u32, u32) {
         match self {
             Scheme::Accent => (ACCENT, ACCENT_UP, ON_ACCENT, ACCENT),
-            Scheme::Writing => (BEHIND, BEHIND, ON_ACCENT, ACCENT),
+            Scheme::Writing => (FILL, FILL, ON_ACCENT, ACCENT),
             Scheme::Quiet => (FILL, FILL, INK, ON_ITS_WAY),
             Scheme::Grey => (FILL, FILL_UP, INK, ON_ITS_WAY),
             Scheme::Spent => (FILL, FILL, GREY, ON_ITS_WAY),
@@ -101,8 +108,8 @@ fn glide(kit: &Kit, key: Key, to: Rgba) -> Rgba {
     }
 }
 
-/// Paints the bar as far as it is, and the light that runs over it.
-fn paint_bar(b: &mut Brush, share: f32, colour: Rgba, light_ms: f64) {
+/// Paints the bar as far as it is, and the light that runs over it, `strongest` in its middle.
+fn paint_bar(b: &mut Brush, share: f32, colour: Rgba, strongest: f32, light_ms: f64) {
     let (at, size, r, end) = ((b.x, b.y), (b.w, b.h), RADIUS * b.s, b.w * share);
     let Some(bar) = slice(at, size, r, 0.0, end) else {
         return;
@@ -117,7 +124,7 @@ fn paint_bar(b: &mut Brush, share: f32, colour: Rgba, light_ms: f64) {
         let Some(half) = slice(at, size, r, x0, x1) else {
             continue;
         };
-        let strength = |x: f32| SHEEN * (1.0 - (x - white_at * b.w).abs() / (to - from)).clamp(0.0, 1.0);
+        let strength = |x: f32| strongest * (1.0 - (x - white_at * b.w).abs() / (to - from)).clamp(0.0, 1.0);
         let light: Background = linear_gradient(
             90.0,
             linear_color_stop(col_a(WHITE, strength(x0)), 0.0),
@@ -206,8 +213,8 @@ impl RenderOnce for Go {
             .child(painted(move |b| b.pressed_box(RADIUS, ground, press)));
         if bar && share > 0.0 {
             let since = kit.since_change(part(6), 1).unwrap_or_else(|| kit.now());
-            let colour = col(filled);
-            button = button.child(painted(move |b| paint_bar(b, share, colour, since)));
+            let (colour, light) = (col(filled), self.scheme.light());
+            button = button.child(painted(move |b| paint_bar(b, share, colour, light, since)));
             window.request_animation_frame();
         } else {
             kit.since_change(part(6), 0);
@@ -253,6 +260,8 @@ impl RenderOnce for Go {
 
 #[cfg(test)]
 mod tests {
+    use dlpack_kit::contrast;
+
     use super::*;
 
     fn main(state: State) -> MainView {
@@ -286,6 +295,27 @@ mod tests {
         };
         assert_eq!(Scheme::of(&waits), Scheme::Quiet);
         assert_eq!(Scheme::of(&back), Scheme::Quiet);
+    }
+
+    /// WCAG wants 4.5 to 1 for words. Only an Install that has nothing to do is greyed out on purpose.
+    #[test]
+    fn the_word_can_be_read_on_the_button_and_on_its_bar() {
+        for scheme in [Scheme::Accent, Scheme::Writing, Scheme::Quiet, Scheme::Grey] {
+            let (rest, up, word, bar) = scheme.colours();
+            for behind in [rest, up, bar] {
+                let has = contrast(col(word), col(behind));
+                assert!(has >= 4.5, "{scheme:?}, {word:06x} on {behind:06x}: {has:.2}");
+            }
+        }
+    }
+
+    /// Also at the moment the light that runs over the bar is on it.
+    #[test]
+    fn the_light_on_the_bar_leaves_the_word_readable() {
+        let (_, _, word, bar) = Scheme::Writing.colours();
+        let lit = mix(col(bar), col(WHITE), Scheme::Writing.light());
+        let has = contrast(col(word), lit);
+        assert!(has >= 4.5, "{has:.2}");
     }
 
     #[test]
