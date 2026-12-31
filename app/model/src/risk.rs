@@ -1,4 +1,4 @@
-//! The manifest's `risky`: values that are highly not recommended. The window marks them with a gold word and asks
+//! The manifest's `risky`: values that are highly not recommended. The window marks them with a warning word and asks
 //! before one newly goes into the game.
 
 use crate::exact::own_number;
@@ -22,7 +22,7 @@ pub struct Risk {
     pub above: Option<f64>,
     /// These choices ("on", "off").
     pub is: Vec<String>,
-    /// The gold word.
+    /// The warning word.
     pub word: String,
     /// What is seen in the game.
     pub tip: String,
@@ -104,8 +104,8 @@ pub(crate) fn foot(mark: &Risk) -> String {
 }
 
 impl Model {
-    /// The gold word of what `s` has in a row or for a mod.
-    pub(crate) fn gold(&self, s: &Picks, id: &str) -> Option<String> {
+    /// The warning word of what `s` has in a row or for a mod.
+    pub(crate) fn warning(&self, s: &Picks, id: &str) -> Option<String> {
         self.pack.mark(s, id).map(|r| t(&r.word).to_string())
     }
 }

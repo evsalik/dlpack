@@ -27,7 +27,7 @@ fn mine() -> Page {
     four_changes(setup(Who::Mine))
 }
 
-/// The kinds of mod with a mustard dot.
+/// The kinds of mod with a dot in the accent.
 fn fresh_groups(p: &Page) -> Vec<String> {
     let tabs = p.groups().tabs.into_iter();
     tabs.filter(|t| t.fresh).map(|t| t.label).collect()

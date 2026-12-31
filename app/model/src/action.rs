@@ -205,9 +205,9 @@ pub enum Place {
 pub enum Cue {
     /// The heading has other words: it rises 4 px into place.
     Heading,
-    /// A pack arrived while the window is open: the heading comes up in mustard and cools down.
+    /// A pack arrived while the window is open: the heading comes up in the accent and cools down.
     Arrived,
-    /// The first start of a new version: its number rolls over in the title bar, in mustard.
+    /// The first start of a new version: its number rolls over in the title bar, in the accent.
     Version,
     /// The line under the heading has other words.
     Sub,

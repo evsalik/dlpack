@@ -56,7 +56,7 @@ impl Scheme {
             State::Installing if main.waits || main.back => Scheme::Quiet,
             State::Installing => Scheme::Writing,
             // the question before an install, once nothing risky is left in it
-            State::Ask if main.button.gold => Scheme::Accent,
+            State::Ask if main.button.installs => Scheme::Accent,
             State::Done | State::Ask | State::Went | State::Nope => Scheme::Grey,
             State::Ready if main.button.spent => Scheme::Spent,
             State::Ready if main.button.again => Scheme::Grey,
@@ -272,7 +272,7 @@ mod tests {
         }
         // what the question before an install does goes into the game
         let mut asked = main(State::Ask);
-        asked.button.gold = true;
+        asked.button.installs = true;
         assert_eq!(Scheme::of(&asked), Scheme::Accent);
         assert_eq!(Scheme::of(&main(State::Installing)), Scheme::Writing);
         assert_eq!(Scheme::of(&main(State::Getting)), Scheme::Quiet);

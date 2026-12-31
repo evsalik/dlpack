@@ -232,7 +232,7 @@ pub(crate) fn words(model: &Model) -> Words {
         button: ButtonView {
             label: label.to_string(),
             again,
-            gold: !lit && !again,
+            installs: !lit && !again,
             ..ButtonView::default()
         },
     }
