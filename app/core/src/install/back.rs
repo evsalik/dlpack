@@ -946,6 +946,29 @@ pub fn unfinished_in(backups: &Path) -> bool {
     swap::unfinished(backups) || cut::unfinished(backups)
 }
 
+fn half_written(env: &Env) -> impl Iterator<Item = PathBuf> {
+    [
+        swap::half_written(&env.backup_root),
+        cut::half_written(&env.backup_root),
+    ]
+    .into_iter()
+    .filter(|list| list.is_file())
+}
+
+/// Power can go between a list being written and getting its name. `recover` is only called when the list is there, so
+/// such a file would stay: nothing reads it.
+pub fn untidy(env: &Env) -> bool {
+    half_written(env).next().is_some()
+}
+
+/// Clears that away. Call it like `recover`: never while an install, an undo or a removal runs.
+pub fn tidy(env: &Env) {
+    for list in half_written(env) {
+        // (the next change writes over one that is held)
+        let _ = fsops::remove(&list);
+    }
+}
+
 /// Finishes an undo or a removal that was cut off. Call it before the game is read, and never while one runs. True
 /// when there was one. `game`: the game folder, once it is known.
 pub fn recover(env: &Env, game: Option<&Path>) -> Result<bool, String> {
