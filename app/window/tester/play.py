@@ -1246,10 +1246,9 @@ sleep 2
         _, picks, names, whole = kept
         picks, after = (picks, now[1]) if whole is None else (whole, self.last['picks'])
         other = {key: (picks.get(key), after.get(key)) for key in {*picks, *after} if picks.get(key) != after.get(key)}
-        # after a restart every mod of the kept picks counts as switched by hand (memory.rs, recall): marks may come,
-        # none may go
-        if all((after.get('touched') or {}).get(name) == mark for name, mark in (picks.get('touched') or {}).items()):
-            other.pop('touched', None)
+        # The note of mods switched by hand is not compared: a restart keeps it only for a mod left different from the game
+        # and writes it anew (memory.rs, recall). What each mod is set to is compared, under "mods".
+        other.pop('touched', None)
         if other:
             self.report(Fault('restart', f'not as it was set, before and after a restart: {dict(sorted(other.items()))}'))
         gone = sorted(name for key, name in names.items() if now[2].get(key) != name)
