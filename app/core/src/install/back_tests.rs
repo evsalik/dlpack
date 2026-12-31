@@ -2591,6 +2591,34 @@ fn a_mod_that_was_built_for_this_pc_is_taken_out_again() {
     }
 }
 
+/// With Project Sol, the low detail map goes in without the materials Sol's maps hold themselves. No other mod
+/// loses anything.
+#[test]
+fn sols_materials_are_left_out_of_the_low_detail_map_only() {
+    let mut pc = Pc::new("sol-drop");
+    let low = vpk(&[
+        ("a/s.vmat_c", b"snow"),
+        ("a/b.vmat_c", b"floor"),
+        ("a/c.vmat_c", b"wall"),
+    ]);
+    put(&pc.env.pack_dir.join("addons/pak04_dir.vpk"), &low);
+    put(
+        &pc.env.pack_dir.join("snow.vpk"),
+        vpk(&[("a/g.vmat_c", b"white")]),
+    );
+    let other = vpk(&[("a/b.vmat_c", b"their floor"), ("a/d.vmat_c", b"their door")]);
+    put(&pc.env.pack_dir.join("addons/pak05_dir.vpk"), &other);
+    let mods = pc.manifest["mods"].as_array_mut().unwrap();
+    mods.push(json!({"file": "pak04_dir.vpk", "name": "Low", "default": true,
+        "snowFiles": ["a/s.vmat_c"], "groundSnow": "snow.vpk"}));
+    mods.push(json!({"file": "pak05_dir.vpk", "name": "Other", "default": true}));
+    pc.manifest["sol"]["sharedFiles"] = json!(["a/b.vmat_c"]);
+    pc.install(sol("today"));
+    let built = crate::vpk::read(&pc.citadel("addons/pak04_dir.vpk"), None).unwrap();
+    assert!(!built.contains("a/b.vmat_c") && built.contains("a/c.vmat_c"));
+    assert_eq!(std::fs::read(pc.citadel("addons/pak05_dir.vpk")).unwrap(), other);
+}
+
 /// The pack was updated since, so nobody knows any more what half a mod was: it goes, and is kept.
 #[test]
 fn half_a_mod_does_not_stay_in_the_game() {
