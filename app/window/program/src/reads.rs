@@ -141,6 +141,16 @@ fn shown(view: &View) -> Vec<String> {
             }
         }
     }
+    // the line under the heading, and at its right end what an install would change for the FPS
+    all.extend(view.main.sub.iter().filter_map(|piece| match piece {
+        Piece::Text(words) => Some(words.trim().to_string()),
+        _ => None,
+    }));
+    let total = view.main.total.iter().filter_map(|piece| match piece {
+        Piece::Tick(words) | Piece::Text(words) => Some(words.as_str()),
+        _ => None,
+    });
+    all.push(total.collect::<String>().trim().to_string());
     all.retain(|words| !words.is_empty());
     all
 }
