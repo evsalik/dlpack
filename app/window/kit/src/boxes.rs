@@ -1,12 +1,15 @@
-//! Where every line of text was drawn, for a test that walks the screens and looks for words that are cut,
-//! overlap or are hard to read. Off unless [`watch_text`] was called: a player's window has nothing of it.
+//! Where every line of text and every part that answers the pointer was drawn, for a test that walks the screens
+//! and looks for words that are cut, overlap or are hard to read, and for one that clicks everywhere. Off unless
+//! [`watch_text`] was called: a player's window has nothing of it.
 
+use std::cell::RefCell;
+use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use gpui::{App, Bounds, Div, Pixels, SharedString, Styled, TextAlign, Window, canvas, prelude::*};
+use gpui::{App, Bounds, Div, Pixels, SharedString, Stateful, Styled, TextAlign, Window, canvas, prelude::*};
 use serde::Serialize;
 
-use crate::state::Kit;
+use crate::state::{Key, Kit};
 
 static WATCHED: AtomicBool = AtomicBool::new(false);
 
@@ -30,6 +33,58 @@ pub struct TextBox {
     pub colour: [f32; 4],
     /// True where the words may go on in further lines.
     pub wraps: bool,
+}
+
+/// One part of the last picture that answers the pointer.
+#[derive(Clone, Debug, Serialize)]
+pub struct Spot {
+    /// The id the screen gave it.
+    pub name: String,
+    /// Left, top, width, height.
+    pub room: [f32; 4],
+    /// Outside of this it is neither drawn nor pressed.
+    pub clip: [f32; 4],
+}
+
+thread_local! {
+    /// The ids behind the keys: a key by itself says nothing to a reader.
+    static NAMES: RefCell<HashMap<Key, String>> = RefCell::default();
+}
+
+/// Remembers what `key` stands for, if anything is watched.
+pub(crate) fn name_key(key: Key, name: impl FnOnce() -> String) {
+    if WATCHED.load(Ordering::Relaxed) && !NAMES.with_borrow(|names| names.contains_key(&key)) {
+        // made first: it may ask for the name of another key
+        let name = name();
+        NAMES.with_borrow_mut(|names| names.insert(key, name));
+    }
+}
+
+pub(crate) fn name_of(key: Key) -> String {
+    NAMES.with_borrow(|names| names.get(&key).cloned().unwrap_or_default())
+}
+
+/// Notes where `element` is drawn, if anything is watched.
+pub(crate) fn spotted(element: Stateful<Div>, key: Key) -> Stateful<Div> {
+    if !WATCHED.load(Ordering::Relaxed) {
+        return element;
+    }
+    element.child(
+        canvas(
+            move |room, window, cx| {
+                Kit::of(cx).note_spot(Spot {
+                    name: name_of(key),
+                    room: four(room),
+                    clip: four(window.content_mask().bounds),
+                });
+            },
+            |_, _, _, _| {},
+        )
+        .absolute()
+        .top_0()
+        .left_0()
+        .size_full(),
+    )
 }
 
 fn four(b: Bounds<Pixels>) -> [f32; 4] {

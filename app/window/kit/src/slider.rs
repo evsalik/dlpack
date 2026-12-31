@@ -45,6 +45,8 @@ const HALF_KNOB: f32 = 8.0;
 const TICK: (f32, f32) = (2.0, 6.0);
 /// Two labels have at least this much free between them.
 const LABEL_FREE: f32 = 8.0;
+/// The names a test knows the words under a track by.
+const SPOT: u64 = 1000;
 /// How near a caught place the pointer is taken there: this share of the track, or this share of a step
 /// where the places lie further apart.
 const CATCH_SHARE: f32 = 0.012;
@@ -649,24 +651,23 @@ impl RenderOnce for Slider {
             }
             let (place, on_slide) = (label.place, by_label.clone());
             let ink = fade.ink(col(if place == at { INK } else { MID }));
-            all = all.child(
-                div()
-                    .id(("label", i))
-                    .absolute()
-                    .left(z(spot.left))
-                    .w(z(spot.width))
-                    .h(z(Type::NOTE.line))
-                    .cursor_pointer()
-                    .child(text(label.words, Type::NOTE, ink))
-                    .on_click(move |_, window, cx| {
-                        if place != at
-                            && let Some(f) = &on_slide
-                        {
-                            f(&place, window, cx);
-                        }
-                    })
-                    .at(Self::LABELS_TOP),
-            );
+            let one = div()
+                .id(("label", i))
+                .absolute()
+                .left(z(spot.left))
+                .w(z(spot.width))
+                .h(z(Type::NOTE.line))
+                .cursor_pointer()
+                .child(text(label.words, Type::NOTE, ink))
+                .on_click(move |_, window, cx| {
+                    if place != at
+                        && let Some(f) = &on_slide
+                    {
+                        f(&place, window, cx);
+                    }
+                });
+            // a word under the track answers the pointer too: the tester must find it
+            all = all.child(crate::boxes::spotted(one, key.part(SPOT + i as u64)).at(Self::LABELS_TOP));
         }
         all.into_any_element()
     }
