@@ -162,9 +162,12 @@ def make_pc(where, kind):
 def date_backups(pc):
     """A backup's folder is named by the day and time it was made, and the questions show them. Fixed ones, in the
     same order, of this year: the year of today is the one the app leaves out."""
-    made = sorted(folder for folder in (pc / 'backup').iterdir() if folder.is_dir())
+    dated = f'{time.gmtime().tm_year}-01-01_12-00-'
+    # those that have their date already are the older ones, also on 1 January before noon, when their names are later
+    made = sorted((folder for folder in (pc / 'backup').iterdir() if folder.is_dir()),
+                  key=lambda folder: (not folder.name.startswith(dated), folder.name))
     for number, folder in enumerate(made):
-        folder.rename(folder.with_name(f'{time.gmtime().tm_year}-01-01_12-00-{number:02}'))
+        folder.rename(folder.with_name(f'{dated}{number:02}'))
 
 
 # ---- the screen ----
