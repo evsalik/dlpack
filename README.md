@@ -8,7 +8,9 @@ Most of the mods are made by other people: see [Credits](#credits).
 
 Windows 10 and 11 · [What's new in the pack](pack/CHANGELOG.txt) · [What's new in the app](app/CHANGELOG.txt)
 
-![The same moment of a fight without and with Particle Pruning](docs/pack-fight.jpg)
+<p align="center">
+  <img src="docs/app.webp" width="640" alt="The app: previews of the settings and mods before and after, an install and an undo">
+</p>
 
 ## What's in the pack
 
@@ -29,11 +31,7 @@ About **+76%** together: 374 FPS instead of 212. The slowest moments (1% lows) g
 
 ### Improved HUD
 
-![HUD++: ult cooldowns, team souls and buff timers at the top, your own cooldowns in seconds, and a clean minimap with timers](docs/pack-hud.jpg)
-
-**HUD++** is CompLock's HUD. **Flat HP bars** put a large HP number over every hero: white for your team, yellow for enemies.
-
-![The same moment twice: the game's own HP bars without a number, and flat white bars with the numbers 1,856 and 2,736 over them](docs/pack-bars.jpg)
+**HUD++** is CompLock's HUD: ult cooldowns, team souls and buff timers at the top, your own cooldowns in seconds, and a clean minimap with timers. **Flat HP bars** put a large HP number over every hero: white for your team, yellow for enemies.
 
 - **Bigger damage numbers**: a third bigger, clear of the crosshair.
 - **Hero icons on the minimap** (the game's own size at first): smaller or larger.
@@ -54,17 +52,11 @@ About **+76%** together: 374 FPS instead of 212. The slowest moments (1% lows) g
 
 ### Map
 
-![The same street three times: the game's own look, Brighter lighting with lighter walls and shadows, and Low detail map with dark billboards](docs/pack-map.jpg)
-
-Snow:
-
-![The same street three times: no snow, snow on the ground, and falling snow too](docs/pack-snow.jpg)
-
-With Project Sol, snow stays on the ground.
+- **Lighting**: the game's own, Brighter with lighter walls and shadows, or Project Sol.
+- **Low detail map**: simpler walls and roads, dark billboards.
+- **Snow**: none, on the ground, or falling too. With Project Sol it stays on the ground.
 
 ### Network
-
-<img src="docs/app-network.png" width="49%" align="right" alt="The app's Network tab">
 
 Two connection settings. Both default to **Normal**.
 
@@ -75,13 +67,9 @@ Two connection settings. Both default to **Normal**.
   - **Fastest**: what you do counts about 19 ms sooner, but a late input can get lost and pull you back.
   - **Safest**: it counts about 16 ms later. For when you get pulled back on Normal.
 
-<br clear="right">
-
 ### Previews
 
 The eye beside a setting's name shows the game before and after.
-
-<img src="docs/app-preview.png" width="49%" alt="A setting's before and after preview in the app">
 
 ### Optional
 
@@ -91,15 +79,6 @@ The eye beside a setting's name shows the game before and after.
 - **Graphics**: resolution, field of view, sharper textures, and switches that bring back details the pack hides, contact shadows among them.
 
 ## Install
-
-<p align="center">
-  <img src="docs/app.webp" width="420" alt="The app from first start to undo">
-</p>
-
-<p>
-  <img src="docs/app-start.png" width="49%" align="top" alt="The app's first start screen">
-  <img src="docs/app-done.png" width="49%" align="top" alt="The app's finished screen">
-</p>
 
 1. [Download](../../releases/latest/download/DeadlockPack.exe) and run it. Windows may say it doesn't know the app: press **More info**, then **Run anyway**. The first start fetches the mods (about 20 MB).
 2. Pick what you want, or keep what is recommended. **Start clean** also takes out the config and commands you had from before.
@@ -112,12 +91,6 @@ Valve has made no official statement about Deadlock mods. We know of no ban for 
 </details>
 
 ## Your setup
-
-<p>
-  <img src="docs/app-mods.png" width="32%" align="top" alt="The Mods tab">
-  <img src="docs/app-changes.png" width="32%" align="top" alt="The Full list with Only my changes on">
-  <img src="docs/app-yours.png" width="32%" align="top" alt="The Your mods tab">
-</p>
 
 - **Only my changes**, in "Full list": what you set differently from recommended, and what it costs in FPS.
 - **Your own mods** are shown by name, with what they change. Click a name to write your own. They stay on unless one would not work.
