@@ -465,7 +465,8 @@ class Play:
         x, y = self.to_screen(x, y)
         scale = was['scale']
         inside = (y - was['y']) / scale
-        on = [s['name'] for s in self.last['spots'] if within(shown(s), (x - was['x']) / scale, inside)]
+        place = (x - was['x']) / scale, inside
+        on = [s['name'] for s in self.last['spots'] if within(shown(s), *place)]
         self.hand.go(x, y)
         self.send('painted')
         self.hand.press()
@@ -475,7 +476,10 @@ class Play:
             self.send('painted')
             self.hand.listen()
         self.hand.let_go()
-        now = self.send('painted')['window']
+        later = self.send('spots')
+        now = later['window']
+        # the last look can be old: an install that has ended since brings the round arrow back to the bar
+        on += [s['name'] for s in later['spots'] if s['name'] in BUTTONS and within(shown(s), *place)]
         by_title = inside < TITLE and not any(name in BUTTONS for name in on)
         far = max(abs(dx), abs(dy)) >= 12
         at = (now['x'] - was['x'], now['y'] - was['y'])
@@ -494,6 +498,11 @@ class Play:
                 raise Fault('drag', f'pulling the title bar also did {self.acts}')
         if self.hand.moves > moved:
             self.keep_on_screen()
+
+    def do_drag_late(self, ms, *drag):
+        """A drag with nothing looked at for `ms` before it: the app has moved on since the last look."""
+        time.sleep(ms / 1000)
+        return self.do_drag(*drag)
 
     def do_hold(self, name, ms):
         room = self.spot(name)
@@ -911,7 +920,15 @@ sleep 2
         table = {'flash': 'flashVariants', 'thick': 'widthVariants'}.get(id_)
         if table and not picks['mods'].get(next(mod['name'] for mod in self.manifest['mods'] if mod.get(table))):
             return 'off'
+        if id_ == 'snow':
+            return self.shown_snow(picks)
         return (picks.get('see') or {}).get(id_[4:]) if id_.startswith('see-') else picks.get(id_)
+
+    def shown_snow(self, picks):
+        """Where the pack keeps snow under Project Sol, a "None" picked for another lighting stays in the picks, and
+        the row shows and the game gets "On the ground" (rules.rs). The next start reads the game."""
+        kept = (self.manifest.get('sol') or {}).get('snowStays') and picks.get('light') == 'sol'
+        return 'ground' if kept and picks.get('snow') == 'off' else picks.get('snow')
 
     def choices_of(self, key, row):
         """What a row can be set to, and where to press for each."""
@@ -1226,6 +1243,8 @@ sleep 2
             out['flash'] = 'off'
         if out.get('low') == 'off':
             out.pop('snow', None)
+        elif 'snow' in out:
+            out['snow'] = self.shown_snow(picks)
         # a processor type that "auto" writes too is read as "auto": a made-up PC names no processor, so that is the
         # pack's own number
         pack = oracle.lines_of((self.pack / 'gameinfo.gi').read_text(errors='replace'))
@@ -1499,6 +1518,8 @@ sleep 2
                 self.expected = now
             return self.install_says(now)
         before = self.expected
+        # what was started, not the link pressed last: another can be pressed before this one's end is looked at
+        asked = self.running if self.running in ('back', 'out') else self.asked
         end = next((s for s in reversed(states) if s in ('done', 'failed', 'went', 'nope')), 'ready')
         self.expected = now
         if end == 'ready' and now != before:
@@ -1513,10 +1534,10 @@ sleep 2
         elif end == 'done':
             self.found.append(before)
             self.check_install(before, now)
-        elif end == 'went' and self.asked in ('back', 'out'):
+        elif end == 'went' and asked in ('back', 'out'):
             # what the game holds now is not what the last install was given
             self.installed, self.game_marks = None, None
-            if self.asked == 'back':
+            if asked == 'back':
                 self.check_undo(now, before)
             else:
                 self.found.append(before)
