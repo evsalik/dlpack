@@ -329,6 +329,8 @@ pub enum Act {
     /// The clipboard's text: after Ctrl+V anywhere but in a box, and as the answer to `Effect::ReadClipboard`.
     /// None: Windows did not let the app at the clipboard.
     Paste(Option<String>),
+    /// Answers `Effect::Screens`: the largest picture of each screen, width and height. Empty: not known.
+    Screens(Vec<(u32, u32)>),
     /// Any key or mouse button went down. Until the first one the app may restart by itself into a new version.
     Touched,
 
@@ -498,6 +500,7 @@ pub(crate) fn apply(model: &mut Model, act: Act) -> Vec<Effect> {
         Act::Clock(now) => model.flow.now = now,
         Act::Year(year) => model.flow.back.year = year,
         Act::Touched => model.flow.update.idle = false,
+        Act::Screens(screens) => model.ui.screens = screens,
         // while old backups are deleted the button waits, whatever is on the screen
         Act::Go if model.flow.back.cleaning => {}
         Act::Go => start::go(model, &mut fx),

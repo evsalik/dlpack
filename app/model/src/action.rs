@@ -185,6 +185,9 @@ pub enum Effect {
     Details { what: crate::flow::Copied, said: String },
     /// Read the clipboard. `Act::Paste` comes back.
     ReadClipboard,
+    /// Ask which screens this PC has: once, when Graphics opens for the first time, so that the start is not
+    /// any slower. `Act::Screens` comes back.
+    Screens,
     /// Hand this action to the model again after so many ms.
     After { ms: u32, act: Box<crate::flow::Act> },
     /// Something comes into view with a movement of its own. Nothing depends on it.

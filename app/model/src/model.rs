@@ -38,6 +38,10 @@ pub struct Ui {
     pub line_starts: std::collections::BTreeMap<String, u8>,
     /// The place the open picture was last asked to show: 0 is the first.
     pub place: usize,
+    /// The engine has been asked which screens this PC has.
+    pub screens_asked: bool,
+    /// The largest picture of each screen, width and height. Empty while that is not known.
+    pub screens: Vec<(u32, u32)>,
     /// The choices that have a picture on this PC.
     pub pictures: crate::action::Pictures,
     /// The own mods whose switch the player has clicked.
@@ -65,6 +69,8 @@ impl Default for Ui {
             place_names: Default::default(),
             line_starts: Default::default(),
             place: 0,
+            screens_asked: false,
+            screens: Vec::new(),
             pictures: crate::action::Pictures::default(),
             naming: None,
             name_typed: None,
@@ -164,6 +170,11 @@ impl Model {
         self.pack.follow(&mut self.s);
         crate::flow::after(self, &action, &mut effects);
         self.pack.follow(&mut self.s);
+        // asked when it first matters and not at the start, which must not get slower
+        if self.ui.open == Some(Panel::Graphics) && !self.ui.screens_asked {
+            self.ui.screens_asked = true;
+            effects.push(Effect::Screens);
+        }
         // a pack without extras has taken the place of one with them
         if self.ui.group == Group::Extras && !self.pack.has_extras() {
             self.ui.group = Group::Fps;

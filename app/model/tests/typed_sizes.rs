@@ -249,3 +249,132 @@ fn a_comma_or_a_point_in_the_field_of_view_is_still_a_point() {
         assert_eq!(m.ui.refused, None);
     }
 }
+
+// ---- a size that no screen of this PC can show ----
+
+fn larger_than(screen: &str) -> Option<String> {
+    Some(format!("Larger than your screen, {screen}"))
+}
+
+fn screens(model: &mut Model, screens: &[(u32, u32)]) {
+    model.apply(Action::Flow(Act::Screens(screens.to_vec())));
+}
+
+#[test]
+fn the_screens_are_asked_for_once_when_graphics_opens() {
+    let setup: Value = serde_json::from_str(include_str!("setups/installed-1080.json")).unwrap();
+    let mut m = Model::new();
+    let load = m.apply(Action::Load {
+        setup: serde_json::from_value(setup).unwrap(),
+        picks: None,
+    });
+    assert!(!load.contains(&Effect::Screens), "never at the start");
+    assert!(!m.apply(Action::Toggle(Panel::Map)).contains(&Effect::Screens));
+    assert!(
+        m.apply(Action::Toggle(Panel::Graphics))
+            .contains(&Effect::Screens)
+    );
+    for _ in 0..2 {
+        assert!(
+            !m.apply(Action::Toggle(Panel::Graphics))
+                .contains(&Effect::Screens)
+        );
+    }
+}
+
+#[test]
+fn a_size_no_screen_can_show_is_said_to_be_so() {
+    let mut m = model();
+    enter(&mut m, Side::Width, "3840x2160");
+    assert_eq!(size(&m).larger, None, "the screens are not known");
+    screens(&mut m, &[(2560, 1440)]);
+    assert_eq!(size(&m).larger, larger_than("2560×1440"));
+    assert_eq!(size(&m).refused, None);
+    // it is still taken
+    assert_eq!(boxes(&m), both("3840", "2160"));
+    for fits in ["2560x1440", "1920x1080"] {
+        enter(&mut m, Side::Width, fits);
+        assert_eq!(size(&m).larger, None, "{fits}");
+    }
+    // wide enough and not high enough, and the other way round
+    enter(&mut m, Side::Width, "2560x1600");
+    assert_eq!(size(&m).larger, larger_than("2560×1440"));
+    enter(&mut m, Side::Width, "2600x1080");
+    assert_eq!(size(&m).larger, larger_than("2560×1440"));
+}
+
+#[test]
+fn one_screen_of_two_is_enough_and_the_largest_is_named() {
+    let mut m = model();
+    screens(&mut m, &[(1920, 1080), (3440, 1440), (1600, 2560)]);
+    enter(&mut m, Side::Width, "1440x2000");
+    assert_eq!(size(&m).larger, None, "the upright one");
+    enter(&mut m, Side::Width, "3840x2160");
+    assert_eq!(size(&m).larger, larger_than("3440×1440"));
+}
+
+#[test]
+fn it_is_said_with_the_digit_that_is_one_too_many_and_never_beside_a_refusal() {
+    let mut m = model();
+    screens(&mut m, &[(2560, 1440)]);
+    for text in ["1", "12", "128", "1280"] {
+        type_in(&mut m, Side::Width, text);
+        assert_eq!(size(&m).larger, None, "{text}");
+    }
+    type_in(&mut m, Side::Width, "12800");
+    assert_eq!(size(&m).larger, larger_than("2560×1440"), "still typing");
+    m.apply(Action::SizeDone(Side::Width));
+    assert_eq!(size(&m).larger, larger_than("2560×1440"));
+    // refused: the height gets the game's back, and the width alone is still too wide
+    enter(&mut m, Side::Height, "100");
+    assert_eq!(size(&m).refused.as_deref(), REFUSED);
+    assert_eq!(size(&m).larger, None);
+    // not with a size of the list
+    type_in(&mut m, Side::Height, "1080");
+    m.apply(Action::SizeDone(Side::Height));
+    assert_eq!(size(&m).larger, larger_than("2560×1440"));
+    m.apply(Action::Pick {
+        id: "res".into(),
+        value: Val::text("keep"),
+    });
+    assert_eq!(size(&m).larger, None);
+}
+
+#[test]
+fn a_size_outside_the_limits_is_not_called_too_large() {
+    let mut m = model();
+    screens(&mut m, &[(2560, 1440)]);
+    // the tab shuts while the box is typed in: the number stays, and nobody is typing any more
+    type_in(&mut m, Side::Width, "99999");
+    m.apply(Action::Toggle(Panel::Graphics));
+    m.apply(Action::Toggle(Panel::Graphics));
+    assert_eq!(boxes(&m), both("99999", "1080"));
+    assert_eq!(size(&m).larger, None);
+}
+
+/// The line at the foot of the choice "keep".
+fn keep(model: &Model) -> String {
+    let rows = model.view().rows.expect("Graphics is open").rows;
+    let found = rows.into_iter().find_map(|r| match r.control {
+        Control::Choice(c) if c.size.is_some() => c.options.into_iter().find(|o| o.value.is("keep")),
+        _ => None,
+    });
+    found.expect("keep").hint.line()
+}
+
+#[test]
+fn keeping_a_size_no_screen_can_show_says_so() {
+    let mut setup: Value = serde_json::from_str(include_str!("setups/installed-1080.json")).unwrap();
+    setup["choices"]["now"] = json!("14401×1080");
+    let mut m = load(setup);
+    let plain = keep(&m);
+    assert!(plain.starts_with("As you play now, at 144 Hz."), "{plain}");
+    screens(&mut m, &[(2560, 1440)]);
+    let said = keep(&m);
+    assert!(
+        said.starts_with("As you play now, at 144 Hz. Larger than your screen, 2560×1440."),
+        "{said}"
+    );
+    screens(&mut m, &[(16384, 1440)]);
+    assert_eq!(keep(&m), plain);
+}

@@ -412,6 +412,9 @@ pub struct SizeView {
     pub height: String,
     /// "480 to 16384 only", after a typed number was refused.
     pub refused: Option<String>,
+    /// "Larger than your screen, 2560×1440": the size fits no screen of this PC. Never beside `refused`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub larger: Option<String>,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Default)]

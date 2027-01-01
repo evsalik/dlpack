@@ -1,5 +1,5 @@
-//! The two boxes for a picture size of one's own, under "Custom", and why a typed number was not
-//! taken.
+//! The two boxes for a picture size of one's own, under "Custom", why a typed number was not taken, and that
+//! a size fits no screen of this PC.
 
 use dlpack_kit::gpui::{AnyElement, SharedString, div, prelude::*};
 use dlpack_kit::motion::{ARRIVE_DROP, WORD_MS, arrived};
@@ -23,6 +23,11 @@ pub fn width_id(row: &dlpack_model::view::RowKey) -> dlpack_kit::gpui::ElementId
     part(row, "width")
 }
 
+/// What stands beside the boxes: a refusal, or else that the size fits no screen. The model never has both.
+fn said(size: &SizeView) -> Option<&String> {
+    size.refused.as_ref().or(size.larger.as_ref())
+}
+
 impl Draw<'_> {
     pub fn choice_and_size(
         &mut self,
@@ -33,7 +38,7 @@ impl Draw<'_> {
         let come = self.come(Key::new(&part(&row.key, "size")), size.shown);
         // asked for while the boxes are away, too: see `come`
         let key = Key::new(&part(&row.key, "refused"));
-        let words = self.refusal(key, size.refused.as_deref());
+        let words = self.refusal(key, said(size).map(String::as_str));
         if !size.shown {
             let choice = self.choice_row(row, view);
             return (choice.tall(), choice.into_any_element());
@@ -78,8 +83,8 @@ impl Draw<'_> {
                 typing(Action::Size { side, text }, window, cx);
             })
             .on_done(move |_, window, cx| done(Action::SizeDone(side), window, cx));
-        if let Some(refused) = &size.refused {
-            number = number.described(refused.clone());
+        if let Some(said) = said(size) {
+            number = number.described(said.clone());
         }
         match hint(&row.hint) {
             Some(hint) => number.hint(hint),
