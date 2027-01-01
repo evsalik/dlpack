@@ -189,6 +189,9 @@ CASES = [
     # the row shows "On the ground" with "None" kept behind it, and the next start reads the game
     ('no snow picked, then Project Sol with its snow', 'all', {}, [
         MAP, ['click', 'settings-set-snow-pick#16'], ['settle'], ['click', 'settings-set-light-pick#18'], ['settle'], *INSTALL, *AGAIN]),
+    # the round arrow is gone while it installs, and back when the install has ended
+    ('the title bar is pulled where the arrow has just come back', 'all', {}, [
+        ['click', 'go'], ['drag_late', 4000, None, 0.778, 0.03, 19, -5]]),
     ('a pasted setup that is none', 'new', {}, [['clip', 'no setup code at all'], ['key', 'ctrl+v'], ['expect', 'open', 'paste']]),
     ('the own setup copied and pasted', 'own', {}, [
         FULL, ['settle'], ['click', 'text-link Copy'], ['settle'], ['click', 'text-link Paste'], ['settle']]),
