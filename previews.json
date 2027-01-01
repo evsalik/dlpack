@@ -1,7 +1,7 @@
 {
   "schema": 1,
-  "serial": 3,
-  "commit": "f143d2873b0daf06d87c9e653dd0efeab8ec9e0b",
+  "serial": 4,
+  "commit": "edce346bb2d1bb5e88ccd612b74d79e40b428649",
   "files": [
     {
       "path": "light/game.webp",
@@ -33,14 +33,48 @@
       "path": "low/off.webp",
       "size": 75834,
       "sha256": "78281b6ec0cdbb6943314916f62540d4b258f86f5d40da7a552f7964639018b8",
-      "build": 6956,
+      "build": 6965,
       "with": {}
     },
     {
       "path": "low/on.webp",
       "size": 62318,
       "sha256": "56082169b896fc57d7ce3bbc193a5fc6679334f586f1b991f4671ae2e8bf9bf7",
-      "build": 6956,
+      "build": 6965,
+      "with": {
+        "addons/pak04_dir.vpk": "0cf44eaf2435a397e91dc3231c62e7c1e54d2917ad3188091a53aa8316c4d4b0",
+        "snow/pak04_ground.vpk": "25a66dea0e0ae2a07dac09c942255791addd9244987084c90c7cf5d17255f099"
+      }
+    },
+    {
+      "path": "low--2/off.webp",
+      "size": 63012,
+      "sha256": "6f276e7af42b9ec2ca60b369872698fb9c0a996c6b4300602fcb0db5f49bbc02",
+      "build": 6965,
+      "with": {}
+    },
+    {
+      "path": "low--2/on.webp",
+      "size": 54814,
+      "sha256": "28d5d9ff811dd0be43928b1c862f557c8e6b89c4e5d6186e7c3955ed0c63ebb2",
+      "build": 6965,
+      "with": {
+        "addons/pak04_dir.vpk": "0cf44eaf2435a397e91dc3231c62e7c1e54d2917ad3188091a53aa8316c4d4b0",
+        "snow/pak04_ground.vpk": "25a66dea0e0ae2a07dac09c942255791addd9244987084c90c7cf5d17255f099"
+      }
+    },
+    {
+      "path": "low--3/off.webp",
+      "size": 43026,
+      "sha256": "71d9be77fb32706c35028319f916b1e5918c3c1214049983d1f29126f77e74e7",
+      "build": 6965,
+      "with": {}
+    },
+    {
+      "path": "low--3/on.webp",
+      "size": 31774,
+      "sha256": "70c050a9327456fe6bef1dd000f5da61f1ea4ee0b38d16ede5db5d7751830c49",
+      "build": 6965,
       "with": {
         "addons/pak04_dir.vpk": "0cf44eaf2435a397e91dc3231c62e7c1e54d2917ad3188091a53aa8316c4d4b0",
         "snow/pak04_ground.vpk": "25a66dea0e0ae2a07dac09c942255791addd9244987084c90c7cf5d17255f099"
@@ -78,6 +112,74 @@
       "build": 6956,
       "with": {
         "snow/pak04_ground.vpk": "25a66dea0e0ae2a07dac09c942255791addd9244987084c90c7cf5d17255f099"
+      }
+    },
+    {
+      "path": "thick/off.webp",
+      "size": 54472,
+      "sha256": "b25ebdb9fc85767d941fd8575023c3be3c7c004067433bfe4d11c6a5e2038cea",
+      "build": 6965,
+      "with": {}
+    },
+    {
+      "path": "thick/1.webp",
+      "size": 55254,
+      "sha256": "2f6fe69d5847190d0b3837c272c4a0a686e24c1f6d27447101b31185d4e37dc8",
+      "build": 6965,
+      "with": {
+        "width/pak03_1x.vpk": "9778c8893855d51cd1fca32cebf03609c22459a707f357c23c109e375f498aee"
+      }
+    },
+    {
+      "path": "thick/1.5.webp",
+      "size": 55300,
+      "sha256": "0e608d9e7e9b5d5b6e2f4da53c1c0e9468b8de516327a07e023da501521eae39",
+      "build": 6965,
+      "with": {
+        "addons/pak03_dir.vpk": "f51a0774f9690cd5c0f2c62aa415fd0c95f807e10a7178d7caef331afc82030b"
+      }
+    },
+    {
+      "path": "thick/2.webp",
+      "size": 55532,
+      "sha256": "00b139e479c6345e794f6a7a92358f9284aeaf9aecfcb5c65913d3b4e2cdaad0",
+      "build": 6965,
+      "with": {
+        "width/pak03_2x.vpk": "ac78a0b0b9effae019ef8223644fa27a285a8ac75b3edcfc3165e62fad1717f8"
+      }
+    },
+    {
+      "path": "thick--2/off.webp",
+      "size": 22738,
+      "sha256": "c4e579e239e8abd6f32e6d09fcd53ff73ba56b5c3191b75ecf184ca177318f0d",
+      "build": 6965,
+      "with": {}
+    },
+    {
+      "path": "thick--2/1.webp",
+      "size": 23154,
+      "sha256": "7e96aeadd969c240215633413857cf90aa9011f1bbd4c1bf9593347674fc09dc",
+      "build": 6965,
+      "with": {
+        "width/pak03_1x.vpk": "9778c8893855d51cd1fca32cebf03609c22459a707f357c23c109e375f498aee"
+      }
+    },
+    {
+      "path": "thick--2/1.5.webp",
+      "size": 23168,
+      "sha256": "b4d26514c9464a0c05024a7abe0c98ecb08896a8db2d6bcdb37da8ef55cb0aca",
+      "build": 6965,
+      "with": {
+        "addons/pak03_dir.vpk": "f51a0774f9690cd5c0f2c62aa415fd0c95f807e10a7178d7caef331afc82030b"
+      }
+    },
+    {
+      "path": "thick--2/2.webp",
+      "size": 22964,
+      "sha256": "b163b93322b7c598230eb4cdfd4750124754778c40d1d6a0812bd3fe00db1161",
+      "build": 6965,
+      "with": {
+        "width/pak03_2x.vpk": "ac78a0b0b9effae019ef8223644fa27a285a8ac75b3edcfc3165e62fad1717f8"
       }
     },
     {
@@ -221,52 +323,550 @@
       "with": {}
     },
     {
+      "path": "mod-4-3-menu-fixes/off.webp",
+      "size": 22830,
+      "sha256": "c24ba1ad48418ff7efadfaf036debb6680ef62d9d7d59d6dd7ee976ec315a35a",
+      "build": 6965,
+      "with": {}
+    },
+    {
+      "path": "mod-4-3-menu-fixes/on.webp",
+      "size": 20910,
+      "sha256": "13e8ee1cc3b37984acac841d7b33a857a5b2555d8f85fde9b2fb6579742df020",
+      "build": 6965,
+      "with": {
+        "addons/pak07_dir.vpk": "9230e3b04827ae9bb6b8290460d56b21394904bcb47e8cf90d036412e83ef111"
+      }
+    },
+    {
       "path": "mod-hud/off.webp",
-      "size": 58078,
-      "sha256": "7eb52fbe0af9a2a094e94038d98f5acdb02598398d22724e4f7e8a49e1d2b390",
-      "build": 6956,
+      "size": 58834,
+      "sha256": "46e22bea4077a0eb218a108b067fb240ddee1d40cd37d6c49fcff4bd4e31576b",
+      "build": 6965,
       "with": {}
     },
     {
       "path": "mod-hud/on.webp",
-      "size": 56222,
-      "sha256": "7a52d30f8619ce3eb2b2dab4d58feba1591a21f02c6885cef73bc85aa58d6601",
-      "build": 6956,
+      "size": 57370,
+      "sha256": "5e4f21690a6064a078e1b49aa0a6d68c1de56e95bf4be9b3490f0a5192744185",
+      "build": 6965,
       "with": {
         "addons/pak02_dir.vpk": "b853e12a0558a80faa64420fd581a908ce1d9ded946bc1413c6de6848edb2d17"
       }
     },
     {
+      "path": "mod-hud--2/off.webp",
+      "size": 26742,
+      "sha256": "1f82fba0fafdf0f042e519e52cea4caaec858a0b5160f0a7dc3a1ede3553bb24",
+      "build": 6965,
+      "with": {}
+    },
+    {
+      "path": "mod-hud--2/on.webp",
+      "size": 28424,
+      "sha256": "64c504bf2f350a399362d32e5e2f31348bedb48337c5a7c5258d878124ddcad6",
+      "build": 6965,
+      "with": {
+        "addons/pak02_dir.vpk": "b853e12a0558a80faa64420fd581a908ce1d9ded946bc1413c6de6848edb2d17"
+      }
+    },
+    {
+      "path": "mod-hud--3/off.webp",
+      "size": 58144,
+      "sha256": "69714d80ddfa2c6d0f0e49a948e36bba67c23acd41da32bd75a0ffd247f7440a",
+      "build": 6965,
+      "with": {}
+    },
+    {
+      "path": "mod-hud--3/on.webp",
+      "size": 56898,
+      "sha256": "f0c563885832287bd73bd1cf15fcf51e5cfead469dd1db069c150c32cc63fe1c",
+      "build": 6965,
+      "with": {
+        "addons/pak02_dir.vpk": "b853e12a0558a80faa64420fd581a908ce1d9ded946bc1413c6de6848edb2d17"
+      }
+    },
+    {
+      "path": "mod-no-ui-blur/off.webp",
+      "size": 74174,
+      "sha256": "9bb365b158b00bb0b7f538e1a9dc8f18c0219f4919033a3cac9247bd76dd7e18",
+      "build": 6965,
+      "with": {}
+    },
+    {
+      "path": "mod-no-ui-blur/on.webp",
+      "size": 80670,
+      "sha256": "5cdf490b59525b1839eb9c54680946e4051a14e8b40a8a4148effc64bcda6864",
+      "build": 6965,
+      "with": {
+        "addons/pak97_dir.vpk": "cca61aeea0162a150a9c5b99854de58969c07420196e9b6cc320318e953e5f09"
+      }
+    },
+    {
+      "path": "flash/off.webp",
+      "size": 54370,
+      "sha256": "768eca2d04097f0702769216299fda800dcf7ed866581b51b7a6f7d6d2cfb28a",
+      "build": 6965,
+      "with": {}
+    },
+    {
+      "path": "flash/full.webp",
+      "size": 52744,
+      "sha256": "07a3543ff7e6d033cfca593510b91dba1a34a63433c336c8b657faac9573b9b7",
+      "build": 6965,
+      "with": {
+        "addons/pak08_dir.vpk": "66a15b4de8d1dde66719e29d51ff10c996d748c907351b79ad8ee2c4ee82ae3a"
+      }
+    },
+    {
+      "path": "flash/classic.webp",
+      "size": 53946,
+      "sha256": "0260afbd083c0cd0100d0226d4757469677fc436ff4b5d786eba65e66a925d51",
+      "build": 6965,
+      "with": {
+        "flash/pak08_classic.vpk": "fcb262a1182b66e997b97e80c9007af5cae6b19dfb5d65fa32fc10038c53c419"
+      }
+    },
+    {
+      "path": "flash--2/off.webp",
+      "size": 53918,
+      "sha256": "fff68b0208b40110e0138d8072d46fe04792be92bce3e76c81974e74ee2b83ab",
+      "build": 6965,
+      "with": {}
+    },
+    {
+      "path": "flash--2/full.webp",
+      "size": 53626,
+      "sha256": "d17ee16a03bf54e40c3396b66fb2d6b0ab215f0049683b443175635f19573c91",
+      "build": 6965,
+      "with": {
+        "addons/pak08_dir.vpk": "66a15b4de8d1dde66719e29d51ff10c996d748c907351b79ad8ee2c4ee82ae3a"
+      }
+    },
+    {
+      "path": "flash--2/classic.webp",
+      "size": 53296,
+      "sha256": "2de5a41aa831d142d430b5aef9fdda725305883e4253815130938d36b8cbafad",
+      "build": 6965,
+      "with": {
+        "flash/pak08_classic.vpk": "fcb262a1182b66e997b97e80c9007af5cae6b19dfb5d65fa32fc10038c53c419"
+      }
+    },
+    {
       "path": "mod-flat-hp-bars/off.webp",
-      "size": 59346,
-      "sha256": "26275fca13d5c391d358e27c846d3a5e73e24591d3cb817430f3a7341aa6b31c",
-      "build": 6956,
+      "size": 33676,
+      "sha256": "fe17105f39a391f0c72273b9232024715ce0afac0fcef8eaf56c200325016670",
+      "build": 6965,
       "with": {}
     },
     {
       "path": "mod-flat-hp-bars/on.webp",
-      "size": 61222,
-      "sha256": "305afaf40418f9ab6de4b0a1c57282a1ab9d6a94d06dae9a33d5877f5dd753ac",
-      "build": 6956,
+      "size": 34204,
+      "sha256": "cffe0638fa1762953840063a7be7d6b3840c9762f40e60d31290eb77cd06f55d",
+      "build": 6965,
       "with": {
         "addons/pak10_dir.vpk": "32338fadcebdae9bbfd44aa6d95e4d446df32b3220d57cd0f3e27ef6372576f9"
       }
     },
     {
+      "path": "mod-flat-hp-bars--2/off.webp",
+      "size": 122386,
+      "sha256": "5ba345e7c3df067567a1e4b34ad75d9ef82ca0a4f89ee9c00396ea2804968c2d",
+      "build": 6965,
+      "with": {}
+    },
+    {
+      "path": "mod-flat-hp-bars--2/on.webp",
+      "size": 122496,
+      "sha256": "8da5b3d0d5ac6d0862be3f14fabe983f3748ae782bb8939971f3e7e65a07ee88",
+      "build": 6965,
+      "with": {
+        "addons/pak10_dir.vpk": "32338fadcebdae9bbfd44aa6d95e4d446df32b3220d57cd0f3e27ef6372576f9"
+      }
+    },
+    {
+      "path": "mod-flat-hp-bars--3/off.webp",
+      "size": 58828,
+      "sha256": "d533207eac70fb0312ebcf7acbfd6df24decf70cc920bad38649156187c28be1",
+      "build": 6965,
+      "with": {}
+    },
+    {
+      "path": "mod-flat-hp-bars--3/on.webp",
+      "size": 57876,
+      "sha256": "95ef3c42e9da8353253e845b87ae0203fdd7eefd88c23d974e67670c007430b1",
+      "build": 6965,
+      "with": {
+        "addons/pak10_dir.vpk": "32338fadcebdae9bbfd44aa6d95e4d446df32b3220d57cd0f3e27ef6372576f9"
+      }
+    },
+    {
+      "path": "mod-alive-counter-r6-style/off.webp",
+      "size": 25846,
+      "sha256": "d6ccffd8730140c35564969983cf9c38cecc4342c66fe90db374bc1f2a496147",
+      "build": 6965,
+      "with": {}
+    },
+    {
+      "path": "mod-alive-counter-r6-style/on.webp",
+      "size": 27206,
+      "sha256": "99d1c92bc00c0909d00d6aaf8dc67d39bf47aabb1bbfe7db05a2cfab5d663fe6",
+      "build": 6965,
+      "with": {
+        "addons/pak12_dir.vpk": "5c1ea3b9ab6db1dee0d3010f655680a512a290d988fc5a098f24395b0799e118"
+      }
+    },
+    {
+      "path": "mod-souls-missing-for-quickbuy/off.webp",
+      "size": 65026,
+      "sha256": "e4b6d801f88223cb703d18fd8656efe51fc0225d74d3892cbd5b420c3f3cba43",
+      "build": 6965,
+      "with": {}
+    },
+    {
+      "path": "mod-souls-missing-for-quickbuy/on.webp",
+      "size": 65780,
+      "sha256": "96a2ea26fd80f77c11731a6cebfbc4a12edc867973a683189600225ef2c07021",
+      "build": 6965,
+      "with": {
+        "addons/pak14_dir.vpk": "edb3df49c410bfcf73fb1678d4383147054f9dd30412df2fa8dc3990f4f4a877"
+      }
+    },
+    {
+      "path": "mod-souls-missing-for-quickbuy--2/off.webp",
+      "size": 24264,
+      "sha256": "b3c53891f63b342cfbeccfeb24708079afe9bedcaa7bc3d549eba88eec4f9bd5",
+      "build": 6965,
+      "with": {}
+    },
+    {
+      "path": "mod-souls-missing-for-quickbuy--2/on.webp",
+      "size": 24628,
+      "sha256": "fe3d1bcf9a215e8bd9dad44299a24da15e7a43a32d301afb1b0694b8a338b44b",
+      "build": 6965,
+      "with": {
+        "addons/pak14_dir.vpk": "edb3df49c410bfcf73fb1678d4383147054f9dd30412df2fa8dc3990f4f4a877"
+      }
+    },
+    {
+      "path": "mod-souls-missing-for-quickbuy--3/off.webp",
+      "size": 24530,
+      "sha256": "2d28135a31d174453904f1681b541041076fc296847b05ed8792a01f8a07de89",
+      "build": 6965,
+      "with": {}
+    },
+    {
+      "path": "mod-souls-missing-for-quickbuy--3/on.webp",
+      "size": 25008,
+      "sha256": "967f703aac858888e8be77277ea7995511bd02628a5c808463fbbd7dbc5de683",
+      "build": 6965,
+      "with": {
+        "addons/pak14_dir.vpk": "edb3df49c410bfcf73fb1678d4383147054f9dd30412df2fa8dc3990f4f4a877"
+      }
+    },
+    {
+      "path": "mod-parry-seconds/off.webp",
+      "size": 66572,
+      "sha256": "bb1e83eb2703ef6ab8340583e7314da62775ccda51d39403042b5665e85c9a8b",
+      "build": 6965,
+      "with": {}
+    },
+    {
+      "path": "mod-parry-seconds/on.webp",
+      "size": 66022,
+      "sha256": "68a5a3df64af7ce4e9891ae29e7607996b2b5a75ad5c2b62e4a961f2f23a2c2e",
+      "build": 6965,
+      "with": {
+        "addons/pak16_dir.vpk": "b5f652fde2473bf8b16c8d3fb3a76efdb73f9d935384aacb73855654851204c4"
+      }
+    },
+    {
+      "path": "mod-parry-seconds--2/off.webp",
+      "size": 67930,
+      "sha256": "c2db4720b374103f2fe46e7d9d0eed15977475bcbc160aff3c816daeea402d2c",
+      "build": 6965,
+      "with": {}
+    },
+    {
+      "path": "mod-parry-seconds--2/on.webp",
+      "size": 67438,
+      "sha256": "53d6b7ccf469e0f0982c0ace06c7ce17e10c6cac0b666e056b76c253f49ee579",
+      "build": 6965,
+      "with": {
+        "addons/pak16_dir.vpk": "b5f652fde2473bf8b16c8d3fb3a76efdb73f9d935384aacb73855654851204c4"
+      }
+    },
+    {
+      "path": "mod-bigger-damage-numbers/off.webp",
+      "size": 58122,
+      "sha256": "0543d8bbcb4af4db9605d457a0fbb1fb1613102b5d551fb4d6c8f89996c7475c",
+      "build": 6965,
+      "with": {}
+    },
+    {
+      "path": "mod-bigger-damage-numbers/on.webp",
+      "size": 57888,
+      "sha256": "9dbc9715b90dfa3ee9fc847bb3c42cefdd9a32130a15d749f07bb6ad187cbb80",
+      "build": 6965,
+      "with": {
+        "addons/pak01_dir.vpk": "ac9097250e1a852fbc515356e90a1a827da2d51715bc9f4de950f9f97a4d1aed"
+      }
+    },
+    {
+      "path": "mod-bigger-damage-numbers--2/off.webp",
+      "size": 43252,
+      "sha256": "269a1a89aa9c559be1feef1c256093e989166054267893d6a5cc1a7e4dfe16e0",
+      "build": 6965,
+      "with": {}
+    },
+    {
+      "path": "mod-bigger-damage-numbers--2/on.webp",
+      "size": 44028,
+      "sha256": "d8743a3f768e81a1bbf20da209dc043ea311d6cfa9184e06467a1966c0be9a57",
+      "build": 6965,
+      "with": {
+        "addons/pak01_dir.vpk": "ac9097250e1a852fbc515356e90a1a827da2d51715bc9f4de950f9f97a4d1aed"
+      }
+    },
+    {
+      "path": "mod-smooth-soul-orb-glow/off.webp",
+      "size": 75688,
+      "sha256": "26077e9e59c57aef8ea0589ad7104bfd5b385daf4a804407874fd77cff16de1e",
+      "build": 6965,
+      "with": {}
+    },
+    {
+      "path": "mod-smooth-soul-orb-glow/on.webp",
+      "size": 79596,
+      "sha256": "ca0ffbeb1335d932245b6d48a0ac1328676450120a42fd901603efc98a85ee27",
+      "build": 6965,
+      "with": {
+        "addons/pak09_dir.vpk": "2c20cbeb527fee98053f912079f534ffb1ccd69fc1b9d96c54e7917f2c0a3267"
+      }
+    },
+    {
+      "path": "mod-clean-teleporter-wall/off.webp",
+      "size": 8264,
+      "sha256": "b4d44812ae0c57ab3ec5890ecfaf745ab5c92902f62cc785315352a9397efd6f",
+      "build": 6965,
+      "with": {}
+    },
+    {
+      "path": "mod-clean-teleporter-wall/on.webp",
+      "size": 102660,
+      "sha256": "af409750a3461f878995a0a6e8280bdd5d2af7e3e06bd865d58ac103fc37f3ff",
+      "build": 6965,
+      "with": {
+        "addons/pak27_dir.vpk": "75f0c43730afe7a7965cd5d61894b73bdd75616c34aa800f538ff824fa8367e2"
+      }
+    },
+    {
+      "path": "mod-sinner-s-sacrifice-lights-fix/off.webp",
+      "size": 52446,
+      "sha256": "5099eb6d21c736923578e33ecb4c98c9c6c3f0bd0d56bb782615915777b04dc4",
+      "build": 6965,
+      "with": {}
+    },
+    {
+      "path": "mod-sinner-s-sacrifice-lights-fix/on.webp",
+      "size": 51748,
+      "sha256": "c633f69db4df12d505203f6f67db023a6569da50ee8bc76221804db64458a9ee",
+      "build": 6965,
+      "with": {
+        "addons/pak26_dir.vpk": "98f0f8eb81a2e143d547e0fe29e35127104006f75e26378dad1ef294722fc7b7"
+      }
+    },
+    {
+      "path": "mod-sinner-s-sacrifice-lights-fix--2/off.webp",
+      "size": 45336,
+      "sha256": "0200c886c8953bf12571df22c566ccbfc05ef3da7a6d6dc6be77543855c6ef7d",
+      "build": 6965,
+      "with": {}
+    },
+    {
+      "path": "mod-sinner-s-sacrifice-lights-fix--2/on.webp",
+      "size": 44724,
+      "sha256": "c1b63ac698c89e6364d45f3dbea26165bcd007a30c574da2130ed00c56d4677f",
+      "build": 6965,
+      "with": {
+        "addons/pak26_dir.vpk": "98f0f8eb81a2e143d547e0fe29e35127104006f75e26378dad1ef294722fc7b7"
+      }
+    },
+    {
       "path": "mod-particle-pruning/off.webp",
-      "size": 63122,
-      "sha256": "8d73d78574d0f27aea9d134d875b1c082c1b2c1b2a2ff217adad29bb32965baa",
-      "build": 6956,
+      "size": 71228,
+      "sha256": "469e6398fbe221d59980958500a0015808253f6fd74336bf1b4d8bb9c7947ab9",
+      "build": 6965,
       "with": {}
     },
     {
       "path": "mod-particle-pruning/on.webp",
-      "size": 50662,
-      "sha256": "9831bf4519256169060f315f65b85d23c75d38e8f34f38109d4b57f1d4a62b31",
-      "build": 6956,
+      "size": 65862,
+      "sha256": "679f62d28a1651164ce98a5409c1ac49769658ca044115112152cf7ab0e9c561",
+      "build": 6965,
       "with": {
         "addons/pak13_dir.vpk": "418d41c19b4a94585eb61175a86e5e9633d227f9e6e3681ef9f7b62d83562e9f"
       }
+    },
+    {
+      "path": "mod-particle-pruning--2/off.webp",
+      "size": 71436,
+      "sha256": "0be00cb5102e76d6fb8a202462356db0ae1c981838dd1fd9ed708edc91beac93",
+      "build": 6965,
+      "with": {}
+    },
+    {
+      "path": "mod-particle-pruning--2/on.webp",
+      "size": 60394,
+      "sha256": "49738e47ac38efd25d7af1ed378529dd58588f5a438e1a3f9838b47d63b0ba6f",
+      "build": 6965,
+      "with": {
+        "addons/pak13_dir.vpk": "418d41c19b4a94585eb61175a86e5e9633d227f9e6e3681ef9f7b62d83562e9f"
+      }
+    },
+    {
+      "path": "mod-particle-pruning--3/off.webp",
+      "size": 63122,
+      "sha256": "8d73d78574d0f27aea9d134d875b1c082c1b2c1b2a2ff217adad29bb32965baa",
+      "build": 6965,
+      "with": {}
+    },
+    {
+      "path": "mod-particle-pruning--3/on.webp",
+      "size": 50662,
+      "sha256": "9831bf4519256169060f315f65b85d23c75d38e8f34f38109d4b57f1d4a62b31",
+      "build": 6965,
+      "with": {
+        "addons/pak13_dir.vpk": "418d41c19b4a94585eb61175a86e5e9633d227f9e6e3681ef9f7b62d83562e9f"
+      }
+    },
+    {
+      "path": "mod-bhop-timing-and-strafe-guide/off.webp",
+      "size": 58894,
+      "sha256": "4e03ae0f314583150a66a290284c597dfc31efe2b2c69fbe6b2786b3649fceed",
+      "build": 6965,
+      "with": {}
+    },
+    {
+      "path": "mod-bhop-timing-and-strafe-guide/on.webp",
+      "size": 59108,
+      "sha256": "cdd4aa801763fd41d2893fce0038c1b6def71575b2643df209cbd80cd3ebc261",
+      "build": 6965,
+      "with": {
+        "addons/pak17_dir.vpk": "2cd42f78dc7cb1c98f0521ef87fb2de926d3be3baae794b7c125b1949a9aff7d"
+      }
+    },
+    {
+      "path": "mod-bhop-timing-and-strafe-guide--2/off.webp",
+      "size": 51106,
+      "sha256": "f1e69f4c8046f86e265ac6fb442545fe651f3bff4ffa5a06f2ec8c8f231e0b2a",
+      "build": 6965,
+      "with": {}
+    },
+    {
+      "path": "mod-bhop-timing-and-strafe-guide--2/on.webp",
+      "size": 52664,
+      "sha256": "a73508e4b2bc959cd4c23d618912897d6ac939b81ca630bbab3346c9dfaf8c5a",
+      "build": 6965,
+      "with": {
+        "addons/pak17_dir.vpk": "2cd42f78dc7cb1c98f0521ef87fb2de926d3be3baae794b7c125b1949a9aff7d"
+      }
+    },
+    {
+      "path": "mod-bhop-timing-and-strafe-guide--3/off.webp",
+      "size": 54268,
+      "sha256": "c0de5cf45f970073da9bb7555385639b3de71a41df55994e990d04c65914c0aa",
+      "build": 6965,
+      "with": {}
+    },
+    {
+      "path": "mod-bhop-timing-and-strafe-guide--3/on.webp",
+      "size": 55876,
+      "sha256": "f31cb660b7770e42ca6cb6a1e5f0daa2fc5626a3cdce91fcaf02504536a23eee",
+      "build": 6965,
+      "with": {
+        "addons/pak17_dir.vpk": "2cd42f78dc7cb1c98f0521ef87fb2de926d3be3baae794b7c125b1949a9aff7d"
+      }
     }
-  ]
+  ],
+  "places": {
+    "flash": [
+      "Headshot",
+      "Body shot"
+    ],
+    "low": [
+      "Full view",
+      "Up close",
+      "Billboards"
+    ],
+    "mod-bhop-timing-and-strafe-guide": [
+      "Full view",
+      "Bhop",
+      "Strafe"
+    ],
+    "mod-bigger-damage-numbers": [
+      "Up close",
+      "Far away"
+    ],
+    "mod-flat-hp-bars": [
+      "One enemy",
+      "Up close",
+      "Both teams"
+    ],
+    "mod-hud": [
+      "Full view",
+      "Top bar",
+      "Minimap"
+    ],
+    "mod-parry-seconds": [
+      "Full view",
+      "Up close"
+    ],
+    "mod-particle-pruning": [
+      "Full view",
+      "Up close",
+      "Closest"
+    ],
+    "mod-sinner-s-sacrifice-lights-fix": [
+      "Up close",
+      "Far away"
+    ],
+    "mod-souls-missing-for-quickbuy": [
+      "Full view",
+      "Up close",
+      "Part owned"
+    ],
+    "thick": [
+      "Up close",
+      "Far away"
+    ]
+  },
+  "line": {
+    "flash": 54,
+    "flash--2": 55,
+    "low--2": 45,
+    "low--3": 88,
+    "mod-4-3-menu-fixes": 34,
+    "mod-bhop-timing-and-strafe-guide": 46,
+    "mod-bhop-timing-and-strafe-guide--2": 42,
+    "mod-bhop-timing-and-strafe-guide--3": 48,
+    "mod-bigger-damage-numbers--2": 47,
+    "mod-flat-hp-bars": 47,
+    "mod-flat-hp-bars--2": 43,
+    "mod-flat-hp-bars--3": 52,
+    "mod-hud": 48,
+    "mod-hud--2": 44,
+    "mod-hud--3": 77,
+    "mod-no-ui-blur": 30,
+    "mod-parry-seconds": 54,
+    "mod-parry-seconds--2": 68,
+    "mod-particle-pruning": 58,
+    "mod-particle-pruning--2": 45,
+    "mod-sinner-s-sacrifice-lights-fix": 52,
+    "mod-smooth-soul-orb-glow": 45,
+    "mod-souls-missing-for-quickbuy": 28,
+    "mod-souls-missing-for-quickbuy--2": 71,
+    "mod-souls-missing-for-quickbuy--3": 71,
+    "thick--2": 46
+  }
 }
