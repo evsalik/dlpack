@@ -46,9 +46,9 @@ fn every_text_of_the_windows_own_rows_has_a_russian_line() {
 
     // the place names on the pictures are the pack's own words (previews.json), shown by the window
     let previews: serde_json::Value = serde_json::from_str(include_str!("../../../previews.json")).unwrap();
-    for name in previews["places"]
-        .as_object()
-        .into_iter()
+    for name in ["places", "more"]
+        .iter()
+        .filter_map(|key| previews[key].as_object())
         .flatten()
         .flat_map(|(_, v)| v.as_array().unwrap())
     {

@@ -564,3 +564,31 @@ fn the_headshot_flash_starts_from_the_games_own() {
         Some("off".to_string())
     );
 }
+
+#[test]
+fn six_places_are_all_shown_and_picked() {
+    let mut m = model(true, |_| {});
+    let names = ["A", "B", "C", "D", "E", "F"];
+    m.apply(Action::PlaceNames(
+        serde_json::from_value(json!({"mod-hud": names})).unwrap(),
+    ));
+    let both = ["off", "on"];
+    let pictures = json!({"mod-hud": both, "mod-hud--2": both, "mod-hud--3": both, "mod-hud--4": both,
+        "mod-hud--5": both, "mod-hud--6": both});
+    m.apply(Action::Pictures(serde_json::from_value(pictures).unwrap()));
+    m.apply(Action::Toggle(Panel::Mods));
+    let hud = RowKey::Mod("HUD++".into());
+    m.apply(Action::Peek(hud.clone()));
+    for (n, name) in names.iter().enumerate() {
+        m.apply(Action::Place(hud.clone(), n));
+        let folder = if n == 0 {
+            "mod-hud".to_string()
+        } else {
+            format!("mod-hud--{}", n + 1)
+        };
+        assert_eq!(
+            places(&m, &hud),
+            at(&format!("{} of A, B, C, D, E, F", name), &folder)
+        );
+    }
+}
