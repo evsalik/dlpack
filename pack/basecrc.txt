@@ -4025,8 +4025,6 @@ pak13_dir.vpk	particles/abilities/priest/priest_flashbang_muzzle_flash_energy.vp
 pak13_dir.vpk	particles/abilities/priest/priest_flashbang_muzzle_flash_light.vpcf_c	5ff9b9c2
 pak13_dir.vpk	particles/abilities/priest/priest_flashbang_muzzle_flash_shock.vpcf_c	e853bf28
 pak13_dir.vpk	particles/abilities/priest/priest_flashbang_muzzle_flash_smoke.vpcf_c	23a6f59f
-pak13_dir.vpk	particles/abilities/priest/priest_flashbang_proj.vpcf_c	aafdbeab
-pak13_dir.vpk	particles/abilities/priest/priest_flashbang_proj_trail_wisp.vpcf_c	f012b8e7
 pak13_dir.vpk	particles/abilities/priest/priest_flashbang_screen.vpcf_c	4647acbe
 pak13_dir.vpk	particles/abilities/priest/priest_potent_vapors_buff.vpcf_c	812b3f1c
 pak13_dir.vpk	particles/abilities/priest/priest_potent_vapors_buff_smoke.vpcf_c	9c3bde23

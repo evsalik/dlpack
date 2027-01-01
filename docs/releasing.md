@@ -162,7 +162,7 @@ Only the 7.0.0-beta.3 app reads it, and only when it cannot update itself first:
 ## Releasing a new app
 
 1. Set the version in `app/shell/Cargo.toml` (both `Cargo.lock` files follow) and add its entry at the top of `app/CHANGELOG.txt`, with the day: `1.2.1 (24 Dec)`. Check that the README, its FPS figures and its pictures (`docs/app-*.png` for the app, `docs/pack-*.jpg` for the pack) still match.
-2. Once that is on `main`, build `DeadlockPack.exe` from it (see [app/README.md](../app/README.md)).
+2. Once that is on `main`, the [random tester](../app/window/tester/README.md) runs on that commit by itself (Actions, "random tester"). When it is green, build `DeadlockPack.exe` from that commit (see [app/README.md](../app/README.md)). After big changes to the window, run the longer one first ("Run workflow" there, with `long`).
 3. Run `dlp-ship --release <path to DeadlockPack.exe>`. It writes `release.json` and `app.json` with the file's size and SHA256, and commits nothing.
 4. Make the release with the tag `app-v<version>`, and upload the exe as `DeadlockPack.exe` with `DeadlockPack.exe.sha256` beside it. It is a full release marked "Latest", not a pre-release.
 5. Then put `release.json` and `app.json` on `main` through a pull request. In this order no app is told about a file that is not there yet.

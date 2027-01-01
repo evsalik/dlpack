@@ -133,20 +133,21 @@ impl Touch for Stateful<Div> {
             }
         };
         let (down, up, up_out) = (press(true), press(false), press(false));
-        self.on_hover({
-            let kit = kit.clone();
-            move |on: &bool, window, _| {
-                if *on && let Some(hint) = &hint {
-                    kit.set_hint(key, hint.clone());
+        crate::boxes::spotted(self, key)
+            .on_hover({
+                let kit = kit.clone();
+                move |on: &bool, window, _| {
+                    if *on && let Some(hint) = &hint {
+                        kit.set_hint(key, hint.clone());
+                    }
+                    if kit.set_hovered(key, *on) || hint.is_some() {
+                        window.refresh();
+                    }
                 }
-                if kit.set_hovered(key, *on) || hint.is_some() {
-                    window.refresh();
-                }
-            }
-        })
-        .on_mouse_down(MouseButton::Left, move |_, window, _| down(window))
-        .on_mouse_up(MouseButton::Left, move |_, window, _| up(window))
-        .on_mouse_up_out(MouseButton::Left, move |_, window, _| up_out(window))
+            })
+            .on_mouse_down(MouseButton::Left, move |_, window, _| down(window))
+            .on_mouse_up(MouseButton::Left, move |_, window, _| up(window))
+            .on_mouse_up_out(MouseButton::Left, move |_, window, _| up_out(window))
     }
 }
 
