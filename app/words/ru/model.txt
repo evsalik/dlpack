@@ -200,7 +200,7 @@ IAD (instant air dash) keybind	Бинд IAD (мгновенный дэш в во
 Mouse wheel down does an instant air dash and bhop.	Колесо мыши вниз: мгновенный дэш в воздухе и банни-хоп.
 One notch down on the mouse wheel does an instant air dash and bhop.	Один щелчок колеса вниз делает мгновенный дэш в воздухе и банни-хоп.
 Your mouse wheel stays as you have it.	Колесо мыши остаётся как у вас.
-Hero icons on the minimap	Значки героев на миникарте
+Hero icons on the minimap	Герои на миникарте
 How large the heroes are on the minimap. The game's own setting.	Размер героев на миникарте. Настройка самой игры.
 Nothing is written: your setting in the game counts.	Ничего не записывается: действует ваша настройка в игре.
 Smaller	Меньше
