@@ -95,6 +95,19 @@ fn model(installed: bool) -> Model {
             "about": "", "start": false, "recommended": false, "at": [] }),
         );
     }
+    // and so are some of its plain mods
+    let mods = setup["mods"].as_array_mut().expect("mods");
+    for p in manifest["mods"].as_array().expect("mods") {
+        if !p["category"].is_string() || p.get("choice").is_some() || p.get("tab").is_some() {
+            continue;
+        }
+        if mods.iter().all(|m| m["name"] != p["name"]) {
+            mods.push(
+                json!({ "name": p["name"], "group": p["category"], "tip": "", "fps": "", "tab": "mods",
+                "about": "", "start": false, "recommended": false, "at": [] }),
+            );
+        }
+    }
     let mut model = Model::new();
     model.apply(Action::Load {
         setup: serde_json::from_value(setup).expect("the engine's setup"),
