@@ -322,13 +322,26 @@ impl SwitchRow {
     }
 }
 
+/// How far the light on a row reaches beside it, and what answers the pointer with it.
+const ROW_BESIDE: f32 = 10.0;
+
+/// What of a row answers the pointer: as wide as its light. It goes under everything that lies on the row and
+/// answers by itself.
+pub(crate) fn row_area(row_width: f32, row_height: f32) -> Stateful<Div> {
+    div()
+        .id("area")
+        .left(z(-ROW_BESIDE))
+        .w(z(row_width + 2.0 * ROW_BESIDE))
+        .h(tall(row_height))
+}
+
 /// The light on a row under the pointer, behind its content: a child of the row, reaching
-/// `out` px beyond it left and right.
+/// 10 px beyond it left and right.
 pub fn row_light(strength: f32, top: f32, height: f32, row_width: f32) -> Placed {
     div()
         .absolute()
-        .left(z(-10.0))
-        .w(z(row_width + 20.0))
+        .left(z(-ROW_BESIDE))
+        .w(z(row_width + 2.0 * ROW_BESIDE))
         .h(tall(height))
         .rounded(z(9.0))
         .bg(col_a(WHITE, strength))
@@ -452,14 +465,16 @@ impl RenderOnce for SwitchRow {
                 .chain(notes)
                 .chain(gain),
         );
-        let mut row = div()
-            .id(self.id)
+        let mut area = row_area(w, h)
             .role(Role::Switch)
             .aria_label(called)
             .aria_toggled(Toggled::from(self.on))
-            .aria_disabled(waiting)
-            .relative()
-            .flex_none()
+            .aria_disabled(waiting);
+        let whole = div().id(self.id).relative().flex_none().w(z(w)).h(z(h));
+        let mut row = div()
+            .absolute()
+            .left(z(0.0))
+            .top(z(0.0))
             .w(z(w))
             .h(z(h))
             .child(row_light(light, 1.0, light_height, w))
@@ -514,7 +529,8 @@ impl RenderOnce for SwitchRow {
         }
         let text_top = if half { 35.0 } else { 32.0 };
         if let Some(explained) = explanation(&lines, opened, 0.0, text_top, Self::text_width(w), fade) {
-            row = row.child(explained).aria_description(lines.join(" "));
+            row = row.child(explained);
+            area = area.aria_description(lines.join(" "));
         }
         if focus.ring {
             // around the button, which is 32 high when shut
@@ -529,13 +545,14 @@ impl RenderOnce for SwitchRow {
             );
         }
         if waiting {
-            return row;
+            return whole.child(area.at(0.0)).child(row);
         }
         let hint = pointed_note(&kit, key, &self.notes).or(self.hint);
         let on = self.on;
         let on_flip = self.on_flip;
         let by_reader = on_flip.clone();
-        row.track_focus(&focus.handle)
+        let area = area
+            .track_focus(&focus.handle)
             .reached(&focus.handle)
             .pressed_by_reader(move |window, cx| {
                 if let Some(f) = &by_reader {
@@ -548,6 +565,8 @@ impl RenderOnce for SwitchRow {
                 if let Some(f) = &on_flip {
                     f(&!on, window, cx);
                 }
-            })
+            });
+        // under what lies on the row: a press on a name in it is not one on the row
+        whole.child(area.at(0.0)).child(row)
     }
 }

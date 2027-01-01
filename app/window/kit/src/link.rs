@@ -8,6 +8,7 @@ use gpui::{
     prelude::*,
 };
 
+use crate::areas::around;
 use crate::motion::{Bez, PRESS_MS};
 use crate::paint::{Brush, painted};
 use crate::reader::Reader;
@@ -39,6 +40,9 @@ const GOES_BOX: (f32, f32) = (6.0, 10.0);
 const UNFOLDS_BOX: (f32, f32) = (10.0, 6.0);
 /// How far the plate behind words with an arrow reaches beside them and the arrow.
 const BEHIND: f32 = 8.0;
+/// How far beside its plate a button answers, half of what is between two of them, and how far over and under it.
+const BESIDE: f32 = 4.0;
+const OVER: f32 = 8.0;
 
 /// A button held in one state, for the gallery's picture of all of them.
 #[doc(hidden)]
@@ -118,6 +122,8 @@ pub struct Link {
     name: Option<bool>,
     called: Option<SharedString>,
     min_width: f32,
+    /// How far it is to the lines above and below that have a button too.
+    near: [Option<f32>; 2],
     coming: Option<Coming>,
     hint: Option<SharedString>,
     fade: Fade,
@@ -150,6 +156,7 @@ impl Link {
             name: None,
             called: None,
             min_width: 0.0,
+            near: [None; 2],
             coming: None,
             hint: None,
             fade: Fade::none(),
@@ -217,6 +224,16 @@ impl Link {
     /// The words take at least this much room: "All off" keeps that of "All on". The look's extra comes on top.
     pub fn min_width(mut self, width: f32) -> Self {
         self.min_width = width;
+        self
+    }
+    /// It stands on the line at `top` in a text whose buttons stand on the lines at `tops`, px of the design: where
+    /// the next of these lines is near, the two share what is between their plates.
+    pub fn among(mut self, top: f32, tops: &[f32]) -> Self {
+        let next = |down: f32| {
+            let far = tops.iter().map(|other| (other - top) * down);
+            far.filter(|far| *far > 0.5).min_by(f32::total_cmp)
+        };
+        self.near = [next(-1.0), next(1.0)];
         self
     }
     /// The first `letters` of the words have changed and are `share` of the way in, from `from` px below
@@ -381,8 +398,8 @@ impl Drawn {
     }
 }
 
-/// It takes its words and [`Look::extra`] in the layout, one line high; what is drawn and pressed is the plate,
-/// which reaches over the line above and below, and beside words with an arrow.
+/// It takes its words and [`Look::extra`] in the layout, one line high; what is drawn is the plate, which reaches
+/// over the line above and below, and beside words with an arrow. What is pressed is a little more than that.
 impl RenderOnce for Link {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         if let Some(on) = self.name {
@@ -514,29 +531,41 @@ impl RenderOnce for Link {
             }
         };
 
-        let mut button: Stateful<Div> = div()
-            .id(self.id)
-            .role(Role::Button)
-            .aria_label(self.called.unwrap_or_else(|| self.words.clone()))
+        let edge = z((ty.line - high) / 2.0);
+        let mut plate = div()
             .absolute()
             .left(z(-beside))
-            .top(z((ty.line - high) / 2.0))
+            .top(edge)
             .w(z(size))
             .h(z(high))
             .child(painted(move |b| drawn.paint(b)).absolute().size_full())
             .children(words);
+        let [over, under] = self
+            .near
+            .map(|far| around(far.map_or(OVER, |far| OVER.min((far - high) / 2.0))));
+        let side = around(BESIDE);
+        let button: Stateful<Div> = div()
+            .id(self.id)
+            .role(Role::Button)
+            .aria_label(self.called.unwrap_or_else(|| self.words.clone()))
+            .absolute()
+            .left(z(-beside) - dots(side))
+            .top(edge - dots(over))
+            .w(z(size) + dots(2.0 * side))
+            .h(z(high) + dots(over + under));
         let outer = div().relative().flex_none().w(z(width)).h(z(ty.line));
         let Some(focus) = focus else {
-            return outer.child(button).into_any_element();
+            return outer.child(plate).child(button).into_any_element();
         };
-        button = button.track_focus(&focus.handle);
+        let button = button.track_focus(&focus.handle);
         if focus.ring || posed == Some(Posed::Keyboard) {
-            button = button.child(ring(PLATE_RADIUS, 2.0));
+            plate = plate.child(ring(PLATE_RADIUS, 2.0));
         }
         let on_click = self.on_click;
         let by_reader = on_click.clone();
         // a link inside a row is not the row: its press goes no further
         outer
+            .child(plate)
             .child(
                 button
                     .reached(&focus.handle)

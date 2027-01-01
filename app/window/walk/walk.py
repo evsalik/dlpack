@@ -264,7 +264,7 @@ class App:
         # twice: a movement that only begins with the picture after the first step would stand at its start
         self.send({'adv': 5000})
         self.send({'adv': 5000})
-        return self.send('boxes')
+        return self.send('spots')
 
     def calm(self, there, seconds=20):
         """Lets real time pass until what the desk was asked for (a question, a wait) has arrived and stands.
@@ -381,6 +381,34 @@ def rules(boxes, window, picture, scrolls=False):
     return found
 
 
+def presses(spots, scale):
+    """What is wrong with where one screen is pressed. A part answers a little beyond what is drawn of it, and no pixel
+    of the screen may belong to two parts, or one of them would be pressed in the place of the other. What lies on a
+    row lies on it whole: a choice, the name of a mod, the knob of a slider."""
+    found, seen = [], []
+    # places are whole pixels of the screen, and come back as px of the design
+    least = 0.5 / scale
+    for spot in spots:
+        (left, top, wide, tall), clip = spot['room'], spot['clip']
+        sideways, down = part((left, top, wide, tall), clip)
+        if sideways <= 0 or down <= 0:
+            continue
+        name, area = spot['name'], (max(left, clip[0]), max(top, clip[1]), sideways, down)
+        for other_name, other in seen:
+            sideways, down = part(area, other)
+            if sideways < least or down < least:
+                continue
+            for lies, its, row, whole in ((name, area, other_name, other), (other_name, other, name, area)):
+                if re.fullmatch(re.escape(row) + r'-(pick#\d+|name|slide|box|width|height|eye)', lies):
+                    if sideways < its[2] - least or down < its[3] - least:
+                        found.append(f'press: "{lies}" goes over the edge of its row')
+                    break
+            else:
+                found.append(f'press: "{other_name}" and "{name}" share {sideways:.1f} x {down:.1f} px')
+        seen.append((name, area))
+    return found
+
+
 def warm(picture):
     """Which points of a picture are orange, yellow or red: 255 for those, 0 for the rest."""
     hue, strong, light = picture.convert('HSV').split()
@@ -471,10 +499,19 @@ class Walk:
         return keys
 
     def check(self, name, answer, picture, scrolls=False, warns=0):
-        for fault in rules(answer['boxes'], answer['window'], picture, scrolls):
-            self.faults.append((name, self.scale_name, fault))
-        for fault in orange(answer['boxes'], answer['window']['scale'], picture, warns):
-            self.faults.append((name, self.scale_name, fault))
+        """`warns`: how many values on this screen warn. None where something is typed: the letters in a box are not
+        noted, and they have coloured edges."""
+        found = rules(answer['boxes'], answer['window'], picture, scrolls)
+        found += presses(answer['spots'], answer['window']['scale'])
+        if warns is not None:
+            found += orange(answer['boxes'], answer['window']['scale'], picture, warns)
+        self.faults += [(name, self.scale_name, fault) for fault in found]
+
+    def look(self, name, warns=0):
+        """The rules on a screen of which no picture is kept."""
+        answer = self.app.settle()
+        self.check(name, answer, self.screen.picture(answer['window']), warns=warns)
+        return self
 
     def shot(self, name, scrolls=False, warns=0):
         """`warns`: how many values on this screen warn."""
@@ -619,7 +656,18 @@ def warned(w):
     w.link({'rec': 0}).shot('warned-no-more')
 
 
-SCENES = [first_start, versions_and_paste, with_own_mods, changes, troubles, warned]
+def pressed(w):
+    """Screens of which no picture is kept, for the rules alone: the sliders under their rows, a size and a name while
+    they are typed."""
+    w.start('own', 'pressed')
+    w.toggle('graphics').act({'tune': 'fov'}).look('field of view, its slider', warns=None)
+    w.act({'tune': 'fov'}, {'pick': {'id': 'res', 'value': 'custom'}}).look('picture size, typed', warns=None)
+    w.act({'part': 'detail'}, {'tune': 'farz'}).look('draw distance, its slider', warns=None)
+    w.toggle('graphics').toggle('sound').act({'tune': 'voice'}).look('voices, their slider', warns=None)
+    w.toggle('sound').toggle('yours').act({'rename': w.own_mods()[0]}).look('a name, typed', warns=None)
+
+
+SCENES = [first_start, versions_and_paste, with_own_mods, changes, troubles, warned, pressed]
 
 
 def walk(scale_name, scene, number, app_args, out):

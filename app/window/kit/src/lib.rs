@@ -4,6 +4,7 @@
 //! [`Kit::install`] once, make the window's outermost element with [`root`], call
 //! [`Kit::frame`] first in its `render`, and write every length with [`z`].
 
+mod areas;
 mod boxes;
 mod column;
 mod coming;
@@ -34,6 +35,7 @@ mod unheard;
 pub use dlpack_motion as motion;
 pub use gpui;
 
+pub use areas::around;
 pub use boxes::{Spot, TextBox, watch_text};
 pub use column::Column;
 pub use coming::coming;

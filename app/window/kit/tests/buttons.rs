@@ -14,6 +14,10 @@ const ARROW: f32 = 100.0;
 const OFF: f32 = 160.0;
 const NAME: f32 = 220.0;
 const EYE: f32 = 280.0;
+const UPPER: f32 = 340.0;
+/// From one line to the next.
+const LINES: f32 = 30.0;
+const BOTH: [f32; 2] = [UPPER, UPPER + LINES];
 
 #[derive(Default)]
 struct Buttons {
@@ -51,6 +55,16 @@ impl Render for Buttons {
                 button("name", Look::Goes, false, cx).name_of_row(true),
             ))
             .child(spot(X, EYE, Eye::new("eye", "See it in the game")))
+            .child(spot(
+                X,
+                UPPER,
+                button("upper", Look::Does(None), false, cx).among(UPPER, &BOTH),
+            ))
+            .child(spot(
+                X,
+                UPPER + LINES,
+                button("lower", Look::Does(None), false, cx).among(UPPER + LINES, &BOTH),
+            ))
     }
 }
 
@@ -90,24 +104,25 @@ fn what_each_look_adds_to_the_words() {
 }
 
 #[gpui::test]
-fn a_plate_is_pressed_over_its_line_and_under_it_and_nowhere_beside(cx: &mut TestAppContext) {
+fn a_plate_is_pressed_a_little_around_it(cx: &mut TestAppContext) {
     let (buttons, cx) = &mut buttons(cx);
     let look = Look::Does(Some(Sign::Copy));
     let w = width(cx, "plate", look);
-    // a 22 px line, a plate of 24: 1 px over it and 1 px under
+    // a 22 px line, a plate of 24: 1 px over it and 1 px under, and 8 px more that nobody sees
     let (top, foot) = (PLATE - 1.0, PLATE + 23.0);
     for (x, y) in [
-        (X + 1.0, top + 0.5),
-        (X + w - 1.0, foot - 0.5),
-        (X + w / 2.0, PLATE + 11.0),
+        (X + 1.0, top - 7.0),
+        (X + w - 1.0, foot + 7.0),
+        (X - 3.0, PLATE + 11.0),
+        (X + w + 3.0, PLATE + 11.0),
     ] {
         assert_eq!(click(buttons, cx, x, y), ["plate"], "{x} {y}");
     }
     for (x, y) in [
-        (X - 1.0, PLATE + 11.0),
-        (X + w + 1.0, PLATE + 11.0),
-        (X + 5.0, top - 1.0),
-        (X + 5.0, foot + 1.0),
+        (X - 5.0, PLATE + 11.0),
+        (X + w + 5.0, PLATE + 11.0),
+        (X + 5.0, top - 9.0),
+        (X + 5.0, foot + 9.0),
     ] {
         assert_eq!(click(buttons, cx, x, y), [] as [&str; 0], "{x} {y}");
     }
@@ -118,10 +133,25 @@ fn words_with_an_arrow_are_pressed_on_the_plate_behind_them(cx: &mut TestAppCont
     let (buttons, cx) = &mut buttons(cx);
     let w = width(cx, "arrow", Look::Goes);
     let y = ARROW + 11.0;
-    assert_eq!(click(buttons, cx, X - 7.0, y), ["arrow"]);
-    assert_eq!(click(buttons, cx, X + w + 7.0, y), ["arrow"]);
-    assert_eq!(click(buttons, cx, X - 9.0, y), [] as [&str; 0]);
-    assert_eq!(click(buttons, cx, X + w + 9.0, y), [] as [&str; 0]);
+    assert_eq!(click(buttons, cx, X - 11.0, y), ["arrow"]);
+    assert_eq!(click(buttons, cx, X + w + 11.0, y), ["arrow"]);
+    assert_eq!(click(buttons, cx, X - 13.0, y), [] as [&str; 0]);
+    assert_eq!(click(buttons, cx, X + w + 13.0, y), [] as [&str; 0]);
+}
+
+#[gpui::test]
+fn two_on_neighbouring_lines_share_what_is_between_them(cx: &mut TestAppContext) {
+    let (buttons, cx) = &mut buttons(cx);
+    let (foot, next) = (UPPER + 23.0, UPPER + LINES - 1.0);
+    assert_eq!(next - foot, 6.0);
+    for (y, name) in [
+        (UPPER - 8.0, "upper"),
+        (foot + 2.0, "upper"),
+        (next - 2.0, "lower"),
+        (next + 24.0 + 7.0, "lower"),
+    ] {
+        assert_eq!(click(buttons, cx, X + 10.0, y), [name], "{y}");
+    }
 }
 
 /// What is held down has a look of its own, and it is drawn only if the button knows of the press.

@@ -52,6 +52,10 @@ The window notes every line of text it draws (`kit/src/boxes.rs`, on with `--tes
 - **contrast**: less than 3 to 1 against what is behind.
 - **orange**: a word, sign, switch or button in a warm colour. Orange is only for the word that warns of a value
   that is highly not recommended, and only while it does: a screen says how often (`shot(..., warns=1)`).
+- **press**: two parts that answer the pointer on the same pixel of the screen. Most answer a little beyond what is
+  drawn of them (`kit/src/areas.rs`). What lies on a row (a choice, the name of a mod) lies on it whole.
+
+The scene `pressed` shows what no picture is kept of: open sliders, a size and a name while they are typed.
 
 A fault that is known and waits for its fix stands in `allowed.txt`.
 

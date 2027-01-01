@@ -4,12 +4,10 @@ use std::rc::Rc;
 
 use dlpack_kit::{
     ACCENT_INK, Fade, INK, Key, Kit, MID, PANEL, PRESSED, Place, Placed, Reader, Switch, Touch, Type,
-    WARNING, col, mix, ring, spot, stop, tall, text, z,
+    WARNING, around, col, dots, mix, ring, spot, stop, tall, text, z,
 };
 use dlpack_model::flow::{Block, Link};
-use gpui::{
-    App, Div, ElementId, IntoElement, RenderOnce, Rgba, Role, Stateful, Toggled, Window, div, prelude::*,
-};
+use gpui::{App, Div, ElementId, IntoElement, RenderOnce, Rgba, Role, Toggled, Window, div, prelude::*};
 
 use crate::answer::answered;
 use crate::layout::BODY_LEFT;
@@ -150,6 +148,11 @@ impl RenderOnce for TextBlocks {
             let button = mine_switch(&at, fade, self.on_link.clone(), window, cx);
             page = page.child(spot(at.label_x + right, at.y + down, button));
         }
+        let tops: Vec<f32> = runs
+            .iter()
+            .filter(|r| r.style.link.is_some())
+            .map(|r| r.y)
+            .collect();
         let mut read = read(&runs).into_iter().peekable();
         for (n, (run, mark)) in runs.into_iter().zip(marked).enumerate() {
             let (mut share, right, mut down) = self.arrival.at(run.block);
@@ -185,6 +188,7 @@ impl RenderOnce for TextBlocks {
                     let mut link = dlpack_kit::Link::new(link_id(act), run.words)
                         .look(kit_look(at.look))
                         .ty(run.style.ty)
+                        .among(run.y, &tops)
                         .opens(at.expanded)
                         .lit(run.style.ink == Ink::Ink)
                         .fade(fade);
@@ -199,24 +203,29 @@ impl RenderOnce for TextBlocks {
     }
 }
 
+/// How far around it "Only my changes" is pressed.
+const OVER_SWITCH: f32 = 8.0;
+
 /// "Only my changes" with its switch: one button from the words' first letter to the switch's end.
-fn mine_switch(
-    at: &SwitchAt,
-    fade: Fade,
-    on_link: Option<OnLink>,
-    window: &mut Window,
-    cx: &mut App,
-) -> Stateful<Div> {
+fn mine_switch(at: &SwitchAt, fade: Fade, on_link: Option<OnLink>, window: &mut Window, cx: &mut App) -> Div {
     let kit = Kit::of(cx);
     let id = link_id(Link::Only);
     let key = Key::new(&id);
     let focus = stop(key, window, cx);
     let width = at.x + Switch::WIDTH - at.label_x;
-    let mut button = div()
+    // pressed a little around its line, as a row is
+    let reach = around(OVER_SWITCH);
+    let button = div()
         .id(id)
         .role(Role::Switch)
         .aria_label(at.label.clone())
         .aria_toggled(Toggled::from(at.on))
+        .absolute()
+        .left(-dots(reach))
+        .top(-dots(reach))
+        .w(z(width) + dots(2.0 * reach))
+        .h(z(LIST.line) + dots(2.0 * reach));
+    let mut drawn = div()
         .relative()
         .flex_none()
         .w(z(width))
@@ -235,7 +244,7 @@ fn mine_switch(
                 .at(0.0),
         );
     if focus.ring {
-        button = button.child(
+        drawn = drawn.child(
             div()
                 .absolute()
                 .left(z(0.0))
@@ -246,7 +255,7 @@ fn mine_switch(
         );
     }
     let by_reader = on_link.clone();
-    button
+    let button = button
         .track_focus(&focus.handle)
         .reached(&focus.handle)
         .pressed_by_reader(move |window, cx| {
@@ -260,7 +269,8 @@ fn mine_switch(
             if let Some(f) = &on_link {
                 f(&Link::Only, window, cx);
             }
-        })
+        });
+    drawn.child(button)
 }
 
 /// Words at their place, with what is marked of them behind them.

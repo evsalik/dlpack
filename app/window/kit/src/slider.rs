@@ -16,7 +16,7 @@ use crate::reader::{Move, Reader, said};
 use crate::root::{Touch, ring, stop};
 use crate::scale::{Place, tall, z, zoom};
 use crate::state::{Key, Kit};
-use crate::switch::{Note, pointed_note, row_light, row_light_strength};
+use crate::switch::{Note, pointed_note, row_area, row_light, row_light_strength};
 use crate::text::{Type, text};
 use crate::theme::{ACCENT_INK, Fade, GREY, INK, LINE, MID, PANEL, WELL, WHITE, col, mix, thinned};
 
@@ -41,6 +41,10 @@ const RING_LIT: u32 = 0x2c2c2c;
 
 /// Half the knob: its middle stays this far from both ends of the track.
 const HALF_KNOB: f32 = 8.0;
+/// How far past both ends of the track, and over and under its box, the slider answers: a knob at an end can be
+/// taken from both sides, and a row 42 high is pressed as a whole.
+const BESIDE: f32 = 8.0;
+const OVER: f32 = 9.0;
 /// The tick at a labelled place.
 const TICK: (f32, f32) = (2.0, 6.0);
 /// Two labels have at least this much free between them.
@@ -557,8 +561,14 @@ impl RenderOnce for Slider {
         });
         let whole = ElementId::NamedChild(std::sync::Arc::new(self.id.clone()), "labels".into());
         let by_reader = on_slide.clone();
-        let mut slider = div()
-            .id(self.id)
+        // as far down as the row goes, or to the words under the track
+        let foot = if labels.is_some() {
+            Self::LABELS_TOP
+        } else {
+            Self::HEIGHT + OVER
+        };
+        let mut area = div()
+            .id("area")
             .role(Role::Slider)
             .aria_label(self.called)
             .aria_min_numeric_value(ends.0)
@@ -574,16 +584,11 @@ impl RenderOnce for Slider {
                     f(&to, window, cx);
                 }
             })
-            .relative()
-            .flex_none()
-            .w(z(width))
-            .h(z(Self::HEIGHT))
+            .left(z(-BESIDE))
+            .w(z(width + 2.0 * BESIDE))
+            .h(tall(OVER + foot))
             .cursor_pointer()
             .track_focus(&focus.handle)
-            .child(track.w_full().h(tall(4.0)).at(10.0))
-            .children(ticked)
-            .children(under)
-            .child(picture)
             .child(pointer(
                 key,
                 share,
@@ -617,11 +622,22 @@ impl RenderOnce for Slider {
                 }
             });
         if let Some(value) = self.value {
-            slider = slider.aria_value(value);
+            area = area.aria_value(value);
         }
         if let Some(described) = self.described {
-            slider = slider.aria_description(described);
+            area = area.aria_description(described);
         }
+        let mut slider = div()
+            .id(self.id)
+            .relative()
+            .flex_none()
+            .w(z(width))
+            .h(z(Self::HEIGHT))
+            .child(area.touch(key, cx).at(-OVER))
+            .child(track.w_full().h(tall(4.0)).at(10.0))
+            .children(ticked)
+            .children(under)
+            .child(picture);
         if focus.ring || self.posed == Some(Posed::Keyboard) {
             // with a width of its own the knob is ringed, not the whole track
             slider = slider.child(if width == Self::WIDTH {
@@ -634,7 +650,6 @@ impl RenderOnce for Slider {
                     .bottom(z(12.0 - HALF_KNOB - 5.0))
             });
         }
-        let slider = slider.touch(key, cx);
         let Some((labels, spots, there)) = labels else {
             return slider.into_any_element();
         };
@@ -673,7 +688,8 @@ impl RenderOnce for Slider {
     }
 }
 
-/// Listens to the pointer for a slider, also beside it while the knob is held.
+/// Listens to the pointer for a slider, also beside it while the knob is held. It fills what answers, which
+/// begins [`BESIDE`] before the track.
 fn pointer(
     key: Key,
     share: f32,
@@ -687,7 +703,7 @@ fn pointer(
         |_, _, _| (),
         move |bounds: Bounds<Pixels>, _, window, cx| {
             let kit = Kit::of(cx);
-            let x_of = move |x: Pixels| f32::from(x - bounds.origin.x) / zoom();
+            let x_of = move |x: Pixels| f32::from(x - bounds.origin.x) / zoom() - BESIDE;
             // where the drag is: more than one step can come between two pictures
             let now = Rc::new(Cell::new(track.nearest(share)));
             let go = {
@@ -868,6 +884,11 @@ impl RenderOnce for SliderRow {
             .w(z(Self::WIDTH))
             .h(z(Self::HEIGHT))
             .child(row_light(light, 1.0, Self::HEIGHT - 2.0, Self::WIDTH))
+            .child(
+                row_area(Self::WIDTH, Self::HEIGHT)
+                    .touch_with_hint(key, hint, cx)
+                    .at(0.0),
+            )
             .children(row_head(
                 key,
                 self.name,
@@ -896,7 +917,7 @@ impl RenderOnce for SliderRow {
                     .at(5.0),
             );
         }
-        row.touch_with_hint(key, hint, cx)
+        row
     }
 }
 
