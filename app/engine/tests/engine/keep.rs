@@ -66,12 +66,26 @@ fn the_backup_folder_and_the_log_in_it() {
 
 /// What the window says the snow stands at, in an app that has just started.
 fn snow_shown(pc: &Pc) -> serde_json::Value {
-    pc.with_pack().setup().unwrap().unwrap().choices.unwrap().for_engine()["snow"].clone()
+    pc.with_pack()
+        .setup()
+        .unwrap()
+        .unwrap()
+        .choices
+        .unwrap()
+        .for_engine()["snow"]
+        .clone()
 }
 
 /// An install with these picks changed, and everything else as the window has it.
 fn install_with(pc: &Pc, set: &[(&str, &str)]) {
-    let mut picks = pc.with_pack().setup().unwrap().unwrap().choices.unwrap().for_engine();
+    let mut picks = pc
+        .with_pack()
+        .setup()
+        .unwrap()
+        .unwrap()
+        .choices
+        .unwrap()
+        .for_engine();
     for (key, value) in set {
         picks[*key] = json!(value);
     }
@@ -92,7 +106,11 @@ fn the_snow_pick_outlasts_an_install_without_the_low_detail_map() {
     for snow in ["off", "falling", "ground"] {
         install_with(&pc, &[("low", "on"), ("snow", snow)]);
         install_with(&pc, &[("low", "off")]);
-        assert_eq!(snow_shown(&pc), json!(snow), "{snow}: after an install without the map");
+        assert_eq!(
+            snow_shown(&pc),
+            json!(snow),
+            "{snow}: after an install without the map"
+        );
         // and through another one that leaves it out
         install_with(&pc, &[]);
         assert_eq!(snow_shown(&pc), json!(snow), "{snow}: after the next one");
