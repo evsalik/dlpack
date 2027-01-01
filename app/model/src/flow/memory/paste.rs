@@ -361,7 +361,7 @@ fn differs(model: &Model, diff: &Between, x: &Offer) -> Vec<Block> {
                 Piece::text(tf!("{name} from {a} to ", name = t(name), a = t(a))),
                 Piece::strong(t(b)),
             ];
-            l.extend(model.gold(&x.next, id).map(Piece::Warn));
+            l.extend(model.warning(&x.next, id).map(Piece::Warn));
             if id == "light" && x.next.is("light", "sol") && !sol_here {
                 l.push(Piece::text(t(", a download of 1 GB")));
             }

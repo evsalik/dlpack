@@ -241,7 +241,7 @@ pub fn install_with(
     }
     if reply.ok {
         reply.gain = Some(Box::new(gain::between(&before, &session.in_game(false))));
-        session.remember();
+        session.remember_snow(Some(&choices.snow));
     } else {
         reply.nolog = no_log(session);
     }

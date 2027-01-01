@@ -15,7 +15,7 @@ const FOV: std::ops::RangeInclusive<f64> = 1.6..=3.0;
 
 /// The rows in the order the app fetches them: id, the plain game's own choice, all choices. The pack's mods (switches,
 /// and the rows of choices only the pack names) come after them, and what the pack hides and a switch shows again comes before BEHIND_SWITCHES.
-const ROWS: [(&str, &str, &[&str]); 11] = [
+const ROWS: [(&str, &str, &[&str]); 12] = [
     ("light", "game", &["game", "brighter", "sol"]),
     ("low", "off", &["off", "on"]),
     ("fov", WIDEST, &[]),
@@ -27,6 +27,8 @@ const ROWS: [(&str, &str, &[&str]); 11] = [
     ("textures", "0", &["4", "3", "2", "1", "0"]),
     ("filter", "a16", &["bi", "a4", "a16"]),
     ("shader", "high", &["low", "med", "high"]),
+    // the app's own row: the game's setting, no file of the pack
+    ("heroicons", "game", &["game", "small", "large"]),
 ];
 const BEHIND_SWITCHES: &str = "farz";
 const SWITCH: &[&str] = &["off", "on"];
@@ -427,6 +429,9 @@ mod tests {
             ("thick", "1", &["width/pak03_1x.vpk"]),
             ("thick", "1.5", &["addons/pak03_dir.vpk"]),
             ("thick", "2", &["width/pak03_2x.vpk"]),
+            ("heroicons", "game", &[]),
+            ("heroicons", "small", &[]),
+            ("heroicons", "large", &[]),
             ("fov", "2.4", &[]),
             ("see-far", "on", &[]),
             ("see-heroes", "on", &[]),
@@ -448,7 +453,7 @@ mod tests {
         let switches = pack::list(&manifest["quality"], "controls");
         let switches = switches.iter().filter(|c| c["switch"] == true).count();
         assert!(switches >= 4);
-        assert_eq!(rows.ids().count(), 11 + switches + mods);
+        assert_eq!(rows.ids().count(), 12 + switches + mods);
         for row in rows.ids().filter(|r| *r != "fov") {
             for choice in rows.row(row).unwrap().1 {
                 assert!(rows.own_files(row, choice).is_some(), "{row}/{choice}");

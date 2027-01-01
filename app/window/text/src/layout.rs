@@ -270,7 +270,7 @@ impl Setter<'_> {
         name.whole(|flow| flow.words(&news.version, plain(LIST, Ink::Mid)));
         if news.new {
             name.margin(12.0);
-            name.whole(|flow| flow.words(t("New"), plain(NEW, Ink::Gold)));
+            name.whole(|flow| flow.words(t("New"), plain(NEW, Ink::Accent)));
         }
         let mut height = name.lay(0.0, top, Type::NAME, &mut self.laid.runs) as f32 * NAME_HEIGHT;
         let words = Style {
@@ -391,11 +391,11 @@ impl Setter<'_> {
                 }
                 Piece::Warn(t) => {
                     flow.margin(8.0);
-                    let gold = Style {
-                        ink: Ink::Gold,
+                    let warning = Style {
+                        ink: Ink::Warning,
                         ..words
                     };
-                    flow.whole(|flow| flow.words(t, gold));
+                    flow.whole(|flow| flow.words(t, warning));
                 }
                 Piece::Day(t) => {
                     flow.whole(|flow| flow.piece(t, words, 96.0));

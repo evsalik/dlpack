@@ -45,7 +45,7 @@ fn no_news_without_an_update_or_a_game() {
 }
 
 #[test]
-fn a_new_pack_comes_up_in_mustard_and_an_overtaken_fading_does_nothing() {
+fn a_new_pack_comes_up_in_the_accent_and_an_overtaken_fading_does_nothing() {
     let mut model = Model::new();
     let first = told(&mut model, json!({ "state": "current", "at": "12:00" }), None);
     model.s.fresh = false;

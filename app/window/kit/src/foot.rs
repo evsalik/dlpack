@@ -7,14 +7,14 @@ use crate::reader::words;
 use crate::scale::{Place, screen, spot, z, zoom};
 use crate::state::Kit;
 use crate::text::{Type, text};
-use crate::theme::{Fade, GOLD, GREY, MID, col};
+use crate::theme::{ACCENT_INK, Fade, GREY, MID, col};
 
 /// The small signs on choices and sliders that the foot line explains.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Mark {
-    /// The mustard line along the foot of the recommended choice.
+    /// The line in the accent along the foot of the recommended choice.
     Bar,
-    /// The mustard dot at the recommended place of a slider.
+    /// The dot in the accent at the recommended place of a slider.
     Dot,
     /// The outline around the choice that is in the game now.
     Box,
@@ -37,7 +37,7 @@ impl Mark {
 /// The mark as an element of its own size, for a key of the marks or beside a word.
 pub fn mark(mark: Mark, fade: Fade) -> Div {
     let (w, h) = mark.size();
-    let gold = fade.solid(col(GOLD));
+    let accent = fade.solid(col(ACCENT_INK));
     let grey = fade.ink(col(GREY));
     div()
         .relative()
@@ -45,8 +45,8 @@ pub fn mark(mark: Mark, fade: Fade) -> Div {
         .w(z(w))
         .h(z(h))
         .child(painted(move |b| match mark {
-            Mark::Bar => b.rounded(0.0, 0.0, w, h, 1.0, gold),
-            Mark::Dot => b.rounded(0.0, 0.0, w, h, 4.0, gold),
+            Mark::Bar => b.rounded(0.0, 0.0, w, h, 1.0, accent),
+            Mark::Dot => b.rounded(0.0, 0.0, w, h, 4.0, accent),
             Mark::Box => b.outline([0.0, 0.0, w, h], 4.0, 1.0, grey),
             Mark::Ball => b.outline([0.0, 0.0, w, h], 6.0, 1.0, grey),
         }))

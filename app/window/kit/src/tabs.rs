@@ -12,7 +12,7 @@ use crate::root::{Touch, ring, stop};
 use crate::scale::{Place, z};
 use crate::state::{Key, Kit};
 use crate::text::{Type, text};
-use crate::theme::{FILL, GOLD, INK, MID, col, mix};
+use crate::theme::{ACCENT_INK, FILL, INK, MID, col, mix};
 
 const LINE: u64 = 0x7a01;
 const OPEN: u64 = 0x7a02;
@@ -25,8 +25,8 @@ pub enum Dot {
     None,
     /// Something in there differs from what is recommended.
     Ink,
-    /// Something in there is new. Mustard wins over ink.
-    Gold,
+    /// Something in there is new: in the accent, which wins over ink.
+    New,
 }
 
 /// One tab: its name, its dot, and what a tooltip says about it.
@@ -246,7 +246,7 @@ impl RenderOnce for Tabs {
                         .at(text_top),
                 );
 
-            // the dot grows a little while it fades in; a mustard one over an ink one changes colour
+            // the dot grows a little while it fades in; one in the accent over an ink one changes colour
             let there = kit.tween(
                 k.part(DOT),
                 if tab.dot == Dot::None { 0.0 } else { 1.0 },
@@ -254,10 +254,10 @@ impl RenderOnce for Tabs {
                 Bez::EASE,
                 kit.keys(),
             );
-            let gold = kit.fade_keys(k.part(DOT).part(1), if tab.dot == Dot::Ink { 0.0 } else { 1.0 });
+            let accent = kit.fade_keys(k.part(DOT).part(1), if tab.dot == Dot::Ink { 0.0 } else { 1.0 });
             if there > 0.001 {
                 let size = 5.0 * (DOT_SMALL as f32 + (1.0 - DOT_SMALL as f32) * there);
-                let mut colour = mix(col(INK), col(GOLD), gold);
+                let mut colour = mix(col(INK), col(ACCENT_INK), accent);
                 colour.a = there;
                 let (cx0, cy0) = (widths[i] + 4.0 + 2.5, dot_top + 2.5);
                 one = one.child(painted(move |b| {

@@ -8,8 +8,8 @@ use dlpack_kit::gpui::{
 };
 use dlpack_kit::motion::{Bez, WORD_MS, WORD_RISE};
 use dlpack_kit::{
-    BASE, Fade, GOLD, INK, Key, Kit, Link as KitLink, MID, Type, col, mix, said, screen, spot, text, thinned,
-    tip, words as read, z, zoom,
+    ACCENT_INK, BASE, Fade, INK, Key, Kit, Link as KitLink, MID, Type, col, mix, said, screen, spot, text,
+    thinned, tip, words as read, z, zoom,
 };
 use dlpack_model::Action;
 use dlpack_model::action::{Cue, Focus};
@@ -383,7 +383,7 @@ fn count(id: &'static str, n: Option<f64>, window: &mut Window, cx: &mut App) ->
 }
 
 /// The colour and the place of the heading: it rises 4 px when it says something else. One that tells of a new pack
-/// comes in mustard, stands for a second and cools down.
+/// comes in the accent, stands for a second and cools down.
 fn heading_now(kit: &Kit, window: &Window, cues: Cues) -> (Rgba, f32) {
     let ink = col(INK);
     // a pack comes by itself: that shows whatever was pressed last, a key too
@@ -393,7 +393,7 @@ fn heading_now(kit: &Kit, window: &Window, cues: Cues) -> (Rgba, f32) {
         let k = since / ARRIVED_MS;
         let there = Bez::OUT.at((k / 0.16).min(1.0)) as f32;
         let cool = ((k - 0.6) / 0.4).clamp(0.0, 1.0) as f32;
-        let colour = thinned(mix(col(GOLD), ink, cool), there);
+        let colour = thinned(mix(col(ACCENT_INK), ink, cool), there);
         return (colour, (1.0 - there) * ARRIVED_RISE);
     }
     let k = coming(kit, window, Key::from("head-heading"), cues.heading, WORD_MS);

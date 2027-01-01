@@ -286,13 +286,13 @@ fn names(model: &Model, out: &mut Vec<Block>, name: &str, l: &[String]) {
     }
 }
 
-/// A name in a list, with its gold word where its value is marked.
+/// A name in a list, with its warning word where its value is marked.
 struct Listed {
     text: String,
-    gold: Option<String>,
+    warning: Option<String>,
 }
 
-/// The names as one text, with commas, broken only where a gold word stands.
+/// The names as one text, with commas, broken only where a warning word stands.
 fn joined(l: Vec<Listed>, piece: fn(String) -> Piece) -> Vec<Piece> {
     let mut out = Vec::new();
     let mut text = String::new();
@@ -301,9 +301,9 @@ fn joined(l: Vec<Listed>, piece: fn(String) -> Piece) -> Vec<Piece> {
             text.push_str(", ");
         }
         text.push_str(&x.text);
-        if let Some(gold) = x.gold {
+        if let Some(warning) = x.warning {
             out.push(piece(std::mem::take(&mut text)));
-            out.push(Piece::Warn(gold));
+            out.push(Piece::Warn(warning));
         }
     }
     if !text.is_empty() {
@@ -317,7 +317,7 @@ fn id_of(d: &crate::pack::Setting) -> &str {
 }
 
 impl Model {
-    /// Names of rows and mods as one text, each with the gold word of what `s` picks for it.
+    /// Names of rows and mods as one text, each with the warning word of what `s` picks for it.
     pub(super) fn listed(&self, s: &Picks, names: &[String], piece: fn(String) -> Piece) -> Vec<Piece> {
         let p = &self.pack;
         let l = names.iter().map(|name| {
@@ -328,7 +328,7 @@ impl Model {
                 .map_or(name.as_str(), id_of);
             Listed {
                 text: t(name).to_string(),
-                gold: self.gold(s, id),
+                warning: self.warning(s, id),
             }
         });
         joined(l.collect(), piece)
@@ -374,7 +374,7 @@ fn installs(model: &Model, turns: &mut Turns) -> Vec<Block> {
                 Piece::text(tf!("{name} from {a} to ", name = t(name), a = t(a))),
                 Piece::strong(t(b)),
             ];
-            pieces.extend(model.gold(s, id).map(Piece::Warn));
+            pieces.extend(model.warning(s, id).map(Piece::Warn));
             Piece::Chip(super::Chip {
                 line: !many,
                 from: many,
@@ -444,7 +444,7 @@ pub(crate) fn full(model: &Model) -> Vec<Block> {
             })
             .map(|d| Listed {
                 text: format!("{} ({})", t(&d.name), small(t(&p.label(s, &d.id)))),
-                gold: model.gold(s, &d.id),
+                warning: model.warning(s, &d.id),
             });
         let switches = p
             .mods
@@ -458,7 +458,7 @@ pub(crate) fn full(model: &Model) -> Vec<Block> {
             })
             .map(|m| Listed {
                 text: t(&m.name).to_string(),
-                gold: model.gold(s, &m.name),
+                warning: model.warning(s, &m.name),
             });
         // the rows that are no mod and stand among a kind of them
         let others = p
@@ -474,7 +474,7 @@ pub(crate) fn full(model: &Model) -> Vec<Block> {
             })
             .map(|d| Listed {
                 text: t(&d.name).to_string(),
-                gold: model.gold(s, &d.id),
+                warning: model.warning(s, &d.id),
             });
         choices.chain(switches).chain(others).collect()
     };
@@ -500,7 +500,7 @@ pub(crate) fn full(model: &Model) -> Vec<Block> {
                 } else {
                     label
                 };
-                (t(&d.name).to_string(), label, model.gold(s, id_of(d)))
+                (t(&d.name).to_string(), label, model.warning(s, id_of(d)))
             })
             .collect();
         if tab == Topic::Graphics && s.hz != 0 {
@@ -528,9 +528,9 @@ pub(crate) fn full(model: &Model) -> Vec<Block> {
         }
         let mut out: Vec<Piece> = l
             .into_iter()
-            .map(|(a, b, gold)| {
+            .map(|(a, b, warning)| {
                 let mut pieces = vec![Piece::text(format!("{a} ")), Piece::Strong(b)];
-                pieces.extend(gold.map(Piece::Warn));
+                pieces.extend(warning.map(Piece::Warn));
                 Piece::chip(pieces)
             })
             .collect();
