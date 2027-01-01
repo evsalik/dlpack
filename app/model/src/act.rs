@@ -47,6 +47,28 @@ fn sizes(text: &str) -> Vec<&str> {
         .collect()
 }
 
+/// What stands between the two numbers of a size: the letter x, Latin or Cyrillic, and the signs for "by".
+const BY: [char; 6] = ['x', 'X', '*', '×', 'х', 'Х'];
+
+fn digits(text: &str) -> String {
+    text.chars().filter(char::is_ascii_digit).collect()
+}
+
+/// Width and height where a text typed into a box of the custom size holds a whole size. None where it is one
+/// number, which is then all its digits.
+fn whole_size(text: &str) -> Option<[String; 2]> {
+    // without a sign, short runs are the thousands of one number: "1 920"
+    let (parts, least): (Vec<&str>, usize) = if text.contains(BY) {
+        (text.split(BY).collect(), 1)
+    } else {
+        (text.split(|c: char| !c.is_ascii_digit()).collect(), 3)
+    };
+    // "1440x1080 px" has one x more than it has numbers
+    let numbers = parts.into_iter().map(digits).filter(|n| !n.is_empty());
+    let pair: [String; 2] = numbers.collect::<Vec<_>>().try_into().ok()?;
+    pair.iter().all(|n| n.len() >= least).then_some(pair)
+}
+
 /// What a box of the custom size shows when it has no number of its own: the size of the game at `now`, or
 /// 1920×1080 where that is not known.
 fn size_now(now: &str, side: Side) -> String {
@@ -285,8 +307,13 @@ pub(crate) fn apply(model: &mut Model, action: Action) -> Vec<Effect> {
         Action::FovTyped(text) => model.fov_typed(&text),
         Action::Size { side, text } => {
             model.ui.refused = None;
-            let digits: String = text.chars().filter(char::is_ascii_digit).take(5).collect();
-            model.s.set(side.key(), digits);
+            // of a whole size only the box's own number follows: the other box waits until this one is left
+            let own = match whole_size(&text) {
+                Some([width, _]) if side == Side::Width => width,
+                Some([_, height]) => height,
+                None => digits(&text),
+            };
+            model.s.set(side.key(), own);
             model.ui.typing = Some((side, text));
         }
         Action::SizeDone(side) => {
@@ -296,12 +323,20 @@ pub(crate) fn apply(model: &mut Model, action: Action) -> Vec<Effect> {
                 Some((of, text)) if of == side => text,
                 _ => held.clone(),
             };
-            let n = number(&held);
-            let ok = n >= SIZE.0 && n <= SIZE.1;
+            let pair = whole_size(&typed);
+            let fits = |n: &str| (SIZE.0..=SIZE.1).contains(&number(n));
+            // half a size is never taken
+            let ok = match &pair {
+                Some(pair) => pair.iter().all(|n| fits(n)),
+                None => fits(&held),
+            };
             model.ui.refused = (!ok && !typed.trim().is_empty()).then(|| "res".to_string());
             if !ok {
                 let now = size_now(&model.s.now, side);
                 model.s.set(key, now);
+            } else if let Some([width, height]) = pair {
+                model.s.set(Side::Width.key(), width);
+                model.s.set(Side::Height.key(), height);
             }
         }
         Action::Peek(key) => model.peek(key),

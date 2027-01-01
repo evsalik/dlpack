@@ -445,12 +445,15 @@ fn a_typed_number_is_rounded_or_refused() {
         (" 7500 ", "=7500"),
         ("8000,0", "=8000"),
         ("9 ", "=8000"),
+        // a space between the thousands
+        ("7 500", "=7500"),
+        ("8000", "=8000"),
     ] {
         typed(&mut m, text);
         assert_eq!(at(&m, "farz"), to, "{text:?}");
     }
-    // "7 500" and "7,5" read as they would in the field of view: 7 and 7.5
-    for text in ["5999", "12001", "7 500", "7,5", "far", "9"] {
+    // "7,5" reads as it would in the field of view: 7.5
+    for text in ["5999", "12001", "5 500", "7,5", "far", "9"] {
         typed(&mut m, text);
         assert_eq!(at(&m, "farz"), "=8000", "{text:?}");
         let t = drawer(&m);

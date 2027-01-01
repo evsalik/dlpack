@@ -25,6 +25,28 @@ fn typed_number(text: &str) -> f64 {
     crate::act::leading_number(&text.replacen(',', ".", 1))
 }
 
+/// A text that is one number with marks between its thousands, such as "6 000". None for any other text.
+fn thousands(text: &str) -> Option<f64> {
+    const MARKS: [char; 6] = [' ', '\u{a0}', '\u{202f}', ',', '.', '\''];
+    let digits = |group: &str| group.bytes().all(|b| b.is_ascii_digit());
+    let mut groups = text.trim().split(MARKS);
+    let first = groups
+        .next()
+        .filter(|g| (1..=3).contains(&g.len()) && digits(g))?;
+    let rest: Vec<&str> = groups.collect();
+    let grouped = !rest.is_empty() && rest.iter().all(|g| g.len() == 3 && digits(g));
+    let number = format!("{first}{}", rest.concat());
+    number.parse().ok().filter(|_| grouped)
+}
+
+/// The number a box with these limits takes of a text. None where it is outside them. A comma or a point is
+/// read as a point first: "2,400" is 2.4 where that fits.
+fn within(text: &str, (from, to): (f64, f64)) -> Option<f64> {
+    let fits = |n: &f64| *n >= from && *n <= to;
+    let read = Some(typed_number(text)).filter(fits);
+    read.or_else(|| thousands(text).filter(fits))
+}
+
 impl Model {
     /// The picked choice was pressed: opens the row's drawer, or shuts it. Another one shuts at the same time.
     pub(crate) fn tune(&mut self, id: String) {
@@ -96,15 +118,14 @@ impl Model {
         if text.is_empty() || shown.as_deref() == Some(text) {
             return;
         }
-        let n = typed_number(text);
         if let Some(exact) = &d.exact {
-            if n >= exact.from && n <= exact.to {
+            if let Some(n) = within(text, (exact.from, exact.to)) {
                 self.exact(id, exact.nearest(n));
             } else {
                 self.ui.refused = Some(id.to_string());
             }
-        } else if let Some((min, max)) = Model::voices(d) {
-            if n >= min && n <= max {
+        } else if let Some(ends) = Model::voices(d) {
+            if let Some(n) = within(text, ends) {
                 let steps = d.opts.iter().filter_map(|o| Some((o.id.num()?, &o.id)));
                 let nearest = steps.min_by(|a, b| (a.0 - n).abs().total_cmp(&(b.0 - n).abs()));
                 if let Some(v) = nearest.map(|x| x.1.clone()) {
@@ -134,11 +155,10 @@ impl Model {
     }
 
     pub(crate) fn fov_typed(&mut self, text: &str) {
-        let v = crate::act::leading_number(&text.replacen(',', ".", 1));
-        let ok = v >= FOV.0 && v <= FOV.1;
+        let typed = within(text, FOV);
         // an emptied box just gets its number back
-        self.ui.refused = (!ok && !text.trim().is_empty()).then(|| "fov".to_string());
-        if ok {
+        self.ui.refused = (typed.is_none() && !text.trim().is_empty()).then(|| "fov".to_string());
+        if let Some(v) = typed {
             self.s.set("fov", number(&two_decimals(v)));
         }
     }
