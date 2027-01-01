@@ -92,6 +92,10 @@ The eye beside a setting's name shows the game before and after.
 
 ## Install
 
+<p align="center">
+  <img src="docs/app.webp" width="420" alt="The app from first start to undo">
+</p>
+
 <p>
   <img src="docs/app-start.png" width="49%" align="top" alt="The app's first start screen">
   <img src="docs/app-done.png" width="49%" align="top" alt="The app's finished screen">
