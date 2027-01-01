@@ -108,6 +108,10 @@ fn model(installed: bool) -> Model {
             );
         }
     }
+    // a mod for some shapes of the screen has its row only there: here every mod has one
+    for m in setup["mods"].as_array_mut().expect("mods") {
+        m["at"] = json!([]);
+    }
     let mut model = Model::new();
     model.apply(Action::Load {
         setup: serde_json::from_value(setup).expect("the engine's setup"),
