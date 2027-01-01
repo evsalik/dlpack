@@ -4,8 +4,8 @@
 use std::rc::Rc;
 
 use gpui::{
-    App, ClickEvent, Div, ElementId, IntoElement, MouseButton, RenderOnce, Role, SharedString, Stateful,
-    Window, div, prelude::*,
+    App, ClickEvent, Div, ElementId, IntoElement, RenderOnce, Role, SharedString, Stateful, Window, div,
+    prelude::*,
 };
 
 use crate::motion::{Bez, PRESS_MS};
@@ -331,8 +331,7 @@ impl Link {
                 }
             })
             .cursor_pointer()
-            .touch_with_hint(key, self.hint, cx)
-            .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+            .touch_alone(key, self.hint, cx)
             .on_click(move |ev, window, cx| {
                 cx.stop_propagation();
                 if let Some(f) = &on_click {
@@ -547,8 +546,7 @@ impl RenderOnce for Link {
                         }
                     })
                     .cursor_pointer()
-                    .touch_with_hint(key, self.hint, cx)
-                    .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                    .touch_alone(key, self.hint, cx)
                     .on_click(move |ev, window, cx| {
                         cx.stop_propagation();
                         if let Some(f) = &on_click {

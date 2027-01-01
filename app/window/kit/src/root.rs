@@ -114,6 +114,10 @@ pub trait Touch: Sized {
 
     /// [`Touch::touch`], and the foot line says `hint` while the pointer is on it.
     fn touch_with_hint(self, key: Key, hint: Option<SharedString>, cx: &App) -> Self;
+
+    /// [`Touch::touch_with_hint`] for a part that lies on another one: a press on it is not one on what is
+    /// under it.
+    fn touch_alone(self, key: Key, hint: Option<SharedString>, cx: &App) -> Self;
 }
 
 impl Touch for Stateful<Div> {
@@ -146,8 +150,19 @@ impl Touch for Stateful<Div> {
                 }
             })
             .on_mouse_down(MouseButton::Left, move |_, window, _| down(window))
-            .on_mouse_up(MouseButton::Left, move |_, window, _| up(window))
+            // heard on its way in: a button keeps the click to itself, and would stay pressed for ever
+            .capture_any_mouse_up(move |ev, window, _| {
+                if ev.button == MouseButton::Left {
+                    up(window);
+                }
+            })
             .on_mouse_up_out(MouseButton::Left, move |_, window, _| up_out(window))
+    }
+
+    fn touch_alone(self, key: Key, hint: Option<SharedString>, cx: &App) -> Self {
+        // what is given first hears last: the other way round the part itself never knew that it was pressed
+        self.on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+            .touch_with_hint(key, hint, cx)
     }
 }
 

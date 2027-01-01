@@ -157,6 +157,7 @@ screen has to add:
 | Name | What |
 |---|---|
 | `Touch::touch(key, cx)`, `.touch_with_hint(key, hint, cx)` | Makes an element report pointer over and pressed |
+| `Touch::touch_alone(key, hint, cx)` | The same for a part that lies on another one (a button in a row): what is under it does not hear the press. Never stop the press yourself after `touch`: the part itself would not hear it either |
 | `kit.hovered(key)`, `kit.pressed(key)` | Ask for them |
 | `press_share(&kit, key)` | **Press to 97 %**: 0 to 1, for `Brush::pressed_box` and `Type::pressed` |
 | `stop(key, window, cx)` -> `Stop { handle, ring }`, `ring(radius, gap)` | A Tab stop, and the focus ring when it should show |

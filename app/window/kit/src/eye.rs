@@ -2,9 +2,7 @@
 
 use std::rc::Rc;
 
-use gpui::{
-    App, ElementId, IntoElement, MouseButton, RenderOnce, Role, SharedString, Window, div, prelude::*,
-};
+use gpui::{App, ElementId, IntoElement, RenderOnce, Role, SharedString, Window, div, prelude::*};
 
 use crate::paint::{Brush, painted, stroke};
 use crate::reader::Reader;
@@ -147,9 +145,8 @@ impl RenderOnce for Eye {
                     }
                 })
                 .cursor_pointer()
-                .touch(key, cx)
                 // the row under it is not pressed with it
-                .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                .touch_alone(key, None, cx)
                 .on_click(move |_, window, cx| {
                     cx.stop_propagation();
                     if let Some(f) = &on_press {

@@ -1,20 +1,25 @@
 //! Buttons: what they add to their words, where they can be pressed, and the keys.
 
 use dlpack_kit::gpui::{
-    self, Context, IntoElement, Modifiers, Render, TestAppContext, VisualTestContext, Window, point, px,
+    self, Context, IntoElement, Modifiers, MouseButton, Render, TestAppContext, VisualTestContext, Window,
+    point, px,
 };
 use dlpack_kit::gpui::{ElementId, prelude::*};
-use dlpack_kit::{Key, Kit, KitOptions, Link, Look, Sign, Type, root, spot};
+use dlpack_kit::{Eye, Key, Kit, KitOptions, Link, Look, Sign, Type, root, spot};
 
 /// Where each button's words begin, from the window's left, and the top of its line.
 const X: f32 = 100.0;
 const PLATE: f32 = 40.0;
 const ARROW: f32 = 100.0;
 const OFF: f32 = 160.0;
+const NAME: f32 = 220.0;
+const EYE: f32 = 280.0;
 
 #[derive(Default)]
 struct Buttons {
     pressed: Vec<&'static str>,
+    /// How many presses went down on what the buttons lie on.
+    under: usize,
 }
 
 impl Render for Buttons {
@@ -29,8 +34,10 @@ impl Render for Buttons {
                     cx.notify();
                 }))
         };
+        let under = cx.listener(|this, _, _, _| this.under += 1);
         root(window, cx)
             .size_full()
+            .on_mouse_down(MouseButton::Left, under)
             .child(spot(
                 X,
                 PLATE,
@@ -38,6 +45,12 @@ impl Render for Buttons {
             ))
             .child(spot(X, ARROW, button("arrow", Look::Goes, false, cx)))
             .child(spot(X, OFF, button("off", Look::Does(None), true, cx)))
+            .child(spot(
+                X,
+                NAME,
+                button("name", Look::Goes, false, cx).name_of_row(true),
+            ))
+            .child(spot(X, EYE, Eye::new("eye", "See it in the game")))
     }
 }
 
@@ -111,6 +124,27 @@ fn words_with_an_arrow_are_pressed_on_the_plate_behind_them(cx: &mut TestAppCont
     assert_eq!(click(buttons, cx, X + w + 9.0, y), [] as [&str; 0]);
 }
 
+/// What is held down has a look of its own, and it is drawn only if the button knows of the press.
+#[gpui::test]
+fn a_button_knows_while_it_is_held(cx: &mut TestAppContext) {
+    let (buttons, cx) = &mut buttons(cx);
+    for (name, y) in [("plate", PLATE), ("arrow", ARROW), ("name", NAME), ("eye", EYE)] {
+        let at = point(px(X + 10.0), px(y + 11.0));
+        let held = |cx: &mut VisualTestContext| {
+            frames(cx);
+            cx.update(|_, cx| Kit::of(cx).pressed(Key::new(&ElementId::from(name))))
+        };
+        cx.simulate_mouse_move(at, None, Modifiers::default());
+        assert!(!held(cx), "{name}");
+        cx.simulate_mouse_down(at, MouseButton::Left, Modifiers::default());
+        assert!(held(cx), "{name}");
+        cx.simulate_mouse_up(at, MouseButton::Left, Modifiers::default());
+        assert!(!held(cx), "{name}");
+        // and what is under it still hears nothing of it
+        assert_eq!(buttons.read_with(cx, |b, _| b.under), 0, "{name}");
+    }
+}
+
 #[gpui::test]
 fn one_that_is_off_takes_no_press_and_no_tab_stop(cx: &mut TestAppContext) {
     let (buttons, cx) = &mut buttons(cx);
@@ -130,7 +164,7 @@ fn one_that_is_off_takes_no_press_and_no_tab_stop(cx: &mut TestAppContext) {
     assert!(stands_on(cx, "arrow"));
     cx.simulate_keystrokes("tab");
     frames(cx);
-    assert!(stands_on(cx, "plate"), "the one that is off is not a stop");
+    assert!(stands_on(cx, "name"), "the one that is off is not a stop");
     assert_eq!(
         buttons.read_with(cx, |b, _| b.pressed.clone()),
         ["plate", "arrow"]
