@@ -463,7 +463,9 @@ fn slider(
     }
     let share = memory.line();
     let by_reader = memory.clone();
-    on.role(Role::Slider)
+    // a test drags the line by this name
+    crate::boxes::spotted(on, key)
+        .role(Role::Slider)
         .reached(&focus.handle)
         .moved_by_reader(move |to, _, _| {
             let share = match to {

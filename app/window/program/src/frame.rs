@@ -2,6 +2,7 @@
 //! is in here. The title bar and the tabs are drawn here, everything else by the screens (`screens.rs`).
 
 use std::cell::Cell;
+use std::collections::BTreeMap;
 use std::io::Write;
 use std::path::PathBuf;
 use std::rc::Rc;
@@ -203,8 +204,15 @@ impl Frame {
         frame
     }
 
-    /// The player did something.
+    /// The player did something, by a part of the window or a key.
     pub fn act(&mut self, action: Action, cx: &mut Context<Frame>) {
+        if let Some(pipe) = &mut self.pipe {
+            pipe.acts.push(serde_json::json!(action));
+        }
+        self.perform(action, cx);
+    }
+
+    fn perform(&mut self, action: Action, cx: &mut Context<Frame>) {
         #[cfg(test)]
         if let Some(model) = &mut self.played {
             // what the desk passes on to the window of these
@@ -540,6 +548,7 @@ impl Frame {
             match &word {
                 In::View => waiting.whole = true,
                 In::Boxes => waiting.boxes = true,
+                In::Spots => (waiting.boxes, waiting.spots) = (true, true),
                 In::Rest => waiting.rest = true,
                 In::Wait(ms) => waiting.until = Some(waiting.since + Duration::from_millis(*ms)),
                 In::Quit => return cx.quit(),
@@ -548,7 +557,7 @@ impl Frame {
             // from here on what changes belongs to this line
             pipe.waiting = Some(waiting);
             match word {
-                In::Act(action) => self.act(*action, cx),
+                In::Act(action) => self.perform(*action, cx),
                 In::Picked(folder) => {
                     if let Some(desk) = &mut self.desk {
                         desk.picked(folder);
@@ -569,7 +578,7 @@ impl Frame {
                     Kit::of(cx).advance(ms);
                     self.poll(cx);
                 }
-                In::Painted | In::View | In::Boxes | In::Wait(_) | In::Rest | In::Quit => {}
+                In::Painted | In::View | In::Boxes | In::Spots | In::Wait(_) | In::Rest | In::Quit => {}
             }
             cx.notify();
             let (asked, patience) = (
@@ -639,7 +648,13 @@ impl Frame {
         let desk = match &self.desk {
             Some(desk) => {
                 let model = desk.model();
-                serde_json::json!({ "main": main, "open": model.ui.open, "picks": model.s })
+                let names: BTreeMap<_, _> = model
+                    .pack
+                    .skins
+                    .iter()
+                    .map(|k| (&k.name, (k.shown(), &k.source)))
+                    .collect();
+                serde_json::json!({ "main": main, "open": model.ui.open, "picks": model.s, "names": names })
             }
             None => serde_json::json!({ "main": main, "open": open_panel(&self.view), "picks": null }),
         };
@@ -658,13 +673,18 @@ impl Frame {
             boxes: waiting
                 .filter(|waiting| waiting.boxes)
                 .map(|_| serde_json::json!(kit.text_boxes())),
+            spots: waiting.filter(|waiting| waiting.spots).map(|_| {
+                let (stops, focus) = kit.stops();
+                serde_json::json!({ "spots": kit.spots(), "stops": stops, "focus": focus })
+            }),
+            acts: std::mem::take(&mut pipe.acts),
         };
         pipe.say(said.line());
     }
 
     fn run(&mut self, step: &Step, cx: &mut Context<Frame>) {
         match step {
-            Step::Act(action) => self.act((**action).clone(), cx),
+            Step::Act(action) => self.perform((**action).clone(), cx),
             Step::Advance(ms) => {
                 Kit::of(cx).advance(*ms);
                 self.poll(cx);
