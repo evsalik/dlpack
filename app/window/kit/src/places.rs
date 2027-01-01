@@ -72,7 +72,13 @@ fn widths(natural: &[f32], open: usize) -> Vec<f32> {
     let mut rest: Vec<usize> = (0..natural.len()).filter(|n| *n != open).collect();
     rest.sort_by(|a, b| natural[*a].total_cmp(&natural[*b]));
     for (done, n) in rest.iter().enumerate() {
-        out[*n] = natural[*n].min(left / (rest.len() - done) as f32).floor();
+        // only what is cut goes to whole pixels: a name left as it is keeps its width, or it would be cut after all
+        let share = left / (rest.len() - done) as f32;
+        out[*n] = if natural[*n] <= share {
+            natural[*n]
+        } else {
+            share.floor()
+        };
         left -= out[*n];
     }
     if let Some(w) = out.get_mut(open) {
@@ -254,6 +260,13 @@ mod tests {
         assert_eq!(widths(&[300.0, 290.0], 1), [192.0, 290.0]);
         // an open name as wide as the plate still leaves the others something to press
         assert_eq!(widths(&[600.0, 100.0, 100.0], 0), [420.0, 30.0, 30.0]);
+    }
+
+    #[test]
+    fn a_name_left_whole_on_a_full_plate_keeps_its_exact_width() {
+        let six = widths(&[150.3, 150.3, 150.3, 47.3, 150.3, 150.3], 0);
+        assert_eq!(six[3], 47.3);
+        assert!(six[1] < 150.3 && six[1] == six[1].floor(), "{six:?}");
     }
 
     #[test]

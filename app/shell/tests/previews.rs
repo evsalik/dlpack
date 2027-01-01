@@ -1389,3 +1389,48 @@ fn more_places_come_to_a_list_that_an_older_app_saved_without_them() {
     assert_eq!(next.run(&server.net(), &go(), &mut |_, _| {}), Outcome::Complete);
     assert_eq!(Previews::new(&store).places()["light"], ["A", "B", "C", "D"]);
 }
+
+#[test]
+fn places_past_the_third_are_shown_only_where_the_first_three_agree() {
+    let four = ["A", "B", "C", "D"];
+    for (name, places, expected) in [
+        ("agree", json!({"light": ["A", "B", "C"]}), Some(four.as_slice())),
+        (
+            "other-name",
+            json!({"light": ["A", "X", "C"]}),
+            Some(["A", "X", "C"].as_slice()),
+        ),
+        (
+            "other-order",
+            json!({"light": ["C", "B", "A"]}),
+            Some(["C", "B", "A"].as_slice()),
+        ),
+        (
+            "only-two",
+            json!({"light": ["A", "B"]}),
+            Some(["A", "B"].as_slice()),
+        ),
+        ("no-three", json!({}), None),
+    ] {
+        let (server, _store, previews) = setup(name);
+        let shots: Vec<Vec<u8>> = (1..=4).map(|n| picture(n, 900)).collect();
+        let paths = [
+            "light/game.webp",
+            "light--2/game.webp",
+            "light--3/game.webp",
+            "light--4/game.webp",
+        ];
+        let files: Vec<(&str, &[u8])> = paths
+            .iter()
+            .copied()
+            .zip(shots.iter().map(Vec::as_slice))
+            .collect();
+        let mut list = with_places(&server, &files, 1, places);
+        list["more"] = json!({"light": four});
+        server.put("raw/previews.json", list.to_string());
+        assert_eq!(pass(&previews, &server), Outcome::Complete, "{name}");
+        let shown = previews.places().get("light").cloned();
+        let expected: Option<Vec<String>> = expected.map(|e| e.iter().map(|n| n.to_string()).collect());
+        assert_eq!(shown, expected, "{name}");
+    }
+}

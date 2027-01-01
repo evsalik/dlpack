@@ -1084,3 +1084,50 @@ fn over_three_places_go_out_with_three_for_older_apps() {
     names("many", r#"{"thick": ["A", "B", "C", "D", "E", "F", "G"]}"#);
     repo.refused(&["previews", &many, "--build", "6956"], "two places to six");
 }
+
+/// Six places of thick, published from a folder with this name.
+fn six_places(repo: &Repo) {
+    let names: Vec<String> = (1..=6)
+        .flat_map(|n| {
+            let row = if n == 1 {
+                "thick".into()
+            } else {
+                format!("thick--{n}")
+            };
+            [format!("{row}/off"), format!("{row}/2")]
+        })
+        .collect();
+    let names: Vec<&str> = names.iter().map(String::as_str).collect();
+    let shots = repo.shots("shots", SIZE, &names);
+    let six = r#"{"thick": ["A", "B", "C", "D", "E", "F"]}"#;
+    std::fs::write(repo.root.join("shots/places.json"), six).unwrap();
+    repo.ok(&["previews", &shots, "--build", "6956"]);
+}
+
+#[test]
+fn a_new_list_keeps_the_places_past_the_third() {
+    let repo = Repo::new("more-reindex");
+    six_places(&repo);
+    // squashed into one commit: the list has to be made again
+    git(&repo.dir, &["checkout", "-q", "--orphan", "squashed"]);
+    git(&repo.dir, &["commit", "-qm", "all"]);
+    git(&repo.dir, &["branch", "-q", "-M", "main"]);
+    let serial = repo.previews()["serial"].as_u64().unwrap();
+    repo.ok(&["--reindex"]);
+    let list = repo.previews();
+    assert_eq!(list["serial"], serial + 1);
+    assert_eq!(list["places"], json!({"thick": ["A", "B", "C"]}));
+    assert_eq!(list["more"], json!({"thick": ["A", "B", "C", "D", "E", "F"]}));
+    repo.ok(&["--check"]);
+}
+
+#[test]
+fn check_catches_places_past_the_third_that_disagree_with_the_three() {
+    let repo = Repo::new("more-disagree");
+    six_places(&repo);
+    let mut list = repo.previews();
+    list["places"]["thick"][1] = json!("X");
+    repo.write("previews.json", &list.to_string());
+    git(&repo.dir, &["commit", "-qam", "by hand"]);
+    repo.check_says("do not agree");
+}

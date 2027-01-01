@@ -331,7 +331,13 @@ impl Held {
             if first.is_some_and(|first| !first.is_some_and(|(of, _)| std::ptr::eq(of, list))) {
                 continue;
             }
-            if let Some(names) = list.more.get(row).or_else(|| list.places.get(row)) {
+            // the longer list only where it begins with the three: else its names could stand over other pictures
+            let three = list.places.get(row);
+            let more = list
+                .more
+                .get(row)
+                .filter(|more| three.is_some_and(|three| three.len() == 3 && more.starts_with(three)));
+            if let Some(names) = more.or(three) {
                 shown.places.insert(row.to_string(), names.clone());
             }
             if let Some(at) = list.line.get(row) {
