@@ -1,0 +1,96 @@
+# The random tester of the window (app/window/tester/README.md) uses the controls the way a player might, in the real
+# window on made-up PCs: clicks, drags, the wheel, typing. It runs when a release raises the app's version, and when
+# the tester itself changes. The longer run is started by hand: Actions, this workflow, "Run workflow".
+name: random tester
+
+on:
+  workflow_dispatch:
+    inputs:
+      long:
+        description: the longer run (every way on every made-up PC, many more random runs)
+        type: boolean
+        default: false
+  pull_request:
+    paths:
+      - app/shell/Cargo.toml
+      - app/window/tester/**
+      - .github/workflows/random-tester.yml
+  push:
+    branches: [main]
+    paths:
+      - app/shell/Cargo.toml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: random-tester-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
+  cancel-in-progress: true
+
+env:
+  CARGO_INCREMENTAL: '0'
+
+jobs:
+  # a change of the shell's Cargo.toml is not yet a release: only a new version number is
+  needed:
+    name: is there a new version, or a new tester
+    runs-on: ubuntu-latest
+    outputs:
+      run: ${{ steps.look.outputs.run }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - id: look
+        env:
+          BEFORE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          version() { git show "$1:app/shell/Cargo.toml" 2>/dev/null | sed -n 's/^version = "\(.*\)"$/\1/p'; }
+          run=false
+          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then
+            run=true
+          elif [ "$(version "$BEFORE")" != "$(version HEAD)" ]; then
+            run=true
+          elif [ "$GITHUB_EVENT_NAME" = pull_request ] &&
+            ! git diff --quiet "$BEFORE...HEAD" -- app/window/tester .github/workflows/random-tester.yml; then
+            run=true
+          fi
+          echo "run=$run" | tee -a "$GITHUB_OUTPUT"
+
+  tester:
+    name: the window, used at random
+    needs: needed
+    if: needs.needed.outputs.run == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: ${{ inputs.long && 180 || 60 }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: a screen for the window, and what it is built with
+        run: |
+          again() {
+            for try in 1 2 3; do
+              "$@" && return 0
+              echo "::warning::try $try of 3 failed: $*"
+            done
+            return 1
+          }
+          again sudo timeout -k 10 2m apt-get update -q
+          again sudo timeout -k 10 5m sh -c 'dpkg --configure -a && apt-get -o DPkg::Lock::Timeout=60 install -y -q --no-install-recommends xvfb xclip libxtst6 mesa-vulkan-drivers libvulkan1 python3-pil libxcb1-dev libxcb-xkb-dev libxkbcommon-dev libxkbcommon-x11-dev libfontconfig-dev libssl-dev pkg-config > /dev/null'
+      - name: the Rust of the window
+        run: |
+          channel="$(sed -n 's/^channel = "\(.*\)"$/\1/p' app/window/rust-toolchain.toml)"
+          rustup toolchain install "$channel" --profile minimal --no-self-update
+      - name: the random tester
+        # the system's Python: the picture library above was installed for that one
+        run: /usr/bin/python3 -I app/window/tester/fuzz.py --release ${{ inputs.long && '--long' || '' }}
+      - name: what it found, and the steps that repeat it
+        if: failure()
+        run: |
+          cat app/window/target/fuzz-out/report.txt || true
+          for file in app/window/target/fuzz-out/fault-*.json; do
+            test -f "$file" && { echo "== $file"; cat "$file"; echo; }
+          done
+          true

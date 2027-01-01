@@ -1,6 +1,6 @@
 {
   "title": "Deadlock Pack",
-  "version": "6.12.1 (2026-12-29)",
+  "version": "6.12.2 (2026-12-31)",
   "categories": [
     {
       "id": "qol",
@@ -293,8 +293,14 @@
       "fpsNote": "Four to five small checks a second; not measured (estimate).",
       "category": "qol",
       "section": "extras",
-      "version": 1,
+      "version": 2,
       "changes": [
+        {
+          "version": 2,
+          "lines": [
+            "With Rebuttal the number is right from the start, also on your first parry"
+          ]
+        },
         {
           "version": 1,
           "lines": [
@@ -517,8 +523,14 @@
         "build": 6861
       },
       "category": "fps",
-      "version": 1,
+      "version": 2,
       "changes": [
+        {
+          "version": 2,
+          "lines": [
+            "Venator's grenade shows its smoke trail again"
+          ]
+        },
         {
           "version": 1,
           "lines": [
