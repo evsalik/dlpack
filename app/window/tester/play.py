@@ -1509,6 +1509,8 @@ sleep 2
                 self.expected = now
             return self.install_says(now)
         before = self.expected
+        # what was started, not the link pressed last: another can be pressed before this one's end is looked at
+        asked = self.running if self.running in ('back', 'out') else self.asked
         end = next((s for s in reversed(states) if s in ('done', 'failed', 'went', 'nope')), 'ready')
         self.expected = now
         if end == 'ready' and now != before:
@@ -1523,10 +1525,10 @@ sleep 2
         elif end == 'done':
             self.found.append(before)
             self.check_install(before, now)
-        elif end == 'went' and self.asked in ('back', 'out'):
+        elif end == 'went' and asked in ('back', 'out'):
             # what the game holds now is not what the last install was given
             self.installed, self.game_marks = None, None
-            if self.asked == 'back':
+            if asked == 'back':
                 self.check_undo(now, before)
             else:
                 self.found.append(before)
