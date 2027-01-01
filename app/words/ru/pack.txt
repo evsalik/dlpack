@@ -15,6 +15,9 @@ Body shot	В тело
 Full view	Экран
 Top bar	Сверху
 Minimap	Карта
+Part owned	Частично
+Bhop	Прыжок
+Strafe	Стрейф
 
 # Places on the Street steam pictures
 Hero behind	За паром
