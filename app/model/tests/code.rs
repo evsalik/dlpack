@@ -1,5 +1,6 @@
 //! The share code of the model's setup.
 
+use dlpack_model::view::RowKey;
 use dlpack_model::{Action, Model, Setup};
 use dlpack_setup_code as code;
 use serde_json::json;
@@ -125,4 +126,19 @@ fn the_hero_icons_row_is_there_only_where_the_engine_says_it_and_nothing_recomme
     let labels: Vec<_> = row.opts.iter().map(|o| o.label.as_str()).collect();
     assert_eq!(labels, ["Game's own", "Smaller", "Larger"]);
     assert!(m.s.is("heroicons", "game"));
+}
+
+#[test]
+fn the_hero_icons_row_shows_its_pictures_with_the_games_own_on_the_left() {
+    let mut m = with_icons();
+    let key = RowKey::Setting("heroicons".into());
+    assert_eq!(m.eye(&key), None, "no pictures on this PC yet");
+    let pictures = serde_json::from_value(json!({"heroicons": ["game", "small", "large"]})).unwrap();
+    m.apply(Action::Pictures(pictures));
+    assert_eq!(m.eye(&key), Some(false));
+    let sides = m.sides(&key).unwrap();
+    assert_eq!(
+        (sides.left_words.as_str(), sides.right_words.as_str()),
+        ("Game's own", "Larger")
+    );
 }
