@@ -298,7 +298,7 @@ impl Page {
         found.unwrap_or_else(|| panic!("no tab {panel:?}"))
     }
 
-    /// The tabs with a mustard dot, by their labels.
+    /// The tabs with a dot in the accent, by their labels.
     pub fn fresh_tabs(&self) -> Vec<String> {
         let view = self.view();
         view.tabs
@@ -1085,7 +1085,7 @@ impl Page {
         self.view().main.hint
     }
 
-    /// Whether the figure on the finished screen is something this install has added, shown in mustard. A loss, and a
+    /// Whether the figure on the finished screen is something this install has added, shown in the accent. A loss, and a
     /// total that stayed as it was, are not.
     pub fn figure_adds(&self) -> bool {
         self.gain().expect("a figure").trend == Trend::More

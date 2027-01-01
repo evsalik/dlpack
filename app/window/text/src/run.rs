@@ -16,8 +16,10 @@ pub enum Ink {
     Mid,
     /// Grey, for a value that is not picked any more.
     Past,
-    /// Mustard: "New".
-    Gold,
+    /// The accent: "New".
+    Accent,
+    /// The word behind a value that is highly not recommended.
+    Warning,
 }
 
 /// What stands between a run and the one before it when both are copied.

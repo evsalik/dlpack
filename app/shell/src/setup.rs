@@ -226,6 +226,13 @@ impl Session {
     /// version went into the game, and the choices that are told apart by their files. Call after an install, with
     /// the PC read again. Best effort.
     pub fn remember(&self) {
+        self.remember_snow(None);
+    }
+
+    /// The same, after an install that was asked for `snow`. Without the Low detail map no file in the game tells what
+    /// was picked for the snow. None keeps what was noted before.
+    pub(crate) fn remember_snow(&self, snow: Option<&str>) {
+        let snow = snow.map_or_else(|| str_of(prop(&self.state(), "snow")), str::to_string);
         let Some(file) = self.state_file() else { return };
         let names: Vec<String> = state::listed_mods(&self.pack.manifest)
             .into_iter()
@@ -249,7 +256,7 @@ impl Session {
             .map(|c| json!({ "flash": c.flash, "voice": c.voice, "options": c.options }));
         let figures: BTreeMap<String, f64> = gain::averages(&self.pack.manifest).into_iter().collect();
         let state = json!({ "mods": names, "pack": self.pack.version, "record": record,
-            "serial": self.pack.serial, "versions": versions, "figures": figures, "picks": variants, "last": last });
+            "serial": self.pack.serial, "versions": versions, "figures": figures, "picks": variants, "last": last, "snow": snow });
         let _ = std::fs::write(file, state.to_string());
         // what was picked is in the game now
         self.keep_picks(None);
@@ -636,6 +643,12 @@ impl Session {
                 && let Some(v) = voice.filter(|v| variants::voice_pcts(&vm).contains(v))
             {
                 p.voice = v;
+            }
+            let snow = str_of(prop(&state, "snow"));
+            if variants::snow_mod(manifest).is_some_and(|sm| !has(&sm.file))
+                && ["off", "ground", "falling"].contains(&snow.as_str())
+            {
+                p.snow = snow;
             }
             for m in &w.listed {
                 let id = str_of(prop(last, "options").and_then(|o| o.get(&m.name)));

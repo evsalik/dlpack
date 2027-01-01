@@ -47,6 +47,10 @@ TOLERANCE = 2
 # The least contrast of words against what is behind them (WCAG's ratio). 3 is WCAG's least for large text and
 # for parts of a screen; the app's quietest grey on its panel is above it.
 CONTRAST = 3.0
+# A pack that marks a value as highly not recommended, and the word it puts behind it. The Russian one is from
+# app/words/ru/pack.txt.
+MARKED = BASE / 'pack-marked' / 'pack'
+WARNING = {'en': 'Barely playable', 'ru': 'Почти неиграбельно'}
 NEWS = '9.9.9 (1 Jan)\n- A first line of news that stands here for the screen walk.\n- A second, longer line, so that a line of news which has to go on into a second line is in the picture too.\n\n9.9.8 (31 Dec)\n- An earlier version.\n\n9.9.7 (30 Dec)\n- One more.\n'
 
 
@@ -77,6 +81,21 @@ def make_pack():
     (pack / 'CHANGELOG.txt').write_text('9.9.9 (1 Jan)\n- The pack of the screen walk.\n', encoding='utf-8')
     (BASE / 'news.txt').write_text(NEWS, encoding='utf-8')
     return pack
+
+
+def make_marked(pack):
+    """The same pack, but its draw distance goes down to one that is highly not recommended."""
+    shutil.copytree(pack, MARKED)
+    manifest = json.loads((MARKED / 'manifest.json').read_text(encoding='utf-8'))
+    for row in manifest['exact']:
+        if row['id'] == 'farz':
+            row['from'] = 3500
+    manifest['risky'] = [{'id': 'farz', 'below': 4500, 'word': WARNING['en'],
+                          'tip': 'Buildings and streets go missing. Only to squeeze out the most FPS.'}]
+    # the figures of the published pack say nothing about a distance it does not offer
+    for figures in (manifest, manifest.get('tested', {})):
+        figures.get('estimate', {}).pop('farz', None)
+    (MARKED / 'manifest.json').write_text(json.dumps(manifest, indent=2), encoding='utf-8')
 
 
 def vpk(path, names):
@@ -362,6 +381,38 @@ def rules(boxes, window, picture, scrolls=False):
     return found
 
 
+def warm(picture):
+    """Which points of a picture are orange, yellow or red: 255 for those, 0 for the rest."""
+    hue, strong, light = picture.convert('HSV').split()
+    # 330 to 60 degrees, of a colour strong and light enough to be one and no grey
+    found = hue.point(lambda v: 255 * (v <= 42 or v >= 234))
+    for other in (strong, light):
+        found = ImageChops.darker(found, other.point(lambda v: 255 * (v >= 64)))
+    return found
+
+
+def orange(boxes, scale, picture, warns):
+    """Orange is for the word that warns, and only while it does: so many times it has to be on the screen in orange.
+    Whatever else has a warm colour would make players miss that word."""
+    found, words = [], []
+    shapes = warm(picture)
+    for box in boxes:
+        said, (left, top, wide, tall) = box['words'].strip(), (v * scale for v in box['ink'])
+        *colour, alpha = (round(255 * v) for v in box['colour'])
+        if said and alpha and warm(Image.new('RGB', (1, 1), tuple(colour))).getbbox():
+            words.append(said)
+        # letters have coloured edges, whatever the colour of the word
+        shapes.paste(0, (int(left) - 1, int(top) - 1, int(left + wide) + 2, int(top + tall) + 2))
+    wanted = [WARNING[LANG]] * warns
+    if words != wanted:
+        found.append(f'orange: these words have it: {words}, these should have it: {wanted}')
+    at = shapes.getbbox()
+    if at:
+        left, top, right, bottom = (v / scale for v in at)
+        found.append(f'orange: what is drawn from {left:.0f},{top:.0f} to {right:.0f},{bottom:.0f} is no warning')
+    return found
+
+
 # ---- the walk ----
 
 class Walk:
@@ -372,8 +423,9 @@ class Walk:
         self.faults, self.shots = [], []
         self.left = set()
 
-    def start(self, kind, pc_name=None, fresh=True, env=()):
-        exe, pack = self.app_args
+    def start(self, kind, pc_name=None, fresh=True, env=(), pack=None):
+        exe = self.app_args[0]
+        pack = pack or self.app_args[1]
         self.stop()
         pc = BASE / 'pc' / (pc_name or kind)
         if fresh:
@@ -418,11 +470,14 @@ class Walk:
             raise Broken('no mod of the player\'s own on the screen')
         return keys
 
-    def check(self, name, answer, picture, scrolls=False):
+    def check(self, name, answer, picture, scrolls=False, warns=0):
         for fault in rules(answer['boxes'], answer['window'], picture, scrolls):
             self.faults.append((name, self.scale_name, fault))
+        for fault in orange(answer['boxes'], answer['window']['scale'], picture, warns):
+            self.faults.append((name, self.scale_name, fault))
 
-    def shot(self, name, scrolls=False):
+    def shot(self, name, scrolls=False, warns=0):
+        """`warns`: how many values on this screen warn."""
         answer = self.app.settle()
         picture = self.screen.picture(answer['window'])
         # once more, should the drawing have been on its way to the screen
@@ -437,7 +492,7 @@ class Walk:
         # without this a walk whose practice game is wrong would take a row of pictures of the same message
         if 'could not be read' in answer['main']['heading']:
             raise Broken(f'{name} shows "{answer["main"]["heading"]}": the pack or the practice game was not read')
-        self.check(name, answer, picture, scrolls)
+        self.check(name, answer, picture, scrolls, warns)
         if LANG != 'en':
             for box in answer['boxes']:
                 self.left.update((name, box['words']) for word in re.findall(r'[A-Za-z]{2,}', box['words'])
@@ -555,7 +610,16 @@ def troubles(w):
     w.shot('game-running')
 
 
-SCENES = [first_start, versions_and_paste, with_own_mods, changes, troubles]
+def warned(w):
+    """A value that is highly not recommended: in "Only my changes", in the question before an install, and there
+    once the recommended value was taken after all."""
+    w.start('new', 'warned', pack=MARKED)
+    w.act({'exact': {'id': 'farz', 'place': 0}}).toggle('full').link('only').shot('warned-list', warns=1)
+    w.toggle('full').go().shot('warned-question', warns=1)
+    w.link({'rec': 0}).shot('warned-no-more')
+
+
+SCENES = [first_start, versions_and_paste, with_own_mods, changes, troubles, warned]
 
 
 def walk(scale_name, scene, number, app_args, out):
@@ -650,6 +714,7 @@ def main():
     BASE.mkdir(parents=True)
     started = time.time()
     app_args = (exe, make_pack())
+    make_marked(app_args[1])
 
     # A scene's practice PCs have fixed paths, so the four sizes of one scene take turns, and scenes run side by
     # side.

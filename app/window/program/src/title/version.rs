@@ -1,9 +1,9 @@
 //! The version behind the app's name. On the first start of a new version the old number stands there for a
-//! moment, then the new one rises into its place in mustard and cools down.
+//! moment, then the new one rises into its place in the accent and cools down.
 
 use dlpack_kit::gpui::{App, Rgba, Window};
 use dlpack_kit::motion::Bez;
-use dlpack_kit::{GOLD, Key, Kit, col, mix, thinned};
+use dlpack_kit::{ACCENT_INK, Key, Kit, col, mix, thinned};
 
 /// How long the old number stands, and how long the new one takes, ms.
 const OLD_MS: f64 = 600.0;
@@ -30,7 +30,7 @@ pub struct Before {
 pub struct Number {
     /// The old one still stands there.
     pub old: bool,
-    gold: f32,
+    accent: f32,
     strength: f32,
     /// How far below its place.
     pub down: f32,
@@ -40,7 +40,7 @@ pub struct Number {
 fn number(since: Option<f64>) -> Number {
     let rest = Number {
         old: false,
-        gold: 0.0,
+        accent: 0.0,
         strength: FAINT,
         down: 0.0,
     };
@@ -56,7 +56,7 @@ fn number(since: Option<f64>) -> Number {
     let settled = ((way - THERE) / (1.0 - THERE)).max(0.0);
     Number {
         old: false,
-        gold: 1.0 - ((way - COOLS) / (1.0 - COOLS)).max(0.0),
+        accent: 1.0 - ((way - COOLS) / (1.0 - COOLS)).max(0.0),
         strength: there * (1.0 - (1.0 - FAINT) * settled),
         down: (1.0 - there) * RISE,
     }
@@ -85,7 +85,7 @@ impl Before {
 impl Number {
     /// `name`: the colour of the name in front of it.
     pub fn colour(&self, name: Rgba) -> Rgba {
-        thinned(mix(name, col(GOLD), self.gold), self.strength)
+        thinned(mix(name, col(ACCENT_INK), self.accent), self.strength)
     }
 }
 
@@ -114,16 +114,19 @@ mod tests {
                 "{ms}: {now:?}"
             );
         }
-        // mustard at first; half way grey, as the page's 198,160,71 at 500 ms
-        assert_eq!(number(Some(OLD_MS + 300.0)).gold, 1.0);
-        let gold = number(Some(OLD_MS + 500.0)).gold;
-        assert!((gold - (222.0 - 198.0) / (222.0 - 192.0)).abs() < 0.03, "{gold}");
+        // in the accent at first; half way grey, as the page's 198,160,71 at 500 ms
+        assert_eq!(number(Some(OLD_MS + 300.0)).accent, 1.0);
+        let accent = number(Some(OLD_MS + 500.0)).accent;
+        assert!(
+            (accent - (222.0 - 198.0) / (222.0 - 192.0)).abs() < 0.03,
+            "{accent}"
+        );
     }
 
     #[test]
     fn the_old_number_stands_first_and_without_an_update_nothing_moves() {
         let old = number(Some(599.0));
-        assert!(old.old && old.gold == 0.0 && old.down == 0.0 && old.strength == FAINT);
+        assert!(old.old && old.accent == 0.0 && old.down == 0.0 && old.strength == FAINT);
         let rest = number(None);
         assert!(!rest.old && rest.strength == FAINT);
         assert_eq!(number(Some(1600.0)), rest);

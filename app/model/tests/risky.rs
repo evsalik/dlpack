@@ -129,22 +129,22 @@ fn listed(m: &Model) -> String {
         .join("\n")
 }
 
-/// Whether a gold word stands anywhere in these pieces.
-fn gold(pieces: &[Piece]) -> Vec<String> {
+/// Whether a warning word stands anywhere in these pieces.
+fn warnings(pieces: &[Piece]) -> Vec<String> {
     let mut out = Vec::new();
     for p in pieces {
         match p {
             Piece::Warn(w) => out.push(w.trim().to_string()),
-            Piece::Line(l) | Piece::One(l) => out.extend(gold(l)),
-            Piece::Chip(c) => out.extend(gold(&c.pieces)),
+            Piece::Line(l) | Piece::One(l) => out.extend(warnings(l)),
+            Piece::Chip(c) => out.extend(warnings(&c.pieces)),
             _ => {}
         }
     }
     out
 }
 
-fn gold_words(m: &Model) -> Vec<String> {
-    says(m).iter().flat_map(|s| gold(&s.body)).collect()
+fn warning_words(m: &Model) -> Vec<String> {
+    says(m).iter().flat_map(|s| warnings(&s.body)).collect()
 }
 
 /// The effects of Install with the marks taken out of the setup.
@@ -256,7 +256,7 @@ fn the_question_names_the_value_and_waits_on_cancel() {
     assert_eq!(v.heading, "Install it like this?");
     assert_eq!(plain(&v.sub), "Highly not recommended Cancel");
     assert_eq!(v.button.label, "Install anyway");
-    assert!(!v.button.gold);
+    assert!(!v.button.installs);
     assert!(!v.tabs);
     assert!(fx.contains(&Effect::Focus(dlpack_model::action::Focus::Link(Link::Stay))));
     let row = lit(&m).remove(0);
@@ -331,14 +331,14 @@ fn use_the_recommended_and_back() {
     assert_eq!(plain(&v.sub), "Nothing risky left Cancel");
     // the draw distance was the only change in the game
     assert_eq!(v.button.label, "Install again");
-    assert!(v.button.again && !v.button.gold);
+    assert!(v.button.again && !v.button.installs);
     press(&mut m, Link::Rec(0));
     assert_eq!(m.view().main.heading, "Install it like this?");
     assert_eq!(lit(&m)[0].value, "3500");
 }
 
 #[test]
-fn with_more_to_install_the_button_is_mustard_once_nothing_is_risky() {
+fn with_more_to_install_the_button_is_in_the_accent_once_nothing_is_risky() {
     let mut m = load(installed());
     distance(&mut m, 3500);
     pick(&mut m, "snow", "off");
@@ -361,7 +361,7 @@ fn with_more_to_install_the_button_is_mustard_once_nothing_is_risky() {
     press(&mut m, Link::Rec(0));
     let v = m.view().main;
     assert_eq!(v.button.label, "Install");
-    assert!(v.button.gold && !v.button.again);
+    assert!(v.button.installs && !v.button.again);
 }
 
 #[test]
@@ -436,22 +436,22 @@ fn another_screen_ends_the_question() {
 }
 
 #[test]
-fn the_gold_word_stands_in_the_lists() {
+fn the_warning_word_stands_in_the_lists() {
     let mut m = load(installed());
     distance(&mut m, 3500);
     m.apply(Action::Mod("Kill sounds".into()));
     m.apply(Action::Toggle(Panel::Full));
-    assert_eq!(gold_words(&m), [WORD, "Ugly"], "this install changes");
+    assert_eq!(warning_words(&m), [WORD, "Ugly"], "this install changes");
     press(&mut m, Link::Only);
     assert_eq!(m.ui.open, Some(Panel::Plan));
-    assert_eq!(gold_words(&m), ["Ugly", WORD], "only my changes");
+    assert_eq!(warning_words(&m), ["Ugly", WORD], "only my changes");
     // and among what stays, once it is in the game
     let mut s = installed();
     s["choices"]["farz"] = json!("3500");
     let mut m = load(s);
     m.apply(Action::Toggle(Panel::Full));
     press(&mut m, Link::Rest);
-    assert_eq!(gold_words(&m), [WORD]);
+    assert_eq!(warning_words(&m), [WORD]);
 }
 
 #[test]
@@ -466,7 +466,7 @@ fn a_shared_setup_shows_the_word_and_install_asks() {
     });
     let mut m = load(installed());
     act(&mut m, Act::Paste(code));
-    assert_eq!(gold_words(&m), [WORD]);
+    assert_eq!(warning_words(&m), [WORD]);
     press(&mut m, Link::Use);
     assert!(!asks(&m));
     go(&mut m);

@@ -3,8 +3,8 @@
 use std::rc::Rc;
 
 use dlpack_kit::{
-    Fade, GOLD, INK, Key, Kit, MID, PANEL, PRESSED, Place, Placed, Reader, Switch, Touch, Type, col, mix,
-    ring, spot, stop, tall, text, z,
+    ACCENT_INK, Fade, INK, Key, Kit, MID, PANEL, PRESSED, Place, Placed, Reader, Switch, Touch, Type,
+    WARNING, col, mix, ring, spot, stop, tall, text, z,
 };
 use dlpack_model::flow::{Block, Link};
 use gpui::{
@@ -84,7 +84,8 @@ pub(crate) fn colour(ink: Ink) -> Rgba {
     col(match ink {
         Ink::Ink => INK,
         Ink::Mid | Ink::Past => MID,
-        Ink::Gold => GOLD,
+        Ink::Accent => ACCENT_INK,
+        Ink::Warning => WARNING,
     })
 }
 

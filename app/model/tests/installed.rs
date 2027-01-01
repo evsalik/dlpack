@@ -158,7 +158,7 @@ fn the_first_change_brings_install_back() {
     assert_eq!(button(&m), again(), "changed back");
 }
 
-/// What Install would bring keeps it mustard: nothing in the game, the pack switched off, a newer pack, the picks
+/// What Install would bring keeps it in the accent: nothing in the game, the pack switched off, a newer pack, the picks
 /// of last time.
 #[test]
 fn with_something_to_do_it_says_install() {

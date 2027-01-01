@@ -2,7 +2,7 @@
 //! a pack that arrives while the window is open.
 //! Left to the window's own tests: 1 (the shape of the title bar's buttons), 2 (the focus rings), that
 //! nothing moves in 3, 4 and 8, the button's place and colour in 5, one line for the heading in 6 to 8, the
-//! mustard moment of 8.
+//! accent of 8.
 
 use crate::page::{Ask, Entry, Hear, Page, hint, on, switch};
 use crate::pc::{Who, changed, newer, setup, with};

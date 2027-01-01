@@ -734,7 +734,7 @@ const OWN_ROWS: [&str; 7] = ["farz", "snow", "hide", "flash", "thick", "low", "l
 /// Rows whose larger values show more of the game: nothing high is ever marked there.
 const MORE_IS_SEEN: [&str; 4] = ["farz", "far", "smooth", "fxfar"];
 
-/// `risky`: the values the app marks with a gold word and asks about.
+/// `risky`: the values the app marks with a warning word and asks about.
 fn check_risky(manifest: &Value, problems: &mut Vec<String>) {
     let Some(entries) = manifest.get("risky") else {
         return;

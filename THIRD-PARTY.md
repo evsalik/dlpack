@@ -26,7 +26,7 @@ Deadlock and its files belong to Valve. Most mods are edited game files: what is
 | `addons/pak07` | 4:3 menu fixes, changed | bytenode, [GameBanana 693388](https://gamebanana.com/mods/693388) | CC BY-NC-ND 4.0 |
 | `addons/pak09` | Smooth soul orb glow, merged with Particle Pruning's effect | laund_, [GameBanana 750917](https://gamebanana.com/mods/750917), and CompLock | CC BY-NC-ND 4.0 (laund_); none stated (CompLock) |
 | `addons/pak10` | Flat HP bars | jcStani, CompLock's HP bar builder | None stated |
-| `addons/pak13` | Particle Pruning | HoppCX and jcStani, CompLock | None stated |
+| `addons/pak13` | Particle Pruning, changed (melee parry, Venator's grenade trail) | HoppCX and jcStani, CompLock | None stated |
 | `addons/pak14` | Souls missing for Quickbuy, cut from Improved Quickbuy | luxus, [improved-quickbuy](https://github.com/luxus/improved-quickbuy) | [MIT](licenses/MIT-luxus-improved-quickbuy.txt) |
 | `addons/pak15` | Sound update cap | HoppCX, CompLock | None stated |
 | `addons/pak17` | Bhop timing and strafe guide, unchanged | wouwei, [GameBanana 737150](https://gamebanana.com/mods/737150) | CC BY-NC-ND 4.0 |

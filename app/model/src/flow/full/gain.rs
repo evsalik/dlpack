@@ -2,7 +2,7 @@
 //!
 //! The figures are the pack's, never a measurement of this PC: the pack also says whose they are. A mod without a
 //! figure gets no number. The big figure is always what this install changed; the total against the plain game is a
-//! small line further down (`against`), and only on a first install the two are the same. Mustard is only what the
+//! small line further down (`against`), and only on a first install the two are the same. In the accent is only what the
 //! install has added: a loss, and the words for no change, are white.
 
 use super::{PARTS, row_mod};

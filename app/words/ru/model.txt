@@ -325,3 +325,8 @@ As recommended	Как рекомендуем
 Nothing risky left	Риска больше нет
 This install also changes	Эта установка также изменит
 Also other than recommended	Ещё отличается от рекомендуемого
+
+# new in app 2.7
+The app is a calm green instead of orange; orange is only for warnings now	Приложение теперь спокойного зелёного цвета вместо оранжевого; оранжевый остался только для предупреждений
+The snow you picked is kept when the Low detail map is switched off and on again	Выбранный снег сохраняется, если карту с низкой детализацией выключить и снова включить
+"Hero icons on the minimap" shows a picture of each size	У настройки «Значки героев на миникарте» есть картинка каждого размера

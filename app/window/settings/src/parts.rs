@@ -31,7 +31,7 @@ pub fn bar(view: &PartsBar, send: &Send) -> AnyElement {
 
 fn tab(view: &PartTab) -> Tab {
     let dot = match (view.fresh, view.mine) {
-        (true, _) => Dot::Gold,
+        (true, _) => Dot::New,
         (false, true) => Dot::Ink,
         (false, false) => Dot::None,
     };

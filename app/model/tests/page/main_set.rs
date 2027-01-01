@@ -793,7 +793,7 @@ fn the_preset_in_the_game_is_outlined() {
 
 // ---- what the player's pack did not have yet
 
-/// main.js 3: a mustard dot on the tabs with something new, which is named first in the tooltip.
+/// main.js 3: a dot in the accent on the tabs with something new, which is named first in the tooltip.
 #[test]
 fn tabs_with_something_new() {
     let mut p = Page::open(Who::Yours);

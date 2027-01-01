@@ -60,8 +60,10 @@ pub(crate) fn sheen(ms: f64) -> (f32, f32, f32) {
 }
 
 const SHEEN_MS: f64 = 2200.0;
-/// How strong the white of its middle is.
+/// How strong the white of its middle is on the grey bar.
 pub(crate) const SHEEN: f32 = 0.141;
+/// On the bar in the accent: weaker, so that the word on it can be read at every moment.
+pub(crate) const SHEEN_ACCENT: f32 = 0.07;
 
 #[cfg(test)]
 mod tests {

@@ -1,7 +1,7 @@
 {
   "schema": 1,
-  "serial": 1,
-  "commit": "748bdadce88851f4f57c47283981ff81fcde9195",
+  "serial": 3,
+  "commit": "f143d2873b0daf06d87c9e653dd0efeab8ec9e0b",
   "files": [
     {
       "path": "light/game.webp",
@@ -200,6 +200,27 @@
       "with": {}
     },
     {
+      "path": "heroicons/game.webp",
+      "size": 30942,
+      "sha256": "b3788790cbd5391db882998821b379b7212b6f2a2a1386c41698f9a408a779e1",
+      "build": 6965,
+      "with": {}
+    },
+    {
+      "path": "heroicons/small.webp",
+      "size": 30538,
+      "sha256": "d097c8627bcbaca3e2e9516eaedefa451d6780a5e714165a1c553acb715fe2c8",
+      "build": 6965,
+      "with": {}
+    },
+    {
+      "path": "heroicons/large.webp",
+      "size": 31430,
+      "sha256": "58088c359b17f67891e635e8fdccbc0263c57f12e437e3c64400de7976f064f2",
+      "build": 6965,
+      "with": {}
+    },
+    {
       "path": "mod-hud/off.webp",
       "size": 58078,
       "sha256": "7eb52fbe0af9a2a094e94038d98f5acdb02598398d22724e4f7e8a49e1d2b390",
@@ -244,7 +265,7 @@
       "sha256": "9831bf4519256169060f315f65b85d23c75d38e8f34f38109d4b57f1d4a62b31",
       "build": 6956,
       "with": {
-        "addons/pak13_dir.vpk": "40d41819b0b17349bd5d10909f32b4dea8aedb2c66e03ca9a20205f735ea860e"
+        "addons/pak13_dir.vpk": "418d41c19b4a94585eb61175a86e5e9633d227f9e6e3681ef9f7b62d83562e9f"
       }
     }
   ]

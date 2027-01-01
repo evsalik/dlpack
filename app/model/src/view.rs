@@ -88,7 +88,7 @@ pub struct TabView {
     pub hidden: bool,
     /// White dot: something in here differs from what is recommended.
     pub mine: bool,
-    /// Mustard dot: something new in here has not been on the screen yet.
+    /// Dot in the accent: something new in here has not been on the screen yet.
     pub fresh: bool,
     /// The tooltip, a line each: "New: ..." first, then the changes.
     pub tip: Vec<String>,
@@ -121,7 +121,7 @@ pub struct GroupTab {
     pub group: Group,
     pub label: String,
     pub open: bool,
-    /// Mustard dot.
+    /// Dot in the accent.
     pub fresh: bool,
     pub tip: Vec<String>,
 }
@@ -152,7 +152,7 @@ pub struct PartTab {
     pub open: bool,
     /// White dot: something in here differs from what is recommended.
     pub mine: bool,
-    /// Mustard dot: something new in here has not been on the screen yet.
+    /// Dot in the accent: something new in here has not been on the screen yet.
     pub fresh: bool,
     /// The tooltip, a line each: "New: ..." first, then the changes.
     pub tip: Vec<String>,
@@ -328,7 +328,7 @@ pub struct TuneView {
     pub text: String,
     /// "6000 to 12000 only", after a typed number was refused: it stands instead of the labels.
     pub refused: Option<String>,
-    /// The mustard dot (`best`, not drawn while `off`) and the ring for what is in the game.
+    /// The dot in the accent (`best`, not drawn while `off`) and the ring for what is in the game.
     pub marks: Marks,
     /// For a screen reader, the slider: "Draw distance, 7500, recommended 6000".
     pub said: String,
@@ -392,7 +392,7 @@ pub struct OptionView {
     pub gain: Option<String>,
     /// The plate is on it. None of a row's choices may be picked.
     pub picked: bool,
-    /// The mustard line under it.
+    /// The line in the accent under it.
     pub recommended: bool,
     /// Deadlock's own value: the small mark "stock".
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]

@@ -63,3 +63,102 @@ fn the_backup_folder_and_the_log_in_it() {
     assert_eq!(engine.place(Place::Log), Ok(Some(backup.join("install-log.txt"))));
     assert_eq!(engine.place(Place::Backup), Ok(Some(backup)));
 }
+
+/// What the window says the snow stands at, in an app that has just started.
+fn snow_shown(pc: &Pc) -> serde_json::Value {
+    pc.with_pack()
+        .setup()
+        .unwrap()
+        .unwrap()
+        .choices
+        .unwrap()
+        .for_engine()["snow"]
+        .clone()
+}
+
+/// An install with these picks changed, and everything else as the window has it.
+fn install_with(pc: &Pc, set: &[(&str, &str)]) {
+    let mut picks = pc
+        .with_pack()
+        .setup()
+        .unwrap()
+        .unwrap()
+        .choices
+        .unwrap()
+        .for_engine();
+    for (key, value) in set {
+        picks[*key] = json!(value);
+    }
+    let reply = pc.with_pack().install(&picks, &mut |_| {}).unwrap();
+    assert!(reply.ok, "{}", reply.why);
+}
+
+fn undo(pc: &Pc) {
+    let reply = pc.with_pack().undo(&mut |_| {}).unwrap();
+    assert!(reply.ok, "{}", reply.why);
+}
+
+#[test]
+fn the_snow_pick_outlasts_an_install_without_the_low_detail_map() {
+    need_pack!();
+    let _turn = crate::pc::turn();
+    let pc = Pc::new("snow pick");
+    for snow in ["off", "falling", "ground"] {
+        install_with(&pc, &[("low", "on"), ("snow", snow)]);
+        install_with(&pc, &[("low", "off")]);
+        assert_eq!(
+            snow_shown(&pc),
+            json!(snow),
+            "{snow}: after an install without the map"
+        );
+        // and through another one that leaves it out
+        install_with(&pc, &[]);
+        assert_eq!(snow_shown(&pc), json!(snow), "{snow}: after the next one");
+        install_with(&pc, &[("low", "on")]);
+        assert_eq!(snow_shown(&pc), json!(snow), "{snow}: with the map back");
+    }
+}
+
+#[test]
+fn with_the_low_detail_map_in_the_game_its_file_says_what_the_snow_is() {
+    need_pack!();
+    let _turn = crate::pc::turn();
+    let pc = Pc::new("snow file");
+    let map = pc.root.join("game/game/citadel/addons/pak04_dir.vpk");
+    install_with(&pc, &[("low", "on"), ("snow", "off")]);
+    let without_snow = std::fs::read(&map).unwrap();
+    install_with(&pc, &[("snow", "falling")]);
+    // the file is no longer what was noted: the window goes by the file
+    std::fs::write(&map, without_snow).unwrap();
+    assert_eq!(snow_shown(&pc), json!("off"));
+}
+
+#[test]
+fn undo_takes_the_noted_snow_pick_back_too() {
+    need_pack!();
+    let _turn = crate::pc::turn();
+    let pc = Pc::new("snow undo");
+    install_with(&pc, &[("low", "on"), ("snow", "off")]);
+    install_with(&pc, &[("snow", "falling")]);
+    undo(&pc);
+    assert_eq!(snow_shown(&pc), json!("off"), "with the map in the game");
+
+    // back to a state without the map: what was noted then, not what was picked since
+    install_with(&pc, &[("low", "off")]);
+    install_with(&pc, &[("low", "on"), ("snow", "falling")]);
+    undo(&pc);
+    assert_eq!(snow_shown(&pc), json!("off"), "without the map");
+}
+
+#[test]
+fn after_remove_everything_no_snow_pick_is_left() {
+    need_pack!();
+    let _turn = crate::pc::turn();
+    let pc = Pc::new("snow removed");
+    install_with(&pc, &[("low", "on"), ("snow", "off")]);
+    install_with(&pc, &[("low", "off")]);
+    let reply = pc.with_pack().remove(true, &mut |_| {}).unwrap();
+    assert!(reply.ok, "{}", reply.why);
+    install_with(&pc, &[("low", "off")]);
+    assert_eq!(snow_shown(&pc), json!("ground"));
+}
