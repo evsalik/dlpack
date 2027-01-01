@@ -1,20 +1,20 @@
 {
   "schema": 1,
-  "serial": 4,
-  "commit": "edce346bb2d1bb5e88ccd612b74d79e40b428649",
+  "serial": 5,
+  "commit": "a05a0016fd001ba88da0fc8380519eab0847bbd4",
   "files": [
     {
       "path": "light/game.webp",
       "size": 58904,
       "sha256": "2024490728c67cc1476158d6139f68b96e50d29b827287ae362eb3faf9ccc485",
-      "build": 6956,
+      "build": 6965,
       "with": {}
     },
     {
       "path": "light/brighter.webp",
       "size": 62318,
       "sha256": "56082169b896fc57d7ce3bbc193a5fc6679334f586f1b991f4671ae2e8bf9bf7",
-      "build": 6956,
+      "build": 6965,
       "with": {
         "addons/pak05_dir.vpk": "24063f386e5ac8fa77cc2484125c66482d38cd10738e88accebaa6c17917e9bf"
       }
@@ -23,7 +23,59 @@
       "path": "light/sol.webp",
       "size": 75004,
       "sha256": "6b9feec2938337ff3f14ae32838aca42412ee7f14fc72b8ef758922c5771454d",
-      "build": 6956,
+      "build": 6965,
+      "with": {
+        "maps/sol_lowdetail.vpk": "e6d70ab87a6839064115b4dd1fe594fc4317332c4e3737af3939d6033392046c",
+        "maps/sol_own.vpk": "ac1ac00fe829d6b13af36cbab35e8c5dd2af63ef92d52965c67ae3b52d1dc77b"
+      }
+    },
+    {
+      "path": "light--2/game.webp",
+      "size": 48114,
+      "sha256": "6850a41bfa53f0d577267bc59a24683a3c25a114d4a02e511603d0db82b095fd",
+      "build": 6965,
+      "with": {}
+    },
+    {
+      "path": "light--2/brighter.webp",
+      "size": 53210,
+      "sha256": "8701465089d10befc6622caf918f2cd2a6464479bb17ab6251567f1c9c5238e7",
+      "build": 6965,
+      "with": {
+        "addons/pak05_dir.vpk": "24063f386e5ac8fa77cc2484125c66482d38cd10738e88accebaa6c17917e9bf"
+      }
+    },
+    {
+      "path": "light--2/sol.webp",
+      "size": 62144,
+      "sha256": "f97fb0540dda57592ee92bf8ae7f245e476f50994a291b760138fe70160044b6",
+      "build": 6965,
+      "with": {
+        "maps/sol_lowdetail.vpk": "e6d70ab87a6839064115b4dd1fe594fc4317332c4e3737af3939d6033392046c",
+        "maps/sol_own.vpk": "ac1ac00fe829d6b13af36cbab35e8c5dd2af63ef92d52965c67ae3b52d1dc77b"
+      }
+    },
+    {
+      "path": "light--3/game.webp",
+      "size": 42624,
+      "sha256": "bc44149e196a67901a6c7cca1307937aa43b6fd2db4f0f74d0f13bcec171f08c",
+      "build": 6965,
+      "with": {}
+    },
+    {
+      "path": "light--3/brighter.webp",
+      "size": 45552,
+      "sha256": "494cd6bb37450a4889be877dc27fe21d63b108bab53f4ca6a50517e89a3f0ab4",
+      "build": 6965,
+      "with": {
+        "addons/pak05_dir.vpk": "24063f386e5ac8fa77cc2484125c66482d38cd10738e88accebaa6c17917e9bf"
+      }
+    },
+    {
+      "path": "light--3/sol.webp",
+      "size": 53934,
+      "sha256": "4d1f2b35af8bcae7c8818ec685dc21b99c300f08edb8c208d21911a775a72899",
+      "build": 6965,
       "with": {
         "maps/sol_lowdetail.vpk": "e6d70ab87a6839064115b4dd1fe594fc4317332c4e3737af3939d6033392046c",
         "maps/sol_own.vpk": "ac1ac00fe829d6b13af36cbab35e8c5dd2af63ef92d52965c67ae3b52d1dc77b"
@@ -793,6 +845,11 @@
     "flash": [
       "Headshot",
       "Body shot"
+    ],
+    "light": [
+      "Full view",
+      "Street",
+      "Corner"
     ],
     "low": [
       "Full view",
