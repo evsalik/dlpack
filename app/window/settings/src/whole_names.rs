@@ -63,6 +63,8 @@ fn model(installed: bool) -> Model {
         include_str!("../../../model/tests/setups/first-4k.json")
     };
     let mut setup: Value = serde_json::from_str(setup).expect("a setup");
+    // the app's own row, newer than the setups above: the engine says it by naming the choice
+    setup["choices"]["heroicons"] = "game".into();
     let manifest: Value =
         serde_json::from_str(include_str!("../../../../pack/manifest.json")).expect("the pack's manifest");
     for m in setup["mods"].as_array_mut().expect("mods") {
@@ -92,6 +94,23 @@ fn model(installed: bool) -> Model {
             json!({ "name": name, "group": p["category"], "tip": "", "fps": "", "tab": p["tab"],
             "about": "", "start": false, "recommended": false, "at": [] }),
         );
+    }
+    // and so are some of its plain mods
+    let mods = setup["mods"].as_array_mut().expect("mods");
+    for p in manifest["mods"].as_array().expect("mods") {
+        if !p["category"].is_string() || p.get("choice").is_some() || p.get("tab").is_some() {
+            continue;
+        }
+        if mods.iter().all(|m| m["name"] != p["name"]) {
+            mods.push(
+                json!({ "name": p["name"], "group": p["category"], "tip": "", "fps": "", "tab": "mods",
+                "about": "", "start": false, "recommended": false, "at": [] }),
+            );
+        }
+    }
+    // a mod for some shapes of the screen has its row only there: here every mod has one
+    for m in setup["mods"].as_array_mut().expect("mods") {
+        m["at"] = json!([]);
     }
     let mut model = Model::new();
     model.apply(Action::Load {
@@ -163,7 +182,8 @@ fn check(model: &mut Model, state: &str) -> usize {
     let width = fonts();
     let rows = rows(model);
     for row in &rows {
-        if let Some(spare) = spare(row, &width) {
+        // as the list lays it out: a half row whose name would be cut takes the whole line
+        if let Some(spare) = spare(&laid(row, None, &width), &width) {
             assert!(spare >= 0.0, "{state}: {} lacks {} px", row.name, -spare);
         }
     }
