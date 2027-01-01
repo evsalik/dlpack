@@ -186,6 +186,9 @@ CASES = [
         ['click', 'settings-skin-Vindicta skin'], ['click', 'settings-skin-Vindicta skin-name'], ['settle'], ['key', 'ctrl+a'],
         ['type', 'My green one'], ['key', 'Return'], ['settle'], ['wait', 600], *end])
       for how, end in (('the X', AGAIN), ('a power cut', [['kill'], ['settle']]))],
+    # the row shows "On the ground" with "None" kept behind it, and the next start reads the game
+    ('no snow picked, then Project Sol with its snow', 'all', {}, [
+        MAP, ['click', 'settings-set-snow-pick#16'], ['settle'], ['click', 'settings-set-light-pick#18'], ['settle'], *INSTALL, *AGAIN]),
     ('a pasted setup that is none', 'new', {}, [['clip', 'no setup code at all'], ['key', 'ctrl+v'], ['expect', 'open', 'paste']]),
     ('the own setup copied and pasted', 'own', {}, [
         FULL, ['settle'], ['click', 'text-link Copy'], ['settle'], ['click', 'text-link Paste'], ['settle']]),

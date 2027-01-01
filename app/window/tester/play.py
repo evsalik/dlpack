@@ -911,7 +911,15 @@ sleep 2
         table = {'flash': 'flashVariants', 'thick': 'widthVariants'}.get(id_)
         if table and not picks['mods'].get(next(mod['name'] for mod in self.manifest['mods'] if mod.get(table))):
             return 'off'
+        if id_ == 'snow':
+            return self.shown_snow(picks)
         return (picks.get('see') or {}).get(id_[4:]) if id_.startswith('see-') else picks.get(id_)
+
+    def shown_snow(self, picks):
+        """Where the pack keeps snow under Project Sol, a "None" picked for another lighting stays in the picks, and
+        the row shows and the game gets "On the ground" (rules.rs). The next start reads the game."""
+        kept = (self.manifest.get('sol') or {}).get('snowStays') and picks.get('light') == 'sol'
+        return 'ground' if kept and picks.get('snow') == 'off' else picks.get('snow')
 
     def choices_of(self, key, row):
         """What a row can be set to, and where to press for each."""
@@ -1226,6 +1234,8 @@ sleep 2
             out['flash'] = 'off'
         if out.get('low') == 'off':
             out.pop('snow', None)
+        elif 'snow' in out:
+            out['snow'] = self.shown_snow(picks)
         # a processor type that "auto" writes too is read as "auto": a made-up PC names no processor, so that is the
         # pack's own number
         pack = oracle.lines_of((self.pack / 'gameinfo.gi').read_text(errors='replace'))
