@@ -5,6 +5,25 @@
 QoL	Удобство
 Must-have fixes	Фиксы
 FPS	FPS
+# Places on the mods' pictures
+One enemy	Враг
+Up close	Вблизи
+Both teams	Команды
+Far away	Вдали
+Headshot	В голову
+Body shot	В тело
+Full view	Экран
+Top bar	Сверху
+Minimap	Карта
+Part owned	Частично
+Bhop	Прыжок
+Strafe	Стрейф
+Closest	Ближе
+Billboards	Щиты
+Corner	Угол
+Street	Улица
+Taxi	Такси
+
 # Places on the Street steam pictures
 Hero behind	За паром
 Close up	Крупный план
