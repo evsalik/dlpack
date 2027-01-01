@@ -47,7 +47,7 @@ pub enum Piece {
     Line(Vec<Piece>),
     /// A day and time in a list of backups ("24 Dec, 03:12").
     Day(String),
-    /// Mustard words behind a value that is highly not recommended ("Barely playable").
+    /// The warning word behind a value that is highly not recommended ("Barely playable").
     Warn(String),
     /// The line ends here.
     Break,
@@ -242,7 +242,7 @@ pub struct RiskRow {
     pub value: String,
     /// "+6% FPS", "" for none.
     pub fps: String,
-    /// The mustard word, "As recommended" once the recommended value is picked.
+    /// The warning word, "As recommended" once the recommended value is picked.
     pub word: String,
     /// The sentence under it.
     pub text: String,
@@ -284,7 +284,7 @@ pub struct SwitchRow {
 #[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq, Default)]
 #[serde(rename_all = "lowercase")]
 pub enum Trend {
-    /// Mustard: this install has added FPS.
+    /// In the accent: this install has added FPS.
     #[default]
     More,
     /// White: FPS is as before.

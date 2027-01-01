@@ -1,7 +1,7 @@
 //! The lit row of the question before an install: a value that is highly not recommended.
 
 use dlpack_kit::gpui::{App, IntoElement, Role, SharedString, Window, div, prelude::*};
-use dlpack_kit::{GOLD, INK, Key, Kit, LIGHT_PRESSED, Link, MID, Type, col, row_light, spot, text, z};
+use dlpack_kit::{INK, Key, Kit, LIGHT_PRESSED, Link, MID, Type, WARNING, col, row_light, spot, text, z};
 use dlpack_model::flow::{Link as Act, RiskRow};
 use dlpack_text::{kit_look, link_id};
 
@@ -80,7 +80,7 @@ pub(crate) fn row(
             WORD_AT,
             &row.word,
             LINE,
-            if row.calm { MID } else { GOLD },
+            if row.calm { MID } else { WARNING },
         ));
     if !row.calm {
         for (n, line) in lines(&kit, window, row).iter().enumerate() {

@@ -192,7 +192,7 @@ fn tabs() -> impl IntoElement {
         "Your mods",
         "Full list",
     ];
-    let dots = [Dot::Gold, Dot::Ink, Dot::None, Dot::Gold, Dot::None, Dot::None];
+    let dots = [Dot::New, Dot::Ink, Dot::None, Dot::New, Dot::None, Dot::None];
     let tabs = names.iter().zip(dots).map(|(name, dot)| Tab::new(*name).dot(dot));
     div().absolute().left(z(PAD)).top(z(0.0)).child(
         Tabs::thick("tabs")

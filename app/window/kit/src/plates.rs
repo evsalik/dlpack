@@ -17,7 +17,7 @@ use crate::signs;
 use crate::state::{Key, Kit};
 use crate::switch::{Note, explanation, note_words, pointed_note, row_light, row_light_strength};
 use crate::text::{Type, text};
-use crate::theme::{FILL, Fade, GOLD, GREY, INK, LINE, MID, PLATE_DOWN, WHITE, col, mix, thinned};
+use crate::theme::{ACCENT_INK, FILL, Fade, GREY, INK, LINE, MID, PLATE_DOWN, WHITE, col, mix, thinned};
 
 const PLATE: u64 = 0x9101;
 const PICKED: u64 = 0x9102;
@@ -99,7 +99,7 @@ type Pick = Rc<dyn Fn(&usize, &mut Window, &mut App)>;
 
 /// The row of choices. As wide as its words need, 32 high.
 ///
-/// Two marks: a mustard line along the foot of what the pack recommends, and, once something
+/// Two marks: a line in the accent along the foot of what the pack recommends, and, once something
 /// else is picked, an outline around what is in the game now.
 #[derive(IntoElement)]
 pub struct Plates {
@@ -364,7 +364,7 @@ impl RenderOnce for Plates {
             .recommended
             .filter(|r| *r < widths.len())
             .map(|r| (lefts[r], lefts[r] + widths[r]));
-        let gold = fade.solid(col(GOLD));
+        let accent = fade.solid(col(ACCENT_INK));
 
         let under = painted(move |b| {
             if let Some((l, r)) = place {
@@ -378,7 +378,7 @@ impl RenderOnce for Plates {
         });
         let over = painted(move |b| {
             if let Some((x0, x1)) = rec_box {
-                b.foot_of_box(x0, x1, tall, 8.0, 2.0, gold);
+                b.foot_of_box(x0, x1, tall, 8.0, 2.0, accent);
             }
         });
 

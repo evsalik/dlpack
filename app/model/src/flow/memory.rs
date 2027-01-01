@@ -564,14 +564,14 @@ impl Change {
     }
 }
 
-/// The gold word behind a change, where the pack marks its value.
+/// The warning word behind a change, where the pack marks its value.
 fn mark(model: &Model, target: &Target) -> Option<String> {
     let id = match target {
         Target::Row(id) => id,
         Target::Mod(name, _) => name,
         Target::Skins(_) => return None,
     };
-    model.gold(&model.s, id)
+    model.warning(&model.s, id)
 }
 
 /// The values that are other than recommended, category by category, but for the rows and mods in `skip`.

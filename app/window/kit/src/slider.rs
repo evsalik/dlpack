@@ -18,7 +18,7 @@ use crate::scale::{Place, tall, z, zoom};
 use crate::state::{Key, Kit};
 use crate::switch::{Note, pointed_note, row_light, row_light_strength};
 use crate::text::{Type, text};
-use crate::theme::{Fade, GOLD, GREY, INK, LINE, MID, PANEL, WELL, WHITE, col, mix, thinned};
+use crate::theme::{ACCENT_INK, Fade, GREY, INK, LINE, MID, PANEL, WELL, WHITE, col, mix, thinned};
 
 const KNOB: u64 = 0x5101;
 const SCALE: u64 = 0x5102;
@@ -55,9 +55,9 @@ const CATCH_STEP: f32 = 0.6;
 /// What is recommended on a slider.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Best {
-    /// A mustard dot at this share of the way. It is gone while the knob stands on it.
+    /// A dot in the accent at this share of the way. It is gone while the knob stands on it.
     At(f32),
-    /// A mustard line under the track from one share to the other. It stays, also under the knob.
+    /// A line in the accent under the track from one share to the other. It stays, also under the knob.
     Range(f32, f32),
 }
 
@@ -467,7 +467,7 @@ impl RenderOnce for Slider {
         let lit = kit.light(key.part(LIT), self.lit);
 
         let (well, grey) = (fade.solid(col(WELL)), fade.solid(col(GREY)));
-        let (gold, ink) = (fade.solid(col(GOLD)), fade.solid(col(INK)));
+        let (accent, ink) = (fade.solid(col(ACCENT_INK)), fade.solid(col(INK)));
         let inside = fade.solid(mix(col(PANEL), col(RING_LIT), lit));
         let ticks: Vec<f32> = self
             .labels
@@ -493,7 +493,7 @@ impl RenderOnce for Slider {
             .at(12.0 - TICK.1 / 2.0)
         });
         let under = range.map(|(from, to)| {
-            let line = painted(move |b: &mut Brush| b.boxed(from, 0.0, to, 2.0, 1.0, gold));
+            let line = painted(move |b: &mut Brush| b.boxed(from, 0.0, to, 2.0, 1.0, accent));
             line.w_full().h(tall(2.0)).at(22.0)
         });
         let picture = painted(move |b: &mut Brush| {
@@ -512,7 +512,7 @@ impl RenderOnce for Slider {
                     b,
                     x,
                     5.0 * (MARK_SMALL + (1.0 - MARK_SMALL) * there),
-                    thinned(gold, there),
+                    thinned(accent, there),
                 );
             }
             round(b, x, HALF_KNOB * size, ink);

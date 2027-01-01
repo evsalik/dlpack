@@ -6,8 +6,8 @@ use std::rc::Rc;
 use dlpack_kit::gpui::{App, IntoElement, RenderOnce, Window, div, prelude::*};
 use dlpack_kit::motion::Bez;
 use dlpack_kit::{
-    ARCHIVO_650_NARROW, Fade, GOLD, INK, Key, Kit, MID, PANEL, Place, Type, col, figure, painted, said, spot,
-    tall, text, words as read, z,
+    ACCENT_INK, ARCHIVO_650_NARROW, Fade, INK, Key, Kit, MID, PANEL, Place, Type, col, figure, painted, said,
+    spot, tall, text, words as read, z,
 };
 use dlpack_model::flow::text::plain;
 use dlpack_model::flow::{BarView, GainView, Piece, Trend};
@@ -290,7 +290,11 @@ impl RenderOnce for Gain {
             );
         } else {
             let number = counted(&gain.figure, ms);
-            let colour = if gain.trend == Trend::More { col(GOLD) } else { ink };
+            let colour = if gain.trend == Trend::More {
+                col(ACCENT_INK)
+            } else {
+                ink
+            };
             let words = format!("{}{number}%", gain.sign);
             let number = figure(&words, Type::FIGURE, rising.ink(colour), CLOSER);
             all = all.child(spot(0.0, top, number));
@@ -318,7 +322,7 @@ impl RenderOnce for Gain {
             let Some(share) = bar.share else { continue };
             let long = room * share as f32 * grown(n, ms);
             let middle = y + line.height / 2.0;
-            let colour = if bar.less { ink } else { col(GOLD) };
+            let colour = if bar.less { ink } else { col(ACCENT_INK) };
             all = all.child(
                 div()
                     .left(z(x + at.names + COLUMN_GAP))

@@ -419,9 +419,9 @@ pub struct ButtonView {
     /// "Install again": grey, as there is nothing to do, and to be pressed all the same.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub again: bool,
-    /// Under a question, and mustard all the same: what it does goes into the game.
+    /// Under a question, and in the accent all the same: what it does goes into the game.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub gold: bool,
+    pub installs: bool,
     /// Not there at all: the setup could not be read.
     pub hidden: bool,
 }

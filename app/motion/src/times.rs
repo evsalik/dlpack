@@ -4,7 +4,7 @@ use crate::Bez;
 
 /// What the pointer is on lights up in this time, and goes out in [`FADE_MS`]. With [`Bez::EASE`].
 pub const LIGHT_MS: f64 = 80.0;
-/// Every other fade of a colour or an opacity: a switch's gold, a link, one picture over another. With
+/// Every other fade of a colour or an opacity: a switch's track, a link, one picture over another. With
 /// [`Bez::EASE`].
 pub const FADE_MS: f64 = 150.0;
 /// A button pressed down to [`PRESSED_SCALE`] and let go. With [`Bez::OUT`].
