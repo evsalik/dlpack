@@ -1,4 +1,9 @@
-2.6.0 (new)
+2.7.0 (new)
+- The app is a calm green instead of orange; orange is only for warnings now
+- The snow you picked is kept when the Low detail map is switched off and on again
+- "Hero icons on the minimap" shows a picture of each size
+
+2.6.0 (31 Dec)
 - Field of view and Hero voices have buttons for common values, and the picked one opens a slider
 - The FPS figure of a setting's value is now the difference from the recommended one, which shows none
 - A number you type while its panel is still opening is no longer lost
