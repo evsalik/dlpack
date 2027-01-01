@@ -63,6 +63,8 @@ fn model(installed: bool) -> Model {
         include_str!("../../../model/tests/setups/first-4k.json")
     };
     let mut setup: Value = serde_json::from_str(setup).expect("a setup");
+    // the app's own row, newer than the setups above: the engine says it by naming the choice
+    setup["choices"]["heroicons"] = "game".into();
     let manifest: Value =
         serde_json::from_str(include_str!("../../../../pack/manifest.json")).expect("the pack's manifest");
     for m in setup["mods"].as_array_mut().expect("mods") {
@@ -163,7 +165,8 @@ fn check(model: &mut Model, state: &str) -> usize {
     let width = fonts();
     let rows = rows(model);
     for row in &rows {
-        if let Some(spare) = spare(row, &width) {
+        // as the list lays it out: a half row whose name would be cut takes the whole line
+        if let Some(spare) = spare(&laid(row, None, &width), &width) {
             assert!(spare >= 0.0, "{state}: {} lacks {} px", row.name, -spare);
         }
     }
