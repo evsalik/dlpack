@@ -18,6 +18,11 @@ Minimap	Карта
 Part owned	Частично
 Bhop	Прыжок
 Strafe	Стрейф
+Closest	Ближе
+Billboards	Щиты
+Corner	Угол
+Street	Улица
+Taxi	Такси
 
 # Places on the Street steam pictures
 Hero behind	За паром
