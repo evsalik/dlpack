@@ -57,9 +57,21 @@ pub struct List {
     /// The names of the places of the settings that are shown in more than one.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub places: Names,
+    /// All the names of a setting with over three places; `places` has its first three, for apps up to 2.7.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub more: Names,
     /// Where the lines of the pictures start, in percent, by folder. Not named: in the middle.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub line: Starts,
+}
+
+impl List {
+    /// Every setting's names, all of them.
+    pub fn names(&self) -> Names {
+        let mut names = self.places.clone();
+        names.extend(self.more.clone());
+        names
+    }
 }
 
 /// The answer to "Does it look different now?"
@@ -506,7 +518,7 @@ fn after(git: &Git, set: &Set, commit: &str) -> Result<Vec<Shot>, String> {
 
 /// The names after this set: those of the settings it brings or takes off go, its own come.
 fn names_after(git: &Git, set: &Set, commit: &str) -> Result<Names, String> {
-    let mut names = at(git, commit)?.map_or_else(Names::new, |l| l.places);
+    let mut names = at(git, commit)?.map_or_else(Names::new, |l| l.names());
     names.retain(|setting, _| !set.takes_off(setting));
     names.extend(set.places.clone());
     Ok(names)
@@ -601,12 +613,14 @@ fn commit(git: &Git, title: &str, files: Vec<Shot>, places: Names, line: Starts)
         git.run(&["commit", "-q", "-m", title, "--", DIR])?;
     }
     let last = history(git)?.iter().map(|l| l.serial).max();
+    let (places, more) = rows::split(places);
     let list = List {
         schema: 1,
         serial: last.unwrap_or(0) + 1,
         commit: git.pin(DIR)?,
         files,
         places,
+        more,
         line,
     };
     let mut problems = refused(&list);
@@ -656,7 +670,7 @@ pub fn commit_set(git: &Git, set: &Set) -> Result<(String, String), String> {
     let same = match &before {
         Some(list) => {
             list.files == files
-                && list.places == places
+                && list.names() == places
                 && list.line == line
                 && pinned(git, list)
                 && unlike(git, list)?.is_empty()
@@ -828,6 +842,7 @@ pub fn follow(git: &Git, manifest: &Value, index: &Index, looks: Option<Looks>) 
         leave_only(git, &files)?;
     }
     let mut places = list.places;
+    places.extend(list.more);
     places.retain(|setting, _| !off.contains(setting));
     let mut line = list.line;
     line.retain(|folder, _| !off.iter().any(|r| r == setting_of(folder)));
@@ -908,7 +923,12 @@ pub fn check(git: &Git, manifest: &Value, index: &Index) -> Result<(Option<List>
         let known = choices.iter().try_for_each(|c| rows.known(row, Some(c)));
         problems.extend(known.and_then(|()| rows.complete(row, &choices)).err());
     }
-    problems.extend(rows::places_wrong(&there, &list.places));
+    problems.extend(rows::places_wrong(&there, &list.names()));
+    if rows::split(list.names()) != (list.places.clone(), list.more.clone()) {
+        problems.push(format!(
+            "{NAME}: \"more\" and the first three names in \"places\" do not agree."
+        ));
+    }
     problems.extend(rows::starts_wrong(&there, &list.line));
     let sha = sha_in(index);
     let pack = Pack { manifest, sha: &sha };

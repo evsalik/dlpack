@@ -56,10 +56,16 @@ pub fn size_of(row: &str, choice: &str) -> Size {
 /// "light--2" is the folder of the second place "light" is shown at: the setting and the place's number.
 pub fn place_of(row: &str) -> (&str, usize) {
     let further = |(end, n): (&str, usize)| row.strip_suffix(end).map(|setting| (setting, n));
-    [("--2", 2), ("--3", 3)]
-        .into_iter()
-        .find_map(further)
-        .unwrap_or((row, 1))
+    [
+        ("--2", 2),
+        ("--3", 3),
+        ("--4", 4),
+        ("--5", 5),
+        ("--6", MOST_PLACES),
+    ]
+    .into_iter()
+    .find_map(further)
+    .unwrap_or((row, 1))
 }
 
 /// The setting a folder of pictures is of.
@@ -69,6 +75,26 @@ pub fn setting_of(row: &str) -> &str {
 
 /// The names of each setting's places, as places.json and previews.json have them.
 pub type Names = BTreeMap<String, Vec<String>>;
+
+/// No setting is shown in more places.
+const MOST_PLACES: usize = 6;
+
+/// An app up to 2.7 takes no more names than this for a setting.
+const OLD_PLACES: usize = 3;
+
+/// The names as the list holds them: `places` with three at most, and beside it all of those that have more.
+pub fn split(names: Names) -> (Names, Names) {
+    let more: Names = names
+        .iter()
+        .filter(|n| n.1.len() > OLD_PLACES)
+        .map(|n| (n.0.clone(), n.1.clone()))
+        .collect();
+    let mut places = names;
+    for of in places.values_mut() {
+        of.truncate(OLD_PLACES);
+    }
+    (places, more)
+}
 
 /// Where the line of each folder's picture starts, in percent, as line.json and previews.json have it.
 pub type Starts = BTreeMap<String, u8>;
@@ -93,8 +119,8 @@ pub fn starts_wrong(folders: &BTreeMap<String, BTreeSet<String>>, starts: &Start
 
 /// Why the app would not show these names.
 fn bad_names(names: &[String]) -> Option<&'static str> {
-    if !(2..=3).contains(&names.len()) {
-        return Some("a setting is shown in two places or three.");
+    if !(2..=MOST_PLACES).contains(&names.len()) {
+        return Some("a setting is shown in two places to six.");
     }
     for (n, name) in names.iter().enumerate() {
         if name.trim().is_empty() || name.chars().any(char::is_control) {
@@ -142,8 +168,8 @@ pub fn places_wrong(folders: &BTreeMap<String, BTreeSet<String>>, names: &Names)
         let there = folders.keys().filter(|f| setting_of(f) == setting).count();
         if there != names.len() || !folders.contains_key(setting) {
             out.push(format!(
-                "Names of {setting}: {} names, and {there} folders. The folders are {setting}/, {setting}--2/ and \
-                 {setting}--3/.",
+                "Names of {setting}: {} names, and {there} folders. The folders are {setting}/, {setting}--2/ and up \
+                 to {setting}--6/.",
                 names.len()
             ));
         }

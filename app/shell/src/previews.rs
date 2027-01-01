@@ -73,13 +73,21 @@ pub struct List {
     /// None at all takes every picture off.
     pub files: Vec<Entry>,
     /// The names of the places of a row that is shown in more than one: two or three. The first place's pictures
-    /// are in the row's own folder, the others' in "<row>--2" and "<row>--3".
+    /// are in the row's own folder, the others' in "<row>--2" and up.
     #[serde(
         default,
         deserialize_with = "place_names",
         skip_serializing_if = "BTreeMap::is_empty"
     )]
     pub places: Places,
+    /// All the names of a row that has over three places, up to six. `places` holds its first three, which is what
+    /// an app up to 2.7 shows: it reads past this key.
+    #[serde(
+        default,
+        deserialize_with = "more_names",
+        skip_serializing_if = "BTreeMap::is_empty"
+    )]
+    pub more: Places,
     /// Where the line of a row's picture starts, in percent from the left, by folder. A folder that is not named
     /// starts in the middle.
     #[serde(
@@ -118,15 +126,27 @@ const LONGEST_NAME: usize = 20;
 /// Names that can't be shown don't refuse the list: their row has one place. So does every row when the whole key
 /// is not what it should be.
 fn place_names<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Places, D::Error> {
+    names_of(d, 2..=3)
+}
+
+/// The same rule for the rows of over three: one that can't be shown keeps the three it has in `places`.
+fn more_names<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Places, D::Error> {
+    names_of(d, 4..=6)
+}
+
+fn names_of<'de, D: serde::Deserializer<'de>>(
+    d: D,
+    count: std::ops::RangeInclusive<usize>,
+) -> Result<Places, D::Error> {
     let value = Value::deserialize(d)?;
     let rows = value.as_object().into_iter().flatten();
     Ok(rows
-        .filter_map(|(row, names)| Some((row.clone(), good_names(names)?)))
+        .filter_map(|(row, names)| Some((row.clone(), good_names(names, &count)?)))
         .collect())
 }
 
-fn good_names(names: &Value) -> Option<Vec<String>> {
-    let names = names.as_array().filter(|n| (2..=3).contains(&n.len()))?;
+fn good_names(names: &Value, count: &std::ops::RangeInclusive<usize>) -> Option<Vec<String>> {
+    let names = names.as_array().filter(|n| count.contains(&n.len()))?;
     let mut out: Vec<String> = Vec::new();
     for name in names {
         let name = name.as_str()?;
@@ -182,12 +202,13 @@ impl List {
     }
 
     /// Whether this list takes the place of `old`: its number is higher. The same number does when `old` lacks
-    /// something this one has: an app up to 2.2 saves a list without the names of places, and one up to 2.3
-    /// without the starts of the line.
+    /// something this one has: an app up to 2.2 saves a list without the names of places, one up to 2.3 without
+    /// the starts of the line, and one up to 2.7 without the places past the third.
     fn replaces(&self, old: &List) -> bool {
-        let more =
-            old.places.is_empty() && !self.places.is_empty() || old.line.is_empty() && !self.line.is_empty();
-        self.serial > old.serial || self.serial == old.serial && more
+        let lacks = old.places.is_empty() && !self.places.is_empty()
+            || old.more.is_empty() && !self.more.is_empty()
+            || old.line.is_empty() && !self.line.is_empty();
+        self.serial > old.serial || self.serial == old.serial && lacks
     }
 
     fn row(&self, row: &str) -> Vec<&Entry> {
@@ -310,7 +331,13 @@ impl Held {
             if first.is_some_and(|first| !first.is_some_and(|(of, _)| std::ptr::eq(of, list))) {
                 continue;
             }
-            if let Some(names) = list.places.get(row) {
+            // the longer list only where it begins with the three: else its names could stand over other pictures
+            let three = list.places.get(row);
+            let more = list
+                .more
+                .get(row)
+                .filter(|more| three.is_some_and(|three| three.len() == 3 && more.starts_with(three)));
+            if let Some(names) = more.or(three) {
                 shown.places.insert(row.to_string(), names.clone());
             }
             if let Some(at) = list.line.get(row) {

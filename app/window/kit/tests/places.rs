@@ -10,6 +10,7 @@ use dlpack_kit::{GamePicture, Kit, KitOptions, Side, root};
 
 /// A picture at the window's upper left corner, 504 wide and 284 high.
 struct Picture {
+    names: Vec<&'static str>,
     open: usize,
     picked: Vec<usize>,
 }
@@ -20,7 +21,7 @@ impl Render for Picture {
         let view = cx.entity();
         let picture = GamePicture::new("game", "Lighting, before and after", Side::new(None, "Off"))
             .against(Side::new(None, "On"))
-            .places(["Street", "Dark corner"], self.open, move |n, _, cx| {
+            .places(self.names.clone(), self.open, move |n, _, cx| {
                 view.update(cx, |this, cx| {
                     this.open = n;
                     this.picked.push(n);
@@ -34,8 +35,14 @@ impl Render for Picture {
 }
 
 fn window(cx: &mut TestAppContext) -> (gpui::Entity<Picture>, VisualTestContext) {
+    window_of(cx, &["Street", "Dark corner"])
+}
+
+fn window_of(cx: &mut TestAppContext, names: &[&'static str]) -> (gpui::Entity<Picture>, VisualTestContext) {
+    let names = names.to_vec();
     cx.update(|cx| Kit::install(cx, KitOptions::default()).expect("the kit"));
     let (view, cx) = cx.add_window_view(|_, _| Picture {
+        names,
         open: 0,
         picked: Vec::new(),
     });
@@ -159,4 +166,36 @@ fn a_reader_hears_a_group_of_names(cx: &mut TestAppContext) {
         part(&tree, Role::RadioButton, "Dark corner").toggled(),
         Some(Toggled::False)
     );
+}
+
+const SIX: [&str; 6] = [
+    "Прицел на свету днём",
+    "Прицел в тени ночью!",
+    "Точка на свету днём!",
+    "Точка в тени ночью!!",
+    "Весь экран с миникар",
+    "Полоса здоровья свер",
+];
+
+#[gpui::test]
+fn six_long_names_are_each_reached_by_key_and_by_mouse(cx: &mut TestAppContext) {
+    let (view, mut cx) = window_of(cx, &SIX);
+    let cx = &mut cx;
+    let open = |cx: &mut VisualTestContext| view.read_with(cx, |this, _| this.open);
+    press(cx, "tab end");
+    assert_eq!(open(cx), 5);
+    press(cx, "right");
+    assert_eq!(open(cx), 0);
+    press(cx, "left left");
+    assert_eq!(open(cx), 4);
+    press(cx, "home right right right");
+    assert_eq!(open(cx), 3);
+    // along the plate from the picture's left edge every name is pressed, in its order
+    press(cx, "home");
+    view.update(cx, |this, _| this.picked.clear());
+    for x in (1..504).step_by(6) {
+        click(cx, x as f32, 22.0);
+    }
+    assert_eq!(view.read_with(cx, |this, _| this.picked.clone()), [1, 2, 3, 4, 5]);
+    assert!(line(cx) > 98.0, "right of the plate is the line's");
 }

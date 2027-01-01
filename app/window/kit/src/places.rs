@@ -33,8 +33,8 @@ const HIGH: f32 = 24.0;
 const SIDE: f32 = 10.0;
 const PIECE_ROUND: f32 = 6.0;
 const BETWEEN: f32 = 2.0;
-/// The plate is no wider than this.
-const WIDEST: f32 = 260.0;
+/// The plate is no wider than this: the picture, less its edge on both sides.
+const WIDEST: f32 = crate::GamePicture::WIDTH - 2.0 * EDGE;
 /// What the open name leaves at least for each of the others.
 const LEAST: f32 = 30.0;
 const NAME_TYPE: Type = Type {
@@ -72,13 +72,25 @@ fn widths(natural: &[f32], open: usize) -> Vec<f32> {
     let mut rest: Vec<usize> = (0..natural.len()).filter(|n| *n != open).collect();
     rest.sort_by(|a, b| natural[*a].total_cmp(&natural[*b]));
     for (done, n) in rest.iter().enumerate() {
-        out[*n] = natural[*n].min(left / (rest.len() - done) as f32).floor();
+        // only what is cut goes to whole pixels: a name left as it is keeps its width, or it would be cut after all
+        let share = left / (rest.len() - done) as f32;
+        out[*n] = if natural[*n] <= share {
+            natural[*n]
+        } else {
+            share.floor()
+        };
         left -= out[*n];
     }
     if let Some(w) = out.get_mut(open) {
         *w = kept;
     }
     out
+}
+
+/// The room the words of a piece are held to, and shortened in: only where the piece is narrower than they are.
+/// A piece as wide as its words is not: the layout rounds it to whole pixels, and "Taxi" came out as "T…".
+fn held(natural: f32, width: f32) -> Option<f32> {
+    (width < natural).then_some(width - 2.0 * SIDE)
 }
 
 /// The plate over the picture known by `key`. `covered` learns where a press is the plate's and not the
@@ -167,8 +179,7 @@ pub(crate) fn plate(
                 text(name.clone(), NAME_TYPE, colour)
                     .absolute()
                     .left(z(lefts[n] - from + SIDE))
-                    .w(z(widths[n] - 2.0 * SIDE))
-                    .truncate()
+                    .when_some(held(natural[n], widths[n]), |d, room| d.w(z(room)).truncate())
                     .at(EDGE + PAD),
             )
             .touch(k, cx)
@@ -242,13 +253,38 @@ mod tests {
 
     #[test]
     fn a_plate_too_wide_cuts_every_name_but_the_open_one() {
-        // 260 less the edge and two gaps: 252 for the names
-        assert_eq!(widths(&[160.0, 150.0, 40.0], 0), [160.0, 52.0, 40.0]);
-        assert_eq!(widths(&[160.0, 150.0, 120.0], 1), [51.0, 150.0, 51.0]);
-        // two of them: 254
-        assert_eq!(widths(&[180.0, 170.0], 1), [84.0, 170.0]);
+        // 488 less the edge and two gaps: 480 for the names
+        assert_eq!(widths(&[300.0, 290.0, 40.0], 0), [300.0, 140.0, 40.0]);
+        assert_eq!(widths(&[300.0, 290.0, 280.0], 1), [95.0, 290.0, 95.0]);
+        // two of them: 482
+        assert_eq!(widths(&[300.0, 290.0], 1), [192.0, 290.0]);
         // an open name as wide as the plate still leaves the others something to press
-        assert_eq!(widths(&[400.0, 100.0, 100.0], 0), [192.0, 30.0, 30.0]);
+        assert_eq!(widths(&[600.0, 100.0, 100.0], 0), [420.0, 30.0, 30.0]);
+    }
+
+    #[test]
+    fn a_name_left_whole_on_a_full_plate_keeps_its_exact_width() {
+        let six = widths(&[150.3, 150.3, 150.3, 47.3, 150.3, 150.3], 0);
+        assert_eq!(six[3], 47.3);
+        assert!(six[1] < 150.3 && six[1] == six[1].floor(), "{six:?}");
+    }
+
+    #[test]
+    fn six_long_names_fill_the_picture_s_width_and_no_more() {
+        let six = widths(&[150.0, 148.0, 155.0, 160.0, 140.0, 152.0], 3);
+        assert_eq!(six[3], 160.0);
+        let all: f32 = six.iter().sum::<f32>() + 5.0 * BETWEEN + 2.0 * PAD;
+        assert!(all <= 504.0 - 2.0 * EDGE && all > 480.0, "{all}");
+        // short names are all whole: 450 of 488
+        let short = [62.0, 88.0, 66.0, 136.0, 80.0];
+        assert_eq!(widths(&short, 0), short);
+    }
+
+    #[test]
+    fn a_name_that_has_its_room_is_never_asked_to_shorten() {
+        // 47.3 px of piece can be laid out as 47: the words must not be held to it
+        assert_eq!(held(47.3, 47.3), None);
+        assert_eq!(held(150.0, 52.0), Some(52.0 - 2.0 * SIDE));
     }
 
     #[test]

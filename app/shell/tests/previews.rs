@@ -1276,3 +1276,161 @@ fn starts_of_the_line_come_to_a_list_that_an_older_app_saved_without_them() {
     assert_eq!(pass(&next, &server), Outcome::Complete);
     assert_eq!(next.lines()["light"], 57);
 }
+
+// ---- more than three places ----
+
+/// Six names as long as they come, in Russian letters.
+const SIX: [&str; 6] = [
+    "Прицел на свету днём",
+    "Прицел в тени ночью!",
+    "Точка на свету днём!",
+    "Точка в тени ночью!!",
+    "Весь экран с миникар",
+    "Полоса здоровья свер",
+];
+
+#[test]
+fn a_row_of_over_three_places_has_them_all_and_an_older_app_its_three() {
+    for count in 1..=7 {
+        let mut v = list();
+        let names = &["a", "b", "c", "d", "e", "f", "g"][..count];
+        // as dlp-ship writes it
+        v["places"] = json!({"light": &names[..count.min(3)]});
+        if count > 3 {
+            v["more"] = json!({"light": names});
+        }
+        let read = parse(&v).unwrap();
+        assert_eq!(
+            read.places.get("light").map_or(1, Vec::len),
+            if count > 1 { count.min(3) } else { 1 }
+        );
+        assert_eq!(
+            read.more.get("light").map_or(0, Vec::len),
+            if (4..=6).contains(&count) { count } else { 0 }
+        );
+    }
+}
+
+#[test]
+fn the_app_shows_all_six_names_and_keeps_them_for_the_next_start() {
+    assert!(
+        SIX.iter().all(|n| n.chars().count() == 20),
+        "{:?}",
+        SIX.map(|n| n.chars().count())
+    );
+    let (server, _store, previews) = setup("more-places");
+    let shots: Vec<Vec<u8>> = (1..=6).map(|n| picture(n, 900)).collect();
+    let paths = [
+        "light/game.webp",
+        "light--2/game.webp",
+        "light--3/game.webp",
+        "light--4/game.webp",
+        "light--5/game.webp",
+        "light--6/game.webp",
+    ];
+    let files: Vec<(&str, &[u8])> = paths
+        .iter()
+        .copied()
+        .zip(shots.iter().map(Vec::as_slice))
+        .collect();
+    let mut list = with_places(&server, &files, 1, json!({"light": &SIX[..3]}));
+    list["more"] = json!({"light": SIX});
+    server.put("raw/previews.json", list.to_string());
+    assert_eq!(pass(&previews, &server), Outcome::Complete);
+    assert_eq!(previews.places()["light"], SIX);
+    assert_eq!(Previews::new(&_store).places()["light"], SIX);
+}
+
+#[test]
+fn damaged_names_of_more_places_leave_the_three() {
+    let three = json!({"light": ["A", "B", "C"]});
+    for bad in [
+        json!("A"),
+        json!(["A"]),
+        json!({"light": "A"}),
+        json!({"light": ["A", "B", "C"]}),
+        json!({"light": ["A", "B", "C", "C"]}),
+        json!({"light": ["A", "B", "C", ""]}),
+        json!({"light": ["A", "B", "C", "a name of 21 letters!"]}),
+        json!({"light": ["A", "B", "C", "D", "E", "F", "G"]}),
+    ] {
+        let mut v = list();
+        v["places"] = three.clone();
+        v["more"] = bad.clone();
+        let read = parse(&v).unwrap_or_else(|e| panic!("{bad}: {e:?}"));
+        assert!(read.more.is_empty(), "{bad}");
+        assert_eq!(read.places["light"], ["A", "B", "C"], "{bad}");
+    }
+}
+
+#[test]
+fn more_places_come_to_a_list_that_an_older_app_saved_without_them() {
+    let (server, store, previews) = setup("more-older");
+    let shots: Vec<Vec<u8>> = (1..=4).map(|n| picture(n, 900)).collect();
+    let paths = [
+        "light/game.webp",
+        "light--2/game.webp",
+        "light--3/game.webp",
+        "light--4/game.webp",
+    ];
+    let files: Vec<(&str, &[u8])> = paths
+        .iter()
+        .copied()
+        .zip(shots.iter().map(Vec::as_slice))
+        .collect();
+    // what 2.7.0 saves: the list without the key it does not know
+    let mut list = with_places(&server, &files, 4, json!({"light": ["A", "B", "C"]}));
+    server.put("raw/previews.json", list.to_string());
+    assert_eq!(pass(&previews, &server), Outcome::Complete);
+    assert_eq!(previews.places()["light"], ["A", "B", "C"]);
+    list["more"] = json!({"light": ["A", "B", "C", "D"]});
+    server.put("raw/previews.json", list.to_string());
+    let next = Previews::new(&store);
+    assert_eq!(next.run(&server.net(), &go(), &mut |_, _| {}), Outcome::Complete);
+    assert_eq!(Previews::new(&store).places()["light"], ["A", "B", "C", "D"]);
+}
+
+#[test]
+fn places_past_the_third_are_shown_only_where_the_first_three_agree() {
+    let four = ["A", "B", "C", "D"];
+    for (name, places, expected) in [
+        ("agree", json!({"light": ["A", "B", "C"]}), Some(four.as_slice())),
+        (
+            "other-name",
+            json!({"light": ["A", "X", "C"]}),
+            Some(["A", "X", "C"].as_slice()),
+        ),
+        (
+            "other-order",
+            json!({"light": ["C", "B", "A"]}),
+            Some(["C", "B", "A"].as_slice()),
+        ),
+        (
+            "only-two",
+            json!({"light": ["A", "B"]}),
+            Some(["A", "B"].as_slice()),
+        ),
+        ("no-three", json!({}), None),
+    ] {
+        let (server, _store, previews) = setup(name);
+        let shots: Vec<Vec<u8>> = (1..=4).map(|n| picture(n, 900)).collect();
+        let paths = [
+            "light/game.webp",
+            "light--2/game.webp",
+            "light--3/game.webp",
+            "light--4/game.webp",
+        ];
+        let files: Vec<(&str, &[u8])> = paths
+            .iter()
+            .copied()
+            .zip(shots.iter().map(Vec::as_slice))
+            .collect();
+        let mut list = with_places(&server, &files, 1, places);
+        list["more"] = json!({"light": four});
+        server.put("raw/previews.json", list.to_string());
+        assert_eq!(pass(&previews, &server), Outcome::Complete, "{name}");
+        let shown = previews.places().get("light").cloned();
+        let expected: Option<Vec<String>> = expected.map(|e| e.iter().map(|n| n.to_string()).collect());
+        assert_eq!(shown, expected, "{name}");
+    }
+}
