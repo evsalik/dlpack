@@ -551,6 +551,20 @@ fn an_own_mod_takes_the_name_typed_for_it(cx: &mut TestAppContext) {
     press("escape", cx);
     assert_eq!(name(frame, cx), "Blue Wraith");
     assert_eq!(row_of(frame, &key, cx).rename, Some(false));
+    // a press on another tab keeps it, and so does one on the tab that is open
+    for (typed, tab) in [("Green Wraith", "Sound"), ("Grey Wraith", "Your mods")] {
+        focus("settings-skin-Wraith skin-name", cx);
+        press("enter", cx);
+        press("ctrl-a", cx);
+        cx.simulate_input(typed);
+        settle(cx);
+        for tab in [tab, "Your mods"] {
+            let at = middle(Role::Button, tab, cx);
+            cx.simulate_click(at, Modifiers::none());
+            settle(cx);
+        }
+        assert_eq!(name(frame, cx), typed, "{tab}");
+    }
 }
 
 /// Two rows of one panel with a line that always stands under them: each line is read out.
@@ -703,6 +717,64 @@ fn a_size_of_ones_own_picked_by_the_pointer_puts_the_caret_in_the_width_box(cx: 
         panic!("no choices");
     };
     assert_eq!(choice.size.expect("the boxes").width, "1600");
+}
+
+/// The middle of the one part with this role and name.
+fn middle(
+    role: Role,
+    name: &str,
+    cx: &mut VisualTestContext,
+) -> dlpack_kit::gpui::Point<dlpack_kit::gpui::Pixels> {
+    let tree = cx.update(|window, _| window.last_a11y_tree_update().cloned().expect("a tree"));
+    let mut nodes = tree.nodes.iter().map(|(_, node)| node);
+    let part = nodes.find(|node| node.role() == role && node.label() == Some(name));
+    let place = part
+        .unwrap_or_else(|| panic!("no {name}"))
+        .bounds()
+        .expect("a place");
+    let scale = f64::from(cx.update(|window, _| window.scale_factor()));
+    point(
+        px(((place.x0 + place.x1) / 2.0 / scale) as f32),
+        px(((place.y0 + place.y1) / 2.0 / scale) as f32),
+    )
+}
+
+/// A tab answers before the keyboard has left the box: what was typed there still counts.
+#[gpui::test]
+fn a_number_is_kept_when_a_tab_is_pressed_right_after_it(cx: &mut TestAppContext) {
+    let (frame, cx) = &mut open(cx);
+    for (role, tab, opened) in [
+        (Role::Button, "Sound", Some(Panel::Sound)),
+        (Role::Button, "Graphics", None),
+        (Role::Tab, "Detail", Some(Panel::Graphics)),
+    ] {
+        anew(frame, &[Action::Toggle(Panel::Graphics)], cx);
+        focus("settings-set-res-pick", cx);
+        press("right", cx);
+        press("right", cx);
+        focus("settings-set-res-width", cx);
+        press("ctrl-a", cx);
+        cx.simulate_input("1600");
+        settle(cx);
+        let at = middle(role, tab, cx);
+        cx.simulate_mouse_move(at, None, Modifiers::none());
+        cx.simulate_click(at, Modifiers::none());
+        settle(cx);
+        assert_eq!(view(frame, cx).rows.map(|rows| rows.panel), opened, "{tab}");
+        if opened != Some(Panel::Graphics) {
+            let back = middle(Role::Button, "Graphics", cx);
+            cx.simulate_click(back, Modifiers::none());
+            settle(cx);
+        } else {
+            let back = middle(Role::Tab, "Main", cx);
+            cx.simulate_click(back, Modifiers::none());
+            settle(cx);
+        }
+        let Control::Choice(choice) = row_of(frame, &RowKey::Setting("res".into()), cx).control else {
+            panic!("no choices");
+        };
+        assert_eq!(choice.size.expect("the boxes").width, "1600", "{tab}");
+    }
 }
 
 /// "New", "stock" and the other small words behind a name are read with it.

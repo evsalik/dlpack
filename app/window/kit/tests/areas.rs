@@ -1,8 +1,8 @@
 //! Where a part answers a press beyond what is drawn of it, and that no two parts share a pixel.
 
 use dlpack_kit::gpui::{
-    self, App, Context, IntoElement, Modifiers, MouseButton, Render, TestAppContext, VisualTestContext,
-    Window, point, px,
+    self, App, Context, IntoElement, Modifiers, MouseButton, MouseDownEvent, MouseUpEvent, Render,
+    TestAppContext, VisualTestContext, Window, point, px,
 };
 use dlpack_kit::gpui::{ElementId, prelude::*};
 use dlpack_kit::{
@@ -170,6 +170,68 @@ fn tabs_share_the_room_between_them_and_take_16_px_beside_them_at_most(cx: &mut 
         (at[2].1 + 17.0, ""),
     ] {
         assert_eq!(click(page, cx, x, GROUPS + 19.0), wanted, "{x}");
+    }
+}
+
+/// Only what shows something else answers that early: a switch, a choice and a button wait for the release, so that
+/// a press can still be pulled away.
+#[gpui::test]
+fn a_tab_answers_when_the_mouse_button_goes_down_and_the_rest_when_it_is_let_go(cx: &mut TestAppContext) {
+    let (page, cx) = &mut page(cx);
+    let down = |cx: &mut VisualTestContext, at, button, click_count| {
+        page.update(cx, |page, _| page.pressed.clear());
+        cx.simulate_mouse_move(at, None, Modifiers::default());
+        cx.simulate_event(MouseDownEvent {
+            button,
+            position: at,
+            modifiers: Modifiers::default(),
+            click_count,
+            first_mouse: false,
+        });
+        let now = page.read_with(cx, |page, _| page.pressed.join(", "));
+        frames(cx);
+        cx.simulate_event(MouseUpEvent {
+            button,
+            position: at,
+            modifiers: Modifiers::default(),
+            click_count,
+        });
+        frames(cx);
+        (now, page.read_with(cx, |page, _| page.pressed.join(", ")))
+    };
+    let (tab, group) = (
+        point(px(X + 5.0), px(TABS + 24.0)),
+        point(px(X + 5.0), px(GROUPS + 19.0)),
+    );
+    for (at, name) in [(tab, "tab 0"), (group, "group 0")] {
+        let once = (name.to_string(), name.to_string());
+        assert_eq!(down(cx, at, MouseButton::Left, 1), once);
+        // the second press of a double click does not take back what the first one did
+        assert_eq!(down(cx, at, MouseButton::Left, 2), Default::default(), "{name}");
+        assert_eq!(down(cx, at, MouseButton::Left, 3), once);
+        assert_eq!(down(cx, at, MouseButton::Right, 1), Default::default(), "{name}");
+    }
+    for (x, y, name) in [
+        (X + 5.0, SWITCH + 20.0, "switch"),
+        (X + WIDE - 20.0, CHOICES + 20.0, "snow 2"),
+    ] {
+        let now = down(cx, point(px(x), px(y)), MouseButton::Left, 1);
+        assert_eq!(now, (String::new(), name.to_string()));
+    }
+    // and by the keyboard, which has no press of its own
+    for keys in ["enter", "space"] {
+        page.update(cx, |page, _| page.pressed.clear());
+        cx.update(|window, cx| {
+            let key = Tabs::key("tabs", 1);
+            Kit::of(cx).focus_handle(key, cx).focus(window, cx)
+        });
+        cx.simulate_keystrokes(keys);
+        frames(cx);
+        assert_eq!(
+            page.read_with(cx, |page, _| page.pressed.join(", ")),
+            "tab 1",
+            "{keys}"
+        );
     }
 }
 

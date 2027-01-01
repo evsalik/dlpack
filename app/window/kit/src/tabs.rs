@@ -3,7 +3,10 @@
 
 use std::rc::Rc;
 
-use gpui::{App, ElementId, IntoElement, RenderOnce, Role, SharedString, Window, deferred, div, prelude::*};
+use gpui::{
+    App, ClickEvent, ElementId, IntoElement, MouseButton, RenderOnce, Role, SharedString, Window, deferred,
+    div, prelude::*,
+};
 
 use crate::areas::shared;
 use crate::motion::{Bez, DOT_MS, DOT_SMALL};
@@ -154,8 +157,8 @@ impl Tabs {
         self.rule = Some((left, width));
         self
     }
-    /// Called with the number of the tab that was pressed. Also for the open one: the main
-    /// tabs shut their panel on a second press.
+    /// Called with the number of the tab when the mouse button goes down on it. Also for the open one: the main
+    /// tabs shut their panel on a second press, but not on the second one of a double click.
     pub fn on_pick(mut self, f: impl Fn(&usize, &mut Window, &mut App) + 'static) -> Self {
         self.on_pick = Some(Rc::new(f));
         self
@@ -314,12 +317,26 @@ impl RenderOnce for Tabs {
                     .aria_position_in_set(i + 1)
                     .pressed_by_reader(press)
             };
-            let on_pick = self.on_pick.clone();
-            one = one.cursor_pointer().touch(k, cx).on_click(move |_, window, cx| {
-                if let Some(f) = &on_pick {
-                    f(&i, window, cx);
-                }
-            });
+            // a tab only shows something else, so it answers when the mouse button goes down. Who double clicks by
+            // habit has opened it with the first press
+            let (on_press, on_key) = (self.on_pick.clone(), self.on_pick.clone());
+            one = one
+                .cursor_pointer()
+                .touch(k, cx)
+                .on_mouse_down(MouseButton::Left, move |ev, window, cx| {
+                    if ev.click_count != 2
+                        && let Some(f) = &on_press
+                    {
+                        f(&i, window, cx);
+                    }
+                })
+                .on_click(move |ev, window, cx| {
+                    if matches!(ev, ClickEvent::Keyboard(_))
+                        && let Some(f) = &on_key
+                    {
+                        f(&i, window, cx);
+                    }
+                });
             if !thick {
                 let on_pick = self.on_pick.clone();
                 one = one.on_key_down(move |ev, window, cx| {
