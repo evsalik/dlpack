@@ -33,8 +33,8 @@ const HIGH: f32 = 24.0;
 const SIDE: f32 = 10.0;
 const PIECE_ROUND: f32 = 6.0;
 const BETWEEN: f32 = 2.0;
-/// The plate is no wider than this.
-const WIDEST: f32 = 260.0;
+/// The plate is no wider than this: the picture, less its edge on both sides.
+const WIDEST: f32 = crate::GamePicture::WIDTH - 2.0 * EDGE;
 /// What the open name leaves at least for each of the others.
 const LEAST: f32 = 30.0;
 const NAME_TYPE: Type = Type {
@@ -247,13 +247,24 @@ mod tests {
 
     #[test]
     fn a_plate_too_wide_cuts_every_name_but_the_open_one() {
-        // 260 less the edge and two gaps: 252 for the names
-        assert_eq!(widths(&[160.0, 150.0, 40.0], 0), [160.0, 52.0, 40.0]);
-        assert_eq!(widths(&[160.0, 150.0, 120.0], 1), [51.0, 150.0, 51.0]);
-        // two of them: 254
-        assert_eq!(widths(&[180.0, 170.0], 1), [84.0, 170.0]);
+        // 488 less the edge and two gaps: 480 for the names
+        assert_eq!(widths(&[300.0, 290.0, 40.0], 0), [300.0, 140.0, 40.0]);
+        assert_eq!(widths(&[300.0, 290.0, 280.0], 1), [95.0, 290.0, 95.0]);
+        // two of them: 482
+        assert_eq!(widths(&[300.0, 290.0], 1), [192.0, 290.0]);
         // an open name as wide as the plate still leaves the others something to press
-        assert_eq!(widths(&[400.0, 100.0, 100.0], 0), [192.0, 30.0, 30.0]);
+        assert_eq!(widths(&[600.0, 100.0, 100.0], 0), [420.0, 30.0, 30.0]);
+    }
+
+    #[test]
+    fn six_long_names_fill_the_picture_s_width_and_no_more() {
+        let six = widths(&[150.0, 148.0, 155.0, 160.0, 140.0, 152.0], 3);
+        assert_eq!(six[3], 160.0);
+        let all: f32 = six.iter().sum::<f32>() + 5.0 * BETWEEN + 2.0 * PAD;
+        assert!(all <= 504.0 - 2.0 * EDGE && all > 480.0, "{all}");
+        // short names are all whole: 450 of 488
+        let short = [62.0, 88.0, 66.0, 136.0, 80.0];
+        assert_eq!(widths(&short, 0), short);
     }
 
     #[test]

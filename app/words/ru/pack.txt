@@ -369,3 +369,10 @@ Larger	Крупнее
 Smaller	Меньше
 Icons at 130 % of the game's size.	Значки на 130 % от игрового размера.
 Icons at 75 % of the game's size.	Значки на 75 % от игрового размера.
+
+# Places past the third, for apps that show up to six
+Map in fight	Карта в бою
+In a fight	В бою
+Wide strafe	Весь стрейф
+Bright spot	Светлое место
+Dot, dark	Точка в тени

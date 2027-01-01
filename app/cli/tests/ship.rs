@@ -1032,3 +1032,55 @@ fn a_folder_that_is_no_clone_is_not_taken_for_the_repository() {
         "{said}"
     );
 }
+
+#[test]
+fn over_three_places_go_out_with_three_for_older_apps() {
+    let repo = Repo::new("more-places");
+    let names = |folder: &str, text: &str| {
+        std::fs::write(repo.root.join(folder).join("places.json"), text).unwrap();
+    };
+    let folders = |to: usize| -> Vec<String> {
+        (1..=to)
+            .flat_map(|n| {
+                let row = if n == 1 {
+                    "thick".to_string()
+                } else {
+                    format!("thick--{n}")
+                };
+                [format!("{row}/off"), format!("{row}/2")]
+            })
+            .collect()
+    };
+    let six = folders(6);
+    let six: Vec<&str> = six.iter().map(String::as_str).collect();
+    let shots = repo.shots("shots", SIZE, &six);
+    names("shots", r#"{"thick": ["A", "B", "C", "D", "E", "F"]}"#);
+    repo.ok(&["previews", &shots, "--build", "6956"]);
+    let list = repo.previews();
+    assert_eq!(list["places"], json!({"thick": ["A", "B", "C"]}));
+    assert_eq!(list["more"], json!({"thick": ["A", "B", "C", "D", "E", "F"]}));
+    assert_eq!(list["files"].as_array().unwrap().len(), 12);
+    repo.ok(&["--check"]);
+
+    // a name past the third alone is a change
+    names("shots", r#"{"thick": ["A", "B", "C", "D", "E", "G"]}"#);
+    repo.ok(&["previews", &shots, "--build", "6956"]);
+    assert_eq!(repo.previews()["more"]["thick"][5], "G");
+
+    // three again: nothing of the longer list stays
+    let three = folders(3);
+    let three: Vec<&str> = three.iter().map(String::as_str).collect();
+    let less = repo.shots("less", SIZE, &three);
+    names("less", r#"{"thick": ["A", "B", "C"]}"#);
+    repo.ok(&["previews", &less, "--build", "6956"]);
+    assert_eq!(repo.previews().get("more"), None);
+    repo.ok(&["previews", &shots, "--build", "6956"]);
+    repo.ok(&["previews", "--drop", "thick"]);
+    assert_eq!(repo.previews().get("more"), None);
+
+    let seven = folders(6);
+    let seven: Vec<&str> = seven.iter().map(String::as_str).collect();
+    let many = repo.shots("many", SIZE, &seven);
+    names("many", r#"{"thick": ["A", "B", "C", "D", "E", "F", "G"]}"#);
+    repo.refused(&["previews", &many, "--build", "6956"], "two places to six");
+}
