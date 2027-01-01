@@ -81,6 +81,12 @@ fn widths(natural: &[f32], open: usize) -> Vec<f32> {
     out
 }
 
+/// The room the words of a piece are held to, and shortened in: only where the piece is narrower than they are.
+/// A piece as wide as its words is not: the layout rounds it to whole pixels, and "Taxi" came out as "T…".
+fn held(natural: f32, width: f32) -> Option<f32> {
+    (width < natural).then_some(width - 2.0 * SIDE)
+}
+
 /// The plate over the picture known by `key`. `covered` learns where a press is the plate's and not the
 /// line's: the plate, and what lies between it and the picture's upper left corner.
 pub(crate) fn plate(
@@ -167,8 +173,7 @@ pub(crate) fn plate(
                 text(name.clone(), NAME_TYPE, colour)
                     .absolute()
                     .left(z(lefts[n] - from + SIDE))
-                    .w(z(widths[n] - 2.0 * SIDE))
-                    .truncate()
+                    .when_some(held(natural[n], widths[n]), |d, room| d.w(z(room)).truncate())
                     .at(EDGE + PAD),
             )
             .touch(k, cx)
@@ -249,6 +254,13 @@ mod tests {
         assert_eq!(widths(&[180.0, 170.0], 1), [84.0, 170.0]);
         // an open name as wide as the plate still leaves the others something to press
         assert_eq!(widths(&[400.0, 100.0, 100.0], 0), [192.0, 30.0, 30.0]);
+    }
+
+    #[test]
+    fn a_name_that_has_its_room_is_never_asked_to_shorten() {
+        // 47.3 px of piece can be laid out as 47: the words must not be held to it
+        assert_eq!(held(47.3, 47.3), None);
+        assert_eq!(held(150.0, 52.0), Some(52.0 - 2.0 * SIDE));
     }
 
     #[test]
