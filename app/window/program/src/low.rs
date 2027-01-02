@@ -7,6 +7,7 @@ use dlpack_kit::gpui::{
     point, px,
 };
 use dlpack_kit::{Key, Kit, KitOptions, zoom};
+use dlpack_model::flow::{Act, Link};
 use dlpack_model::{Action, Model, Panel, Pictures};
 use dlpack_text::BAR_WIDTH;
 use serde_json::{Value, json};
@@ -213,6 +214,31 @@ fn what_the_tab_key_comes_to_is_brought_into_sight(cx: &mut TestAppContext) {
         assert!(
             top >= 0.0 && foot <= high(cx),
             "after {n} steps the ring is at {top}..{foot}"
+        );
+    }
+}
+
+#[gpui::test]
+fn take_me_there_brings_all_that_is_changed_into_sight(cx: &mut TestAppContext) {
+    let (frame, mut cx) = open(cx);
+    let cx = &mut cx;
+    cx.simulate_accessibility_activation();
+    let changed = [MODS - 15, MODS - 1].map(|n| format!("Extra {n}"));
+    let mut actions = changed.clone().map(Action::Mod).to_vec();
+    actions.push(Action::Flow(Act::Link(Link::Plan)));
+    for action in actions {
+        cx.update(|_, cx| frame.update(cx, |frame, cx| frame.act(action, cx)));
+        settle(cx);
+    }
+    let (top, foot) = place("Take me there", cx);
+    let link = point(px(60.0 * zoom()), px((top + foot) / 2.0));
+    cx.simulate_click(link, Modifiers::none());
+    settle(cx);
+    for name in changed {
+        let (top, foot) = place(&format!("See {name} in the game"), cx);
+        assert!(
+            top >= 0.0 && foot <= high(cx),
+            "the row of {name} is at {top}..{foot}"
         );
     }
 }

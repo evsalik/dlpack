@@ -60,6 +60,8 @@ NEEDS = {'solc': ('light', 'sol'), 'snow': ('low', 'on')}
 NUMBERS = {'fov': '2.2', 'voice': '65', 'farz': '7500', 'see-far': '1.3', 'see-smooth': '90', 'see-fxfar': '5000'}
 # keys of the picks that no press on a made-up PC changes: read from it, or a row that only sets others
 UNCHANGED = ('fresh', 'now', 'hz', 'dropped', 'preset')
+# s: a second press on one place within this time is a double click, and a tab hears only the first one of it
+DOUBLE = 0.45
 # the spot that opens a panel, and closes it again when it is pressed once more
 OPENS = {**{f'tabs#{n}': panel for panel, n in TABS.items()}, 'title-about': 'about'}
 # the rows with a slider behind their picked choice: the tab and the part of it
@@ -443,6 +445,11 @@ class Play:
         self.seen[f'click {short(name)}'] += 1
         self.press(room[0] + room[2] * fx, room[1] + room[3] * fy, n, gap, which)
 
+    def one_click(self, name, fx=0.5):
+        """A press that leads somewhere, and is not to be the second one of a double click."""
+        time.sleep(max(0.0, self.hand.pressed + DOUBLE - time.time()))
+        return self.do_click(name, fx)
+
     def do_at(self, fx, fy, n=1, gap=20):
         self.press(*self.inside(fx, fy), n, gap)
 
@@ -607,7 +614,7 @@ class Play:
         return bool(row and ((row['control'].get('choice') or {}).get('tune') or {}).get('open'))
 
     def press_shown(self, name, fx=0.5):
-        if not self.reveal(name) or self.do_click(name, fx) is False:
+        if not self.reveal(name) or self.one_click(name, fx) is False:
             return False
         self.settle()
         return True
@@ -1085,7 +1092,7 @@ sleep 2
             if isinstance(one, str):
                 if OPENS.get(one) == self.last['open']:
                     continue
-                if not self.reveal(one) or self.do_click(one) is False:
+                if not self.reveal(one) or self.one_click(one) is False:
                     return False
             elif getattr(self, f'do_{one[0]}')(*one[1:]) is False:
                 return False

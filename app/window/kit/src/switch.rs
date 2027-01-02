@@ -205,6 +205,7 @@ pub struct SwitchRow {
     hint: Option<SharedString>,
     fade: Fade,
     waiting: bool,
+    lit: bool,
     on_flip: Option<Flip>,
 }
 
@@ -236,6 +237,7 @@ impl SwitchRow {
             hint: None,
             fade: Fade::none(),
             waiting: false,
+            lit: false,
             on_flip: None,
         }
     }
@@ -305,6 +307,11 @@ impl SwitchRow {
         self.waiting = waiting;
         self
     }
+    /// Lit as under the pointer: for a moment, when the player was led to this row.
+    pub fn lit(mut self, lit: bool) -> Self {
+        self.lit = lit;
+        self
+    }
     /// Called with what the switch should become.
     pub fn on_flip(mut self, f: impl Fn(&bool, &mut Window, &mut App) + 'static) -> Self {
         self.on_flip = Some(Rc::new(f));
@@ -322,27 +329,40 @@ impl SwitchRow {
     }
 }
 
+/// How far the light on a row reaches beside it, and what answers the pointer with it.
+const ROW_BESIDE: f32 = 10.0;
+
+/// What of a row answers the pointer: as wide as its light. It goes under everything that lies on the row and
+/// answers by itself.
+pub(crate) fn row_area(row_width: f32, row_height: f32) -> Stateful<Div> {
+    div()
+        .id("area")
+        .left(z(-ROW_BESIDE))
+        .w(z(row_width + 2.0 * ROW_BESIDE))
+        .h(tall(row_height))
+}
+
 /// The light on a row under the pointer, behind its content: a child of the row, reaching
-/// `out` px beyond it left and right.
+/// 10 px beyond it left and right.
 pub fn row_light(strength: f32, top: f32, height: f32, row_width: f32) -> Placed {
     div()
         .absolute()
-        .left(z(-10.0))
-        .w(z(row_width + 20.0))
+        .left(z(-ROW_BESIDE))
+        .w(z(row_width + 2.0 * ROW_BESIDE))
         .h(tall(height))
         .rounded(z(9.0))
         .bg(col_a(WHITE, strength))
         .at(top)
 }
 
-/// How strong the light on a row is now. None while something opens or shuts.
-pub fn row_light_strength(kit: &Kit, key: Key, hovered: bool, pressed: bool) -> f32 {
+/// How strong the light on a row is now that is `fade` there. None while something opens or shuts.
+pub fn row_light_strength(kit: &Kit, key: Key, hovered: bool, pressed: bool, fade: Fade) -> f32 {
     let hover = kit.light(key.part(LIGHT), hovered);
     let press = kit.fade(key.part(PRESSED), if pressed { 1.0 } else { 0.0 });
     if kit.rolling() {
         0.0
     } else {
-        LIGHT_HOVER * hover + (LIGHT_PRESSED - LIGHT_HOVER) * press
+        (LIGHT_HOVER * hover + (LIGHT_PRESSED - LIGHT_HOVER) * press) * fade.share
     }
 }
 
@@ -415,7 +435,7 @@ impl RenderOnce for SwitchRow {
         let fade = self.fade;
         let waiting = self.waiting;
 
-        let hovered = kit.hovered(key) && !waiting;
+        let hovered = (kit.hovered(key) || self.lit) && !waiting;
         let pressed = kit.pressed(key) && !waiting;
         let focus = stop(key, window, cx);
         if focus.ring
@@ -425,7 +445,7 @@ impl RenderOnce for SwitchRow {
         }
         let on_share = kit.fade(key.part(ON), if self.on && !waiting { 1.0 } else { 0.0 });
         let hover_share = kit.light(key, hovered);
-        let light = row_light_strength(&kit, key, hovered, pressed);
+        let light = row_light_strength(&kit, key, hovered, pressed, fade);
         let name_colour = fade.ink(mix(mix(col(MID), col(INK), on_share), col(WHITE), hover_share));
         let name_width = kit.width(window, &self.name, Type::NAME);
         let has_notes = !self.notes.is_empty();
@@ -452,14 +472,16 @@ impl RenderOnce for SwitchRow {
                 .chain(notes)
                 .chain(gain),
         );
-        let mut row = div()
-            .id(self.id)
+        let mut area = row_area(w, h)
             .role(Role::Switch)
             .aria_label(called)
             .aria_toggled(Toggled::from(self.on))
-            .aria_disabled(waiting)
-            .relative()
-            .flex_none()
+            .aria_disabled(waiting);
+        let whole = div().id(self.id).relative().flex_none().w(z(w)).h(z(h));
+        let mut row = div()
+            .absolute()
+            .left(z(0.0))
+            .top(z(0.0))
             .w(z(w))
             .h(z(h))
             .child(row_light(light, 1.0, light_height, w))
@@ -514,7 +536,8 @@ impl RenderOnce for SwitchRow {
         }
         let text_top = if half { 35.0 } else { 32.0 };
         if let Some(explained) = explanation(&lines, opened, 0.0, text_top, Self::text_width(w), fade) {
-            row = row.child(explained).aria_description(lines.join(" "));
+            row = row.child(explained);
+            area = area.aria_description(lines.join(" "));
         }
         if focus.ring {
             // around the button, which is 32 high when shut
@@ -529,13 +552,14 @@ impl RenderOnce for SwitchRow {
             );
         }
         if waiting {
-            return row;
+            return whole.child(area.at(0.0)).child(row);
         }
         let hint = pointed_note(&kit, key, &self.notes).or(self.hint);
         let on = self.on;
         let on_flip = self.on_flip;
         let by_reader = on_flip.clone();
-        row.track_focus(&focus.handle)
+        let area = area
+            .track_focus(&focus.handle)
             .reached(&focus.handle)
             .pressed_by_reader(move |window, cx| {
                 if let Some(f) = &by_reader {
@@ -548,6 +572,81 @@ impl RenderOnce for SwitchRow {
                 if let Some(f) = &on_flip {
                     f(&!on, window, cx);
                 }
+            });
+        // under what lies on the row: a press on a name in it is not one on the row
+        whole.child(area.at(0.0)).child(row)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{ChoiceRow, KitOptions, PANEL, Plates};
+
+    /// A row of each kind the app leads to.
+    struct Rows {
+        lit: bool,
+    }
+
+    impl gpui::Render for Rows {
+        fn render(&mut self, window: &mut Window, cx: &mut gpui::Context<Self>) -> impl IntoElement {
+            Kit::of(cx).frame(window);
+            let snow = Plates::new("plates").choices(["None", "On the ground"]);
+            crate::root(window, cx)
+                .size_full()
+                // the pointer is in the window's corner, and on none of them
+                .pt(z(40.0))
+                .child(SwitchRow::new("switch", "Low detail map").lit(self.lit))
+                .child(SwitchRow::new("waiting", "Snow").waiting(true).lit(self.lit))
+                .child(ChoiceRow::new("choice", "Snow", snow).lit(self.lit))
+        }
+    }
+
+    #[gpui::test]
+    fn the_light_on_a_row_comes_in_with_the_row(cx: &mut gpui::TestAppContext) {
+        let mut cx = cx.add_empty_window();
+        let strength = cx.update(|window, cx| {
+            Kit::install(cx, KitOptions::default()).expect("the kit");
+            let kit = Kit::of(cx);
+            kit.frame(window);
+            // lit from its first picture on, as where "Take me there" leads
+            let key = Key::new(&ElementId::from("row"));
+            [0.0, 0.5, 1.0].map(|share| row_light_strength(&kit, key, true, false, Fade::new(share, PANEL)))
+        });
+        assert_eq!(strength, [0.0, LIGHT_HOVER / 2.0, LIGHT_HOVER]);
+    }
+
+    #[gpui::test]
+    fn a_row_the_player_was_led_to_is_lit_as_under_the_pointer(cx: &mut gpui::TestAppContext) {
+        let options = KitOptions {
+            stopped_clock: true,
+            ..KitOptions::default()
+        };
+        cx.update(|cx| Kit::install(cx, options).expect("the kit"));
+        let (rows, cx) = cx.add_window_view(|_, _| Rows { lit: false });
+        let cx = &mut cx.clone();
+        // the lights after so many ms, in per cent: of the row itself, and of its name
+        let lights = |lit: bool, ms: f64, cx: &mut gpui::VisualTestContext| {
+            rows.update(cx, |rows, cx| {
+                rows.lit = lit;
+                cx.notify();
+            });
+            cx.run_until_parked_with_frame();
+            cx.update(|window, cx| {
+                Kit::of(cx).advance(ms);
+                window.refresh();
+            });
+            cx.run_until_parked_with_frame();
+            ["switch", "choice", "waiting"].map(|id| {
+                let key = Key::new(&ElementId::from(id));
+                let mut share = |key| cx.update(|_, cx| Kit::of(cx).peek(key).expect("drawn"));
+                [share(key.part(LIGHT)), share(key)].map(|share| (share * 100.0).round() as i32)
             })
+        };
+        let (dark, full) = ([0, 0], [100, 100]);
+        assert_eq!(lights(false, 0.0, cx), [dark; 3]);
+        assert_eq!(lights(true, 80.0, cx), [full, full, dark]);
+        assert_eq!(lights(true, 1000.0, cx), [full, full, dark]);
+        assert_eq!(lights(false, 150.0, cx), [dark; 3]);
     }
 }

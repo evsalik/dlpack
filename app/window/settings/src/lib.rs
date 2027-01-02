@@ -27,6 +27,9 @@ use dlpack_model::view::{RowKey, RowsPanel};
 use dlpack_model::{Action, Effect};
 
 use row::Draw;
+/// For the window's tests.
+#[doc(hidden)]
+pub use tune::LIGHT as DRAWER_LIGHT;
 
 /// Where a click goes.
 pub type Send = Rc<dyn Fn(Action, &mut Window, &mut App)>;
@@ -36,13 +39,13 @@ pub type Send = Rc<dyn Fn(Action, &mut Window, &mut App)>;
 pub struct Drawn {
     pub element: AnyElement,
     pub height: f32,
-    /// The open picture of a setting, if there is one.
+    /// What is to be seen whole, if there is something: an open picture, or the rows that are lit.
     pub peek: Option<Peek>,
 }
 
-/// A row whose picture is open or opens now. All heights are those the panel will have once the picture is
-/// open and another one that shuts for it is gone, in px of the design from the panel's top edge: a window
-/// too low for the whole panel can move it to where both will be seen while the picture opens.
+/// A row whose picture is open or opens now, or the rows that are lit. All heights are those the panel will have
+/// once the picture is open and another one that shuts for it is gone, in px of the design from the panel's top
+/// edge: a window too low for the whole panel can move it to where both will be seen while the picture opens.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Peek {
     /// Which picture.
@@ -81,7 +84,7 @@ pub fn panel_coming(view: &RowsPanel, send: Send, at: Arrive, window: &mut Windo
     picture::one_for_another(&view.rows, &kit, draw.window, draw.cx);
     tune::one_for_another(&view.rows, &kit, draw.window, draw.cx);
     let bar = match (&view.groups, &view.parts) {
-        (Some(groups), _) => Some(mods::bar(groups, &send)),
+        (Some(groups), _) => Some(mods::bar(groups, &send, &kit, draw.window)),
         (None, Some(parts)) => Some(parts::bar(parts, &send)),
         (None, None) => None,
     };
@@ -110,7 +113,7 @@ pub fn panel_coming(view: &RowsPanel, send: Send, at: Arrive, window: &mut Windo
             draw.fade = whole;
             if let Some((height, element)) = drawn {
                 nth += 1;
-                draw.ended(height);
+                draw.ended(height, row.lit);
                 rows = rows.row(height, row::beside(element, right, down, height));
             }
             if let Some((height, element)) = draw.picture(row) {

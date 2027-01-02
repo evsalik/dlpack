@@ -17,6 +17,7 @@ pub mod pack;
 mod pc;
 pub mod previews;
 pub mod run;
+pub mod screens;
 pub mod setup;
 pub mod shortcut;
 pub mod trouble;

@@ -39,6 +39,7 @@ in your game now	сейчас в игре
 partly outdated	частично устарел
 Deadlock has updated a few of these files since. It still works.	С тех пор Deadlock обновил несколько из этих файлов. Всё ещё работает.
 {from} to {to} only	только с {from} по {to}
+Larger than your screen, {size}	Больше вашего экрана, {size}
 range::{from} to {to}	от {from} до {to}
 about {fps} FPS	≈{fps} FPS
 about {fps}	≈{fps}
@@ -56,6 +57,7 @@ no FPS gain	FPS не даёт
 {fov} is about {degrees}° wide. {about}	{fov} — это ширина около {degrees}°. {about}
 As you play now.	Как вы играете сейчас.
 As you play now, at {hz} Hz.	Как вы играете сейчас, {hz} Гц.
+Larger than your screen, {size}.	Больше вашего экрана, {size}.
 Recommended	Рекомендуемое
 In your game now	Сейчас в игре
 Click a name to write your own.	Нажмите на название, чтобы изменить его.

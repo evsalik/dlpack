@@ -69,6 +69,8 @@ class Hand:
         # how many times the window asked to be moved
         self.moves = 0
         self.held = set()
+        # when a button last went down
+        self.pressed = 0.0
 
     def sync(self):
         self.x.XSync(self.display, 0)
@@ -128,6 +130,7 @@ class Hand:
         self.sync()
 
     def press(self, which=1):
+        self.pressed = time.time()
         self.button(True, which)
 
     def let_go(self, which=1):

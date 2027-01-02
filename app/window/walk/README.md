@@ -52,6 +52,10 @@ The window notes every line of text it draws (`kit/src/boxes.rs`, on with `--tes
 - **contrast**: less than 3 to 1 against what is behind.
 - **orange**: a word, sign, switch or button in a warm colour. Orange is only for the word that warns of a value
   that is highly not recommended, and only while it does: a screen says how often (`shot(..., warns=1)`).
+- **press**: two parts that answer the pointer on the same pixel of the screen. Most answer a little beyond what is
+  drawn of them (`kit/src/areas.rs`). What lies on a row (a choice, the name of a mod) lies on it whole.
+
+The scene `pressed` shows what no picture is kept of: open sliders, a size and a name while they are typed.
 
 A fault that is known and waits for its fix stands in `allowed.txt`.
 
@@ -64,10 +68,11 @@ A fault that is known and waits for its fix stands in `allowed.txt`.
   lines of two screens. Buttons are not clicked; the walk sends the app what a click would send.
 - The keyboard: Tab, Escape, the focus ring, typing into a box, Ctrl+V.
 - Movement: the clock stands still and every picture is taken at rest. Smoothness, speed, start time.
-- The pictures of the settings (the eye on a row): they come with a published pack.
+- The pictures of the settings (the eye on a row): they come with a published pack. That nothing else answers
+  where an eye does is looked at in `program/src/presses.rs`.
 - Narrator and other screen readers.
 - A download, an update of the pack or the app, a pack arriving in the open window.
 - A screen too low for the window, so its scrolling.
 - Text the window does not draw as a line of its own kind: what is inside the number boxes of field of view and
   size, and a name while it is typed.
-- Signs, switches and plates are only compared by picture; the rules but "orange" are about text.
+- Signs, switches and plates are only compared by picture; the rules but "orange" and "press" are about text.

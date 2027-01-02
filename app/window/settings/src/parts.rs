@@ -57,7 +57,7 @@ impl Draw<'_> {
             self.fade.share *= share;
             let (height, element) = self.control(row);
             self.fade = whole;
-            self.ended(height);
+            self.ended(height, row.lit);
             column = column.row(height, crate::row::beside(element, right, down, height));
             if let Some((height, element)) = self.picture(row) {
                 column = column.row(height, element);

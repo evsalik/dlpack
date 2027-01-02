@@ -1,12 +1,13 @@
 //! A row with a few words to choose from.
 
 use dlpack_kit::gpui::{AnyElement, div, prelude::*};
-use dlpack_kit::{Choice, ChoiceRow, Key, MID, Plates, Type, coming, spot, z};
+use dlpack_kit::{Choice, ChoiceRow, Eye, Key, MID, Plates, Type, coming, spot, z};
 use dlpack_kit::{col, text, words};
 use dlpack_model::Action;
 use dlpack_model::view::{ChoiceView, OptionView, RowKey, RowView};
 
 use crate::ROW;
+use crate::picture::behind_room;
 use crate::row::{Draw, Measure, hint, id, name_room, notes, part};
 
 /// An explanation that always stands there is this far below the row's top, clear of the plate,
@@ -68,8 +69,7 @@ impl Draw<'_> {
         let mut choices: Vec<Choice> = view.options.iter().map(choice).collect();
         let id = id(&row.key);
         let ring = coming(Key::new(&id), row.coming, false, self.fade, self.cx);
-        let behind = self.behind_name(row, ring);
-        let behind_room = behind.as_ref().map_or(0.0, |(_, width)| 4.0 + width);
+        let behind_room = behind_room(row, ring.as_ref().map(|(_, width)| *width));
         let crowded = crowd(row, view, &mut choices, behind_room, &self.measure());
         let arrow = view.tune.is_some();
         let room = beside_choices(&choices, arrow, &self.measure());
@@ -90,6 +90,8 @@ impl Draw<'_> {
             });
         }
         let (name, mut hint) = self.name(row, behind_room, room);
+        let eye = self.measure()(&name, Type::NAME) + 4.0 + Eye::WIDTH;
+        let behind = self.behind_name(row, ring, Some(room - INTO - eye));
         if let Some(line) = crowded {
             // the figure that left the row is said below, and the foot keeps room for it
             self.cut.push(line.clone());
@@ -98,6 +100,7 @@ impl Draw<'_> {
         let mut choice = ChoiceRow::new(id, name, plates)
             .called(row.name.clone())
             .waiting(row.waits)
+            .lit(row.lit)
             .fade(self.fade);
         if let Some((behind, width)) = behind {
             choice = choice.after_name(behind, width);
@@ -112,12 +115,13 @@ impl Draw<'_> {
     }
 }
 
-/// What a row of choices has free beside them. They have 12 px free inside them, so a name may come closer
-/// than to a switch.
-/// `arrow`: the picked one has an arrow, the row has a drawer.
+/// So far a name may come into the first choice, whose words begin 12 px inside of it: closer than to a switch.
+const INTO: f32 = 8.0;
+
+/// What a row of choices has free beside them. `arrow`: the picked one has an arrow, the row has a drawer.
 pub fn beside_choices(choices: &[Choice], arrow: bool, width: Measure) -> f32 {
     let arrow = if arrow { Plates::ARROW_ROOM } else { 0.0 };
-    ROW - Plates::width_by(choices, width) - arrow + 8.0
+    ROW - Plates::width_by(choices, width) - arrow + INTO
 }
 
 /// A row with a number of one's own in which the name, what is behind it and the choices do not fit: the

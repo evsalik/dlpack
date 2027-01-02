@@ -113,7 +113,8 @@ simply there. `screens/lists.rs` hands it on as it is, `screens/settings.rs` as 
 What only a window can do comes from the desk as `Ask`s. The window does `Copy`, `ReadClipboard`,
 `PickFolder` and `Close` itself, and `Focus(Tab(..))`: the keyboard goes back to a panel's tab, or to the
 name in the title bar for the versions. `Cue`, `Focus`, `FocusRow` and `FocusSize` go to every screen's
-`Screen::ask` before the next picture is drawn; a screen answers true for what was its own.
+`Screen::ask` before the next picture is drawn; a screen answers true for what was its own. `Cue(Led)`, "Take
+me there", also parks the pointer (`kit.park`): the row that comes to lie under it was not pointed at.
 
 ### Keys
 

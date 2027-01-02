@@ -159,6 +159,23 @@ fn a_press_on_the_name_or_a_link_is_still_a_click(cx: &mut TestAppContext) {
     assert_eq!(*hand.said.borrow(), [Action::Flow(Act::Link(Linked::About))]);
 }
 
+/// A link is pressed a little around its words, and what it would take of the arrow beside it stays the arrow's.
+#[gpui::test]
+fn a_link_takes_nothing_from_the_button_beside_it(cx: &mut TestAppContext) {
+    let mut hand = Hand::new(ready(), cx);
+    for x in (CHECK as usize..MINIMISE as usize).step_by(3) {
+        for y in [1.0, 15.0, 34.0] {
+            hand.down(at(x, y));
+            hand.up(at(x, y));
+            assert_eq!(
+                hand.said.borrow_mut().pop(),
+                Some(Action::Flow(Act::Check)),
+                "{x} {y}"
+            );
+        }
+    }
+}
+
 #[gpui::test]
 fn a_button_of_the_bar_never_moves_the_window(cx: &mut TestAppContext) {
     let mut hand = Hand::new(latest(), cx);

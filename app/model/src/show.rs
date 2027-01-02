@@ -5,6 +5,7 @@ use crate::flow::say::kinds;
 use crate::model::Model;
 use crate::pack::{Group, Mod, Opt, Pack, Rec, Setting, Topic};
 use crate::picks::Picks;
+use crate::rules::number;
 use crate::setup::Skin;
 use crate::val::Val;
 use crate::view::{
@@ -399,13 +400,53 @@ impl Model {
         }
     }
 
+    /// The largest screen, as "2560×1440", where a picture of this size fits none of them. None where one can
+    /// show it, and while the screens are not known.
+    fn too_large(&self, width: f64, height: f64) -> Option<String> {
+        let screens = &self.ui.screens;
+        let shows = |&(w, h): &(u32, u32)| f64::from(w) >= width && f64::from(h) >= height;
+        if screens.iter().any(shows) {
+            return None;
+        }
+        let points = |&&(w, h): &&(u32, u32)| u64::from(w) * u64::from(h);
+        let (width, height) = screens.iter().max_by_key(points)?;
+        Some(format!("{width}×{height}"))
+    }
+
+    /// What stands beside the boxes of a custom size that no screen can show. Not beside a refusal.
+    fn larger(&self) -> Option<String> {
+        if self.ui.refused.as_deref() == Some("res") || !self.s.is("res", "custom") {
+            return None;
+        }
+        let side = |key| {
+            let n = number(&self.s.get(key).map_or(String::new(), Val::to_string));
+            (SIZE.0..=SIZE.1).contains(&n).then_some(n)
+        };
+        let screen = self.too_large(side("cw")?, side("ch")?)?;
+        Some(tf!("Larger than your screen, {size}", size = screen))
+    }
+
+    /// The foot's line on keeping the size the game has now.
+    fn keep_hint(&self) -> String {
+        let text = match self.s.hz {
+            0 => t("As you play now.").to_string(),
+            hz => tf!("As you play now, at {hz} Hz.", hz = hz),
+        };
+        let now = self.s.now.split_once('×');
+        let screen = now.and_then(|(w, h)| self.too_large(w.parse().ok()?, h.parse().ok()?));
+        match screen {
+            Some(screen) => format!(
+                "{text} {}",
+                tf!("Larger than your screen, {size}.", size = screen)
+            ),
+            None => text,
+        }
+    }
+
     fn option_hint(&self, d: &Setting, o: &Opt, recommended: bool, here: Option<&str>) -> Hint {
         let keep = d.id == "res" && o.id.is("keep");
         let text = if keep {
-            match self.s.hz {
-                0 => t("As you play now.").to_string(),
-                hz => tf!("As you play now, at {hz} Hz.", hz = hz),
-            }
+            self.keep_hint()
         } else if d.hides() {
             capital(t(&o.tip))
         } else {
@@ -586,6 +627,7 @@ impl Model {
                     width: s.get("cw").map_or(String::new(), Val::to_string),
                     height: s.get("ch").map_or(String::new(), Val::to_string),
                     refused: (ui.refused.as_deref() == Some("res")).then(|| limits(SIZE)),
+                    larger: self.larger(),
                 }),
             }),
             Kind::Fov => Control::Choice(self.fov_choices(d, here)),
@@ -634,6 +676,7 @@ impl Model {
             sides: self.sides(&RowKey::Setting(d.id.clone())),
             places: self.places(&RowKey::Setting(d.id.clone())),
             rename: None,
+            lit: false,
         }
     }
 
@@ -702,6 +745,7 @@ impl Model {
             sides: self.sides(&RowKey::Mod(m.name.clone())),
             places: self.places(&RowKey::Mod(m.name.clone())),
             rename: None,
+            lit: false,
         }
     }
 
@@ -746,6 +790,7 @@ impl Model {
                 ..Hint::default()
             },
             rename: Some(self.ui.naming.as_ref() == Some(&k.name)),
+            lit: false,
             ..plain_row(
                 RowKey::Skin(k.name.clone()),
                 k.shown(),
@@ -878,6 +923,9 @@ impl Model {
                     add(id, Kind::Switch, &mut rows, &mut told);
                 }
             }
+        }
+        for row in &mut rows {
+            row.lit = ui.lit.contains(&row.key);
         }
         (rows, told)
     }
@@ -1115,6 +1163,7 @@ fn plain_row(key: RowKey, name: &str, control: Control) -> RowView {
         sides: None,
         places: None,
         rename: None,
+        lit: false,
     }
 }
 

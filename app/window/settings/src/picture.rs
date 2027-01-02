@@ -62,6 +62,15 @@ fn pixels(large: f64, window: &Window) -> Pixels {
     )
 }
 
+/// What the eye of a row and something `other` wide behind it take of the name's line, with the 4 px before them.
+pub fn behind_room(row: &RowView, other: Option<f32>) -> f32 {
+    let wide = match drawn_eye(row) {
+        Some(_) => Some(behind_width(row.waits, other.unwrap_or(0.0))),
+        None => other,
+    };
+    wide.map_or(0.0, |wide| 4.0 + wide)
+}
+
 /// How wide the eye of a row and something `other` wide behind it are together.
 pub fn behind_width(waits: bool, other: f32) -> f32 {
     let eye = if waits { Eye::WIDTH - NO_PLATE } else { Eye::WIDTH };
@@ -98,13 +107,17 @@ pub fn escape(rows: &[RowView], send: &Send, window: &mut Window, cx: &mut App) 
 }
 
 impl Draw<'_> {
-    /// What stands right behind the name of a row: its eye, then `other`.
+    /// What stands right behind the name of a row: its eye, then `other`. `free` is left behind the eye's plate
+    /// before a choice begins; in a row that is a switch nothing else is pressed.
     pub fn behind_name(
         &mut self,
         row: &RowView,
         other: Option<(AnyElement, f32)>,
+        free: Option<f32>,
     ) -> Option<(AnyElement, f32)> {
-        let Some(eye) = self.eye(row) else { return other };
+        let Some(eye) = self.eye(row, free) else {
+            return other;
+        };
         let at = |left: f32| div().absolute().left(z(left)).top(z(0.0));
         let both = div().relative().h(z(32.0));
         let width = behind_width(row.waits, other.as_ref().map_or(0.0, |(_, wide)| *wide));
@@ -116,7 +129,7 @@ impl Draw<'_> {
         Some((both.into_any_element(), width))
     }
 
-    fn eye(&mut self, row: &RowView) -> Option<Eye> {
+    fn eye(&mut self, row: &RowView, free: Option<f32>) -> Option<Eye> {
         let id = eye_id(&row.key);
         // asked for without an eye too: one that comes while its row is there fades in
         let there = if row.eye.is_some() { 1.0 } else { 0.0 };
@@ -130,6 +143,7 @@ impl Draw<'_> {
         let eye = Eye::new(id, tf!("See {name} in the game", name = row.name))
             .open(open)
             .waiting(row.waits)
+            .free(free)
             .fade(fade)
             .on_press(move |window, cx| send(Action::Peek(key.clone()), window, cx));
         Some(eye)

@@ -387,9 +387,9 @@ fn the_custom_size() {
     m.apply(Action::SizeDone(Side::Width));
     m.apply(Action::Size {
         side: Side::Height,
-        text: "10x24px99".into(),
+        text: "10a24b99".into(),
     });
-    assert_eq!(m.s.get("ch"), Some(&"10249".into()), "digits only, five at most");
+    assert_eq!(m.s.get("ch"), Some(&"102499".into()), "digits only, none cut off");
     m.apply(Action::Size {
         side: Side::Height,
         text: "1024".into(),

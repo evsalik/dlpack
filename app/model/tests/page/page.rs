@@ -976,6 +976,7 @@ impl Page {
                 Effect::Seen => Ask::Seen,
                 Effect::Close => Ask::Close,
                 Effect::Changed
+                | Effect::Screens
                 | Effect::FocusRow(_)
                 | Effect::FocusSize
                 | Effect::After { .. }

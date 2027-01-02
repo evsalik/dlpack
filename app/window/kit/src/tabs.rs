@@ -3,13 +3,17 @@
 
 use std::rc::Rc;
 
-use gpui::{App, ElementId, IntoElement, RenderOnce, Role, SharedString, Window, deferred, div, prelude::*};
+use gpui::{
+    App, ClickEvent, ElementId, IntoElement, MouseButton, RenderOnce, Role, SharedString, Window, deferred,
+    div, prelude::*,
+};
 
+use crate::areas::shared;
 use crate::motion::{Bez, DOT_MS, DOT_SMALL};
 use crate::paint::painted;
 use crate::reader::Reader;
 use crate::root::{Touch, ring, stop};
-use crate::scale::{Place, z};
+use crate::scale::{Place, dots, z};
 use crate::state::{Key, Kit};
 use crate::text::{Type, text};
 use crate::theme::{ACCENT_INK, FILL, INK, MID, col, mix};
@@ -17,6 +21,8 @@ use crate::theme::{ACCENT_INK, FILL, INK, MID, col, mix};
 const LINE: u64 = 0x7a01;
 const OPEN: u64 = 0x7a02;
 const DOT: u64 = 0x7a03;
+/// How far beside its name a tab answers, where no other tab is nearer.
+const BESIDE: f32 = 16.0;
 
 /// The dot behind a tab's name.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
@@ -73,7 +79,7 @@ type Pick = Rc<dyn Fn(&usize, &mut Window, &mut App)>;
 /// A row of tabs with its sliding line.
 ///
 /// Thick: the main tabs. 48 high, names in the heavier face 26 apart, a 2 px line at the foot. Each is a
-/// button that opens and shuts its panel, and a stop for the Tab key.
+/// button that opens and shuts its panel, and a stop for the Tab key. Two of them share the room between them.
 /// Thin: the groups under them. 38 high, plain names 22 apart, a 1 px line. One of them is always open: they
 /// are one stop, and the arrow keys go round them.
 #[derive(IntoElement)]
@@ -84,6 +90,7 @@ pub struct Tabs {
     tabs: Vec<Tab>,
     open: Option<usize>,
     spread: Option<f32>,
+    within: Option<f32>,
     rule: Option<(f32, f32)>,
     on_pick: Option<Pick>,
 }
@@ -101,6 +108,7 @@ impl Tabs {
             tabs: Vec::new(),
             open: None,
             spread: None,
+            within: None,
             rule: None,
             on_pick: None,
         }
@@ -145,25 +153,31 @@ impl Tabs {
         self.spread = Some(width);
         self
     }
+    /// Something else that is pressed stands behind them: where the names would go beyond this width, they stand a
+    /// little closer together.
+    pub fn within(mut self, width: f32) -> Self {
+        self.within = Some(width);
+        self
+    }
     /// A grey line under all tabs, from `left` (px from the first tab's left, may be negative)
     /// and `width` long: the thin tabs' line from edge to edge of the window.
     pub fn rule(mut self, left: f32, width: f32) -> Self {
         self.rule = Some((left, width));
         self
     }
-    /// Called with the number of the tab that was pressed. Also for the open one: the main
-    /// tabs shut their panel on a second press.
+    /// Called with the number of the tab when the mouse button goes down on it. Also for the open one: the main
+    /// tabs shut their panel on a second press, but not on the second one of a double click.
     pub fn on_pick(mut self, f: impl Fn(&usize, &mut Window, &mut App) + 'static) -> Self {
         self.on_pick = Some(Rc::new(f));
         self
     }
 }
 
-/// How far apart tabs of these widths stand in a line `spread` wide: `gap`, or a little less where they would not
+/// How far apart tabs of these widths stand in a line `wide` px wide: `gap`, or a little less where they would not
 /// all fit.
-pub fn gap_in(spread: f32, widths: &[f32], gap: f32) -> f32 {
+pub fn gap_in(wide: f32, widths: &[f32], gap: f32) -> f32 {
     let between = widths.len().saturating_sub(1).max(1) as f32;
-    let free = (spread - widths.iter().sum::<f32>()) / between;
+    let free = (wide - widths.iter().sum::<f32>()) / between;
     gap.min(free.max(0.0))
 }
 
@@ -178,7 +192,8 @@ impl RenderOnce for Tabs {
             (Type::BODY, 22.0, Self::THIN_HEIGHT, 1.0, 8.0, 9.0)
         };
         let widths: Vec<f32> = self.tabs.iter().map(|t| kit.width(window, &t.name, ty)).collect();
-        let gap = self.spread.map_or(gap, |spread| gap_in(spread, &widths, gap));
+        let wide = self.spread.or(self.within);
+        let gap = wide.map_or(gap, |wide| gap_in(wide, &widths, gap));
         let mut lefts = Vec::with_capacity(widths.len());
         let mut x = 0.0;
         for w in &widths {
@@ -190,6 +205,8 @@ impl RenderOnce for Tabs {
             *last = (spread - widths[widths.len() - 1]).max(*last);
             total = spread.max(total);
         }
+        let parts: Vec<(f32, f32)> = lefts.iter().copied().zip(widths.iter().copied()).collect();
+        let areas = shared(&parts, BESIDE);
 
         // the line: on whole px under the open tab; without an open tab it is not there
         let open = self.open.filter(|o| *o < widths.len());
@@ -229,16 +246,23 @@ impl RenderOnce for Tabs {
             let focus = stop(k, window, cx);
             // of the thin ones Tab only comes to the open one
             let walked_to = !kit.is_still() && (thick || open.map_or(i == 0, |open| open == i));
+            let (from, to) = areas[i];
             let mut one = div()
                 .id(("tab", i))
                 .role(if thick { Role::Button } else { Role::Tab })
                 .aria_label(tab.name.clone())
                 .absolute()
+                .left(dots(from))
+                .top(z(0.0))
+                .w(dots(to - from))
+                .h(z(height))
+                .track_focus(&focus.handle.clone().tab_stop(walked_to));
+            let mut drawn = div()
+                .absolute()
                 .left(z(lefts[i]))
                 .top(z(0.0))
                 .w(z(widths[i]))
                 .h(z(height))
-                .track_focus(&focus.handle.clone().tab_stop(walked_to))
                 .child(
                     text(tab.name.clone(), ty, colour)
                         .absolute()
@@ -260,7 +284,7 @@ impl RenderOnce for Tabs {
                 let mut colour = mix(col(INK), col(ACCENT_INK), accent);
                 colour.a = there;
                 let (cx0, cy0) = (widths[i] + 4.0 + 2.5, dot_top + 2.5);
-                one = one.child(painted(move |b| {
+                drawn = drawn.child(painted(move |b| {
                     b.rounded(
                         cx0 - size / 2.0,
                         cy0 - size / 2.0,
@@ -274,12 +298,12 @@ impl RenderOnce for Tabs {
             if focus.ring {
                 // a group's ring stands closer, so that it stays clear of the line above it
                 let around = ring(6.0, if thick { 3.0 } else { 1.0 });
-                one = if thick {
+                drawn = if thick {
                     // a main tab's ring reaches into the panel under the tabs, which is painted after
                     // them: the ring is painted last, and the Tab key goes on in the same order
-                    one.child(deferred(around))
+                    drawn.child(deferred(around))
                 } else {
-                    one.child(around)
+                    drawn.child(around)
                 };
             }
             if let Some(tip) = &tab.tip {
@@ -302,12 +326,26 @@ impl RenderOnce for Tabs {
                     .aria_position_in_set(i + 1)
                     .pressed_by_reader(press)
             };
-            let on_pick = self.on_pick.clone();
-            one = one.cursor_pointer().touch(k, cx).on_click(move |_, window, cx| {
-                if let Some(f) = &on_pick {
-                    f(&i, window, cx);
-                }
-            });
+            // a tab only shows something else, so it answers when the mouse button goes down. Who double clicks by
+            // habit has opened it with the first press
+            let (on_press, on_key) = (self.on_pick.clone(), self.on_pick.clone());
+            one = one
+                .cursor_pointer()
+                .touch(k, cx)
+                .on_mouse_down(MouseButton::Left, move |ev, window, cx| {
+                    if ev.click_count != 2
+                        && let Some(f) = &on_press
+                    {
+                        f(&i, window, cx);
+                    }
+                })
+                .on_click(move |ev, window, cx| {
+                    if matches!(ev, ClickEvent::Keyboard(_))
+                        && let Some(f) = &on_key
+                    {
+                        f(&i, window, cx);
+                    }
+                });
             if !thick {
                 let on_pick = self.on_pick.clone();
                 one = one.on_key_down(move |ev, window, cx| {
@@ -328,7 +366,7 @@ impl RenderOnce for Tabs {
                     }
                 });
             }
-            row = row.child(one);
+            row = row.child(drawn).child(one);
         }
         row
     }

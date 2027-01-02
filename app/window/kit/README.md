@@ -45,7 +45,7 @@ fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoEl
 }
 ```
 
-Seven rules, and the reasons for them:
+Eight rules, and the reasons for them:
 
 1. **Say what is true now.** No part is told to "animate". A screen passes its state (`.on(true)`,
    `.picked(2)`, `.open(Some(1))`) every time it draws, and the kit moves from where the part is to where it
@@ -66,6 +66,13 @@ Seven rules, and the reasons for them:
 7. **Every part on the screen is drawn in every picture**, so no part of the window may be a cached view. The
    kit forgets what was not drawn in the last picture: a row that comes back is in its place at once, and
    nothing stays lit that the pointer never left.
+8. **A part is pressed a little beyond what is drawn of it, and no pixel belongs to two** (`src/areas.rs`), so
+   that a player need not aim: two tabs share the gap between them, a tab takes 16 px beside it at most; a choice
+   takes the height of its row; a row goes as far as its light; a slider as high as its row and 8 px past its
+   ends; a button 4 px beside its plate and 8 px over and under it. What a part can't know of its neighbour the
+   screen tells it: a button in a text with buttons on two lines takes `.among(top, &tops)`, tabs with a button
+   behind them `.within(width)`, an eye before choices `.free(px)`. Two parts on one pixel are looked for by the
+   screen walk (`../walk`) and, with every drawer and picture open, in `../program/src/presses.rs`.
 
 Handlers have the shape `Fn(&T, &mut Window, &mut App)`, so `cx.listener(|this, value, window, cx| ..)` fits
 all of them.
@@ -110,7 +117,7 @@ all of them.
 
 | Name | What it is | Size in the design |
 |---|---|---|
-| `SwitchRow::new(id, name)` | A row that is a switch: `.on()`, `.gain()`, `.note()`, `.after_name()`, `.explanation(lines, opened)`, `.hint()`, `.waiting()`, `.fade()`, `.on_flip()` | 504 x 42 |
+| `SwitchRow::new(id, name)` | A row that is a switch: `.on()`, `.gain()`, `.note()`, `.after_name()`, `.explanation(lines, opened)`, `.hint()`, `.waiting()`, `.fade()`, `.on_flip()`. `.lit(true)`, as in a `ChoiceRow`: lit as under the pointer, for a moment, when the player was led to it | 504 x 42 |
 | `SwitchRow` with `.half()` | Two beside one another, `HALF_GAP` apart; notes go under the name | 236 x 48 |
 | `Switch::new(key)` | The switch alone | 34 x 20 |
 | `Note::plain(..)`, `Note::strong(..)` | "partly outdated", "New"; `.hint()` for a foot line of its own |  |
@@ -121,12 +128,12 @@ all of them.
 | `SliderRow::new(id, name, slider)` | A name with a slider at the right: `.value("75%")` or `.end(element, width)` behind it, `.note()`, `.after_name()`, `.hint()` | 504 x 42 |
 | `NumberBox::new(id, text)` | A box one types into. `.width()`, `.escape_reverts()`, `NumberBox::type_into(&id, text, window, cx)`. It shows `text` until it is typed in, then what is typed: `.on_type()` with all of it at every change, `.on_done()` when it is left or Enter is pressed and it is another text. `.hint()`. To put the cursor into it: `kit.focus_handle(Key::new(&id), cx).focus(window, cx)`, which selects everything | 56 x 32 |
 | `NumberPair::new(first, second)` | Two boxes as one field, "1920 × 1080" | `NumberPair::width(window, cx)` x 32 |
-| `Eye::new(id, label)` | The eye behind a row's name, for `.after_name(eye, Eye::WIDTH)`: `.open()`, `.waiting()`, `.on_press()`. It keeps its press to itself, the row does not flip. `label` is for screen readers | 32 x 28, pressed on 44 x 42 |
-| `Tabs::thick(id)` | The main tabs, 2 px line: `.tab()`, `.open()`, `.spread()`, `.on_pick()` | 48 high |
-| `Tabs::thin(id)` | The groups under them, 1 px line, `.rule(left, width)` for the grey line. One Tab stop, arrows go round | 38 high |
+| `Eye::new(id, label)` | The eye behind a row's name, for `.after_name(eye, Eye::WIDTH)`: `.open()`, `.waiting()`, `.free(px)` before choices, `.on_press()`. It keeps its press to itself, the row does not flip. `label` is for screen readers | 32 x 28, pressed on 44 x 42 |
+| `Tabs::thick(id)` | The main tabs, 2 px line: `.tab()`, `.open()`, `.spread()`, `.on_pick()`. Both kinds of tabs answer when the mouse button goes down, and not to the second press of a double click. Everything else answers when it is let go | 48 high |
+| `Tabs::thin(id)` | The groups under them, 1 px line, `.rule(left, width)` for the grey line, `.within(width)` where a button stands behind them. One Tab stop, arrows go round | 38 high |
 | `Tabs::key(id, nth)` | The key of one tab, for `kit.focus_handle(..)`: the keyboard comes back to a tab |  |
 | `Tab::new(name).dot(Dot::New).tip("..")`, `Dot::{None, Ink, New}` | A tab, its dot, its tooltip |  |
-| `Link::new(id, words)` | **A button** on one line: `.ty()`, `.lit()`, `.coming()` for a number in it that counts on, `.hint()`, `.on_click()`, and `.look(Look)`: `Look::Does(sign)` is a plate that does something, `Look::Goes` words with `>` that lead somewhere, `Look::Unfolds` words with `v` that unfold something (`^` while `.opens(Some(true))`). `Sign::{Copy, Paste, Folder, Undo, Bin}` only on those five things. `.on_base()` under the heading and in the title bar, `.off(true)` greyed, `.min_width()` the room of the words, `.middle()` words in the middle of a wider plate. It takes its words and `Look::extra()` in the layout and one line of height; the plate reaches over the lines above and below. Places that break lines add `extra()` and measure with `Link::words_type` | words + 20 / 38 / 12 / 16 x its line |
+| `Link::new(id, words)` | **A button** on one line: `.ty()`, `.lit()`, `.among()` other buttons of its text, `.coming()` for a number in it that counts on, `.hint()`, `.on_click()`, and `.look(Look)`: `Look::Does(sign)` is a plate that does something, `Look::Goes` words with `>` that lead somewhere, `Look::Unfolds` words with `v` that unfold something (`^` while `.opens(Some(true))`). `Sign::{Copy, Paste, Folder, Undo, Bin}` only on those five things. `.on_base()` under the heading and in the title bar, `.off(true)` greyed, `.min_width()` the room of the words, `.middle()` words in the middle of a wider plate. It takes its words and `Look::extra()` in the layout and one line of height; the plate reaches over the lines above and below. Places that break lines add `extra()` and measure with `Link::words_type` | words + 20 / 38 / 12 / 16 x its line |
 | `FootLine::new(room)` | The line under the rows: the hint of what is pointed at, else the key of the marks (`.key(Mark::Bar, "Recommended")`, or `.keys(marks, ..)` for several with one meaning) | `FootLine::room(..)` |
 | `Mark::{Bar, Dot, Box, Ball}`, `mark(mark, fade)` | The small signs the foot line explains |  |
 | `GentlePanel::new(id, height)` | **Something that opens and shuts gently**: `.open()`, `.behind()`, `.content(\|reveal\| ..)`; `GentlePanel::room(..)`, `::growth(..)` | its height when open |
@@ -157,7 +164,10 @@ screen has to add:
 | Name | What |
 |---|---|
 | `Touch::touch(key, cx)`, `.touch_with_hint(key, hint, cx)` | Makes an element report pointer over and pressed |
+| `Touch::touch_alone(key, hint, cx)` | The same for a part that lies on another one (a button in a row): what is under it does not hear the press. Never stop the press yourself after `touch`: the part itself would not hear it either |
 | `kit.hovered(key)`, `kit.pressed(key)` | Ask for them |
+| `kit.park(window)` | Another page was put under the pointer: until it moves or is pressed it points at nothing, or a row would light up that the player did not point at |
+| `dots(around(px))` | How far around it such a part is pressed: whole pixels of the screen, which two neighbours never share |
 | `press_share(&kit, key)` | **Press to 97 %**: 0 to 1, for `Brush::pressed_box` and `Type::pressed` |
 | `stop(key, window, cx)` -> `Stop { handle, ring }`, `ring(radius, gap)` | A Tab stop, and the focus ring when it should show |
 | `rings_watched(inside)`, `kit.ring_drawn()` | For the part of a window that scrolls: which stop inside had the ring in the last picture, and where in the window |

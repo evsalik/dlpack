@@ -214,6 +214,9 @@ pub struct RowView {
     /// The name of an own mod can be typed over. True while it is a box.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rename: Option<bool>,
+    /// "Take me there" has just led to this row: for a moment it is lit as if the pointer were on it.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub lit: bool,
 }
 
 /// The two halves of a row's picture: left what is in the game now, right the choice.
@@ -412,6 +415,9 @@ pub struct SizeView {
     pub height: String,
     /// "480 to 16384 only", after a typed number was refused.
     pub refused: Option<String>,
+    /// "Larger than your screen, 2560×1440": the size fits no screen of this PC. Never beside `refused`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub larger: Option<String>,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Default)]

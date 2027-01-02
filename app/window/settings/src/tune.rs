@@ -26,7 +26,8 @@ const LIT: u32 = 0x2c2c2c;
 const TOP: f32 = 9.0;
 const BOX_TOP: f32 = 5.0;
 const REFUSED_TOP: f32 = 40.0;
-const LIGHT: u64 = 0x5e03;
+/// The light a row has in common with its drawer, as a part of the row's key.
+pub const LIGHT: u64 = 0x5e03;
 
 /// The drawer of one row in this picture.
 pub(crate) struct Drawer {
@@ -221,7 +222,7 @@ impl Draw<'_> {
         let height = whole + room;
         let key = Key::new(&id(&row.key));
         let there = open || room > 0.0;
-        let pointed = self.kit.hovered(key) && !self.kit.rolling();
+        let pointed = (self.kit.hovered(key) || row.lit) && !self.kit.rolling();
         let strength = self
             .kit
             .fade(key.part(LIGHT), if there || pointed { 1.0 } else { 0.0 });

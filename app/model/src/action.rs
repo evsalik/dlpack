@@ -67,9 +67,11 @@ pub enum Action {
     Fov(f64),
     /// The field of view as typed, when the box is left or Enter is pressed. Outside 1.6 to 3 it is refused.
     FovTyped(String),
-    /// A box of the custom size while it is typed in: digits only, five at most.
+    /// A box of the custom size while it is typed in: its number, of a whole size ("1440x1080") its own.
     Size { side: Side, text: String },
-    /// That box is left or Enter is pressed. Outside 480 to 16384 it gets the game's size back.
+    /// That box is left or Enter is pressed. A whole size then fills both boxes. What is none, or outside 480 to
+    /// 16384, is refused, and the box gets the game's size back. A tab and Escape act before a box says that it was
+    /// left: they read it themselves.
     SizeDone(Side),
 
     // ---- the states ----
@@ -184,6 +186,9 @@ pub enum Effect {
     Details { what: crate::flow::Copied, said: String },
     /// Read the clipboard. `Act::Paste` comes back.
     ReadClipboard,
+    /// Ask which screens this PC has: once, when Graphics opens for the first time, so that the start is not
+    /// any slower. `Act::Screens` comes back.
+    Screens,
     /// Hand this action to the model again after so many ms.
     After { ms: u32, act: Box<crate::flow::Act> },
     /// Something comes into view with a movement of its own. Nothing depends on it.
@@ -215,6 +220,8 @@ pub enum Cue {
     Swapped,
     /// The finished screen is there: its figure counts up, its bars run out one after another.
     Finished,
+    /// "Take me there" has led to another tab: what lies under the pointer now is not what the player pointed at.
+    Led,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq)]

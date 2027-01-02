@@ -73,7 +73,7 @@ impl Cues {
             Cue::Sub => self.sub += 1,
             Cue::Finished => self.finished += 1,
             // the title bar's and the lists'
-            Cue::Version | Cue::Swapped => {}
+            Cue::Version | Cue::Swapped | Cue::Led => {}
         }
     }
 }
@@ -482,6 +482,12 @@ impl RenderOnce for Head {
             window,
             cx,
         );
+        let top = |i: usize| i as f32 * ty.line + at.down[i];
+        let has_link = |line: &Vec<Run>| line.iter().any(|run| matches!(at.parts[run.part], Part::Link(_)));
+        let tops: Vec<f32> = (0..at.sub.len())
+            .filter(|i| has_link(&at.sub[*i]))
+            .map(top)
+            .collect();
         for (i, line) in at.sub.iter().enumerate() {
             for run in line {
                 // a sentence is read out where it begins, in one go, also when it goes on in the next line
@@ -492,7 +498,7 @@ impl RenderOnce for Head {
                     head = head.child(over(place, size, whole));
                 }
                 let words: SharedString = run.text.clone().into();
-                let (x, y) = (PAD + run.x, under_now + i as f32 * ty.line + at.down[i]);
+                let (x, y) = (PAD + run.x, under_now + top(i));
                 let Part::Link(link) = &at.parts[run.part] else {
                     head = head.child(spot(x, y, text(words, ty, plain)));
                     continue;
@@ -503,6 +509,7 @@ impl RenderOnce for Head {
                     .look(look)
                     .on_base()
                     .ty(ty)
+                    .among(top(i), &tops)
                     .lit(link.expanded == Some(true))
                     .opens(link.expanded)
                     .fade(fade);

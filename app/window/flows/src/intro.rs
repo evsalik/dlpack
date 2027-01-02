@@ -7,8 +7,8 @@ use dlpack_kit::gpui::{
     prelude::*,
 };
 use dlpack_kit::{
-    ARCHIVO_600, Column, FILL, INK, Key, Kit, MID, PANEL, Place, Reader, Switch, Touch, Type, WHITE, col,
-    ring, row_light, row_light_strength, said, stop, tall, text, words, z,
+    ARCHIVO_600, Column, FILL, Fade, INK, Key, Kit, MID, PANEL, Place, Reader, Switch, Touch, Type, WHITE,
+    col, ring, row_light, row_light_strength, said, stop, tall, text, words, z,
 };
 use dlpack_model::Action;
 use dlpack_model::flow::intro::{CleanView, IntroView};
@@ -193,7 +193,7 @@ fn switch_row(
     let focus = stop(key, window, cx);
     let hovered = kit.hovered(key);
     let pressed = kit.pressed(key);
-    let light = row_light_strength(&kit, key, hovered, pressed);
+    let light = row_light_strength(&kit, key, hovered, pressed, Fade::none());
     let line = |y: f32| {
         div()
             .absolute()

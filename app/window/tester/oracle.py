@@ -39,6 +39,10 @@ def leading_number(text):
     return float(found[1]) if found else math.nan
 
 
+# one number with marks between its thousands: "6 000", "6,000", "6.000"
+THOUSANDS = re.compile("[0-9]{1,3}(?:[ \u00a0\u202f,.'][0-9]{3})+")
+
+
 def decimals(*numbers):
     return next((d for d in range(5) if all(abs(n * 10 ** d - round(n * 10 ** d)) < 1e-6 for n in numbers)), 4)
 
@@ -137,13 +141,17 @@ def typed(id_, text, before, shown, rows):
     nothing is said either way."""
     if text.strip() == '' or text.strip() == shown:
         return before, None
+    row = None if id_ == 'fov' else rows[id_]
+    low, high = FOV if id_ == 'fov' else (row.low, row.high)
     n = leading_number(text.strip())
+    # read as thousands only where the text as it is gives nothing the box can take
+    if not low <= n <= high and THOUSANDS.fullmatch(text.strip()):
+        n = float(re.sub('[^0-9]', '', text))
+    if not low <= n <= high:
+        return before, True
     if id_ == 'fov':
         # to the step of its slider, as every box does
-        return (two_decimals(n), False) if FOV[0] <= n <= FOV[1] else (before, True)
-    row = rows[id_]
-    if not row.low <= n <= row.high:
-        return before, True
+        return two_decimals(n), False
     if id_ == 'voice':
         return int(row.nearest(n)), False
     return row.value(row.nearest(n)), False

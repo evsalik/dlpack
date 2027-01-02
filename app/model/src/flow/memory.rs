@@ -13,7 +13,7 @@ use crate::model::Model;
 use crate::pack::{Group, Pack, Setting, Topic};
 use crate::picks::Picks;
 use crate::val::Val;
-use crate::view::{GraphicsPart, Panel};
+use crate::view::{GraphicsPart, Panel, RowKey};
 use dlpack_words::{t, tf};
 pub use paste::{Given, Pasted, Swap};
 pub(crate) use paste::{copy_setup, leave, mine_back, offered, pasted, use_setup};
@@ -465,6 +465,8 @@ pub(crate) struct There {
     pub row: Option<String>,
     /// The part of Graphics its row is in.
     pub part: Option<GraphicsPart>,
+    /// The rows of everything that is changed there.
+    pub changed: Vec<RowKey>,
 }
 
 /// The way to the nth category. None: nothing is changed there.
@@ -489,11 +491,13 @@ pub(crate) fn there(model: &Model, n: u16) -> Option<There> {
         Target::Row(id) => model.part_of(id),
         _ => GraphicsPart::Main,
     });
+    let changed = here(model, &now, at).flat_map(|c| c.target.rows()).collect();
     Some(There {
         panel,
         group,
         row,
         part,
+        changed,
     })
 }
 
@@ -538,6 +542,16 @@ enum Target {
     Mod(String, bool),
     /// Own mods switched other than recommended: those that go to the backup, one or all of one kind, or one kept.
     Skins(Vec<String>),
+}
+
+impl Target {
+    fn rows(&self) -> Vec<RowKey> {
+        match self {
+            Target::Row(id) => vec![RowKey::Setting(id.clone())],
+            Target::Mod(name, _) => vec![RowKey::Mod(name.clone())],
+            Target::Skins(keys) => keys.iter().cloned().map(RowKey::Skin).collect(),
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq)]

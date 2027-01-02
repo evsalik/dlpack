@@ -76,6 +76,9 @@ impl Desk {
                     ..Cleaned::default()
                 }))
             }),
+            Effect::Screens => self.queue(|_, post| {
+                post.act(Act::Screens(dlpack_shell::screens::screens()));
+            }),
             Effect::SteamCheck => self.queue(|engine, post| {
                 post.act(Act::SteamChecked(engine.steam_check().err().unwrap_or_default()));
             }),

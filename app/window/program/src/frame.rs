@@ -926,8 +926,10 @@ impl Render for Frame {
             album.frame(window, cx);
         }
         for ask in std::mem::take(&mut self.asks) {
-            if let Ask::Focus(Focus::Tab(panel)) = ask {
-                self.focus_tab(panel, window, cx);
+            match ask {
+                Ask::Focus(Focus::Tab(panel)) => self.focus_tab(panel, window, cx),
+                Ask::Cue(Cue::Led) => kit.park(window),
+                _ => {}
             }
             self.screens.ask(&ask, window, cx);
         }

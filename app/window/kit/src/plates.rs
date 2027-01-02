@@ -8,14 +8,15 @@ use gpui::{
     prelude::*,
 };
 
+use crate::areas::shared;
 use crate::link::{Posed, press_share};
 use crate::paint::painted;
 use crate::reader::{Reader, said, words};
 use crate::root::{Touch, ring, stop};
-use crate::scale::{Place, screen, z, zoom};
+use crate::scale::{Place, dots, screen, z, zoom};
 use crate::signs;
 use crate::state::{Key, Kit};
-use crate::switch::{Note, explanation, note_words, pointed_note, row_light, row_light_strength};
+use crate::switch::{Note, explanation, note_words, pointed_note, row_area, row_light, row_light_strength};
 use crate::text::{Type, text};
 use crate::theme::{ACCENT_INK, FILL, Fade, GREY, INK, LINE, MID, PLATE_DOWN, WHITE, col, mix, thinned};
 
@@ -27,6 +28,10 @@ const TURN: u64 = 0x9106;
 /// Between a picked choice's words and its arrow, and the arrow's box.
 const ARROW_GAP: f32 = 7.0;
 const ARROW: (f32, f32) = (10.0, 6.0);
+/// Between two choices.
+const BETWEEN: f32 = 2.0;
+/// Over and under the choices in their row.
+const PLATES_TOP: f32 = 5.0;
 /// The first of the choices' own keys.
 const CHOICES: u64 = 16;
 
@@ -116,6 +121,8 @@ pub struct Plates {
     on_tune: Option<Pick>,
     tuning: bool,
     posed: Option<Posed>,
+    /// How far over and under them they answer: to the edges of the row they stand in.
+    row: f32,
 }
 
 impl Plates {
@@ -137,6 +144,7 @@ impl Plates {
             on_pick: None,
             on_tune: None,
             tuning: false,
+            row: 0.0,
             posed: None,
         }
     }
@@ -232,7 +240,7 @@ impl Plates {
     /// The same, with `width` to say how wide one line of words is: for tests, which have no window.
     pub fn width_by(choices: &[Choice], width: &dyn Fn(&str, Type) -> f32) -> f32 {
         let widths: f32 = choices.iter().map(|c| choice_width(c, width)).sum();
-        widths + 2.0 * choices.len().saturating_sub(1) as f32
+        widths + BETWEEN * choices.len().saturating_sub(1) as f32
     }
 }
 
@@ -327,9 +335,11 @@ impl RenderOnce for Plates {
         let mut x = 0.0;
         for w in &widths {
             lefts.push(x);
-            x += w + 2.0;
+            x += w + BETWEEN;
         }
-        let total = (x - 2.0).max(0.0);
+        let total = (x - BETWEEN).max(0.0);
+        let parts: Vec<(f32, f32)> = lefts.iter().copied().zip(widths.iter().copied()).collect();
+        let areas = shared(&parts, BETWEEN / 2.0);
         let tall = choices_height(&self.choices);
         // the one the keyboard is on
         let stands = picked.unwrap_or(0);
@@ -420,12 +430,17 @@ impl RenderOnce for Plates {
             let (label_ty, small_ty) = choice.types();
             let label = Pressed::new(label_ty, 0.0, widths[i] - 24.0, down, scale);
             let small = choice.small.as_deref().unwrap_or_default();
+            let (from, to) = areas[i];
             let mut one = div()
                 .id(("choice", i))
                 .role(if tunes { Role::Button } else { Role::RadioButton })
                 .aria_label(said([&*choice.label, small]))
                 .aria_position_in_set(i + 1)
                 .aria_disabled(self.waiting)
+                .left(dots(from))
+                .w(dots(to - from))
+                .h(crate::scale::tall(tall + 2.0 * self.row));
+            let mut drawn = div()
                 .absolute()
                 .left(z(lefts[i]))
                 .top(z(0.0))
@@ -440,7 +455,7 @@ impl RenderOnce for Plates {
             if let Some(small) = &choice.small {
                 let lw = kit.width(window, &choice.label, label_ty);
                 let words = Pressed::new(small_ty, lw + 5.0, widths[i] - 24.0, down, scale);
-                one = one.child(
+                drawn = drawn.child(
                     text(small.clone(), words.ty, colour)
                         .absolute()
                         .left(z(12.0 + words.left))
@@ -461,7 +476,7 @@ impl RenderOnce for Plates {
                     };
                     signs::draw(b, &signs::unfolds(rise), at, place, ink);
                 });
-                one = one.child(arrow);
+                drawn = drawn.child(arrow);
             }
             // behind the label and its small words, on their baseline and darker than they are
             if choice.stock {
@@ -472,7 +487,7 @@ impl RenderOnce for Plates {
                 let lw = kit.width(window, &choice.label, choice.types().0) + small;
                 let words = Pressed::new(Type::SMALL, lw + 5.0, widths[i] - 24.0, down, scale);
                 let top = label_top(choice, tall) + Type::BODY.beside(Type::SMALL, scale);
-                one = one.child(
+                drawn = drawn.child(
                     text(t(STOCK), words.ty, fade.ink(col(GREY)))
                         .absolute()
                         .left(z(12.0 + words.left))
@@ -505,7 +520,7 @@ impl RenderOnce for Plates {
                     }
                 });
             }
-            group = group.child(one);
+            group = group.child(drawn).child(one.at(-self.row));
         }
         group = group.child(over);
         if self.waiting || widths.is_empty() {
@@ -629,6 +644,7 @@ pub struct ChoiceRow {
     fade: Fade,
     waiting: bool,
     unlit: bool,
+    lit: bool,
 }
 
 impl ChoiceRow {
@@ -650,12 +666,18 @@ impl ChoiceRow {
             fade: Fade::none(),
             waiting: false,
             unlit: false,
+            lit: false,
         }
     }
     /// The row has no light of its own under the pointer: the screen lights it together with what
     /// stands under it ([`crate::row_light`]).
     pub fn unlit(mut self, unlit: bool) -> Self {
         self.unlit = unlit;
+        self
+    }
+    /// Lit as under the pointer: for a moment, when the player was led to this row.
+    pub fn lit(mut self, lit: bool) -> Self {
+        self.lit = lit;
         self
     }
     /// The whole name for a screen reader, where the one on the screen was cut.
@@ -724,6 +746,7 @@ impl RenderOnce for ChoiceRow {
             .height
             .unwrap_or(Self::HEIGHT + more + 18.0 * self.explanation.len() as f32 * opened);
         let mut plates = self.plates.waiting(self.waiting);
+        plates.row = PLATES_TOP;
         let notes = self.notes.iter().map(|note| &*note.text);
         plates.called = said(
             [&**self.called.as_ref().unwrap_or(&self.name)]
@@ -737,8 +760,8 @@ impl RenderOnce for ChoiceRow {
             .pointed_hint(&kit)
             .or_else(|| pointed_note(&kit, key, &self.notes))
             .or(self.hint);
-        let hovered = kit.hovered(key);
-        let light = row_light_strength(&kit, key, hovered && !self.unlit, false);
+        let hovered = kit.hovered(key) || self.lit;
+        let light = row_light_strength(&kit, key, hovered && !self.unlit, false, fade);
         let hover_share = kit.light(key, hovered);
         let name_colour = if self.waiting {
             fade.ink(col(MID))
@@ -751,7 +774,8 @@ impl RenderOnce for ChoiceRow {
             .flex_none()
             .w(z(w))
             .h(z(h))
-            .child(row_light(light, 1.0, h - 2.0, w));
+            .child(row_light(light, 1.0, h - 2.0, w))
+            .child(row_area(w, h).touch_with_hint(key, hint, cx).at(0.0));
         let head = row_head(
             key,
             self.name,
@@ -775,13 +799,19 @@ impl RenderOnce for ChoiceRow {
         } else {
             row.children(head)
         };
-        row = row.child(div().absolute().right(z(0.0)).child(plates.fade(fade)).at(5.0));
+        row = row.child(
+            div()
+                .absolute()
+                .right(z(0.0))
+                .child(plates.fade(fade))
+                .at(PLATES_TOP),
+        );
         if let Some(explained) = explanation(&self.explanation, opened, 0.0, 32.0 + more, w, fade) {
             row = row
                 .child(explained)
                 .child(words("explained", self.explanation.join(" ")));
         }
-        row.touch_with_hint(key, hint, cx)
+        row
     }
 }
 

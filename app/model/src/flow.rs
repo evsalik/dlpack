@@ -295,6 +295,8 @@ pub enum Timer {
     Bye(u64),
     /// "Copied" becomes "Copy setup" or "Copy details" again.
     Label(Copied, u64),
+    /// The rows "Take me there" has led to have been lit for long enough.
+    Lit(u64),
 }
 
 /// The answer after "Choose folder" or "Change".
@@ -329,6 +331,8 @@ pub enum Act {
     /// The clipboard's text: after Ctrl+V anywhere but in a box, and as the answer to `Effect::ReadClipboard`.
     /// None: Windows did not let the app at the clipboard.
     Paste(Option<String>),
+    /// Answers `Effect::Screens`: the largest picture of each screen, width and height. Empty: not known.
+    Screens(Vec<(u32, u32)>),
     /// Any key or mouse button went down. Until the first one the app may restart by itself into a new version.
     Touched,
 
@@ -498,6 +502,7 @@ pub(crate) fn apply(model: &mut Model, act: Act) -> Vec<Effect> {
         Act::Clock(now) => model.flow.now = now,
         Act::Year(year) => model.flow.back.year = year,
         Act::Touched => model.flow.update.idle = false,
+        Act::Screens(screens) => model.ui.screens = screens,
         // while old backups are deleted the button waits, whatever is on the screen
         Act::Go if model.flow.back.cleaning => {}
         Act::Go => start::go(model, &mut fx),
@@ -510,6 +515,12 @@ pub(crate) fn apply(model: &mut Model, act: Act) -> Vec<Effect> {
         Act::Timer(Timer::Full(run)) => start::full_due(model, run, &mut fx),
         Act::Timer(Timer::Bye(n)) => update::bye(model, n, &mut fx),
         Act::Timer(Timer::Label(what, n)) => say::label_due(model, what, n, &mut fx),
+        Act::Timer(Timer::Lit(n)) => {
+            // unless it has led somewhere else since
+            if n == model.ui.led_there {
+                model.ui.lit.clear();
+            }
+        }
         Act::About(about) => update::about_known(model, about, &mut fx),
         Act::Empty => start::empty(model, &mut fx),
         Act::Unreadable(why) => start::unreadable(model, why, &mut fx),
@@ -617,7 +628,12 @@ fn only(model: &mut Model, fx: &mut Vec<Effect>) {
     build(model, Some(to), fx);
 }
 
-/// "Take me there": the tab of the nth category, with the mods group and the row of its first change.
+/// How long the rows "Take me there" has led to are lit, in ms: long enough to find them, and gone before they are
+/// in the way.
+const LIT_MS: u32 = 1200;
+
+/// "Take me there": the tab of the nth category, with the mods group and the row of its first change. All that is
+/// changed there is lit for a moment.
 fn go(model: &mut Model, n: u16, fx: &mut Vec<Effect>) {
     let Some(there) = memory::there(model, n) else {
         return;
@@ -630,6 +646,13 @@ fn go(model: &mut Model, n: u16, fx: &mut Vec<Effect>) {
     if let Some(part) = there.part {
         model.ui.part = part;
     }
+    model.ui.lit = there.changed;
+    model.ui.led_there += 1;
+    fx.push(Effect::Cue(crate::action::Cue::Led));
+    fx.push(Effect::After {
+        ms: LIT_MS,
+        act: Box::new(Act::Timer(Timer::Lit(model.ui.led_there))),
+    });
     // the link goes away with its list: the keyboard goes to the tab, or on to the row's own choices
     fx.push(Effect::Focus(crate::action::Focus::Tab(there.panel)));
     fx.extend(there.row.map(Effect::FocusRow));

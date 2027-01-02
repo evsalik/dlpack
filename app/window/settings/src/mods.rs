@@ -4,9 +4,9 @@
 use std::borrow::Cow;
 use std::rc::Rc;
 
-use dlpack_kit::gpui::{AnyElement, SharedString, div, prelude::*};
+use dlpack_kit::gpui::{AnyElement, SharedString, Window, div, prelude::*};
 use dlpack_kit::motion::{ARRIVE_MS, ARRIVE_SLIDE, arrived};
-use dlpack_kit::{Column, Dot, Key, Link, Look, Place, SwitchRow, Tab, Tabs, Type, coming, z};
+use dlpack_kit::{Column, Dot, Key, Kit, Link, Look, Place, SwitchRow, Tab, Tabs, Type, coming, z};
 use dlpack_model::view::{Control, GroupTab, GroupsBar, RowView};
 use dlpack_model::{Action, Group};
 use dlpack_words::t;
@@ -19,6 +19,9 @@ use crate::{PAD, ROW, Send};
 pub const BAR: f32 = 52.0;
 pub const TABS_TOP: f32 = 6.0;
 const LINKS_TOP: f32 = 14.0;
+/// The last kind and "What they do" stand at least this far apart: one answers 16 px beside its name and the other 12
+/// beside its words, and 2 are for the rounding to whole pixels of the screen.
+const APART: f32 = 30.0;
 
 /// Which kind of mod or part of Graphics was open in the last picture, and from which side the rows
 /// of this one come: 1 from the right, -1 from the left.
@@ -28,13 +31,15 @@ struct Side {
 }
 
 /// The bar above the rows, as wide as the window.
-pub fn bar(view: &GroupsBar, send: &Send) -> AnyElement {
+pub fn bar(view: &GroupsBar, send: &Send, kit: &Kit, window: &Window) -> AnyElement {
     let open = view.tabs.iter().position(|tab| tab.open);
     let groups: Vec<Group> = view.tabs.iter().map(|tab| tab.group).collect();
+    let what = Link::look_width(kit, window, &view.what.label, Type::SMALL, 0.0, Look::Unfolds);
     let tabs = Tabs::thin("settings-groups")
         .called(t("Kind of mod"))
         .tabs(view.tabs.iter().map(tab))
         .open(open)
+        .within(ROW - what - APART)
         .rule(-PAD, ROW + 2.0 * PAD)
         .on_pick({
             let send = send.clone();
@@ -105,7 +110,7 @@ impl Draw<'_> {
             self.fade.share *= share;
             let (height, element) = self.line(line, unroll.p(n) as f32);
             self.fade = whole;
-            self.ended(height);
+            self.ended(height, on_line.iter().any(|row| row.lit));
             column = column.row(height, crate::row::beside(element, right, down, height));
             for row in on_line {
                 let Some((height, element)) = self.picture(&row) else {

@@ -199,6 +199,15 @@ impl Para {
     /// The text with its first line at `x`, `y`: `plain` for words, `strong` for what stands out.
     pub fn draw(&self, x: f32, y: f32, plain: Rgba, strong: Rgba, on: Option<&OnAction>) -> Vec<AnyElement> {
         let mut out = Vec::new();
+        let top = |i: usize| y + i as f32 * self.ty.line + self.down[i];
+        let has_link = |line: &Vec<Run>| {
+            line.iter()
+                .any(|run| matches!(self.kinds[run.part], Kind::Link(_)))
+        };
+        let tops: Vec<f32> = (0..self.lines.len())
+            .filter(|i| has_link(&self.lines[*i]))
+            .map(top)
+            .collect();
         for (i, line) in self.lines.iter().enumerate() {
             for run in line {
                 let kind = &self.kinds[run.part];
@@ -212,6 +221,7 @@ impl Para {
                         let mut link = KitLink::new(link_id(act), run.text.clone())
                             .look(kit_look(piece.look()))
                             .ty(ty)
+                            .among(top(i), &tops)
                             .opens(piece.expanded);
                         if let Some(on) = on.cloned() {
                             link = link
@@ -220,7 +230,7 @@ impl Para {
                         place.child(link)
                     }
                 };
-                out.push(one.at(y + i as f32 * ty.line + self.down[i]).into_any_element());
+                out.push(one.at(top(i)).into_any_element());
             }
         }
         out

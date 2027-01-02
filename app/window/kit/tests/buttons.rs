@@ -1,20 +1,29 @@
 //! Buttons: what they add to their words, where they can be pressed, and the keys.
 
 use dlpack_kit::gpui::{
-    self, Context, IntoElement, Modifiers, Render, TestAppContext, VisualTestContext, Window, point, px,
+    self, Context, IntoElement, Modifiers, MouseButton, Render, TestAppContext, VisualTestContext, Window,
+    point, px,
 };
 use dlpack_kit::gpui::{ElementId, prelude::*};
-use dlpack_kit::{Key, Kit, KitOptions, Link, Look, Sign, Type, root, spot};
+use dlpack_kit::{Eye, Key, Kit, KitOptions, Link, Look, Sign, Type, root, spot};
 
 /// Where each button's words begin, from the window's left, and the top of its line.
 const X: f32 = 100.0;
 const PLATE: f32 = 40.0;
 const ARROW: f32 = 100.0;
 const OFF: f32 = 160.0;
+const NAME: f32 = 220.0;
+const EYE: f32 = 280.0;
+const UPPER: f32 = 340.0;
+/// From one line to the next.
+const LINES: f32 = 30.0;
+const BOTH: [f32; 2] = [UPPER, UPPER + LINES];
 
 #[derive(Default)]
 struct Buttons {
     pressed: Vec<&'static str>,
+    /// How many presses went down on what the buttons lie on.
+    under: usize,
 }
 
 impl Render for Buttons {
@@ -29,8 +38,10 @@ impl Render for Buttons {
                     cx.notify();
                 }))
         };
+        let under = cx.listener(|this, _, _, _| this.under += 1);
         root(window, cx)
             .size_full()
+            .on_mouse_down(MouseButton::Left, under)
             .child(spot(
                 X,
                 PLATE,
@@ -38,6 +49,22 @@ impl Render for Buttons {
             ))
             .child(spot(X, ARROW, button("arrow", Look::Goes, false, cx)))
             .child(spot(X, OFF, button("off", Look::Does(None), true, cx)))
+            .child(spot(
+                X,
+                NAME,
+                button("name", Look::Goes, false, cx).name_of_row(true),
+            ))
+            .child(spot(X, EYE, Eye::new("eye", "See it in the game")))
+            .child(spot(
+                X,
+                UPPER,
+                button("upper", Look::Does(None), false, cx).among(UPPER, &BOTH),
+            ))
+            .child(spot(
+                X,
+                UPPER + LINES,
+                button("lower", Look::Does(None), false, cx).among(UPPER + LINES, &BOTH),
+            ))
     }
 }
 
@@ -77,24 +104,25 @@ fn what_each_look_adds_to_the_words() {
 }
 
 #[gpui::test]
-fn a_plate_is_pressed_over_its_line_and_under_it_and_nowhere_beside(cx: &mut TestAppContext) {
+fn a_plate_is_pressed_a_little_around_it(cx: &mut TestAppContext) {
     let (buttons, cx) = &mut buttons(cx);
     let look = Look::Does(Some(Sign::Copy));
     let w = width(cx, "plate", look);
-    // a 22 px line, a plate of 24: 1 px over it and 1 px under
+    // a 22 px line, a plate of 24: 1 px over it and 1 px under, and 8 px more that nobody sees
     let (top, foot) = (PLATE - 1.0, PLATE + 23.0);
     for (x, y) in [
-        (X + 1.0, top + 0.5),
-        (X + w - 1.0, foot - 0.5),
-        (X + w / 2.0, PLATE + 11.0),
+        (X + 1.0, top - 7.0),
+        (X + w - 1.0, foot + 7.0),
+        (X - 3.0, PLATE + 11.0),
+        (X + w + 3.0, PLATE + 11.0),
     ] {
         assert_eq!(click(buttons, cx, x, y), ["plate"], "{x} {y}");
     }
     for (x, y) in [
-        (X - 1.0, PLATE + 11.0),
-        (X + w + 1.0, PLATE + 11.0),
-        (X + 5.0, top - 1.0),
-        (X + 5.0, foot + 1.0),
+        (X - 5.0, PLATE + 11.0),
+        (X + w + 5.0, PLATE + 11.0),
+        (X + 5.0, top - 9.0),
+        (X + 5.0, foot + 9.0),
     ] {
         assert_eq!(click(buttons, cx, x, y), [] as [&str; 0], "{x} {y}");
     }
@@ -105,10 +133,46 @@ fn words_with_an_arrow_are_pressed_on_the_plate_behind_them(cx: &mut TestAppCont
     let (buttons, cx) = &mut buttons(cx);
     let w = width(cx, "arrow", Look::Goes);
     let y = ARROW + 11.0;
-    assert_eq!(click(buttons, cx, X - 7.0, y), ["arrow"]);
-    assert_eq!(click(buttons, cx, X + w + 7.0, y), ["arrow"]);
-    assert_eq!(click(buttons, cx, X - 9.0, y), [] as [&str; 0]);
-    assert_eq!(click(buttons, cx, X + w + 9.0, y), [] as [&str; 0]);
+    assert_eq!(click(buttons, cx, X - 11.0, y), ["arrow"]);
+    assert_eq!(click(buttons, cx, X + w + 11.0, y), ["arrow"]);
+    assert_eq!(click(buttons, cx, X - 13.0, y), [] as [&str; 0]);
+    assert_eq!(click(buttons, cx, X + w + 13.0, y), [] as [&str; 0]);
+}
+
+#[gpui::test]
+fn two_on_neighbouring_lines_share_what_is_between_them(cx: &mut TestAppContext) {
+    let (buttons, cx) = &mut buttons(cx);
+    let (foot, next) = (UPPER + 23.0, UPPER + LINES - 1.0);
+    assert_eq!(next - foot, 6.0);
+    for (y, name) in [
+        (UPPER - 8.0, "upper"),
+        (foot + 2.0, "upper"),
+        (next - 2.0, "lower"),
+        (next + 24.0 + 7.0, "lower"),
+    ] {
+        assert_eq!(click(buttons, cx, X + 10.0, y), [name], "{y}");
+    }
+}
+
+/// What is held down has a look of its own, and it is drawn only if the button knows of the press.
+#[gpui::test]
+fn a_button_knows_while_it_is_held(cx: &mut TestAppContext) {
+    let (buttons, cx) = &mut buttons(cx);
+    for (name, y) in [("plate", PLATE), ("arrow", ARROW), ("name", NAME), ("eye", EYE)] {
+        let at = point(px(X + 10.0), px(y + 11.0));
+        let held = |cx: &mut VisualTestContext| {
+            frames(cx);
+            cx.update(|_, cx| Kit::of(cx).pressed(Key::new(&ElementId::from(name))))
+        };
+        cx.simulate_mouse_move(at, None, Modifiers::default());
+        assert!(!held(cx), "{name}");
+        cx.simulate_mouse_down(at, MouseButton::Left, Modifiers::default());
+        assert!(held(cx), "{name}");
+        cx.simulate_mouse_up(at, MouseButton::Left, Modifiers::default());
+        assert!(!held(cx), "{name}");
+        // and what is under it still hears nothing of it
+        assert_eq!(buttons.read_with(cx, |b, _| b.under), 0, "{name}");
+    }
 }
 
 #[gpui::test]
@@ -130,7 +194,7 @@ fn one_that_is_off_takes_no_press_and_no_tab_stop(cx: &mut TestAppContext) {
     assert!(stands_on(cx, "arrow"));
     cx.simulate_keystrokes("tab");
     frames(cx);
-    assert!(stands_on(cx, "plate"), "the one that is off is not a stop");
+    assert!(stands_on(cx, "name"), "the one that is off is not a stop");
     assert_eq!(
         buttons.read_with(cx, |b, _| b.pressed.clone()),
         ["plate", "arrow"]
