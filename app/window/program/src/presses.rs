@@ -7,7 +7,7 @@ use dlpack_kit::gpui::{
     AppContext as _, ElementId, Entity, Modifiers, TestAppContext, VisualTestContext, point, px,
 };
 use dlpack_kit::{Key, Kit, KitOptions, Tabs};
-use dlpack_model::flow::{Act, Fetch};
+use dlpack_model::flow::{Act, Fetch, Link, Timer};
 use dlpack_model::view::{Control, NoteKind, RowKey, RowView};
 use dlpack_model::{Action, GraphicsPart, Group, Model, Panel, Pictures, View};
 use dlpack_pictures::Album;
@@ -838,4 +838,54 @@ fn a_click_on_the_arrow_in_the_title_bar_tries_again(cx: &mut TestAppContext) {
     cx.simulate_click(middle, Modifiers::none());
     settle(cx);
     assert_eq!(view(&frame, cx).main.button.label, "Checking");
+}
+
+/// The rows that stand in a light: their name, the first words in them, is white.
+fn lit(frame: &Entity<Frame>, cx: &mut VisualTestContext) -> Vec<RowKey> {
+    let (spots, texts) = cx.update(|_, cx| (Kit::of(cx).spots(), Kit::of(cx).text_boxes()));
+    let white = |row: &RowView| {
+        let name = id(&row.key);
+        let [_, top, _, height] = spots.iter().find(|spot| spot.name == name).expect("a row").room;
+        let mut words = texts.iter().filter(|text| {
+            let middle = text.room[1] + text.room[3] / 2.0;
+            (top..top + height).contains(&middle)
+        });
+        let first = words.next().expect("its name");
+        assert!(row.name.starts_with(first.words.trim_end_matches('\u{2026}')));
+        first.colour[..3] == [1.0; 3]
+    };
+    let rows = view(frame, cx).rows.expect("rows").rows;
+    let lit = rows.into_iter().filter(|row| row.shown && white(row));
+    lit.map(|row| row.key).collect()
+}
+
+/// The pointer stays where the link was, and another row comes to lie there.
+#[gpui::test]
+fn take_me_there_lights_the_changed_row_and_not_the_one_under_the_pointer(cx: &mut TestAppContext) {
+    dlpack_kit::watch_text();
+    let (frame, cx) = &mut open(cx);
+    let changed = Action::Pick {
+        id: "cpu".into(),
+        value: "0".into(),
+    };
+    anew(frame, &[changed, Action::Flow(Act::Link(Link::Plan))], cx);
+    let at = middle(Role::Button, "Take me there", cx);
+    cx.simulate_mouse_move(at, None, Modifiers::none());
+    cx.simulate_click(at, Modifiers::none());
+    settle(cx);
+    let hint = |cx: &mut VisualTestContext| cx.update(|_, cx| Kit::of(cx).hint());
+    let (there, under) = (["cpu", "textures"].map(|id| RowKey::Setting(id.into()))).into();
+    assert_eq!(lit(frame, cx), [there]);
+    assert_eq!(hint(cx), None, "the foot line speaks of no row either");
+    // that one is pointed at as soon as the pointer moves
+    cx.simulate_mouse_move(at + point(px(10.0), px(0.0)), None, Modifiers::none());
+    settle(cx);
+    assert!(hint(cx).is_some());
+    let both = lit(frame, cx);
+    assert_eq!(both, [under, both[1].clone()]);
+    // and a moment later it is the only one that is lit
+    let over = Action::Flow(Act::Timer(Timer::Lit(1)));
+    cx.update(|_, cx| frame.update(cx, |frame, cx| frame.act(over, cx)));
+    settle(cx);
+    assert_eq!(lit(frame, cx), both[..1]);
 }

@@ -111,7 +111,9 @@ impl Draw<'_> {
         let id = id(&row.key);
         let ring = coming(Key::new(&id), row.coming, false, self.fade, self.cx);
         let behind = self.behind_name(row, words.or(ring));
-        let mut slider = SliderRow::new(id, row.name.clone(), slider).fade(self.fade);
+        let mut slider = SliderRow::new(id, row.name.clone(), slider)
+            .lit(row.lit)
+            .fade(self.fade);
         if let Some((behind, width)) = behind {
             slider = slider.after_name(behind, width);
         }

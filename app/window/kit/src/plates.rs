@@ -644,6 +644,7 @@ pub struct ChoiceRow {
     fade: Fade,
     waiting: bool,
     unlit: bool,
+    lit: bool,
 }
 
 impl ChoiceRow {
@@ -665,12 +666,18 @@ impl ChoiceRow {
             fade: Fade::none(),
             waiting: false,
             unlit: false,
+            lit: false,
         }
     }
     /// The row has no light of its own under the pointer: the screen lights it together with what
     /// stands under it ([`crate::row_light`]).
     pub fn unlit(mut self, unlit: bool) -> Self {
         self.unlit = unlit;
+        self
+    }
+    /// Lit as under the pointer: for a moment, when the player was led to this row.
+    pub fn lit(mut self, lit: bool) -> Self {
+        self.lit = lit;
         self
     }
     /// The whole name for a screen reader, where the one on the screen was cut.
@@ -753,8 +760,8 @@ impl RenderOnce for ChoiceRow {
             .pointed_hint(&kit)
             .or_else(|| pointed_note(&kit, key, &self.notes))
             .or(self.hint);
-        let hovered = kit.hovered(key);
-        let light = row_light_strength(&kit, key, hovered && !self.unlit, false);
+        let hovered = kit.hovered(key) || self.lit;
+        let light = row_light_strength(&kit, key, hovered && !self.unlit, false, fade);
         let hover_share = kit.light(key, hovered);
         let name_colour = if self.waiting {
             fade.ink(col(MID))

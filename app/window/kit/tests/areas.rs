@@ -41,7 +41,9 @@ impl Render for Page {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         Kit::of(cx).frame(window);
         let flip = |id: &'static str, cx: &mut Context<Self>| {
-            SwitchRow::new(id, id).on_flip(cx.listener(move |this, _, _, _| this.pressed.push(id.into())))
+            SwitchRow::new(id, id)
+                .hint(id)
+                .on_flip(cx.listener(move |this, _, _, _| this.pressed.push(id.into())))
         };
         root(window, cx)
             .size_full()
@@ -233,6 +235,43 @@ fn a_tab_answers_when_the_mouse_button_goes_down_and_the_rest_when_it_is_let_go(
             "{keys}"
         );
     }
+}
+
+/// What comes under a pointer that nobody has moved is not what the player points at.
+#[gpui::test]
+fn a_parked_pointer_points_at_nothing_until_it_moves_or_is_pressed(cx: &mut TestAppContext) {
+    let (_page, cx) = &mut page(cx);
+    // whether the row is pointed at, and what the foot line says
+    let pointed = |id: &'static str, cx: &mut VisualTestContext| {
+        frames(cx);
+        cx.update(|_, cx| {
+            let (kit, key) = (Kit::of(cx), Key::new(&ElementId::from(id)));
+            (kit.hovered(key), kit.hint().map(|hint| hint.to_string()))
+        })
+    };
+    let (silent, speaks) = ((false, None), |id: &str| (true, Some(id.to_string())));
+    let at = |by: f32| point(px(X + 20.0 + by), px(SWITCH + 20.0));
+    cx.simulate_mouse_move(at(0.0), None, Modifiers::default());
+    assert_eq!(pointed("switch", cx), speaks("switch"));
+    cx.update(|window, cx| Kit::of(cx).park(window));
+    assert_eq!(pointed("switch", cx), silent);
+    // a hand that trembles
+    cx.simulate_mouse_move(at(3.0), None, Modifiers::default());
+    assert_eq!(pointed("switch", cx), silent);
+    cx.simulate_mouse_move(at(8.0), None, Modifiers::default());
+    assert_eq!(pointed("switch", cx), speaks("switch"));
+
+    cx.update(|window, cx| Kit::of(cx).park(window));
+    assert_eq!(pointed("switch", cx), silent);
+    cx.simulate_mouse_down(at(8.0), MouseButton::Left, Modifiers::default());
+    assert_eq!(pointed("switch", cx), speaks("switch"));
+    cx.simulate_mouse_up(at(8.0), MouseButton::Left, Modifiers::default());
+
+    // on its way to another row it says what that one is about
+    cx.update(|window, cx| Kit::of(cx).park(window));
+    cx.simulate_mouse_move(point(px(X + 20.0), px(HALVES + 20.0)), None, Modifiers::default());
+    assert!(!pointed("switch", cx).0);
+    assert_eq!(pointed("left", cx), speaks("left"));
 }
 
 #[gpui::test]

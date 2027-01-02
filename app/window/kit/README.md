@@ -115,7 +115,7 @@ all of them.
 
 | Name | What it is | Size in the design |
 |---|---|---|
-| `SwitchRow::new(id, name)` | A row that is a switch: `.on()`, `.gain()`, `.note()`, `.after_name()`, `.explanation(lines, opened)`, `.hint()`, `.waiting()`, `.fade()`, `.on_flip()` | 504 x 42 |
+| `SwitchRow::new(id, name)` | A row that is a switch: `.on()`, `.gain()`, `.note()`, `.after_name()`, `.explanation(lines, opened)`, `.hint()`, `.waiting()`, `.fade()`, `.on_flip()`. `.lit(true)`, as in the two other rows below: lit as under the pointer, for a moment, when the player was led to it | 504 x 42 |
 | `SwitchRow` with `.half()` | Two beside one another, `HALF_GAP` apart; notes go under the name | 236 x 48 |
 | `Switch::new(key)` | The switch alone | 34 x 20 |
 | `Note::plain(..)`, `Note::strong(..)` | "partly outdated", "New"; `.hint()` for a foot line of its own |  |
@@ -164,6 +164,7 @@ screen has to add:
 | `Touch::touch(key, cx)`, `.touch_with_hint(key, hint, cx)` | Makes an element report pointer over and pressed |
 | `Touch::touch_alone(key, hint, cx)` | The same for a part that lies on another one (a button in a row): what is under it does not hear the press. Never stop the press yourself after `touch`: the part itself would not hear it either |
 | `kit.hovered(key)`, `kit.pressed(key)` | Ask for them |
+| `kit.park(window)` | Another page was put under the pointer: until it moves or is pressed it points at nothing, or a row would light up that the player did not point at |
 | `dots(around(px))` | How far around it such a part is pressed: whole pixels of the screen, which two neighbours never share |
 | `press_share(&kit, key)` | **Press to 97 %**: 0 to 1, for `Brush::pressed_box` and `Type::pressed` |
 | `stop(key, window, cx)` -> `Stop { handle, ring }`, `ring(radius, gap)` | A Tab stop, and the focus ring when it should show |

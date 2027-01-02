@@ -73,7 +73,7 @@ impl Cues {
             Cue::Sub => self.sub += 1,
             Cue::Finished => self.finished += 1,
             // the title bar's and the lists'
-            Cue::Version | Cue::Swapped => {}
+            Cue::Version | Cue::Swapped | Cue::Led => {}
         }
     }
 }

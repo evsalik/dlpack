@@ -676,6 +676,7 @@ impl Model {
             sides: self.sides(&RowKey::Setting(d.id.clone())),
             places: self.places(&RowKey::Setting(d.id.clone())),
             rename: None,
+            lit: false,
         }
     }
 
@@ -744,6 +745,7 @@ impl Model {
             sides: self.sides(&RowKey::Mod(m.name.clone())),
             places: self.places(&RowKey::Mod(m.name.clone())),
             rename: None,
+            lit: false,
         }
     }
 
@@ -788,6 +790,7 @@ impl Model {
                 ..Hint::default()
             },
             rename: Some(self.ui.naming.as_ref() == Some(&k.name)),
+            lit: false,
             ..plain_row(
                 RowKey::Skin(k.name.clone()),
                 k.shown(),
@@ -920,6 +923,9 @@ impl Model {
                     add(id, Kind::Switch, &mut rows, &mut told);
                 }
             }
+        }
+        for row in &mut rows {
+            row.lit = ui.lit.contains(&row.key);
         }
         (rows, told)
     }
@@ -1157,6 +1163,7 @@ fn plain_row(key: RowKey, name: &str, control: Control) -> RowView {
         sides: None,
         places: None,
         rename: None,
+        lit: false,
     }
 }
 

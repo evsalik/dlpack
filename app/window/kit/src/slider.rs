@@ -793,6 +793,7 @@ pub struct SliderRow {
     after_name: Option<(AnyElement, f32)>,
     hint: Option<SharedString>,
     fade: Fade,
+    lit: bool,
 }
 
 impl SliderRow {
@@ -813,6 +814,7 @@ impl SliderRow {
             after_name: None,
             hint: None,
             fade: Fade::none(),
+            lit: false,
         }
     }
     /// The value in words at the right end, "75%".
@@ -843,6 +845,11 @@ impl SliderRow {
         self.fade = fade;
         self
     }
+    /// Lit as under the pointer: for a moment, when the player was led to this row.
+    pub fn lit(mut self, lit: bool) -> Self {
+        self.lit = lit;
+        self
+    }
 }
 
 impl RenderOnce for SliderRow {
@@ -850,8 +857,8 @@ impl RenderOnce for SliderRow {
         let kit = Kit::of(cx);
         let key = Key::new(&self.id);
         let fade = self.fade;
-        let hovered = kit.hovered(key);
-        let light = row_light_strength(&kit, key, hovered, false);
+        let hovered = kit.hovered(key) || self.lit;
+        let light = row_light_strength(&kit, key, hovered, false, fade);
         let hover = kit.light(key, hovered);
         let name_colour = fade.ink(mix(col(INK), col(WHITE), hover));
         let hint = pointed_note(&kit, key, &self.notes).or(self.hint.clone());

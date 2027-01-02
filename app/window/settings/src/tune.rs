@@ -221,7 +221,7 @@ impl Draw<'_> {
         let height = whole + room;
         let key = Key::new(&id(&row.key));
         let there = open || room > 0.0;
-        let pointed = self.kit.hovered(key) && !self.kit.rolling();
+        let pointed = (self.kit.hovered(key) || row.lit) && !self.kit.rolling();
         let strength = self
             .kit
             .fade(key.part(LIGHT), if there || pointed { 1.0 } else { 0.0 });

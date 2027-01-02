@@ -8,7 +8,10 @@ use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 use dlpack_motion::{Bez, Elastic, FADE_MS, Gentle, LIGHT_MS, Settle, Tween, Unroll};
-use gpui::{App, Bounds, ElementId, FocusHandle, Global, Pixels, SharedString, TextRun, Window, black, font};
+use gpui::{
+    App, Bounds, ElementId, FocusHandle, Global, Pixels, Point, SharedString, TextRun, Window, black, font,
+    px,
+};
 
 use crate::scale::{set_zoom, z, zoom};
 use crate::text::Type;
@@ -65,6 +68,9 @@ impl Default for KitOptions {
     }
 }
 
+/// A parked pointer may move by so many px without pointing at anything: a hand that rests on the mouse.
+const TREMBLE: f32 = 4.0;
+
 /// What the pointer does to a part.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 enum By {
@@ -113,6 +119,8 @@ struct State {
     /// The parts that were drawn since the last [`Kit::frame`] and answer the pointer.
     drawn: HashSet<Key>,
     hint: Option<(Key, SharedString)>,
+    /// Where the pointer stands while it points at nothing: see [`Kit::park`].
+    parked: Option<Point<Pixels>>,
     widths: HashMap<(SharedString, &'static str, u32), f32>,
     wraps: HashMap<(SharedString, &'static str, u32, u32), Rc<[SharedString]>>,
     focus: HashMap<Key, FocusHandle>,
@@ -205,6 +213,7 @@ impl State {
             flags: HashSet::new(),
             drawn: HashSet::new(),
             hint: None,
+            parked: None,
             widths: HashMap::new(),
             wraps: HashMap::new(),
             focus: HashMap::new(),
@@ -484,12 +493,13 @@ impl Kit {
         changed
     }
 
-    /// A pointer was pressed. True if that changed [`Kit::keys`] or [`Kit::walking`].
+    /// A pointer was pressed. True if that changed [`Kit::keys`], [`Kit::walking`] or what is pointed at.
     pub fn pointer_down(&self) -> bool {
         let mut s = self.0.borrow_mut();
-        let changed = s.keys || s.walk;
+        let changed = s.keys || s.walk || s.parked.is_some();
         s.keys = false;
         s.walk = false;
+        s.parked = None;
         s.acted_at = s.now();
         changed
     }
@@ -717,9 +727,30 @@ impl Kit {
         self.0.borrow_mut().let_go.take_if(|k| *k == key).is_some()
     }
 
+    /// Something else was put under the pointer, and the player has not moved it there: until it moves or is
+    /// pressed, it points at nothing.
+    pub fn park(&self, window: &Window) {
+        self.0.borrow_mut().parked = Some(window.mouse_position());
+    }
+
+    /// The pointer is here now. True if it was parked and points at things again.
+    pub(crate) fn pointer_at(&self, at: Point<Pixels>) -> bool {
+        let mut s = self.0.borrow_mut();
+        let moved = s.parked.is_some_and(|from| {
+            let by = at - from;
+            by.x.abs().max(by.y.abs()) > px(TREMBLE)
+        });
+        if moved {
+            s.parked = None;
+            s.acted_at = s.now();
+        }
+        moved
+    }
+
     /// Whether the pointer is on the thing that [`crate::Touch::touch`] watches under this key.
     pub fn hovered(&self, key: Key) -> bool {
-        self.0.borrow().flags.contains(&(key, By::Over))
+        let s = self.0.borrow();
+        s.parked.is_none() && s.flags.contains(&(key, By::Over))
     }
 
     /// Whether the pointer is held down on it.
@@ -762,7 +793,11 @@ impl Kit {
 
     /// What the foot line says about the thing the pointer or the focus is on.
     pub fn hint(&self) -> Option<SharedString> {
-        self.0.borrow().hint.as_ref().map(|(_, text)| text.clone())
+        let s = self.0.borrow();
+        let (key, text) = s.hint.as_ref()?;
+        // what lies under a parked pointer says nothing, what has the focus does
+        let silent = s.parked.is_some() && s.flags.contains(&(*key, By::Over));
+        (!silent).then(|| text.clone())
     }
 
     /// Says it. It stays until [`Kit::clear_hint`], as the page kept it while the pointer was

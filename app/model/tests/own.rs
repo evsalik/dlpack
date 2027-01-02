@@ -249,3 +249,24 @@ fn the_foot_tells_of_the_names() {
     m.apply(Action::Flow(Act::Link(Link::Plan)));
     assert_eq!(m.ui.naming, None, "another panel");
 }
+
+/// Two of a kind without a name of their own are one line in the list, and two rows on the tab.
+#[test]
+fn take_me_there_lights_every_own_mod_of_the_line() {
+    let keys = ["HUD, 3 files", "HUD, 3 files 2", "sounds, 2 files"];
+    let mut m = own(keys.map(|key| skin(key, "pak21", "", "", "")).to_vec());
+    for key in &keys[..2] {
+        m.apply(Action::Skin(key.to_string()));
+    }
+    m.apply(Action::Flow(Act::Link(Link::Plan)));
+    let way = |b| match b {
+        Block::Say(say) => say.go.map(|link| link.act),
+        _ => None,
+    };
+    let blocks = m.view().main.panel.expect("the list").blocks;
+    let link = blocks.into_iter().find_map(way).expect("a way there");
+    m.apply(Action::Flow(Act::Link(link)));
+    let lit = rows(&m).into_iter().filter(|r| r.lit).map(|r| r.key);
+    let both = keys[..2].iter().map(|key| RowKey::Skin(key.to_string()));
+    assert_eq!(lit.collect::<Vec<_>>(), both.collect::<Vec<_>>());
+}

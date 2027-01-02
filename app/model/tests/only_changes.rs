@@ -1,9 +1,11 @@
 //! "Only my changes": the switch of "Full list". The list keeps its two columns, with only what differs from
 //! recommended left in it, what each costs beside it, and under each category the way to its tab.
 
+use dlpack_model::action::Cue;
 use dlpack_model::flow::text::{Piece, Say, SayKind, plain};
 use dlpack_model::flow::{Act, Block, Link};
 use dlpack_model::pack::Group;
+use dlpack_model::view::RowKey;
 use dlpack_model::{Action, Effect, GraphicsPart, Model, Panel, Val};
 
 const ELSE: &str = "Everything else is as recommended";
@@ -111,6 +113,10 @@ fn go(m: &mut Model, category: &str) -> Vec<Effect> {
     m.apply(Action::Flow(Act::Link(link.act)))
 }
 
+fn setting(id: &str) -> RowKey {
+    RowKey::Setting(id.into())
+}
+
 fn group_of(m: &Model, name: &str) -> Group {
     m.pack.mod_named(name).unwrap().group
 }
@@ -210,6 +216,76 @@ fn take_me_there_opens_the_part_of_graphics_the_change_is_in() {
     let fx = go(&mut m, "Graphics");
     assert_eq!(m.ui.part, GraphicsPart::Detail);
     assert!(fx.contains(&Effect::FocusRow("textures".to_string())), "{fx:?}");
+}
+
+/// The rows of the open tab that are lit.
+fn lit(m: &Model) -> Vec<RowKey> {
+    let rows = m.view().rows.map(|panel| panel.rows).unwrap_or_default();
+    rows.into_iter().filter(|r| r.lit).map(|r| r.key).collect()
+}
+
+/// What the model wants to hear after a while, and after how many ms.
+fn later(fx: Vec<Effect>) -> (u32, Act) {
+    let mut after = fx.into_iter().filter_map(|effect| match effect {
+        Effect::After { ms, act } => Some((ms, *act)),
+        _ => None,
+    });
+    let first = after.next().expect("it is called back");
+    assert_eq!(after.next(), None);
+    first
+}
+
+#[test]
+fn take_me_there_lights_every_row_that_is_changed_there_and_only_for_a_moment() {
+    let mut m = model();
+    pick(&mut m, "textures", "1");
+    pick(&mut m, "filter", "0");
+    off(&mut m, "HUD++");
+    press(&mut m, Link::Plan);
+    assert_eq!(lit(&m), []);
+    let fx = go(&mut m, "Graphics");
+    assert_eq!(lit(&m), [setting("textures"), setting("filter")]);
+    assert!(fx.contains(&Effect::Cue(Cue::Led)), "{fx:?}");
+    let (ms, due) = later(fx);
+    assert!((1000..=1500).contains(&ms), "about a second: {ms}");
+    m.apply(Action::Flow(due));
+    assert_eq!(lit(&m), []);
+}
+
+#[test]
+fn take_me_there_lights_the_changed_mods_of_the_group_it_opens() {
+    let mut m = model();
+    let group = group_of(&m, "HUD++");
+    let (mut same, mut other): (Vec<String>, Vec<String>) = m
+        .pack
+        .mods
+        .iter()
+        .filter(|one| m.s.has(&one.name) && group_of(&m, &one.name) != Group::Extras)
+        .map(|one| one.name.clone())
+        .partition(|name| group_of(&m, name) == group);
+    same.truncate(2);
+    other.truncate(1);
+    for name in same.iter().chain(&other) {
+        off(&mut m, name);
+    }
+    press(&mut m, Link::Plan);
+    go(&mut m, group.title());
+    assert_eq!(lit(&m), same.into_iter().map(RowKey::Mod).collect::<Vec<_>>());
+}
+
+#[test]
+fn who_goes_there_twice_sees_the_second_rows_as_long_as_the_first() {
+    let mut m = model();
+    pick(&mut m, "textures", "1");
+    pick(&mut m, "low", "off");
+    press(&mut m, Link::Plan);
+    let (_, first) = later(go(&mut m, "Graphics"));
+    press(&mut m, Link::Plan);
+    let (_, second) = later(go(&mut m, "Map"));
+    m.apply(Action::Flow(first));
+    assert_eq!(lit(&m), [setting("low")]);
+    m.apply(Action::Flow(second));
+    assert_eq!(lit(&m), []);
 }
 
 #[test]

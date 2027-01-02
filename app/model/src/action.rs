@@ -219,6 +219,8 @@ pub enum Cue {
     Swapped,
     /// The finished screen is there: its figure counts up, its bars run out one after another.
     Finished,
+    /// "Take me there" has led to another tab: what lies under the pointer now is not what the player pointed at.
+    Led,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq)]

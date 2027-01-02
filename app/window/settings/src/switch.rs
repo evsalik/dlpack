@@ -37,6 +37,7 @@ impl Draw<'_> {
             .called(row.name.clone())
             .on(view.on)
             .waiting(row.waits)
+            .lit(row.lit)
             .fade(self.fade);
         if let Some(gain) = &view.gain {
             switch = switch.gain(gain.clone());

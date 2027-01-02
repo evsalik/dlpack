@@ -98,6 +98,7 @@ impl Draw<'_> {
         let mut choice = ChoiceRow::new(id, name, plates)
             .called(row.name.clone())
             .waiting(row.waits)
+            .lit(row.lit)
             .fade(self.fade);
         if let Some((behind, width)) = behind {
             choice = choice.after_name(behind, width);

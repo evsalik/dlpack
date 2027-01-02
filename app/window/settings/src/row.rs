@@ -41,12 +41,20 @@ pub struct Ends {
     foot: f32,
     row: f32,
     peek: Option<Peek>,
+    /// From the top of the first lit row to the foot of the last one.
+    lit: Option<(f32, f32)>,
 }
 
 impl Ends {
     pub fn row(&mut self, height: f32) {
         self.row = self.foot;
         self.foot += height;
+    }
+
+    /// The last row is lit.
+    pub fn lit(&mut self) {
+        let top = self.lit.map_or(self.row, |(top, _)| top);
+        self.lit = Some((top, self.foot));
     }
 
     /// The drawer of the last row, whose height had `room` of it: open it will be `tall`.
@@ -84,9 +92,17 @@ impl Ends {
         });
     }
 
-    /// The open picture in the panel, whose rows begin at `head` and which has a foot line of `foot` px.
+    /// The open picture in the panel, whose rows begin at `head` and which has a foot line of `foot` px. Where
+    /// none is open, the rows that are lit: who was led to them is to see them.
     pub fn peek(&self, head: f32, foot: f32) -> Option<Peek> {
-        self.peek.map(|peek| Peek {
+        let lit = self.lit.map(|(top, foot)| Peek {
+            key: Key::from("settings-lit"),
+            top,
+            foot,
+            whole: 0.0,
+            share: 1.0,
+        });
+        self.peek.or(lit).map(|peek| Peek {
             top: head + peek.top,
             foot: head + peek.foot,
             whole: head + self.foot + foot,
@@ -111,10 +127,13 @@ impl<'a> Draw<'a> {
     }
 
     /// A row of this height has been put into the column.
-    pub(crate) fn ended(&mut self, height: f32) {
+    pub(crate) fn ended(&mut self, height: f32, lit: bool) {
         self.ends.row(height);
         if let Some((key, open, room)) = self.drawer.take() {
             self.ends.drawer(key, open, DRAWER, room);
+        }
+        if lit {
+            self.ends.lit();
         }
     }
 
@@ -303,6 +322,22 @@ mod tests {
         };
         assert_eq!(ends.peek(14.0, 30.0), Some(wanted));
         assert_eq!(Ends::default().peek(14.0, 30.0), None);
+    }
+
+    #[test]
+    fn rows_that_are_lit_are_seen_from_the_first_to_the_last_unless_something_is_open() {
+        let mut ends = Ends::default();
+        for lit in [false, true, false, true, false] {
+            ends.row(42.0);
+            if lit {
+                ends.lit();
+            }
+        }
+        let peek = ends.peek(14.0, 30.0).expect("the lit rows");
+        assert_eq!((peek.top, peek.foot), (14.0 + 42.0, 14.0 + 4.0 * 42.0));
+        assert_eq!((peek.whole, peek.share), (14.0 + 5.0 * 42.0 + 30.0, 1.0));
+        ends.picture(Key::from("picture"), true, 300.0, 0.1);
+        assert_eq!(ends.peek(14.0, 30.0).expect("the picture").top, 14.0 + 4.0 * 42.0);
     }
 
     #[test]

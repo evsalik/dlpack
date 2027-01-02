@@ -50,6 +50,9 @@ pub struct Ui {
     pub naming: Option<String>,
     /// What stands in that box, once something was typed.
     pub name_typed: Option<String>,
+    /// The rows "Take me there" has just led to, and how often it has led somewhere.
+    pub lit: Vec<crate::view::RowKey>,
+    pub led_there: u64,
 }
 
 impl Default for Ui {
@@ -75,6 +78,8 @@ impl Default for Ui {
             naming: None,
             name_typed: None,
             flipped: BTreeSet::new(),
+            lit: Vec::new(),
+            led_there: 0,
         }
     }
 }

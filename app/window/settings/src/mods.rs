@@ -105,7 +105,7 @@ impl Draw<'_> {
             self.fade.share *= share;
             let (height, element) = self.line(line, unroll.p(n) as f32);
             self.fade = whole;
-            self.ended(height);
+            self.ended(height, on_line.iter().any(|row| row.lit));
             column = column.row(height, crate::row::beside(element, right, down, height));
             for row in on_line {
                 let Some((height, element)) = self.picture(&row) else {

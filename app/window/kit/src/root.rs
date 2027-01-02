@@ -68,7 +68,12 @@ pub fn root(window: &mut Window, cx: &mut App) -> Stateful<Div> {
         .child(
             canvas(
                 |_, _, _| (),
-                |_, _, window, _| {
+                move |_, _, window, _| {
+                    window.on_mouse_event(move |moved: &MouseMoveEvent, phase, window, _| {
+                        if phase == DispatchPhase::Capture && kit.pointer_at(moved.position) {
+                            window.refresh();
+                        }
+                    });
                     window.on_mouse_event(|left: &MouseExitEvent, phase, window, cx| {
                         // with a button held something is dragged, and it goes on outside
                         if phase == DispatchPhase::Bubble && left.pressed_button.is_none() {
