@@ -581,9 +581,9 @@ impl RenderOnce for SwitchRow {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{ChoiceRow, KitOptions, PANEL, Plates, Slider, SliderRow};
+    use crate::{ChoiceRow, KitOptions, PANEL, Plates};
 
-    /// A row of each kind.
+    /// A row of each kind the app leads to.
     struct Rows {
         lit: bool,
     }
@@ -599,7 +599,6 @@ mod tests {
                 .child(SwitchRow::new("switch", "Low detail map").lit(self.lit))
                 .child(SwitchRow::new("waiting", "Snow").waiting(true).lit(self.lit))
                 .child(ChoiceRow::new("choice", "Snow", snow).lit(self.lit))
-                .child(SliderRow::new("slider", "Voices", Slider::new("voices", 4)).lit(self.lit))
         }
     }
 
@@ -638,16 +637,16 @@ mod tests {
                 window.refresh();
             });
             cx.run_until_parked_with_frame();
-            ["switch", "choice", "slider", "waiting"].map(|id| {
+            ["switch", "choice", "waiting"].map(|id| {
                 let key = Key::new(&ElementId::from(id));
                 let mut share = |key| cx.update(|_, cx| Kit::of(cx).peek(key).expect("drawn"));
                 [share(key.part(LIGHT)), share(key)].map(|share| (share * 100.0).round() as i32)
             })
         };
         let (dark, full) = ([0, 0], [100, 100]);
-        assert_eq!(lights(false, 0.0, cx), [dark; 4]);
-        assert_eq!(lights(true, 80.0, cx), [full, full, full, dark]);
-        assert_eq!(lights(true, 1000.0, cx), [full, full, full, dark]);
-        assert_eq!(lights(false, 150.0, cx), [dark; 4]);
+        assert_eq!(lights(false, 0.0, cx), [dark; 3]);
+        assert_eq!(lights(true, 80.0, cx), [full, full, dark]);
+        assert_eq!(lights(true, 1000.0, cx), [full, full, dark]);
+        assert_eq!(lights(false, 150.0, cx), [dark; 3]);
     }
 }

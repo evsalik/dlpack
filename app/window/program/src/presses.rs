@@ -1046,3 +1046,35 @@ fn take_me_there_lights_the_changed_row_and_not_the_one_under_the_pointer(cx: &m
     settle(cx);
     assert_eq!(lit(frame, cx), both[..1]);
 }
+
+/// A switch, a mod and a row that has one light with its drawer: each is lit when its change is led to.
+#[gpui::test]
+fn take_me_there_lights_a_row_of_every_kind(cx: &mut TestAppContext) {
+    dlpack_kit::watch_text();
+    let (frame, cx) = &mut open(cx);
+    let setting = |id: &str| RowKey::Setting(id.into());
+    let far = Action::Pick {
+        id: "farz".into(),
+        value: "default".into(),
+    };
+    for (change, row) in [
+        (Action::Flip("low".into()), setting("low")),
+        (Action::Mod("HUD++".into()), RowKey::Mod("HUD++".into())),
+        (far, setting("farz")),
+    ] {
+        let light = Key::new(&ElementId::from(id(&row))).part(dlpack_settings::DRAWER_LIGHT);
+        anew(frame, &[change, Action::Flow(Act::Link(Link::Plan))], cx);
+        let at = middle(Role::Button, "Take me there", cx);
+        cx.simulate_mouse_move(at, None, Modifiers::none());
+        cx.simulate_click(at, Modifiers::none());
+        settle(cx);
+        assert_eq!(lit(frame, cx), std::slice::from_ref(&row));
+        let Control::Choice(choice) = row_of(frame, &row, cx).control else {
+            continue;
+        };
+        assert!(choice.tune.is_some(), "a drawer");
+        // where it is before it is asked to go on
+        let strength = cx.update(|_, cx| Kit::of(cx).fade(light, 1.0));
+        assert_eq!(strength, 1.0);
+    }
+}

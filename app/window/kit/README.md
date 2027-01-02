@@ -117,7 +117,7 @@ all of them.
 
 | Name | What it is | Size in the design |
 |---|---|---|
-| `SwitchRow::new(id, name)` | A row that is a switch: `.on()`, `.gain()`, `.note()`, `.after_name()`, `.explanation(lines, opened)`, `.hint()`, `.waiting()`, `.fade()`, `.on_flip()`. `.lit(true)`, as in the two other rows below: lit as under the pointer, for a moment, when the player was led to it | 504 x 42 |
+| `SwitchRow::new(id, name)` | A row that is a switch: `.on()`, `.gain()`, `.note()`, `.after_name()`, `.explanation(lines, opened)`, `.hint()`, `.waiting()`, `.fade()`, `.on_flip()`. `.lit(true)`, as in a `ChoiceRow`: lit as under the pointer, for a moment, when the player was led to it | 504 x 42 |
 | `SwitchRow` with `.half()` | Two beside one another, `HALF_GAP` apart; notes go under the name | 236 x 48 |
 | `Switch::new(key)` | The switch alone | 34 x 20 |
 | `Note::plain(..)`, `Note::strong(..)` | "partly outdated", "New"; `.hint()` for a foot line of its own |  |

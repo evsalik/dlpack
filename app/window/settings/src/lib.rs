@@ -27,6 +27,9 @@ use dlpack_model::view::{RowKey, RowsPanel};
 use dlpack_model::{Action, Effect};
 
 use row::Draw;
+/// For the window's tests.
+#[doc(hidden)]
+pub use tune::LIGHT as DRAWER_LIGHT;
 
 /// Where a click goes.
 pub type Send = Rc<dyn Fn(Action, &mut Window, &mut App)>;
