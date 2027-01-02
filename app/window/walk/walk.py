@@ -324,6 +324,16 @@ def ratio(a, b):
     return (max(a, b) + 0.05) / (min(a, b) + 0.05)
 
 
+def ground(colours, letters):
+    """What is behind words whose letters have this colour: the colour most of it has. In a photo hardly two points are
+    alike, and the colour there is most of is the letters' own. Then it is the middle of all the others."""
+    count, most = max(colours)
+    points = sum(n for n, _ in colours)
+    if 2 * count >= points or any(abs(a - b) > 2 for a, b in zip(most, letters)):
+        return most
+    return [sum(n * colour[i] for n, colour in colours if colour != most) / (points - count) for i in range(3)]
+
+
 def rules(boxes, window, picture, scrolls=False):
     """What is wrong with the text of one screen, as lines of words. Boxes are in GPUI's px."""
     found = []
@@ -369,8 +379,8 @@ def rules(boxes, window, picture, scrolls=False):
         if crop.width < 2 or crop.height < 2:
             continue
         colours = crop.getcolors(crop.width * crop.height)
-        behind = max(colours)[1]
         r, g, b, alpha = box['colour']
+        behind = ground(colours, [255 * r, 255 * g, 255 * b])
         ink_colour = [alpha * 255 * c + (1 - alpha) * under for c, under in zip((r, g, b), behind)]
         contrast = ratio(ink_colour, behind)
         # words that do not show at all, although their colour would: drawn see-through, or covered on purpose
