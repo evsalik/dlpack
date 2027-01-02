@@ -50,23 +50,48 @@ fn sizes(text: &str) -> Vec<&str> {
 /// What stands between the two numbers of a size: the letter x, Latin or Cyrillic, and the signs for "by".
 const BY: [char; 6] = ['x', 'X', '*', '×', 'х', 'Х'];
 
-fn digits(text: &str) -> String {
-    text.chars().filter(char::is_ascii_digit).collect()
+/// All the digits of a text as one number. One longer than any number is larger than every limit.
+fn whole(text: &str) -> Option<u32> {
+    let digits: String = text.chars().filter(char::is_ascii_digit).collect();
+    (!digits.is_empty()).then(|| digits.parse().unwrap_or(u32::MAX))
 }
 
-/// Width and height where a text typed into a box of the custom size holds a whole size. None where it is one
-/// number, which is then all its digits.
-fn whole_size(text: &str) -> Option<[String; 2]> {
-    // without a sign, short runs are the thousands of one number: "1 920"
-    let (parts, least): (Vec<&str>, usize) = if text.contains(BY) {
-        (text.split(BY).collect(), 1)
+/// What a text typed into the box of `side` says: the width and the height, as far as it has them. None where it says
+/// no size at all, or more than one.
+fn typed_size(text: &str, side: Side) -> Option<[Option<u32>; 2]> {
+    let signed = text.contains(BY);
+    let parts: Vec<&str> = if signed {
+        text.split(BY).map(str::trim).collect()
     } else {
-        (text.split(|c: char| !c.is_ascii_digit()).collect(), 3)
+        text.split(|c: char| !c.is_ascii_digit()).collect()
     };
-    // "1440x1080 px" has one x more than it has numbers
-    let numbers = parts.into_iter().map(digits).filter(|n| !n.is_empty());
-    let pair: [String; 2] = numbers.collect::<Vec<_>>().try_into().ok()?;
-    pair.iter().all(|n| n.len() >= least).then_some(pair)
+    let has = |(n, part): (usize, &&str)| Some((n, whole(part)?));
+    let numbers: Vec<(usize, u32)> = parts.iter().enumerate().filter_map(has).collect();
+    let own = |number| match side {
+        Side::Width => [Some(number), None],
+        Side::Height => [None, Some(number)],
+    };
+    match numbers[..] {
+        [(_, width), (_, height)] if signed => Some([Some(width), Some(height)]),
+        // without a sign, short runs are the thousands of one number: "1 920"
+        [(a, width), (b, height)] if parts[a].len().min(parts[b].len()) >= 3 => {
+            Some([Some(width), Some(height)])
+        }
+        [(at, number)] if signed => {
+            // alone beside the sign it is a width before it and a height behind it. The x in "px" is no sign
+            let digit = |c: char| c.is_ascii_digit();
+            let empty = |n: Option<usize>| n.and_then(|n| parts.get(n)).is_some_and(|part| part.is_empty());
+            if parts[at].ends_with(digit) && empty(Some(at + 1)) {
+                Some([Some(number), None])
+            } else if parts[at].starts_with(digit) && empty(at.checked_sub(1)) {
+                Some([None, Some(number)])
+            } else {
+                Some(own(number))
+            }
+        }
+        _ if signed => None,
+        _ => whole(text).map(own),
+    }
 }
 
 /// What a box of the custom size shows when it has no number of its own: the size of the game at `now`, or
@@ -151,16 +176,39 @@ impl Model {
         self.pack.follow(&mut self.s);
     }
 
+    /// Reads what is typed into a box of the custom size as a whole: both numbers of a size or none of them. Whatever
+    /// ends the typing comes here before it does anything else. A tab acts before the box says that it was left, and
+    /// Escape shuts the panel around it.
+    pub(crate) fn size_typed(&mut self) {
+        let Some((side, text)) = self.ui.typing.take() else {
+            return;
+        };
+        let fits = |n: u32| (SIZE.0..=SIZE.1).contains(&f64::from(n));
+        let size = typed_size(&text, side)
+            .filter(|size| size[side as usize].is_some() && size.iter().flatten().all(|n| fits(*n)));
+        self.ui.refused = (size.is_none() && !text.trim().is_empty()).then(|| "res".to_string());
+        let Some(size) = size else {
+            let now = size_now(&self.s.now, side);
+            self.s.set(side.key(), now);
+            return;
+        };
+        for (side, number) in [Side::Width, Side::Height].into_iter().zip(size) {
+            if let Some(number) = number {
+                self.s.set(side.key(), number.to_string());
+            }
+        }
+    }
+
     /// Opens a panel or none, as far as the rows go (the page's `build`): what was new on the screen is noted,
     /// a refusal goes, and Mods opens the first time where something new is.
     pub fn open(&mut self, to: Option<Panel>) {
+        self.size_typed();
         self.meet();
         if self.ui.open != to {
             self.ui.tuned = None;
         }
         self.ui.open = to;
         self.ui.refused = None;
-        self.ui.typing = None;
         self.ui.peek = None;
         self.ui.naming = None;
         match to {
@@ -306,37 +354,20 @@ pub(crate) fn apply(model: &mut Model, action: Action) -> Vec<Effect> {
         Action::FovTyping => model.ui.refused = None,
         Action::FovTyped(text) => model.fov_typed(&text),
         Action::Size { side, text } => {
+            if model.ui.typing.as_ref().is_some_and(|(of, _)| *of != side) {
+                model.size_typed();
+            }
             model.ui.refused = None;
             // of a whole size only the box's own number follows: the other box waits until this one is left
-            let own = match whole_size(&text) {
-                Some([width, _]) if side == Side::Width => width,
-                Some([_, height]) => height,
-                None => digits(&text),
-            };
-            model.s.set(side.key(), own);
+            let own = typed_size(&text, side).and_then(|size| size[side as usize]);
+            model
+                .s
+                .set(side.key(), own.map_or(String::new(), |n| n.to_string()));
             model.ui.typing = Some((side, text));
         }
         Action::SizeDone(side) => {
-            let key = side.key();
-            let held = model.s.get(key).map_or(String::new(), Val::to_string);
-            let typed = match model.ui.typing.take() {
-                Some((of, text)) if of == side => text,
-                _ => held.clone(),
-            };
-            let pair = whole_size(&typed);
-            let fits = |n: &str| (SIZE.0..=SIZE.1).contains(&number(n));
-            // half a size is never taken
-            let ok = match &pair {
-                Some(pair) => pair.iter().all(|n| fits(n)),
-                None => fits(&held),
-            };
-            model.ui.refused = (!ok && !typed.trim().is_empty()).then(|| "res".to_string());
-            if !ok {
-                let now = size_now(&model.s.now, side);
-                model.s.set(key, now);
-            } else if let Some([width, height]) = pair {
-                model.s.set(Side::Width.key(), width);
-                model.s.set(Side::Height.key(), height);
+            if model.ui.typing.as_ref().is_some_and(|(of, _)| *of == side) {
+                model.size_typed();
             }
         }
         Action::Peek(key) => model.peek(key),

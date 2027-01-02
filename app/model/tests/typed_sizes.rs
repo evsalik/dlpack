@@ -1,7 +1,8 @@
 //! A size or a number as players write it, typed or pasted: read as it is meant, never as another number.
 
+use dlpack_model::flow::{Act, Link};
 use dlpack_model::view::{Control, SizeView};
-use dlpack_model::{Action, Effect, Model, Panel, Side, Val, flow::Act};
+use dlpack_model::{Action, Effect, GraphicsPart, Model, Panel, Side, Val};
 use serde_json::{Value, json};
 
 /// An installed game at 1920×1080 with Graphics open and "Custom" picked, both boxes holding that size.
@@ -73,6 +74,7 @@ fn two_numbers_are_a_whole_size_in_either_box() {
         "1440:1080",
         "1440x1080 px",
         "1440px x 1080px",
+        "1440 x 1080 pixels",
     ];
     for side in SIDES {
         for text in texts {
@@ -87,7 +89,15 @@ fn two_numbers_are_a_whole_size_in_either_box() {
 #[test]
 fn anything_else_is_one_number_made_of_its_digits() {
     for side in SIDES {
-        for text in ["1920", "1 920", "1,920", "1920 px"] {
+        for text in [
+            "1920",
+            "1 920",
+            "1,920",
+            "1920 px",
+            "1920px",
+            "1920 pixels",
+            "max 1920",
+        ] {
             let mut m = model();
             enter(&mut m, side, text);
             let want = match side {
@@ -141,6 +151,141 @@ fn a_pair_with_a_number_outside_the_limits_is_not_taken() {
             assert_eq!(boxes(&m), want, "{side:?} {text:?}");
             assert_eq!(size(&m).refused.as_deref(), REFUSED, "{side:?} {text:?}");
         }
+    }
+}
+
+/// What the picks hold, also while Graphics is shut.
+fn held(model: &Model) -> (String, String) {
+    let of = |side: Side| model.s.get(side.key()).map_or(String::new(), Val::to_string);
+    (of(Side::Width), of(Side::Height))
+}
+
+/// A tab acts when the mouse button goes down, before the box says that it was left. Escape shuts the panel around
+/// the box, and a tap on Install goes down and up within one picture.
+#[test]
+fn whatever_ends_the_typing_takes_the_whole_size_or_nothing_of_it() {
+    // and whether what is picked matters before the box has said that it was left
+    let ends = [
+        (Action::Toggle(Panel::Sound), true),
+        (Action::Toggle(Panel::Graphics), true),
+        (Action::Part(GraphicsPart::Detail), false),
+        (Action::Flow(Act::Escape), true),
+        (Action::Flow(Act::Link(Link::Plan)), true),
+        (Action::Flow(Act::Link(Link::Copy)), true),
+        (Action::Flow(Act::Check), true),
+        (Action::Flow(Act::Go), true),
+        (Action::KeepTyped, true),
+    ];
+    // half a size is never taken: the box gets the game's own back, as after Enter
+    let taken = |_: Side| both("1440", "900");
+    let refused = |side: Side| match side {
+        Side::Width => both("1920", "1200"),
+        Side::Height => both("1600", "1080"),
+    };
+    for side in SIDES {
+        for (end, at_once) in &ends {
+            for (text, want) in [("1440x900", taken(side)), ("1440x100", refused(side))] {
+                let what = format!("{text} in {side:?}, {end:?}");
+                let mut m = model();
+                enter(&mut m, Side::Width, "1600x1200");
+                type_in(&mut m, side, text);
+                m.apply(end.clone());
+                if *at_once {
+                    assert_eq!(held(&m), want, "{what}");
+                }
+                m.apply(Action::SizeDone(side));
+                assert_eq!(held(&m), want, "{what}, and the box was left");
+            }
+        }
+    }
+}
+
+/// The keyboard is in the other box already when the first one says that it was left.
+#[test]
+fn a_box_is_read_before_the_other_one_is_typed_in() {
+    for (side, other) in [(Side::Width, Side::Height), (Side::Height, Side::Width)] {
+        for (text, taken) in [("1440x900", true), ("1440x100", false), ("99", false)] {
+            let mut m = model();
+            enter(&mut m, Side::Width, "1600x1200");
+            type_in(&mut m, side, text);
+            type_in(&mut m, other, "1000");
+            m.apply(Action::SizeDone(side));
+            m.apply(Action::SizeDone(other));
+            let want = match (side, taken) {
+                (Side::Width, true) => both("1440", "1000"),
+                (Side::Height, true) => both("1000", "900"),
+                (Side::Width, false) => both("1920", "1000"),
+                (Side::Height, false) => both("1000", "1080"),
+            };
+            assert_eq!(held(&m), want, "{text} in {side:?}");
+        }
+    }
+}
+
+/// News comes while somebody types: half a number is not judged yet.
+#[test]
+fn news_does_not_end_the_typing() {
+    for news in [
+        Action::Flow(Act::Screens(vec![(2560, 1440)])),
+        Action::Flow(Act::Touched),
+        Action::Flow(Act::Clock(5000)),
+        Action::Pending(Vec::new()),
+        Action::Pictures(Default::default()),
+    ] {
+        let mut m = model();
+        type_in(&mut m, Side::Width, "14");
+        let what = format!("{news:?}");
+        m.apply(news);
+        assert_eq!(size(&m).refused, None, "{what}");
+        type_in(&mut m, Side::Width, "1440x900");
+        m.apply(Action::SizeDone(Side::Width));
+        assert_eq!(boxes(&m), both("1440", "900"), "{what}");
+    }
+}
+
+#[test]
+fn zeros_in_front_are_not_kept() {
+    for (text, want) in [
+        ("000000000001440", both("1440", "1080")),
+        ("01440x0900", both("1440", "900")),
+        ("01440 0900", both("1440", "900")),
+    ] {
+        let mut m = model();
+        enter(&mut m, Side::Width, text);
+        assert_eq!(boxes(&m), want, "{text:?}");
+        assert_eq!(size(&m).refused, None, "{text:?}");
+    }
+    for text in ["0", "000", "1440x0", "0x1080", "00479"] {
+        let mut m = model();
+        enter(&mut m, Side::Width, "1600");
+        enter(&mut m, Side::Width, text);
+        assert_eq!(boxes(&m), both("1920", "1080"), "{text:?}");
+        assert_eq!(size(&m).refused.as_deref(), REFUSED, "{text:?}");
+    }
+}
+
+/// With an x in it, a number before it is a width and one behind it a height.
+#[test]
+fn half_a_size_is_only_taken_by_its_own_box() {
+    for (side, text, own) in [
+        (Side::Width, "1440x", true),
+        (Side::Width, "1440 x ", true),
+        (Side::Width, "x900", false),
+        (Side::Height, "x900", true),
+        (Side::Height, "\u{d7} 900", true),
+        (Side::Height, "1440x", false),
+    ] {
+        let mut m = model();
+        enter(&mut m, Side::Width, "1600x1200");
+        enter(&mut m, side, text);
+        let (want, refused) = match (side, own) {
+            (Side::Width, true) => (both("1440", "1200"), None),
+            (Side::Height, true) => (both("1600", "900"), None),
+            (Side::Width, false) => (both("1920", "1200"), REFUSED),
+            (Side::Height, false) => (both("1600", "1080"), REFUSED),
+        };
+        assert_eq!(boxes(&m), want, "{side:?} {text:?}");
+        assert_eq!(size(&m).refused.as_deref(), refused, "{side:?} {text:?}");
     }
 }
 
@@ -344,11 +489,13 @@ fn it_is_said_with_the_digit_that_is_one_too_many_and_never_beside_a_refusal() {
 fn a_size_outside_the_limits_is_not_called_too_large() {
     let mut m = model();
     screens(&mut m, &[(2560, 1440)]);
-    // the tab shuts while the box is typed in: the number stays, and nobody is typing any more
     type_in(&mut m, Side::Width, "99999");
+    assert_eq!(boxes(&m), both("99999", "1080"), "still typing");
+    assert_eq!(size(&m).larger, None);
+    // the tab shuts while the box is typed in: the number is refused
     m.apply(Action::Toggle(Panel::Graphics));
     m.apply(Action::Toggle(Panel::Graphics));
-    assert_eq!(boxes(&m), both("99999", "1080"));
+    assert_eq!(boxes(&m), both("1920", "1080"));
     assert_eq!(size(&m).larger, None);
 }
 

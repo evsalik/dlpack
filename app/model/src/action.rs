@@ -67,10 +67,11 @@ pub enum Action {
     Fov(f64),
     /// The field of view as typed, when the box is left or Enter is pressed. Outside 1.6 to 3 it is refused.
     FovTyped(String),
-    /// A box of the custom size while it is typed in: its digits, of a whole size ("1440x1080") its own.
+    /// A box of the custom size while it is typed in: its number, of a whole size ("1440x1080") its own.
     Size { side: Side, text: String },
-    /// That box is left or Enter is pressed. A whole size then fills both boxes. Outside 480 to 16384 the box
-    /// gets the game's size back.
+    /// That box is left or Enter is pressed. A whole size then fills both boxes. What is none, or outside 480 to
+    /// 16384, is refused, and the box gets the game's size back. A tab and Escape act before a box says that it was
+    /// left: they read it themselves.
     SizeDone(Side),
 
     // ---- the states ----

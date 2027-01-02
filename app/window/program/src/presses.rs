@@ -4,7 +4,7 @@
 
 use dlpack_kit::gpui::accesskit::{Node, Role, Toggled};
 use dlpack_kit::gpui::{
-    AppContext as _, ElementId, Entity, Modifiers, TestAppContext, VisualTestContext, point, px,
+    AppContext as _, ElementId, Entity, Modifiers, MouseButton, TestAppContext, VisualTestContext, point, px,
 };
 use dlpack_kit::{Key, Kit, KitOptions, Tabs};
 use dlpack_model::flow::{Act, Fetch, Link, Timer};
@@ -739,41 +739,71 @@ fn middle(
     )
 }
 
-/// A tab answers before the keyboard has left the box: what was typed there still counts.
+/// A tab acts before the box learns that the keyboard has left it, and Escape shuts the panel around it. What was
+/// typed counts all the same, and of a size both numbers.
 #[gpui::test]
-fn a_number_is_kept_when_a_tab_is_pressed_right_after_it(cx: &mut TestAppContext) {
+fn what_was_typed_counts_whatever_is_pressed_next(cx: &mut TestAppContext) {
     let (frame, cx) = &mut open(cx);
-    for (role, tab, opened) in [
-        (Role::Button, "Sound", Some(Panel::Sound)),
-        (Role::Button, "Graphics", None),
-        (Role::Tab, "Detail", Some(Panel::Graphics)),
-    ] {
-        anew(frame, &[Action::Toggle(Panel::Graphics)], cx);
-        focus("settings-set-res-pick", cx);
-        press("right", cx);
-        press("right", cx);
-        focus("settings-set-res-width", cx);
-        press("ctrl-a", cx);
-        cx.simulate_input("1600");
-        settle(cx);
-        let at = middle(role, tab, cx);
-        cx.simulate_mouse_move(at, None, Modifiers::none());
-        cx.simulate_click(at, Modifiers::none());
-        settle(cx);
-        assert_eq!(view(frame, cx).rows.map(|rows| rows.panel), opened, "{tab}");
-        if opened != Some(Panel::Graphics) {
-            let back = middle(Role::Button, "Graphics", cx);
-            cx.simulate_click(back, Modifiers::none());
+    let graphics = || Action::Toggle(Panel::Graphics);
+    let own_size = || Action::Pick {
+        id: "res".into(),
+        value: "custom".into(),
+    };
+    let tune = |id: &str| Action::Tune(id.into());
+    let size: &[(&str, &str)] = &[("cw", "1440"), ("ch", "900")];
+    let boxes = [
+        (vec![graphics(), own_size()], "res-width", "1440x900", size),
+        (vec![graphics(), own_size()], "res-height", "1440x900", size),
+        (vec![graphics(), tune("fov")], "fov-box", "2.2", &[("fov", "2.2")]),
+        (
+            vec![graphics(), Action::Part(GraphicsPart::Detail), tune("farz")],
+            "farz-box",
+            "8000",
+            &[("farz", "=8000")],
+        ),
+    ];
+    for (opened, name, typed, wanted) in &boxes {
+        let part = if *name == "farz-box" { "Main" } else { "Detail" };
+        for next in [
+            Some((Role::Button, "Map")),
+            Some((Role::Button, "Graphics")),
+            Some((Role::Tab, part)),
+            None,
+        ] {
+            // in a drawer Escape puts the old number back
+            if next.is_none() && name.ends_with("box") {
+                continue;
+            }
+            anew(frame, opened, cx);
+            focus(&format!("settings-set-{name}"), cx);
+            press("ctrl-a", cx);
+            cx.simulate_input(typed);
             settle(cx);
-        } else {
-            let back = middle(Role::Tab, "Main", cx);
-            cx.simulate_click(back, Modifiers::none());
+            match next {
+                // the button goes down and stays down
+                Some((role, tab)) => {
+                    let at = middle(role, tab, cx);
+                    cx.simulate_mouse_move(at, None, Modifiers::none());
+                    cx.simulate_mouse_down(at, MouseButton::Left, Modifiers::none());
+                    settle(cx);
+                    cx.simulate_mouse_up(at, MouseButton::Left, Modifiers::none());
+                }
+                None => cx.simulate_keystrokes("escape"),
+            }
             settle(cx);
+            let what = format!("{name}, then {next:?}");
+            let now = cx.update(|_, cx| {
+                let model = frame.read(cx).played.as_ref().expect("a model");
+                assert_eq!(model.ui.refused, None, "{what}");
+                let held = |id: &str| {
+                    let row = model.pack.value(&model.s, id);
+                    row.or(model.s.get(id).cloned()).map(|value| value.to_string())
+                };
+                wanted.iter().map(|(id, _)| held(id)).collect::<Vec<_>>()
+            });
+            let wanted: Vec<_> = wanted.iter().map(|(_, to)| Some(to.to_string())).collect();
+            assert_eq!(now, wanted, "{what}");
         }
-        let Control::Choice(choice) = row_of(frame, &RowKey::Setting("res".into()), cx).control else {
-            panic!("no choices");
-        };
-        assert_eq!(choice.size.expect("the boxes").width, "1600", "{tab}");
     }
 }
 

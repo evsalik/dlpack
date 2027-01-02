@@ -150,6 +150,10 @@ impl Model {
         if leaves && let (Some(key), Some(text)) = (self.ui.naming.clone(), self.ui.name_typed.take()) {
             crate::act::rename(self, &key, &text, &mut kept);
         }
+        // and so is a size: these read what is picked
+        if leaves || action == Action::Flow(Act::Check) {
+            self.size_typed();
+        }
         if matches!(action, Action::KeepTyped | Action::Flow(Act::Go)) {
             self.ui.naming = None;
         }
