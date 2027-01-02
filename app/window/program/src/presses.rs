@@ -19,6 +19,11 @@ use crate::{Args, Frame};
 
 /// The PC with the pack, two network settings, two skins of the player's own and the published pictures.
 fn model() -> Model {
+    changed(|_| {})
+}
+
+/// The same, after `change` of what the engine says of the PC.
+fn changed(change: impl FnOnce(&mut Value)) -> Model {
     let setup = include_str!("../../../model/tests/setups/installed-1080.json");
     let mut setup: Value = serde_json::from_str(setup).expect("a setup");
     let at = |id: &str| json!({"id": id, "label": id, "tip": format!("What {id} does.")});
@@ -33,6 +38,7 @@ fn model() -> Model {
     // the draw distance takes any number from a drawer of its own, as in the pack
     setup["exact"] = json!([{"id": "farz", "line": "r_farz", "from": 6000, "to": 12000, "step": 100, "unit": "",
         "at": {"6000": 6000}, "last": "default"}]);
+    change(&mut setup);
     let mut model = Model::new();
     model.apply(Action::Load {
         setup: serde_json::from_value(setup).expect("the engine's setup"),
@@ -334,7 +340,11 @@ fn a_drawer_of_numbers_takes_a_number_and_is_there_only_while_open(cx: &mut Test
 
 /// The window shows the model as it was at the start, with these opened.
 fn anew(frame: &Entity<Frame>, opened: &[Action], cx: &mut VisualTestContext) {
-    let mut with = model();
+    show(frame, model(), opened, cx);
+}
+
+/// The window shows this model, with these opened.
+fn show(frame: &Entity<Frame>, mut with: Model, opened: &[Action], cx: &mut VisualTestContext) {
     for action in opened {
         with.apply(action.clone());
     }
@@ -737,6 +747,123 @@ fn middle(
         px(((place.x0 + place.x1) / 2.0 / scale) as f32),
         px(((place.y0 + place.y1) / 2.0 / scale) as f32),
     )
+}
+
+/// What can be opened on a page besides: "What they do", and of every row its drawer, its picture and the boxes for
+/// a size or a name.
+fn openings(view: &View) -> Vec<Action> {
+    let panel = view.rows.as_ref().expect("rows");
+    let mut all: Vec<Action> = panel.groups.iter().map(|_| Action::What).collect();
+    for row in panel.rows.iter().filter(|row| row.shown) {
+        all.extend(row.eye.map(|_| Action::Peek(row.key.clone())));
+        match (&row.key, &row.control) {
+            (RowKey::Setting(id), Control::Choice(choice)) => {
+                all.extend(choice.tune.as_ref().map(|_| Action::Tune(id.clone())));
+                all.extend(choice.size.as_ref().map(|_| Action::Pick {
+                    id: id.clone(),
+                    value: "custom".into(),
+                }));
+            }
+            (RowKey::Skin(name), _) => all.push(Action::Rename(name.clone())),
+            _ => {}
+        }
+    }
+    all
+}
+
+/// The pairs of parts that answer at one place of the window. What lies on a row answers alone there, and lies on it
+/// whole.
+fn on_one_place(cx: &mut VisualTestContext) -> Vec<String> {
+    let spots = cx.update(|_, cx| Kit::of(cx).spots());
+    let shown: Vec<(&str, [f32; 4])> = spots
+        .iter()
+        .map(|spot| {
+            let ([x, y, w, h], [left, top, wide, tall]) = (spot.room, spot.clip);
+            let end = [(x + w).min(left + wide), (y + h).min(top + tall)];
+            (&*spot.name, [x.max(left), y.max(top), end[0], end[1]])
+        })
+        .collect();
+    let on_row = |part: &str, row: &str| {
+        let part = part.strip_prefix(row).and_then(|part| part.strip_prefix('-'));
+        part.is_some_and(|part| {
+            part.starts_with("pick#") || ["eye", "name", "box", "width", "height"].contains(&part)
+        })
+    };
+    let mut found = Vec::new();
+    for (n, (one, a)) in shown.iter().enumerate() {
+        for (other, b) in &shown[..n] {
+            let both = [a[0].max(b[0]), a[1].max(b[1]), a[2].min(b[2]), a[3].min(b[3])];
+            // places are whole pixels of the screen, and that has two to each of these
+            let [wide, tall] = [both[2] - both[0], both[3] - both[1]];
+            let whole = on_row(one, other) && both == *a || on_row(other, one) && both == *b;
+            if wide > 0.25 && tall > 0.25 && !whole {
+                found.push(format!("{other} and {one}: {wide} x {tall}"));
+            }
+        }
+    }
+    found
+}
+
+/// No place belongs to two parts, or one would be pressed in the place of the other. The letters here are wider than
+/// the app's own: with those the screen walk looks (walk/walk.py, "press").
+#[gpui::test]
+fn no_place_of_a_panel_belongs_to_two_parts(cx: &mut TestAppContext) {
+    dlpack_kit::watch_text();
+    let (frame, cx) = &mut open(cx);
+    let (mut found, mut seen) = (Vec::new(), BTreeSet::new());
+    for page in pages() {
+        anew(frame, &page, cx);
+        let more = openings(&view(frame, cx)).into_iter();
+        let opened = more.map(|more| [&page[..], &[more]].concat());
+        for opened in std::iter::once(page.clone()).chain(opened) {
+            anew(frame, &opened, cx);
+            for pair in on_one_place(cx) {
+                found.push(format!("{opened:?}: {pair}"));
+            }
+            let spots = cx.update(|_, cx| Kit::of(cx).spots());
+            seen.extend(spots.into_iter().map(|spot| spot.name));
+        }
+    }
+    assert!(found.is_empty(), "{found:#?}");
+    for part in ["-what", "-eye", "-game", "-slide", "-box", "-width", "-name"] {
+        assert!(
+            seen.iter().any(|name| name.ends_with(part)),
+            "{part} was never there"
+        );
+    }
+}
+
+/// A pack brings names the app has never seen: one letter more at a time, until the name is cut.
+#[gpui::test]
+fn an_eye_ends_before_the_choices_however_long_the_name_is(cx: &mut TestAppContext) {
+    dlpack_kit::watch_text();
+    let (frame, cx) = &mut open(cx);
+    // the plain game's picture and one more: then there is an eye
+    let two = ["on", "exact"].map(String::from).to_vec();
+    let pictures = Action::Pictures(Pictures([("see-enemies".to_string(), two)].into()));
+    let opened = [pictures, Action::Toggle(Panel::Network)];
+    let mut apart = Vec::new();
+    for letters in 1..40 {
+        let model = changed(|setup| {
+            setup["steps"][0]["name"] = "n".repeat(letters).into();
+            // nothing is new about it, and no note stands between the eye and the choices
+            setup["choices"]["see"]["enemies"] = "normal".into();
+        });
+        show(frame, model, &opened, cx);
+        assert_eq!(on_one_place(cx), Vec::<String>::new(), "{letters} letters");
+        let spots = cx.update(|_, cx| Kit::of(cx).spots());
+        let room = |name: &str| {
+            let name = format!("settings-set-see-enemies-{name}");
+            spots.iter().find(|spot| spot.name == name).expect(&name).room
+        };
+        let ([left, _, wide, _], [choice, ..]) = (room("eye"), room("pick#16"));
+        // the eye itself is 18 wide, and 13 px inside of what answers
+        assert!(wide >= 13.0 + 18.0, "{letters} letters: {wide}");
+        apart.push(choice - (left + wide));
+    }
+    // it came as near as it can
+    let nearest = apart.iter().copied().fold(f32::INFINITY, f32::min);
+    assert!(nearest < 4.0 && apart[0] > 100.0, "{apart:?}");
 }
 
 /// A tab acts before the box learns that the keyboard has left it, and Escape shuts the panel around it. What was

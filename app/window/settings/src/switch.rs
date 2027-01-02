@@ -8,7 +8,7 @@ use dlpack_model::Action;
 use dlpack_model::view::{Control, RowKey, RowView, SwitchView};
 use dlpack_words::{t, tf};
 
-use crate::picture::{behind_width, drawn_eye};
+use crate::picture::behind_room;
 use crate::row::{Draw, Measure, id, name_room, notes, part, shown_room};
 
 impl Draw<'_> {
@@ -28,7 +28,7 @@ impl Draw<'_> {
     pub fn switch_row(&mut self, row: &RowView, view: &SwitchView) -> SwitchRow {
         let id = id(&row.key);
         let ring = coming(Key::new(&id), row.coming, row.half, self.fade, self.cx);
-        let behind = self.behind_name(row, ring);
+        let behind = self.behind_name(row, ring, None);
         let behind_room = behind.as_ref().map_or(0.0, |(_, width)| 4.0 + width);
         let room = beside_switch(row, view, &self.measure());
         let (name, hint) = self.name(row, behind_room, room);
@@ -119,12 +119,8 @@ pub fn beside_switch(row: &RowView, view: &SwitchView, width: Measure) -> f32 {
 /// Whether the whole name of a half row's switch fits into its half. `ring` is the width of the ring behind
 /// the name of a mod that is on its way.
 fn fits_half(row: &RowView, view: &SwitchView, ring: Option<f32>, width: Measure) -> bool {
-    let behind = match drawn_eye(row) {
-        Some(_) => Some(behind_width(row.waits, ring.unwrap_or(0.0))),
-        None => ring,
-    };
-    let behind = behind.map_or(0.0, |wide| 4.0 + wide);
-    let room = name_room(row, behind, beside_switch(row, view, width), width);
+    let beside = beside_switch(row, view, width);
+    let room = name_room(row, behind_room(row, ring), beside, width);
     width(&row.name, Type::NAME) <= room
 }
 

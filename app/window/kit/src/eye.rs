@@ -23,6 +23,9 @@ const HIGH: f32 = 28.0;
 const RADIUS: f32 = 7.0;
 /// What can be pressed reaches this far beside the plate.
 const BESIDE: f32 = 6.0;
+/// And it ends this far before something else there: a choice answers 1 px before its plate, and both are put on whole
+/// pixels of the screen, each by itself.
+const CLEAR: f32 = 4.0;
 const ROW: f32 = 42.0;
 /// From the row's top to what is behind its name.
 const ROW_TOP: f32 = 5.0;
@@ -37,6 +40,7 @@ pub struct Eye {
     label: SharedString,
     open: bool,
     waiting: bool,
+    free: Option<f32>,
     fade: Fade,
     on_press: Option<Press>,
 }
@@ -51,6 +55,7 @@ impl Eye {
             label: label.into(),
             open: false,
             waiting: false,
+            free: None,
             fade: Fade::none(),
             on_press: None,
         }
@@ -63,6 +68,11 @@ impl Eye {
     /// Its row waits for another switch: dimmed, and not to be pressed.
     pub fn waiting(mut self, waiting: bool) -> Self {
         self.waiting = waiting;
+        self
+    }
+    /// The plate of something else that is pressed begins this far behind its own. Less than 0: before its own ends.
+    pub fn free(mut self, free: Option<f32>) -> Self {
+        self.free = free;
         self
     }
     pub fn fade(mut self, fade: Fade) -> Self {
@@ -119,6 +129,7 @@ impl RenderOnce for Eye {
                 .child(inside)
                 .at(ROW_TOP + TOP)
         };
+        let right = self.free.map_or(BESIDE, |free| BESIDE.min(free - CLEAR));
         let mut eye = div()
             .id(self.id)
             .role(Role::Button)
@@ -126,7 +137,7 @@ impl RenderOnce for Eye {
             .aria_disabled(self.waiting)
             .absolute()
             .left(z(-BESIDE))
-            .w(z(Eye::WIDTH + 2.0 * BESIDE))
+            .w(z(BESIDE + Eye::WIDTH + right))
             .h(tall(ROW))
             .child(plate(picture.into_any_element()));
         if !self.waiting {

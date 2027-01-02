@@ -90,6 +90,7 @@ pub struct Tabs {
     tabs: Vec<Tab>,
     open: Option<usize>,
     spread: Option<f32>,
+    within: Option<f32>,
     rule: Option<(f32, f32)>,
     on_pick: Option<Pick>,
 }
@@ -107,6 +108,7 @@ impl Tabs {
             tabs: Vec::new(),
             open: None,
             spread: None,
+            within: None,
             rule: None,
             on_pick: None,
         }
@@ -151,6 +153,12 @@ impl Tabs {
         self.spread = Some(width);
         self
     }
+    /// Something else that is pressed stands behind them: where the names would go beyond this width, they stand a
+    /// little closer together.
+    pub fn within(mut self, width: f32) -> Self {
+        self.within = Some(width);
+        self
+    }
     /// A grey line under all tabs, from `left` (px from the first tab's left, may be negative)
     /// and `width` long: the thin tabs' line from edge to edge of the window.
     pub fn rule(mut self, left: f32, width: f32) -> Self {
@@ -165,11 +173,11 @@ impl Tabs {
     }
 }
 
-/// How far apart tabs of these widths stand in a line `spread` wide: `gap`, or a little less where they would not
+/// How far apart tabs of these widths stand in a line `wide` px wide: `gap`, or a little less where they would not
 /// all fit.
-pub fn gap_in(spread: f32, widths: &[f32], gap: f32) -> f32 {
+pub fn gap_in(wide: f32, widths: &[f32], gap: f32) -> f32 {
     let between = widths.len().saturating_sub(1).max(1) as f32;
-    let free = (spread - widths.iter().sum::<f32>()) / between;
+    let free = (wide - widths.iter().sum::<f32>()) / between;
     gap.min(free.max(0.0))
 }
 
@@ -184,7 +192,8 @@ impl RenderOnce for Tabs {
             (Type::BODY, 22.0, Self::THIN_HEIGHT, 1.0, 8.0, 9.0)
         };
         let widths: Vec<f32> = self.tabs.iter().map(|t| kit.width(window, &t.name, ty)).collect();
-        let gap = self.spread.map_or(gap, |spread| gap_in(spread, &widths, gap));
+        let wide = self.spread.or(self.within);
+        let gap = wide.map_or(gap, |wide| gap_in(wide, &widths, gap));
         let mut lefts = Vec::with_capacity(widths.len());
         let mut x = 0.0;
         for w in &widths {

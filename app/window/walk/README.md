@@ -68,10 +68,11 @@ A fault that is known and waits for its fix stands in `allowed.txt`.
   lines of two screens. Buttons are not clicked; the walk sends the app what a click would send.
 - The keyboard: Tab, Escape, the focus ring, typing into a box, Ctrl+V.
 - Movement: the clock stands still and every picture is taken at rest. Smoothness, speed, start time.
-- The pictures of the settings (the eye on a row): they come with a published pack.
+- The pictures of the settings (the eye on a row): they come with a published pack. That nothing else answers
+  where an eye does is looked at in `program/src/presses.rs`.
 - Narrator and other screen readers.
 - A download, an update of the pack or the app, a pack arriving in the open window.
 - A screen too low for the window, so its scrolling.
 - Text the window does not draw as a line of its own kind: what is inside the number boxes of field of view and
   size, and a name while it is typed.
-- Signs, switches and plates are only compared by picture; the rules but "orange" are about text.
+- Signs, switches and plates are only compared by picture; the rules but "orange" and "press" are about text.
